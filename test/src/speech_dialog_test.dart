@@ -144,7 +144,7 @@ void main() {
         .onSelected;
     expect(_action(l10n.speechSaveAudio), findsNothing);
     expect(_action(l10n.insertAudio), findsNothing);
-    await _beginReadAloud(tester, service, l10n);
+    await _beginReadAloud(tester, service, playback, l10n);
     expect(service.segments.single.text, 'Section only.');
     expect(
       tester.widget<BusyMarkComboRow<NarrationScope>>(scope).enabled,
@@ -571,13 +571,19 @@ bool _isEnabled(WidgetTester tester, String label) =>
     _action(label).evaluate().isNotEmpty &&
     tester.widget<BusyMarkDialogButton>(_action(label)).onPressed != null;
 
-Directory _outputDirectory() {
-  final directory = Directory.systemTemp.createTempSync(
-    'read-aloud-save-test-',
-  );
+Directory _fixtureDirectory(String prefix) {
+  // Widget tests exercise real WAV publication and cleanup. Isolate them from
+  // unrelated host disk flush contention when a Linux tmpfs is available.
+  final sharedMemory = Directory('/dev/shm');
+  final parent = Platform.isLinux && sharedMemory.existsSync()
+      ? sharedMemory
+      : Directory.systemTemp;
+  final directory = parent.createTempSync(prefix);
   addTearDown(() => directory.delete(recursive: true));
   return directory;
 }
+
+Directory _outputDirectory() => _fixtureDirectory('read-aloud-save-test-');
 
 void _mockSaveChooser(
   WidgetTester tester,
@@ -615,15 +621,18 @@ Future<void> _runResultAction(WidgetTester tester, String label) async {
 Future<void> _beginReadAloud(
   WidgetTester tester,
   _ControlledSpeechService service,
+  _NativePlaybackFixture playback,
   AppLocalizations l10n,
 ) async {
-  await tester.runAsync(() async {
-    await tester.tap(_action(l10n.audioPlay));
-    await service.requestStarted.future.timeout(
-      _ioFixtureBudget,
-      onTimeout: () => fail('Play did not start synthesis'),
-    );
-  });
+  await tester.runAsync(
+    () => IOOverrides.runZoned(() async {
+      await tester.tap(_action(l10n.audioPlay));
+      await service.requestStarted.future.timeout(
+        _ioFixtureBudget,
+        onTimeout: () => fail('Play did not start synthesis'),
+      );
+    }, getSystemTempDirectory: playback.requestTemporaryRoot),
+  );
   await tester.pump();
 }
 
@@ -640,11 +649,19 @@ Future<void> _completeReadAloud(
     service.completion.complete(result);
     await playback.firstOpen.future.timeout(
       _ioFixtureBudget,
-      onTimeout: () => fail('Native playback did not open: ${playback.calls}'),
+      onTimeout: () => fail(
+        'Native playback did not open. '
+        'Temporary directory requested: ${playback.temporaryRootRequested}. '
+        'Native calls: ${playback.calls}',
+      ),
     );
   });
   await tester.pumpAndSettle();
   expect(playback.opened, hasLength(1));
+  expect(
+    playback.opened.single.parent.parent.path,
+    playback.temporaryRoot.path,
+  );
   expect(_playbackButton(l10n.audioPause), findsOneWidget);
   expect(_isEnabled(tester, l10n.speechSaveAudio), isTrue);
 }
@@ -656,7 +673,7 @@ Future<SpeechResult> _startReadAloud(
   AppLocalizations l10n,
 ) async {
   expect(service.requests, 0);
-  await _beginReadAloud(tester, service, l10n);
+  await _beginReadAloud(tester, service, playback, l10n);
   expect(service.requests, 1);
   final result = _result();
   await _completeReadAloud(tester, service, playback, l10n, result);
@@ -665,7 +682,8 @@ Future<SpeechResult> _startReadAloud(
 
 class _NativePlaybackFixture {
   _NativePlaybackFixture(WidgetTester tester)
-    : _messenger = tester.binding.defaultBinaryMessenger {
+    : _messenger = tester.binding.defaultBinaryMessenger,
+      temporaryRoot = _fixtureDirectory('read-aloud-playback-test-') {
     _messenger.setMockMethodCallHandler(_channel, (call) async {
       final arguments = call.arguments as Map;
       calls.add(call.method);
@@ -689,10 +707,17 @@ class _NativePlaybackFixture {
 
   static const _channel = MethodChannel('com.busymark.app/audio_player');
   final TestDefaultBinaryMessenger _messenger;
+  final Directory temporaryRoot;
+  bool temporaryRootRequested = false;
   final calls = <String>[];
   final opened = <File>[];
   final firstOpen = Completer<void>.sync();
   int? _session;
+
+  Directory requestTemporaryRoot() {
+    temporaryRootRequested = true;
+    return temporaryRoot;
+  }
 
   Future<void> emit(String state) => _messenger.handlePlatformMessage(
     _channel.name,
