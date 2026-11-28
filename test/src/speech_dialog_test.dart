@@ -90,6 +90,7 @@ void main() {
   testWidgets('document scope, consent and result use the shared modal', (
     tester,
   ) async {
+    final playback = _NativePlaybackFixture(tester);
     final service = _ControlledSpeechService();
     final result = _result();
     final publication = Completer<bool>();
@@ -143,8 +144,7 @@ void main() {
         .onSelected;
     expect(_action(l10n.speechSaveAudio), findsNothing);
     expect(_action(l10n.insertAudio), findsNothing);
-    await tester.tap(_action(l10n.audioPlay));
-    await tester.pump();
+    await _beginReadAloud(tester, service, l10n);
     expect(service.segments.single.text, 'Section only.');
     expect(
       tester.widget<BusyMarkComboRow<NarrationScope>>(scope).enabled,
@@ -160,11 +160,7 @@ void main() {
     expect(progress.value, 0.5);
     expect(progress.semanticsLabel, l10n.speechProgress);
 
-    service.completion.complete(result);
-    await _waitFor(
-      tester,
-      () => _action(l10n.speechSaveAudio).evaluate().isNotEmpty,
-    );
+    await _completeReadAloud(tester, service, playback, l10n, result);
     expect(find.byType(BusyMarkAudioTransport), findsOneWidget);
     expect(find.textContaining(l10n.speechInputTokens(4)), findsOneWidget);
     expect(find.textContaining(l10n.speechOutputTokens(8)), findsOneWidget);
@@ -192,11 +188,9 @@ void main() {
       findsOneWidget,
     );
     expect(service.requests, 1);
-    await tester.tap(_action(l10n.close));
-    await _waitFor(
-      tester,
-      () => find.byType(SpeechNarrationDialog).evaluate().isEmpty,
-    );
+    await _runResultAction(tester, l10n.close);
+    expect(find.byType(SpeechNarrationDialog), findsNothing);
+    expect(playback.opened.single.parent.existsSync(), isFalse);
   });
 
   testWidgets('playback, repeated saves and insertion share one recording', (
@@ -260,17 +254,14 @@ void main() {
     expect(playback.calls, containsAll(['audio', 'seek']));
 
     for (final file in [first, second]) {
-      await tester.tap(_action(l10n.speechSaveAudio));
-      await _waitFor(tester, () => _isEnabled(tester, l10n.speechSaveAudio));
+      await _runResultAction(tester, l10n.speechSaveAudio);
+      expect(_isEnabled(tester, l10n.speechSaveAudio), isTrue);
       expect(file.readAsBytesSync(), result.wavBytes);
       expect(inserted, isEmpty);
     }
     expect(chooserCalls, 2);
-    await tester.tap(_action(l10n.insertAudio));
-    await _waitFor(
-      tester,
-      () => find.byType(SpeechNarrationDialog).evaluate().isEmpty,
-    );
+    await _runResultAction(tester, l10n.insertAudio);
+    expect(find.byType(SpeechNarrationDialog), findsNothing);
     expect(inserted, [second.path]);
     expect(chooserCalls, 2);
     expect(
@@ -309,33 +300,26 @@ void main() {
       final result = await _startReadAloud(tester, service, playback, l10n);
       expect(_action(l10n.insertAudio), findsNothing);
 
-      await tester.tap(_action(l10n.speechSaveAudio));
-      await _waitFor(tester, () => _isEnabled(tester, l10n.speechSaveAudio));
+      await _runResultAction(tester, l10n.speechSaveAudio);
+      expect(_isEnabled(tester, l10n.speechSaveAudio), isTrue);
       expect(output.listSync(), isEmpty);
       expect(find.byType(BusyMarkAudioTransport), findsOneWidget);
       for (final calls in [2, 3]) {
-        await tester.tap(_action(l10n.speechSaveAudio));
-        await _waitFor(
-          tester,
-          () =>
-              chooserCalls == calls &&
-              _isEnabled(tester, l10n.speechSaveAudio) &&
-              find.text(l10n.documentSaveFailed).evaluate().isNotEmpty,
-        );
+        await _runResultAction(tester, l10n.speechSaveAudio);
+        expect(chooserCalls, calls);
+        expect(_isEnabled(tester, l10n.speechSaveAudio), isTrue);
+        expect(find.text(l10n.documentSaveFailed), findsOneWidget);
         expect(find.byType(BusyMarkAudioTransport), findsOneWidget);
         expect(playback.opened.single.readAsBytesSync(), result.wavBytes);
         expect(service.requests, 1);
       }
-      await tester.tap(_action(l10n.speechSaveAudio));
-      await _waitFor(tester, () => _isEnabled(tester, l10n.speechSaveAudio));
+      await _runResultAction(tester, l10n.speechSaveAudio);
+      expect(_isEnabled(tester, l10n.speechSaveAudio), isTrue);
       expect(recording.readAsBytesSync(), result.wavBytes);
       expect(chooserCalls, 4);
       expect(service.requests, 1);
-      await tester.tap(_action(l10n.close));
-      await _waitFor(
-        tester,
-        () => find.byType(SpeechNarrationDialog).evaluate().isEmpty,
-      );
+      await _runResultAction(tester, l10n.close);
+      expect(find.byType(SpeechNarrationDialog), findsNothing);
     },
   );
 
@@ -368,20 +352,17 @@ void main() {
       );
       final l10n = _l10n(tester);
       await _startReadAloud(tester, service, playback, l10n);
-      await tester.tap(_action(l10n.speechSaveAudio));
-      await _waitFor(tester, () => _isEnabled(tester, l10n.insertAudio));
+      await _runResultAction(tester, l10n.speechSaveAudio);
+      expect(_isEnabled(tester, l10n.insertAudio), isTrue);
       expect(original.existsSync(), isTrue);
       original.writeAsStringSync('externally replaced recording');
-      await tester.tap(_action(l10n.insertAudio));
-      await _waitFor(tester, () => _isEnabled(tester, l10n.insertAudio));
+      await _runResultAction(tester, l10n.insertAudio);
+      expect(_isEnabled(tester, l10n.insertAudio), isTrue);
       expect(inserted, isEmpty);
       expect(chooserCalls, 2);
       expect(_isEnabled(tester, l10n.speechSaveAudio), isTrue);
-      await tester.tap(_action(l10n.insertAudio));
-      await _waitFor(
-        tester,
-        () => find.byType(SpeechNarrationDialog).evaluate().isEmpty,
-      );
+      await _runResultAction(tester, l10n.insertAudio);
+      expect(find.byType(SpeechNarrationDialog), findsNothing);
       expect(inserted, [replacement.path]);
       expect(original.readAsStringSync(), 'externally replaced recording');
       expect(chooserCalls, 3);
@@ -415,24 +396,20 @@ void main() {
       final l10n = _l10n(tester);
       final result = await _startReadAloud(tester, service, playback, l10n);
       await tester.tap(_action(l10n.insertAudio));
-      await _waitFor(tester, () => chooserCalls == 1);
+      await tester.pump();
+      expect(chooserCalls, 1);
       current = false;
       offered.complete(SaveDestination.inspect(stale.path).chooserReview);
-      await _waitFor(
-        tester,
-        () => find.text(l10n.audioStaleTarget).evaluate().isNotEmpty,
-      );
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.audioStaleTarget), findsOneWidget);
       expect(stale.existsSync(), isFalse);
       expect(_isEnabled(tester, l10n.insertAudio), isFalse);
-      await tester.tap(_action(l10n.speechSaveAudio));
-      await _waitFor(tester, () => _isEnabled(tester, l10n.speechSaveAudio));
+      await _runResultAction(tester, l10n.speechSaveAudio);
+      expect(_isEnabled(tester, l10n.speechSaveAudio), isTrue);
       expect(independent.readAsBytesSync(), result.wavBytes);
       expect(service.requests, 1);
-      await tester.tap(_action(l10n.close));
-      await _waitFor(
-        tester,
-        () => find.byType(SpeechNarrationDialog).evaluate().isEmpty,
-      );
+      await _runResultAction(tester, l10n.close);
+      expect(find.byType(SpeechNarrationDialog), findsNothing);
     },
   );
 
@@ -617,15 +594,59 @@ void _mockSaveChooser(
   addTearDown(() => messenger.setMockMethodCallHandler(chooser, null));
 }
 
-Future<void> _waitFor(WidgetTester tester, bool Function() ready) async {
-  await tester.pump();
-  for (var attempts = 0; attempts < 150 && !ready(); attempts++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+const _ioFixtureBudget = Duration(seconds: 3);
+
+Future<void> _runResultAction(WidgetTester tester, String label) async {
+  final callback = tester
+      .widget<BusyMarkDialogButton>(_action(label))
+      .onPressed;
+  expect(callback, isA<Future<void> Function()>(), reason: label);
+  // The button dispatches a void callback. Await the actual action so frames
+  // do not have to race native replies and publication or cleanup on disk.
+  await tester.runAsync(() async {
+    await (callback as Future<void> Function())().timeout(
+      _ioFixtureBudget,
+      onTimeout: () => fail('$label did not finish'),
     );
-    await tester.pump(const Duration(milliseconds: 20));
-  }
-  expect(ready(), isTrue);
+  });
+  await tester.pumpAndSettle();
+}
+
+Future<void> _beginReadAloud(
+  WidgetTester tester,
+  _ControlledSpeechService service,
+  AppLocalizations l10n,
+) async {
+  await tester.runAsync(() async {
+    await tester.tap(_action(l10n.audioPlay));
+    await service.requestStarted.future.timeout(
+      _ioFixtureBudget,
+      onTimeout: () => fail('Play did not start synthesis'),
+    );
+  });
+  await tester.pump();
+}
+
+Future<void> _completeReadAloud(
+  WidgetTester tester,
+  _ControlledSpeechService service,
+  _NativePlaybackFixture playback,
+  AppLocalizations l10n,
+  SpeechResult result,
+) async {
+  // Synthesis completion hands off to real temporary-file I/O. Share its
+  // real async zone and use the mocked native open signal as the barrier.
+  await tester.runAsync(() async {
+    service.completion.complete(result);
+    await playback.firstOpen.future.timeout(
+      _ioFixtureBudget,
+      onTimeout: () => fail('Native playback did not open: ${playback.calls}'),
+    );
+  });
+  await tester.pumpAndSettle();
+  expect(playback.opened, hasLength(1));
+  expect(_playbackButton(l10n.audioPause), findsOneWidget);
+  expect(_isEnabled(tester, l10n.speechSaveAudio), isTrue);
 }
 
 Future<SpeechResult> _startReadAloud(
@@ -635,18 +656,10 @@ Future<SpeechResult> _startReadAloud(
   AppLocalizations l10n,
 ) async {
   expect(service.requests, 0);
-  await tester.tap(_action(l10n.audioPlay));
-  await tester.pump();
+  await _beginReadAloud(tester, service, l10n);
   expect(service.requests, 1);
   final result = _result();
-  service.completion.complete(result);
-  await _waitFor(
-    tester,
-    () =>
-        playback.opened.length == 1 &&
-        _playbackButton(l10n.audioPause).evaluate().isNotEmpty &&
-        _isEnabled(tester, l10n.speechSaveAudio),
-  );
+  await _completeReadAloud(tester, service, playback, l10n, result);
   return result;
 }
 
@@ -661,6 +674,7 @@ class _NativePlaybackFixture {
           opened.add(File(arguments['path'] as String));
           _session = arguments['id'] as int;
           await emit('playing');
+          if (!firstOpen.isCompleted) firstOpen.complete();
         case 'play':
           await emit('playing');
         case 'pause':
@@ -677,6 +691,7 @@ class _NativePlaybackFixture {
   final TestDefaultBinaryMessenger _messenger;
   final calls = <String>[];
   final opened = <File>[];
+  final firstOpen = Completer<void>.sync();
   int? _session;
 
   Future<void> emit(String state) => _messenger.handlePlatformMessage(
@@ -772,7 +787,8 @@ SpeechResult _result() => SpeechResult(
 );
 
 class _ControlledSpeechService extends SpeechService {
-  final completion = Completer<SpeechResult>();
+  late final completion = Completer<SpeechResult>();
+  final requestStarted = Completer<void>.sync();
   List<SpeechSegment> segments = const [];
   AiCancellationToken? cancellation;
   void Function(int, int)? onProgress;
@@ -790,6 +806,7 @@ class _ControlledSpeechService extends SpeechService {
     this.segments = segments;
     cancellation = cancellationToken;
     this.onProgress = onProgress;
+    if (!requestStarted.isCompleted) requestStarted.complete();
     return completion.future;
   }
 }
