@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 
+import 'asset_limits.dart';
+
 class AssetInputService {
   AssetInputService({
     MethodChannel channel = const MethodChannel('com.busymark.app/asset_input'),
@@ -29,6 +31,22 @@ class AssetInputService {
   Future<Uint8List?> readClipboardImagePng() async {
     try {
       return await _channel.invokeMethod<Uint8List>('readClipboardImagePng');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<Uint8List?> readClipboardAudio() async {
+    try {
+      final bytes = await _channel.invokeMethod<Object?>('readClipboardAudio');
+      if (bytes is Uint8List &&
+          bytes.isNotEmpty &&
+          bytes.length <= maximumManagedAssetBytes) {
+        return bytes;
+      }
+      return null;
     } on MissingPluginException {
       return null;
     } on PlatformException {

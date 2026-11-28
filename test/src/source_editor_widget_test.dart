@@ -17,6 +17,7 @@ import 'package:busymark/src/assets/asset_input_service.dart';
 import 'package:busymark/src/clipboard/clipboard_insertion.dart';
 import 'package:busymark/src/clipboard/clipboard_models.dart';
 import 'package:busymark/src/core/diagnostic.dart';
+import 'package:busymark/src/core/save_destination.dart';
 import 'package:busymark/src/core/source_span.dart';
 import 'package:busymark/src/markdown/busymark_document.dart';
 import 'package:busymark/src/markdown/busymark_markdown_serializer.dart';
@@ -39,6 +40,8 @@ import 'package:busymark/src/markdown/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/platform/native_menu_service.dart';
 import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/speech/speech_pcm.dart';
+import 'package:busymark/src/speech/speech_provider.dart' show SpeechPcm;
 import 'package:busymark/src/spellcheck/spelling_coordinator.dart';
 import 'package:busymark/src/spellcheck/spelling_projection.dart';
 import 'package:busymark/src/workspace/document_buffer.dart';
@@ -9846,6 +9849,245 @@ void main() {
     },
   );
 
+  testWidgets('Source paste and drop reference the same selected recording', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('busymark-source-audio-');
+    addTearDown(() => root.delete(recursive: true));
+    final recording = File('${root.path}/recordings/Intro #?é.wav');
+    recording.parent.createSync();
+    final wave = encodeSpeechWave(SpeechPcm(Uint8List(1600), sampleRate: 8000));
+    recording.writeAsBytesSync(wave);
+    const channel = MethodChannel('busymark.test/source-audio-input');
+    final input = AssetInputService(channel: channel);
+    addTearDown(input.dispose);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'readClipboardImageFiles');
+      return [recording.path];
+    });
+    final clipboard = _SourceTestClipboard(
+      readData: RichClipboardData(
+        text: recording.uri.toString(),
+        generation: 5,
+      ),
+    );
+    final controller = await _pumpClipboardSourceEditor(
+      tester,
+      source: 'Target: ',
+      filePath: '${root.path}/target.md',
+      workspaceRoot: root.path,
+      clipboard: clipboard,
+      assetInputService: input,
+    );
+    controller.selection = const TextSelection.collapsed(offset: 8);
+    await tester.runAsync(
+      () => _pressControlKey(tester, LogicalKeyboardKey.keyV),
+    );
+    const markup =
+        '<audio controls preload="none" '
+        'src="recordings/Intro%20%23%3F%C3%A9.wav"></audio>';
+    await _pumpUntilRealIo(
+      tester,
+      () => controller.text == 'Target: $markup',
+      operation: 'Source paste selected native audio file',
+    );
+    expect(clipboard.reads, 2);
+
+    await tester.runAsync(
+      () => messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('assetFilesDropped', [recording.path]),
+        ),
+        null,
+      ),
+    );
+    await _pumpUntilRealIo(
+      tester,
+      () => controller.text == 'Target: $markup$markup',
+      operation: 'Source drop selected native audio file',
+    );
+    expect(
+      root.listSync(recursive: true).whereType<File>().map((f) => f.path),
+      [recording.path],
+    );
+    expect(recording.readAsBytesSync(), wave);
+
+    (String, int)? saveTarget;
+    final unsaved = await _pumpClipboardSourceEditor(
+      tester,
+      source: 'Unsaved',
+      // The workspace uses an empty parser path for an untitled document.
+      filePath: '',
+      clipboard: clipboard,
+      assetInputService: input,
+      onInsertUnsavedAudioFile: (path, offset) async {
+        saveTarget = (path, offset);
+        return false;
+      },
+    );
+    unsaved.selection = const TextSelection.collapsed(offset: 4);
+    await tester.runAsync(
+      () => _pressControlKey(tester, LogicalKeyboardKey.keyV),
+    );
+    await _pumpUntilRealIo(
+      tester,
+      () => saveTarget != null,
+      operation: 'Source unsaved file paste delegated to document Save As',
+    );
+    expect(saveTarget, (recording.path, 4));
+    expect(unsaved.text, 'Unsaved');
+  });
+
+  testWidgets(
+    'Source reuses captured audio paths and rebases transcript links',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync(
+        'busymark-source-audio-copy-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final origin = Directory('${root.path}/draft');
+      final target = Directory('${root.path}/published/deep');
+      origin.createSync();
+      target.createSync(recursive: true);
+      final wave = encodeSpeechWave(
+        SpeechPcm(Uint8List(1600), sampleRate: 8000),
+      );
+      File('${origin.path}/track one.wav').writeAsBytesSync(wave);
+      File('${origin.path}/alt.wav').writeAsBytesSync(wave);
+      File('${origin.path}/transcript.vtt').writeAsStringSync('WEBVTT');
+      const markup = '''<audio controls='false' aria-label='Introduction'>
+<source src='track%20one.wav?take=1&amp;mode=full#intro'>
+<source src=alt.wav>
+<a href='track%20one.wav#download'>Download</a>
+<a href='transcript.vtt?lang=en#cue'>Transcript</a></audio>''';
+      final clipboard = _SourceTestClipboard();
+      final copying = await _pumpClipboardSourceEditor(
+        tester,
+        source: markup,
+        filePath: '${origin.path}/original.md',
+        workspaceRoot: root.path,
+        clipboard: clipboard,
+      );
+      copying.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: markup.length,
+      );
+      await tester.runAsync(
+        () => _pressControlKey(tester, LogicalKeyboardKey.keyC),
+      );
+      await _pumpUntilRealIo(
+        tester,
+        () => clipboard.writes.isNotEmpty,
+        operation: 'Source copy complete authored audio',
+      );
+      final captured = clipboard.writes.single;
+      expect(captured.mediaComplete, isTrue);
+      expect(captured.mediaBytes, isNotEmpty);
+      clipboard.readData = RichClipboardData(
+        text: captured.text,
+        sourceText: captured.sourceText,
+        richFragment: captured.richFragment,
+        mediaComplete: captured.mediaComplete,
+        sessionOwned: true,
+      );
+      final pasting = await _pumpClipboardSourceEditor(
+        tester,
+        source: '',
+        filePath: '${target.path}/copy.md',
+        workspaceRoot: root.path,
+        clipboard: clipboard,
+      );
+      await tester.runAsync(
+        () => _pressControlKey(tester, LogicalKeyboardKey.keyV),
+      );
+      await _pumpUntilRealIo(
+        tester,
+        () => pasting.text.isNotEmpty,
+        operation: 'Source paste audio by reference without retained bytes',
+      );
+      expect(
+        pasting.text.trim(),
+        markup
+            .replaceAll('track%20one.wav', '../../draft/track%20one.wav')
+            .replaceFirst('alt.wav', '../../draft/alt.wav')
+            .replaceFirst('transcript.vtt', '../../draft/transcript.vtt'),
+      );
+      expect(target.listSync(recursive: true), isEmpty);
+      expect(origin.listSync().whereType<File>(), hasLength(3));
+    },
+  );
+
+  testWidgets('Source raw audio paste waits for an explicit save destination', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync(
+      'busymark-source-audio-raw-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final recording = File('${root.path}/recordings/Chosen by user.wav');
+    recording.parent.createSync();
+    final wave = encodeSpeechWave(SpeechPcm(Uint8List(1600), sampleRate: 8000));
+    const inputChannel = MethodChannel('busymark.test/source-raw-audio');
+    const chooser = MethodChannel('busymark/save_chooser');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final input = AssetInputService(channel: inputChannel);
+    addTearDown(input.dispose);
+    messenger.setMockMethodCallHandler(inputChannel, (call) async {
+      return switch (call.method) {
+        'readClipboardImageFiles' => <String>[],
+        'readClipboardImagePng' => null,
+        'readClipboardAudio' => wave,
+        _ => throw MissingPluginException(),
+      };
+    });
+    var requests = 0;
+    messenger.setMockMethodCallHandler(chooser, (call) async {
+      expect(call.method, 'save');
+      expect(call.arguments['suggestedName'], 'recording.wav');
+      return ++requests == 1
+          ? null
+          : SaveDestination.inspect(recording.path).chooserReview;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(chooser, null));
+    final controller = await _pumpClipboardSourceEditor(
+      tester,
+      source: 'Target',
+      clipboard: _SourceTestClipboard(
+        readData: const RichClipboardData(generation: 87),
+      ),
+      filePath: '${root.path}/target.md',
+      workspaceRoot: root.path,
+      assetInputService: input,
+    );
+    controller.selection = const TextSelection.collapsed(offset: 6);
+    await _pressControlKey(tester, LogicalKeyboardKey.keyV);
+    await tester.pump();
+    expect(requests, 1);
+    expect(controller.text, 'Target');
+    expect(root.listSync(recursive: true).whereType<File>(), isEmpty);
+
+    await tester.runAsync(
+      () => _pressControlKey(tester, LogicalKeyboardKey.keyV),
+    );
+    await _pumpUntilRealIo(
+      tester,
+      () => controller.text != 'Target',
+      operation: 'Source paste confirmed native audio save',
+    );
+    expect(requests, 2);
+    expect(
+      controller.text,
+      'Target<audio controls preload="none" src="recordings/Chosen%20by%20user.wav"></audio>',
+    );
+    expect(
+      root.listSync(recursive: true).whereType<File>().map((f) => f.path),
+      [recording.path],
+    );
+    expect(recording.readAsBytesSync(), wave);
+  });
+
   testWidgets('Source local image path retains imported bytes once', (
     tester,
   ) async {
@@ -10361,6 +10603,7 @@ Future<TextEditingController> _pumpClipboardSourceEditor(
   AssetInputService? assetInputService,
   AssetIngestionService assetIngestionService = const AssetIngestionService(),
   VoidCallback? onAssetSaveRequired,
+  Future<bool> Function(String path, int offset)? onInsertUnsavedAudioFile,
   bool readOnly = false,
   Key? editorKey,
   Future<LinkDestination?> Function()? onChooseLink,
@@ -10407,6 +10650,7 @@ Future<TextEditingController> _pumpClipboardSourceEditor(
               clipboardInsertionRegistry: registry,
               onClipboardCaptured: onCaptured,
               onAssetSaveRequired: onAssetSaveRequired,
+              onInsertUnsavedAudioFile: onInsertUnsavedAudioFile,
             ),
           ),
         ),

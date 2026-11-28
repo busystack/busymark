@@ -34,6 +34,7 @@ class AuthoredReference {
     this.moduleId,
     this.htmlQuote,
     this.isAudio = false,
+    this.withinAudio = false,
   });
   final String destination, label;
   final AuthoredReferenceKind kind;
@@ -42,6 +43,8 @@ class AuthoredReference {
   final String? origin, moduleId;
   final WritersideHtmlAttributeQuote? htmlQuote;
   final bool isAudio;
+  // Transcript links move with the element but never become audio assets.
+  final bool withinAudio;
 }
 
 ({int start, int end})? markdownDestinationRange(
@@ -239,6 +242,11 @@ List<AuthoredReference> markdownReferences({
         source: source,
         protectedSource: mask,
       )) {
+    final containingAudio = audioWithSpans.where((audio) {
+      final span = audio.sourceSpan!;
+      return html.hrefSpan.startOffset >= span.startOffset &&
+          html.hrefSpan.endOffset <= span.endOffset;
+    });
     result.add(
       AuthoredReference(
         destination: html.href,
@@ -253,12 +261,10 @@ List<AuthoredReference> markdownReferences({
               ),
         origin: html.origin,
         htmlQuote: html.quote,
-        isAudio: audioWithSpans.any((audio) {
-          final span = audio.sourceSpan!;
-          return html.hrefSpan.startOffset >= span.startOffset &&
-              html.hrefSpan.endOffset <= span.endOffset &&
-              audio.ownsFallbackReference(html.href);
-        }),
+        isAudio: containingAudio.any(
+          (audio) => audio.ownsFallbackReference(html.href),
+        ),
+        withinAudio: containingAudio.isNotEmpty,
       ),
     );
   }
@@ -277,6 +283,7 @@ List<AuthoredReference> markdownReferences({
         destinationSpan: media.span,
         htmlQuote: media.quote,
         isAudio: media.tag == 'audio' || media.tag == 'source',
+        withinAudio: media.tag == 'audio' || media.tag == 'source',
       ),
     );
   }

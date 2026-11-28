@@ -9126,12 +9126,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get audioUrl => 'ऑडियो का HTTPS यूआरएल';
 
   @override
-  String get audioDestination => 'दस्तावेज़ के सापेक्ष ऑडियो फ़ोल्डर';
-
-  @override
-  String get audioSaveFirst => 'ऑडियो फ़ाइल जोड़ने से पहले दस्तावेज़ सहेजें।';
-
-  @override
   String get audioStaleTarget =>
       'मूल दस्तावेज़ बदल गया है। ऑडियो नहीं डाला गया।';
 
@@ -9146,9 +9140,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get readAloud => 'बोलकर पढ़ें';
-
-  @override
-  String get generateAudio => 'ऑडियो बनाएँ';
 
   @override
   String get speechProvider => 'वाणी सेवा प्रदाता';
@@ -9365,11 +9356,14 @@ class AppLocalizationsHi extends AppLocalizations {
       'Writerside इंटरैक्टिव ऑडियो मार्कअप का समर्थन नहीं करता। रिकॉर्डिंग को संसाधन फ़ोल्डर में रखें और उसका संसाधन लिंक जोड़ें।';
 
   @override
-  String get audioLinkFile => 'इस कार्यक्षेत्र की किसी फ़ाइल का लिंक जोड़ें';
+  String get audioChooseFile => 'ऑडियो फ़ाइल चुनें';
 
   @override
-  String get audioCopyFile =>
-      'चुने हुए ऑडियो को दस्तावेज़ के संसाधनों में कॉपी करें';
+  String get audioNoteAttachment =>
+      'ऑडियो फ़ाइल नोट में संलग्नक के रूप में जोड़ी जाएगी।';
+
+  @override
+  String get audioFilePermission => 'इस ऑडियो फ़ाइल तक पहुँच की अनुमति दें';
 
   @override
   String get audioInvalidUrl =>

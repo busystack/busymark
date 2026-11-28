@@ -6,7 +6,6 @@ class SpeechPreferences {
     this.backend = SpeechBackend.espeak,
     this.providers = const {},
     this.narration = const NarrationRules(),
-    this.audioDirectory = '',
     this.outputName = '',
   });
 
@@ -31,7 +30,6 @@ class SpeechPreferences {
       narration: stored['narration'] is Map
           ? NarrationRules.fromJson(stored['narration'] as Map)
           : const NarrationRules(),
-      audioDirectory: string('audioDirectory'),
       outputName: string('outputName'),
     );
   }
@@ -39,7 +37,6 @@ class SpeechPreferences {
   final SpeechBackend backend;
   final Map<SpeechBackend, SpeechOptions> providers;
   final NarrationRules narration;
-  final String audioDirectory;
   final String outputName;
 
   SpeechOptions get options =>
@@ -49,7 +46,6 @@ class SpeechPreferences {
     SpeechBackend? backend,
     SpeechOptions? options,
     NarrationRules? narration,
-    String? audioDirectory,
     String? outputName,
   }) => SpeechPreferences(
     backend: backend ?? this.backend,
@@ -57,7 +53,6 @@ class SpeechPreferences {
         ? providers
         : Map.unmodifiable({...providers, options.backend: options}),
     narration: narration ?? this.narration,
-    audioDirectory: audioDirectory ?? this.audioDirectory,
     outputName: outputName ?? this.outputName,
   );
 
@@ -77,7 +72,6 @@ class SpeechPreferences {
         },
     },
     'narration': narration.toJson(),
-    'audioDirectory': audioDirectory,
     'outputName': outputName,
   };
 

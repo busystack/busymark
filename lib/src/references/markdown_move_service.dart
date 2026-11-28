@@ -10,6 +10,7 @@ import '../core/anchored_path_guard.dart';
 import '../core/atomic_file_writer.dart';
 import '../core/linux_file_identity.dart';
 import '../core/linux_atomic_file_api.dart';
+import '../markdown/audio_syntax.dart';
 import '../workspace/workspace_model.dart';
 import '../workspace/workspace_service.dart';
 import '../workspace/text_format_metadata.dart';
@@ -22,19 +23,138 @@ class MarkdownDestinationEdit {
   final String before, after;
 }
 
+String applyMarkdownDestinationEdits(
+  String source,
+  List<MarkdownDestinationEdit> edits,
+) {
+  for (final edit in edits.reversed) {
+    source = source.replaceRange(edit.start, edit.end, edit.after);
+  }
+  return source;
+}
+
+List<MarkdownDestinationEdit> audioReferenceRelocationEdits({
+  required String source,
+  required String sourcePath,
+  required String fromDirectory,
+  required String toDirectory,
+}) {
+  if (p.equals(fromDirectory, toDirectory) ||
+      !authoredAudioOpening.hasMatch(source)) {
+    return const [];
+  }
+  final edits = <MarkdownDestinationEdit>[];
+  for (final reference in markdownReferences(
+    identity: sourcePath,
+    source: source,
+  )) {
+    if (!reference.withinAudio || reference.destinationSpan == null) continue;
+    final target = _audioReferenceTarget(reference.destination, fromDirectory);
+    if (target == null) continue;
+    final edit = _relocateAudioReference(
+      source,
+      reference,
+      target,
+      toDirectory,
+    );
+    if (edit != null) edits.add(edit);
+  }
+  return edits..sort((left, right) => left.start.compareTo(right.start));
+}
+
+Future<Map<String, List<MarkdownDestinationEdit>>>
+planAudioReferenceRelocations({
+  required List<String> sources,
+  required String sourcePath,
+  required String fromDirectory,
+  required String toDirectory,
+}) => Isolate.run(
+  () => {
+    for (final source in sources)
+      source: audioReferenceRelocationEdits(
+        source: source,
+        sourcePath: sourcePath,
+        fromDirectory: fromDirectory,
+        toDirectory: toDirectory,
+      ),
+  },
+);
+
+// Compute the authored path without opening it or conferring file access.
+String? _audioReferenceTarget(String destination, String directory) {
+  final uri = Uri.tryParse(destination.trim());
+  if (uri == null || uri.hasScheme || uri.hasAuthority || uri.path.isEmpty) {
+    return null;
+  }
+  try {
+    final path = Uri.decodeComponent(uri.path);
+    if (p.isAbsolute(path) || path.contains('\u0000')) return null;
+    return p.normalize(p.join(directory, path));
+  } on FormatException {
+    return null;
+  }
+}
+
+final _audioAttributeDelimiters = RegExp(
+  r'[?#]|&#(?:[xX][0-9a-fA-F]+|[0-9]+);?|&(?:num|quest);',
+);
+
+// A '#' in an encoded path character like '&#32;' is not a URI delimiter.
+// A character reference for '?' or '#' is a delimiter and retains its spelling.
+int _authoredAudioPathEnd(String spelling) {
+  for (final match in _audioAttributeDelimiters.allMatches(spelling)) {
+    final token = match[0]!;
+    if (!token.startsWith('&#')) return match.start;
+    var number = token.substring(
+      2,
+      token.endsWith(';') ? token.length - 1 : null,
+    );
+    final hex = number.startsWith('x') || number.startsWith('X');
+    if (hex) number = number.substring(1);
+    final value = int.tryParse(number, radix: hex ? 16 : 10);
+    if (value == 0x3F || value == 0x23) return match.start;
+  }
+  return spelling.trimRight().length;
+}
+
+MarkdownDestinationEdit? _relocateAudioReference(
+  String source,
+  AuthoredReference reference,
+  String target,
+  String toDirectory,
+) {
+  final span = reference.destinationSpan!;
+  final before = source.substring(span.startOffset, span.endOffset);
+  final relative = p
+      .split(p.relative(target, from: toDirectory))
+      .map(Uri.encodeComponent)
+      .join('/');
+  final escaped = escapeAuthoredHtmlAttribute(
+    relative,
+    reference.htmlQuote!,
+    preserveUnquoted: true,
+  );
+  final leading = before.length - before.trimLeft().length;
+  final after =
+      before.substring(0, leading) +
+      escaped +
+      before.substring(_authoredAudioPathEnd(before));
+  if (after == before) return null;
+  return MarkdownDestinationEdit(
+    span.startOffset,
+    span.endOffset,
+    before,
+    after,
+  );
+}
+
 class MarkdownMoveFile {
   MarkdownMoveFile(this.path, this.load, List<MarkdownDestinationEdit> edits)
     : edits = List.unmodifiable(edits);
   final String path;
   final WorkspaceFileLoad load;
   final List<MarkdownDestinationEdit> edits;
-  String get result {
-    var text = load.text;
-    for (final edit in edits.reversed) {
-      text = text.replaceRange(edit.start, edit.end, edit.after);
-    }
-    return text;
-  }
+  String get result => applyMarkdownDestinationEdits(load.text, edits);
 }
 
 class MarkdownMovePlan {
@@ -156,6 +276,39 @@ class MarkdownMoveService {
       final edits = <int, MarkdownDestinationEdit>{};
       final movedSource = remap(path, source, destination);
       for (final ref in references) {
+        if (ref.withinAudio) {
+          final originalDirectory = p.dirname(path);
+          final movedDirectory = p.dirname(movedSource);
+          final target = _audioReferenceTarget(
+            ref.destination,
+            originalDirectory,
+          );
+          if (target == null || ref.destinationSpan == null) continue;
+          final inside = p.isWithin(workspace.rootPath, target);
+          final movedTarget = inside
+              ? remap(target, source, destination)
+              : target;
+          if (p.equals(originalDirectory, movedDirectory) &&
+              p.equals(target, movedTarget)) {
+            continue;
+          }
+          if (inside) {
+            await resolveAnchoredPath(
+              anchor,
+              target,
+              allowRoot: false,
+              allowMissingAncestors: true,
+            );
+          }
+          final edit = _relocateAudioReference(
+            text,
+            ref,
+            movedTarget,
+            movedDirectory,
+          );
+          if (edit != null) edits[edit.start] = edit;
+          continue;
+        }
         final uri = Uri.tryParse(ref.destination);
         final span = ref.destinationSpan;
         if (uri == null ||

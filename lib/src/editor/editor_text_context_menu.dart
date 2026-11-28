@@ -401,7 +401,6 @@ class _BusyMarkEditorTextMenuPresentation {
     for (final (id, icon) in [
       (BusyMarkCommandIds.insertAudio, BusyMarkGlyphs.audioFile),
       (BusyMarkCommandIds.readAloud, BusyMarkGlyphs.speaker),
-      (BusyMarkCommandIds.generateAudio, BusyMarkGlyphs.generateAudio),
     ]) {
       if (commands[id] case final command? when command.canExecute) {
         items.add(
@@ -409,6 +408,8 @@ class _BusyMarkEditorTextMenuPresentation {
             value: () => unawaited(commands.execute(id)),
             label: command.label(context),
             icon: icon,
+            shortcut: command.shortcut?.label,
+            gtkAccelerator: command.shortcut?.gtkAccelerator,
           ),
         );
       }

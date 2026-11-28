@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:busymark/src/assets/asset_ingestion_service.dart';
 import 'package:busymark/src/assets/audio_asset_format.dart';
+import 'package:busymark/src/assets/provider_asset_ingestion_service.dart';
 import 'package:busymark/src/editor/audio_authoring.dart';
 import 'package:busymark/src/markdown/busymark_document.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
@@ -17,80 +18,51 @@ void main() {
   final wave = encodeSpeechWave(SpeechPcm(Uint8List(4800), sampleRate: 24000));
 
   test(
-    'audio uses managed ownership, preserves Unicode and deduplicates',
+    'selected local recording retains its location and URI characters',
     () async {
-      final root = await Directory.systemTemp.createTemp('audio-assets-');
-      addTearDown(() => root.delete(recursive: true));
-      final source = File(p.join(root.path, 'notes.md'));
-      await source.writeAsString('Note');
-      final request = AssetIngestionRequest(
-        documentFilePath: source.path,
-        workspaceKind: AssetWorkspaceKind.standalone,
-        audioDir: 'Recordings',
-      );
-      const service = AssetIngestionService();
-      Future<IngestedAsset> ingest(String filename) => service.ingestAudioBytes(
-        bytes: wave,
-        suggestedFileName: filename,
-        request: request,
-        origin: AssetIngestionOrigin.audioPicker,
-      );
-      final first = await ingest('Récit (1) #é.wav');
-      final concurrent = await ingest('Récit (1) #é.wav');
-      expect(first.markdownPath, 'Recordings/Récit (1) #é.wav');
-      expect(first.mimeType, 'audio/wav');
-      expect(concurrent.absolutePath, isNot(first.absolutePath));
-      await service.rollback(concurrent);
-      expect(await File(concurrent.absolutePath).exists(), isFalse);
-
-      await service.commit(first);
-      final reused = await ingest('different.wav');
-      expect(reused.reusedExisting, isTrue);
-      expect(reused.absolutePath, first.absolutePath);
-      await service.rollback(reused);
-      expect(await File(first.absolutePath).readAsBytes(), wave);
-      final markup = audioReferenceMarkup(first.markdownPath, localPath: true);
-      final audio = parseAuthoredAudio(markup)!;
-      expect(
-        await resolveDocumentAudioPath(
-          audio.directSource!.destination,
-          documentPath: source.path,
-          rootPath: root.path,
-        ),
-        first.absolutePath,
-      );
-    },
-  );
-
-  test(
-    'audio publication owns the original bytes across the async write',
-    () async {
-      final root = await Directory.systemTemp.createTemp('audio-captured-');
+      final root = await Directory.systemTemp.createTemp('audio-reference-');
       addTearDown(() => root.delete(recursive: true));
       final document = await File(
-        p.join(root.path, 'doc.md'),
-      ).writeAsString('');
-      final request = AssetIngestionRequest(
-        documentFilePath: document.path,
-        workspaceKind: AssetWorkspaceKind.standalone,
+        p.join(root.path, 'notes.md'),
+      ).writeAsString('Note');
+      final folder = await Directory(
+        p.join(root.path, 'nested', 'recordings'),
+      ).create(recursive: true);
+      final file = await File(
+        p.join(folder.path, "Récit #1? & ' % (live).wav"),
+      ).writeAsBytes(wave);
+      final access = AudioFileAccess();
+      final reference = await access.referenceForFile(
+        selectedPath: file.path,
+        documentPath: document.path,
       );
-      const service = AssetIngestionService();
-      final callerBytes = Uint8List.fromList(wave);
-      final publication = service.ingestAudioBytes(
-        bytes: callerBytes,
-        suggestedFileName: 'recording.wav',
-        request: request,
-        origin: AssetIngestionOrigin.audioPicker,
+      expect(reference, p.relative(file.path, from: root.path));
+      final markup = audioReferenceMarkup(reference!, localPath: true);
+      expect(markup, contains('nested/recordings/R%C3%A9cit%20%231%3F%20%26'));
+      final destination = parseAuthoredAudio(markup)!.directSource!.destination;
+      expect(
+        await resolveDocumentAudioPath(
+          '$destination?clip=1#t=3',
+          documentPath: document.path,
+          rootPath: root.path,
+        ),
+        await file.resolveSymbolicLinks(),
       );
-      callerBytes.fillRange(0, callerBytes.length, 63);
-      final asset = await publication;
-      await service.commit(asset);
-      expect(await File(asset.absolutePath).readAsBytes(), wave);
+      expect(await file.readAsBytes(), wave);
+      expect(
+        await root
+            .list(recursive: true)
+            .where((entry) => entry is File)
+            .map((entry) => entry.path)
+            .toList(),
+        unorderedEquals([document.path, file.path]),
+      );
+      expect(AudioAssetFormat.identify([0, 9, 64, 5]), isNull);
     },
   );
 
   test(
-    'audio destination symlinks cannot create directories outside the root',
+    'only an explicit exact-file grant opens an external audio reference',
     () async {
       final root = await Directory.systemTemp.createTemp('audio-root-');
       final outside = await Directory.systemTemp.createTemp('audio-outside-');
@@ -98,24 +70,100 @@ void main() {
         await root.delete(recursive: true);
         await outside.delete(recursive: true);
       });
-      final source = File(p.join(root.path, 'test.md'));
-      await source.writeAsString('test');
-      await Link(p.join(root.path, 'outside')).create(outside.path);
+      final document = await File(
+        p.join(root.path, 'test.md'),
+      ).writeAsString('test');
+      final recording = await File(
+        p.join(outside.path, 'recording.wav'),
+      ).writeAsBytes(wave);
+      final second = await File(
+        p.join(outside.path, 'other.wav'),
+      ).writeAsBytes(wave);
+      final link = await Link(
+        p.join(root.path, 'hidden.wav'),
+      ).create(recording.path);
+      final access = AudioFileAccess();
+
+      Future<String?> resolve(String reference, [AudioFileAccess? authority]) =>
+          resolveDocumentAudioPath(
+            reference,
+            documentPath: document.path,
+            rootPath: root.path,
+            access: authority,
+          );
+
+      final relative = p.relative(recording.path, from: root.path);
+      final uri = encodeAudioReferencePath(relative);
+      expect(await resolve(uri), isNull);
+      expect(await resolve('hidden.wav'), isNull);
+      expect(
+        await access.referenceForFile(
+          selectedPath: second.path,
+          documentPath: document.path,
+          expectedPath: recording.path,
+        ),
+        isNull,
+      );
+      expect(
+        await access.referenceForFile(
+          selectedPath: recording.path,
+          documentPath: document.path,
+        ),
+        relative,
+      );
+      expect(await resolve(uri, access), recording.path);
+      expect(await resolve(uri, AudioFileAccess()), isNull);
+      expect(await resolve(p.basename(link.path), access), isNull);
+      await recording.delete();
+      await Link(recording.path).create(second.path);
+      expect(await resolve(uri, access), isNull);
+    },
+  );
+
+  test(
+    'audio attachment publication keeps captured bytes and provider ownership',
+    () async {
+      final captured = <Uint8List>[];
+      final cancelled = <String>[];
+      final service = ProviderAssetIngestionService(
+        publish: (bytes, filename) async {
+          expect(filename, 'Récit (1) #é.wav');
+          captured.add(bytes);
+          return const ManagedAssetPublication(
+            id: 'id',
+            reference: 'recording.wav',
+            cachedPath: '/cache/recording',
+          );
+        },
+        cancelPublication: (reference) async => cancelled.add(reference),
+      );
+      const request = AssetIngestionRequest(
+        documentFilePath: '',
+        workspaceKind: AssetWorkspaceKind.standalone,
+      );
+      final bytes = Uint8List.fromList(wave);
+      final pending = service.ingestAudioBytes(
+        bytes: bytes,
+        suggestedFileName: 'Récit (1) #é.wav',
+        request: request,
+        origin: AssetIngestionOrigin.audioPicker,
+      );
+      bytes.fillRange(0, bytes.length, 63);
+      final result = await pending;
+      expect(captured.single, wave);
+      expect(result.markdownPath, 'recording.wav');
+      expect(result.mimeType, 'audio/wav');
+      await service.rollback(result);
+      expect(cancelled, [result.markdownPath]);
       await expectLater(
         const AssetIngestionService().ingestAudioBytes(
           bytes: wave,
-          suggestedFileName: 'narration.wav',
-          request: AssetIngestionRequest(
-            documentFilePath: source.path,
-            workspaceKind: AssetWorkspaceKind.standalone,
-            audioDir: 'outside/nested',
-          ),
-          origin: AssetIngestionOrigin.speechGeneration,
+          suggestedFileName: 'recording.wav',
+          request: request,
+          origin: AssetIngestionOrigin.audioPicker,
         ),
         throwsA(isA<AssetIngestionException>()),
       );
-      expect(await Directory(p.join(outside.path, 'nested')).exists(), isFalse);
-      expect(AudioAssetFormat.identify([0, 9, 64, 5]), isNull);
     },
   );
 

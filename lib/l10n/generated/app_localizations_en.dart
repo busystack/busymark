@@ -9136,12 +9136,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get audioUrl => 'HTTPS audio URL';
 
   @override
-  String get audioDestination => 'Audio folder relative to the document';
-
-  @override
-  String get audioSaveFirst => 'Save the document before adding an audio file.';
-
-  @override
   String get audioStaleTarget =>
       'The original document changed. The audio was not inserted.';
 
@@ -9156,9 +9150,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get readAloud => 'Read aloud';
-
-  @override
-  String get generateAudio => 'Generate audio';
 
   @override
   String get speechProvider => 'Speech provider';
@@ -9374,11 +9365,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Writerside does not support interactive audio markup. Put the recording in the resources directory and add a resource link.';
 
   @override
-  String get audioLinkFile => 'Link to a file in this workspace';
+  String get audioChooseFile => 'Choose Audio File';
 
   @override
-  String get audioCopyFile =>
-      'Copy the selected audio into the document’s assets';
+  String get audioNoteAttachment =>
+      'The audio file will be added as a note attachment.';
+
+  @override
+  String get audioFilePermission => 'Allow access to this audio file';
 
   @override
   String get audioInvalidUrl => 'Enter a valid HTTPS URL without credentials.';

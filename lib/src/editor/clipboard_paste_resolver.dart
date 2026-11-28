@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../clipboard/clipboard_insertion.dart';
 import '../clipboard/clipboard_models.dart';
@@ -206,11 +207,14 @@ class BusyMarkClipboardPasteResolver {
               (uri.scheme.isEmpty || uri.scheme == 'busymark-attachment');
         });
         if (audioRequiresOwnership.isNotEmpty) {
+          final canReuseFile =
+              snapshot.sessionOwned && p.isAbsolute(nativeFragment.sourcePath);
           if (!snapshot.mediaComplete ||
               audioRequiresOwnership.any(
                 (reference) =>
                     !nativeFragment.mediaPaths.containsKey(reference) ||
-                    snapshot.mediaBytes[reference]?.isNotEmpty != true,
+                    (!canReuseFile &&
+                        snapshot.mediaBytes[reference]?.isNotEmpty != true),
               )) {
             return const BusyMarkPastePlan([]);
           }

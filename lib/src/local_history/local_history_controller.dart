@@ -1077,6 +1077,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     LocalHistoryBufferSnapshot source,
     String destinationPath, {
     required bool destinationExisted,
+    String? destinationText,
     TextFormatMetadata? destinationFormat,
     bool? recordSourceHistory,
     bool? recordDestinationHistory,
@@ -1122,7 +1123,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     final destination = LocalHistoryBufferSnapshot(
       bufferId: source.bufferId,
       displayName: p.basename(destinationPath),
-      text: source.text,
+      text: destinationText ?? source.text,
       format: destinationFormat ?? source.format,
       revision: source.revision,
       path: destinationPath,

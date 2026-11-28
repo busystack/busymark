@@ -9207,13 +9207,6 @@ class AppLocalizationsNl extends AppLocalizations {
   String get audioUrl => 'HTTPS-adres van de audio';
 
   @override
-  String get audioDestination => 'Audiomap ten opzichte van het document';
-
-  @override
-  String get audioSaveFirst =>
-      'Sla het document op voordat je een audiobestand toevoegt.';
-
-  @override
   String get audioStaleTarget =>
       'Het oorspronkelijke document is gewijzigd. De audio is niet ingevoegd.';
 
@@ -9228,9 +9221,6 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get readAloud => 'Voorlezen';
-
-  @override
-  String get generateAudio => 'Audio genereren';
 
   @override
   String get speechProvider => 'Spraaksyntheseprovider';
@@ -9451,11 +9441,14 @@ class AppLocalizationsNl extends AppLocalizations {
       'Writerside ondersteunt geen interactieve audiomarkering. Plaats de opname in de bronnenmap en voeg een koppeling naar de opname toe.';
 
   @override
-  String get audioLinkFile => 'Koppelen aan een bestand in deze werkruimte';
+  String get audioChooseFile => 'Audiobestand kiezen';
 
   @override
-  String get audioCopyFile =>
-      'Geselecteerde audio kopiëren naar de documentbronnen';
+  String get audioNoteAttachment =>
+      'Het audiobestand wordt als bijlage aan de notitie toegevoegd.';
+
+  @override
+  String get audioFilePermission => 'Toegang tot dit audiobestand toestaan';
 
   @override
   String get audioInvalidUrl =>

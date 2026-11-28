@@ -9133,12 +9133,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get audioUrl => 'Sesin HTTPS adresi';
 
   @override
-  String get audioDestination => 'Belgeye göre bağıl ses klasörü';
-
-  @override
-  String get audioSaveFirst => 'Ses dosyası eklemeden önce belgeyi kaydedin.';
-
-  @override
   String get audioStaleTarget => 'Özgün belge değişti. Ses eklenmedi.';
 
   @override
@@ -9152,9 +9146,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get readAloud => 'Sesli oku';
-
-  @override
-  String get generateAudio => 'Ses oluştur';
 
   @override
   String get speechProvider => 'Konuşma sağlayıcısı';
@@ -9371,10 +9362,13 @@ class AppLocalizationsTr extends AppLocalizations {
       'Writerside etkileşimli ses işaretlemesini desteklemez. Kaydı kaynaklar klasörüne yerleştirip kayda bir kaynak bağlantısı ekleyin.';
 
   @override
-  String get audioLinkFile => 'Bu çalışma alanındaki bir dosyaya bağlantı ver';
+  String get audioChooseFile => 'Ses dosyası seç';
 
   @override
-  String get audioCopyFile => 'Seçili sesi belge varlıklarına kopyala';
+  String get audioNoteAttachment => 'Ses dosyası nota ek olarak eklenecek.';
+
+  @override
+  String get audioFilePermission => 'Bu ses dosyasına erişime izin ver';
 
   @override
   String get audioInvalidUrl =>

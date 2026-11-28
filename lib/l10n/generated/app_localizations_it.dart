@@ -9208,13 +9208,6 @@ class AppLocalizationsIt extends AppLocalizations {
   String get audioUrl => 'URL HTTPS dell\'audio';
 
   @override
-  String get audioDestination => 'Cartella audio relativa al documento';
-
-  @override
-  String get audioSaveFirst =>
-      'Salva il documento prima di aggiungere un file audio.';
-
-  @override
   String get audioStaleTarget =>
       'Il documento originale è cambiato. L\'audio non è stato inserito.';
 
@@ -9229,9 +9222,6 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get readAloud => 'Leggi ad alta voce';
-
-  @override
-  String get generateAudio => 'Genera audio';
 
   @override
   String get speechProvider => 'Fornitore di sintesi vocale';
@@ -9452,11 +9442,14 @@ class AppLocalizationsIt extends AppLocalizations {
       'Writerside non supporta il markup audio interattivo. Inserisci la registrazione nella cartella delle risorse e aggiungi un collegamento alla risorsa.';
 
   @override
-  String get audioLinkFile => 'Collega un file in questo spazio di lavoro';
+  String get audioChooseFile => 'Scegli file audio';
 
   @override
-  String get audioCopyFile =>
-      'Copia l\'audio selezionato nelle risorse del documento';
+  String get audioNoteAttachment =>
+      'Il file audio verrà aggiunto come allegato alla nota.';
+
+  @override
+  String get audioFilePermission => 'Consenti l’accesso a questo file audio';
 
   @override
   String get audioInvalidUrl =>

@@ -46,6 +46,13 @@ or routed to a different provider. The WebSocket cancellation command names the
 precise out-of-band response. The local process supervisor terminates only its
 owned subprocess.
 
+Read Aloud holds the completed recording for playback, atomic WAV publication
+to a native save destination, and document insertion. A local insertion reuses
+the verified saved file or requests a save destination, then applies the markup
+only while the captured document and source revision are current. Nextcloud
+insertion publishes the result through the note attachment transaction. System
+speech uses the live transport for the same scope and exposes playback controls.
+
 The service meters each dispatched billable request. Terminal Realtime usage
 is retained when the response is incomplete, cancelled, or rejected by the
 transcript check. Interrupted requests without provider counters remain

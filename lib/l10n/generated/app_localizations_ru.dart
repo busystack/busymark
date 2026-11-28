@@ -9216,13 +9216,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get audioUrl => 'HTTPS-адрес аудио';
 
   @override
-  String get audioDestination => 'Папка аудио относительно документа';
-
-  @override
-  String get audioSaveFirst =>
-      'Сохраните документ перед добавлением аудиофайла.';
-
-  @override
   String get audioStaleTarget =>
       'Исходный документ изменился. Аудио не вставлено.';
 
@@ -9237,9 +9230,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get readAloud => 'Читать вслух';
-
-  @override
-  String get generateAudio => 'Создать аудио';
 
   @override
   String get speechProvider => 'Поставщик синтеза речи';
@@ -9457,10 +9447,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Writerside не поддерживает интерактивную разметку аудио. Поместите запись в папку ресурсов и добавьте ссылку на ресурс.';
 
   @override
-  String get audioLinkFile => 'Сослаться на файл в этом рабочем пространстве';
+  String get audioChooseFile => 'Выбрать аудиофайл';
 
   @override
-  String get audioCopyFile => 'Скопировать выбранное аудио в ресурсы документа';
+  String get audioNoteAttachment =>
+      'Аудиофайл будет добавлен к заметке как вложение.';
+
+  @override
+  String get audioFilePermission => 'Разрешить доступ к этому аудиофайлу';
 
   @override
   String get audioInvalidUrl =>

@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:characters/characters.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart' as xml;
@@ -52,7 +51,6 @@ class AssetIngestionRequest {
     this.workspaceRoot,
     this.writersideRoot,
     this.imagesDir = 'images',
-    this.audioDir = '',
   });
 
   final String documentFilePath;
@@ -60,7 +58,6 @@ class AssetIngestionRequest {
   final String? workspaceRoot;
   final String? writersideRoot;
   final String imagesDir;
-  final String audioDir;
 }
 
 class IngestedAsset {
@@ -222,24 +219,10 @@ class AssetIngestionService {
     required String suggestedFileName,
     required AssetIngestionRequest request,
     required AssetIngestionOrigin origin,
-  }) async {
-    _validateBytes(bytes, request: request);
-    final format = AudioAssetFormat.identify(bytes);
-    if (format == null) {
-      throw const AssetIngestionException(
-        'asset.invalid-audio-type',
-        'The file is not a supported audio container.',
-      );
-    }
-    return _publishBytes(
-      bytes: bytes,
-      suggestedFileName: suggestedFileName,
-      request: request,
-      origin: origin,
-      type: _DetectedAssetType(format.extension, format.mimeType),
-      audio: true,
-    );
-  }
+  }) async => throw const AssetIngestionException(
+    'asset.audio-provider-required',
+    'Audio attachment publication requires a document provider.',
+  );
 
   /// Restores media captured from a rich clipboard fragment.
   ///
@@ -303,11 +286,10 @@ class AssetIngestionService {
     required AssetIngestionRequest request,
     required AssetIngestionOrigin origin,
     required _DetectedAssetType type,
-    bool audio = false,
   }) async {
     final capturedBytes = Uint8List.fromList(bytes);
     final contentHash = await _hashAssetBytes(capturedBytes);
-    final destination = await _destinationDirectory(request, audio: audio);
+    final destination = await _destinationDirectory(request);
     final result = await _withDirectoryOperation(destination.path, () async {
       final pending = await _pendingPublications(destination);
       final existing = await _identicalAsset(
@@ -323,7 +305,7 @@ class AssetIngestionService {
         published = existing;
       } else {
         final name = p.basenameWithoutExtension(suggestedFileName);
-        final stem = audio ? _safeAudioStem(name) : _safeStem(name);
+        final stem = _safeStem(name);
         publicationId =
             '$pid-${DateTime.now().microsecondsSinceEpoch}-'
             '${_nextPublicationId++}';
@@ -437,10 +419,7 @@ class AssetIngestionService {
     );
   }
 
-  Future<Directory> _destinationDirectory(
-    AssetIngestionRequest request, {
-    required bool audio,
-  }) async {
+  Future<Directory> _destinationDirectory(AssetIngestionRequest request) async {
     final documentPath = p.normalize(p.absolute(request.documentFilePath));
     late final String allowedRootPath;
     late String destinationPath;
@@ -470,13 +449,6 @@ class AssetIngestionService {
         allowedRootPath = p.dirname(documentPath);
         destinationPath = p.join(allowedRootPath, 'images');
     }
-    if (audio) {
-      final folder = request.audioDir.trim();
-      final relative = folder.isEmpty
-          ? ''
-          : _safeRelativeDirectory(folder, audio: true);
-      destinationPath = p.join(p.dirname(documentPath), relative);
-    }
     final allowedRoot = Directory(allowedRootPath);
     if (!await allowedRoot.exists()) {
       throw const AssetIngestionException(
@@ -486,27 +458,6 @@ class AssetIngestionService {
     }
     final canonicalRoot = p.normalize(await allowedRoot.resolveSymbolicLinks());
     final destination = Directory(destinationPath);
-    if (audio) {
-      var ancestor = destination;
-      while (!await ancestor.exists()) {
-        if (await FileSystemEntity.type(ancestor.path, followLinks: false) !=
-            FileSystemEntityType.notFound) {
-          throw const AssetIngestionException(
-            'asset.destination-outside-workspace',
-            'The configured audio directory is not accessible.',
-          );
-        }
-        ancestor = ancestor.parent;
-      }
-      final canonicalAncestor = await ancestor.resolveSymbolicLinks();
-      if (!p.equals(canonicalRoot, canonicalAncestor) &&
-          !p.isWithin(canonicalRoot, canonicalAncestor)) {
-        throw const AssetIngestionException(
-          'asset.destination-outside-workspace',
-          'The configured audio directory resolves outside the project.',
-        );
-      }
-    }
     await destination.create(recursive: true);
     final canonicalDestination = p.normalize(
       await destination.resolveSymbolicLinks(),
@@ -521,22 +472,17 @@ class AssetIngestionService {
     return Directory(canonicalDestination);
   }
 
-  String _safeRelativeDirectory(String value, {bool audio = false}) {
+  String _safeRelativeDirectory(String value) {
     final normalized = p.normalize(value.trim());
     if (normalized.isEmpty ||
         normalized == '.' ||
         p.isAbsolute(normalized) ||
         normalized == '..' ||
         normalized.startsWith('..${p.separator}')) {
-      throw audio
-          ? const AssetIngestionException(
-              'asset.audio-dir-invalid',
-              'Use an audio folder relative to the document.',
-            )
-          : const AssetIngestionException(
-              'asset.images-dir-invalid',
-              'The configured Writerside images directory is invalid.',
-            );
+      throw const AssetIngestionException(
+        'asset.images-dir-invalid',
+        'The configured Writerside images directory is invalid.',
+      );
     }
     return normalized;
   }
@@ -740,15 +686,6 @@ class AssetIngestionService {
     } on FileSystemException {
       // A stale reservation is safer than making uncertain bytes reusable.
     }
-  }
-
-  String _safeAudioStem(String value) {
-    final name = value
-        .replaceAll(RegExp(r'[\x00-\x1f\x7f/\\:]+'), '-')
-        .trim()
-        .replaceFirst(RegExp(r'^\.+'), '');
-    if (name.isEmpty) return 'audio';
-    return name.characters.take(50).toString();
   }
 
   String _safeStem(String value) {

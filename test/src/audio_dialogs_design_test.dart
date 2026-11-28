@@ -57,7 +57,7 @@ void main() {
   );
 
   testWidgets(
-    'Insert Audio wraps localized choices and errors and restores focus',
+    'Insert Audio offers one file choice and a URL with shared errors and focus',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(520, 620));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -74,7 +74,7 @@ void main() {
       await tester.pump();
       Future<AudioInsertion?> open() => showBusyMarkModalDialog<AudioInsertion>(
         host,
-        builder: (_) => const InsertAudioDialog(canLinkFile: true),
+        builder: (_) => const InsertAudioDialog(),
       );
       final result = open();
       await tester.pumpAndSettle();
@@ -83,11 +83,9 @@ void main() {
       expect(find.byType(BusyMarkModalShortcutBoundary), findsOneWidget);
       expect(find.byType(BusyMarkDialogShell), findsOneWidget);
       expect(find.byType(BusyMarkGroupedList), findsNWidgets(2));
-      expect(find.byType(BusyMarkActionRow), findsNWidgets(2));
-      expect(
-        tester.getSize(find.text(labels.audioCopyFile)).height,
-        greaterThan(36),
-      );
+      expect(find.byType(BusyMarkActionRow), findsOneWidget);
+      expect(find.text(labels.audioChooseFile), findsOneWidget);
+      expect(find.text(labels.audioNoteAttachment), findsNothing);
       expect(
         tester
             .widget<BusyMarkDialogButton>(action(labels.insertAudio))
@@ -106,11 +104,16 @@ void main() {
       expect((await result)?.url, 'https://example.org/sound.ogg?v=1#t=3');
       expect(focus.hasFocus, isTrue);
 
-      final linked = open();
+      final selected = showBusyMarkModalDialog<AudioInsertion>(
+        host,
+        builder: (_) => const InsertAudioDialog(attachToNote: true),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text(labels.audioLinkFile));
+      expect(find.text(labels.audioNoteAttachment), findsOneWidget);
+      await tester.tap(find.text(labels.audioChooseFile));
       await tester.pumpAndSettle();
-      expect((await linked)?.link, isTrue);
+      expect(await selected, isNotNull);
+      expect((await selected)?.url, isNull);
     },
   );
 

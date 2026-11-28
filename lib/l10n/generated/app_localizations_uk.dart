@@ -9223,13 +9223,6 @@ class AppLocalizationsUk extends AppLocalizations {
   String get audioUrl => 'HTTPS-адреса аудіо';
 
   @override
-  String get audioDestination => 'Папка аудіо відносно документа';
-
-  @override
-  String get audioSaveFirst =>
-      'Збережіть документ, перш ніж додавати аудіофайл.';
-
-  @override
   String get audioStaleTarget =>
       'Початковий документ змінився. Аудіо не вставлено.';
 
@@ -9244,9 +9237,6 @@ class AppLocalizationsUk extends AppLocalizations {
 
   @override
   String get readAloud => 'Читати вголос';
-
-  @override
-  String get generateAudio => 'Створити аудіо';
 
   @override
   String get speechProvider => 'Постачальник синтезу мовлення';
@@ -9464,11 +9454,14 @@ class AppLocalizationsUk extends AppLocalizations {
       'Writerside не підтримує інтерактивну розмітку аудіо. Помістіть запис до папки ресурсів і додайте посилання на ресурс.';
 
   @override
-  String get audioLinkFile =>
-      'Створити посилання на файл у цьому робочому просторі';
+  String get audioChooseFile => 'Вибрати аудіофайл';
 
   @override
-  String get audioCopyFile => 'Скопіювати вибране аудіо до ресурсів документа';
+  String get audioNoteAttachment =>
+      'Аудіофайл буде додано до нотатки як вкладення.';
+
+  @override
+  String get audioFilePermission => 'Дозволити доступ до цього аудіофайлу';
 
   @override
   String get audioInvalidUrl =>

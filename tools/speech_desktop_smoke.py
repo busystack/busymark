@@ -3,6 +3,7 @@
 import argparse
 from html.parser import HTMLParser
 import hashlib
+import os
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -80,42 +81,98 @@ def verify_signal(path):
     return signal
 
 
-def open_operation(app, label):
-    if app.backend == 'x11' and label == 'Generate audio':
-        app.palette(label)
+def open_read_aloud(app, *, palette=False):
+    if palette:
+        app.palette('Read aloud')
     else:
-        app.menu(label)
-    app.accessibility('click', label, role='button')
+        app.accessibility('click', 'Main menu', role='button')
+        app.accessibility('wait', 'Read aloud', role='menu item')
+        app.accessibility('gone', 'Insert audio', role='menu item')
+        app.accessibility('gone', 'Generate audio', role='menu item')
+        app.accessibility('click', 'Read aloud', role='menu item')
+    app.accessibility('wait', 'Read aloud', role='panel')
+    app.accessibility('wait', 'Play', role='button')
+    app.accessibility('gone', 'Save audio', role='button')
+    app.accessibility('gone', 'Cancel synthesis', role='button')
+    if app.streams():
+        raise RuntimeError('Opening Read Aloud started playback without an explicit action')
+
+
+def open_save_chooser(app):
+    app.accessibility('click', 'Save audio', role='button')
+    app.accessibility('wait', 'Save audio', role='file chooser')
+
+
+def chooser_input(app, *arguments, **options):
+    # Keep keyboard input on the verified native chooser. Reactivating its
+    # parent window would move focus away from the filename field on X11.
+    environment = dict(os.environ)
+    if app.backend == 'wayland':
+        environment['DISPLAY'] = os.environ['BUSYMARK_INPUT_DISPLAY']
+        environment['XAUTHORITY'] = os.environ['BUSYMARK_INPUT_XAUTHORITY']
+    run('xdotool', *arguments, env=environment, **options)
+
+
+def choose_recording(app, destination):
+    open_save_chooser(app)
+    app.accessibility('focused', role='text')
+    chooser_input(app, 'key', '--clearmodifiers', 'ctrl+a')
+    chooser_input(app, 'type', '--clearmodifiers', '--delay', '20', '--file', '/dev/stdin',
+                  input=os.fsencode(destination))
+    chooser_input(app, 'key', 'Return')
+    app.accessibility('gone', 'Save audio', role='file chooser')
+    until(destination.is_file, 12, 'The selected WAV was not saved')
 
 
 def exercise(app, document, report):
-    open_operation(app, 'Generate audio')
+    original = document.read_bytes()
+    open_read_aloud(app, palette=app.backend == 'x11')
     app.accessibility('wait', {'espeak': 'eSpeak NG', 'piper': 'Piper'}[report['engine']])
+    app.accessibility('click', 'Play', role='button')
     app.accessibility('wait', 'Save audio', seconds=50)
-    if app.streams():
-        raise RuntimeError('Generate audio started playback without an explicit action')
-    app.accessibility('click', 'Play')
     until(app.playing, 8, 'Generated audio did not play')
     monitor = document.parent / 'monitor.wav'
     app.record(monitor, 2)
     report['generatedPlayback'] = verify_signal(monitor)
+
+    open_save_chooser(app)
+    chooser_input(app, 'key', 'Escape')
+    app.accessibility('gone', 'Save audio', role='file chooser')
+    app.accessibility('wait', 'Save audio', role='button')
+    if document.read_bytes() != original or set(document.parent.rglob('*.wav')) != {monitor}:
+        raise RuntimeError('Cancelling the save changed the document or published audio')
+    report['cancelledNativeSaveKeptResult'] = True
+
+    selected = document.parent / 'recordings' / 'chosen narration.wav'
+    selected.parent.mkdir()
+    choose_recording(app, selected)
+    report['explicitSave'] = verify_signal(selected)
+    if document.read_bytes() != original:
+        raise RuntimeError('Saving audio changed the document')
+
     app.accessibility('click', 'Insert audio', role='button')
     app.accessibility('gone', 'Save audio', seconds=20)
     if app.backend == 'wayland':
         app.menu('Save')
     else:
         app.key('ctrl+s')
-    attachment = until(lambda: installed_audio(document), 12, 'The generated attachment was not saved')
-    report['insertedAudio'] = verify_signal(attachment)
+    recording = until(lambda: installed_audio(document), 12, 'The inserted reference was not saved')
+    if recording != selected or set(document.parent.rglob('*.wav')) != {monitor, selected}:
+        raise RuntimeError('Inserting audio did not reuse just the explicitly saved recording')
+    report['reusedRecording'] = str(recording.relative_to(document.parent))
+    report['insertedAudio'] = verify_signal(recording)
+    if report['insertedAudio']['sha256'] != report['explicitSave']['sha256']:
+        raise RuntimeError('Inserting audio changed the selected recording')
     if report['insertedAudio']['sampleRate'] != 24000:
-        raise RuntimeError('The generated attachment does not use the shared WAV format')
+        raise RuntimeError('The recording does not use the shared WAV format')
     saved = document.read_text(encoding='utf-8')
     if NARRATION not in saved:
         raise RuntimeError('Audio insertion did not preserve its text equivalent')
     until(lambda: not app.streams(), 8, 'Inserting audio did not close its preview stream')
     if app.streams():
         raise RuntimeError('A stream remained before explicit narration')
-    open_operation(app, 'Read aloud')
+    open_read_aloud(app)
+    app.accessibility('click', 'Play', role='button')
     until(app.playing, 30, 'Narration never began playing')
     report['readAloudPlayed'] = True
     app.accessibility('click', 'Stop narration', role='button')
@@ -130,19 +187,20 @@ def exercise(app, document, report):
 
 def exercise_cancellation(app, document, report):
     source_before = document.read_bytes()
-    open_operation(app, 'Generate audio')
+    open_read_aloud(app, palette=app.backend == 'x11')
+    app.accessibility('click', 'Play', role='button')
     worker = until(lambda: observe_piper_worker(app), 15, 'No owned Piper synthesis worker was observed')
     app.accessibility('click', 'Cancel synthesis', role='button')
     app.accessibility('gone', 'Cancel synthesis', seconds=20)
-    app.accessibility('wait', 'Generate audio', role='button')
+    app.accessibility('wait', 'Play', role='button')
     until(lambda: process_state(worker['pid'], worker['identity'])['status'] in ('gone', 'reused'),
           8, 'Piper worker remained after synthesis cancellation')
     app.accessibility('gone', 'Save audio')
-    if app.streams() or document.read_bytes() != source_before or list(document.parent.glob('*.wav')):
+    if app.streams() or document.read_bytes() != source_before or list(document.parent.rglob('*.wav')):
         raise RuntimeError('Cancelled synthesis retained playback, modified the document or published audio')
     report['cancelledOwnedPiperWorker'] = worker
     app.accessibility('click', 'Close', role='button')
-    app.accessibility('gone', 'Generate audio')
+    app.accessibility('gone', 'Read aloud')
 
 
 def main():
@@ -157,6 +215,9 @@ def main():
         parser.error('The active synthesis cancellation fixture uses Piper')
     args.output.mkdir()
     root = args.output.resolve()
+    # Enter a readable location before the native GTK chooser opens. A test
+    # invocation can inherit /root after changing to its disposable user.
+    os.chdir(root)
     report = {'engine': args.engine, 'cancelSynthesis': args.cancel_synthesis, 'backend': args.backend}
     document = root / 'probe.md'
     text = '\n\n'.join([NARRATION] * 32) if args.cancel_synthesis else NARRATION

@@ -45,7 +45,6 @@ abstract final class BusyMarkGlyphs {
   static const IconData folderOpen = YaruIcons.folder_open;
   static const IconData font = YaruIcons.font;
   static const IconData fullScreen = YaruIcons.fullscreen;
-  static const IconData generateAudio = YaruIcons.music_note;
   static const IconData goTop = YaruIcons.go_top;
   static const IconData hardBreak = YaruIcons.go_down;
   static const IconData heading = YaruIcons.font;
@@ -143,7 +142,7 @@ abstract final class BusyMarkGlyphs {
     if (icon == appearance || icon == settings) {
       return 'preferences-system-symbolic';
     }
-    if (icon == audioFile || icon == generateAudio) {
+    if (icon == audioFile) {
       return 'audio-x-generic-symbolic';
     }
     if (icon == speaker) {

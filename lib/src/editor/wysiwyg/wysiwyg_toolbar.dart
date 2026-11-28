@@ -48,6 +48,7 @@ class BusyMarkWysiwygToolbar extends StatelessWidget {
     required this.onDisplayMathCommand,
     required this.onImageCommand,
     required this.onInlineImageCommand,
+    this.onAudioCommand,
     required this.onTableCommand,
     required this.onHtmlCommand,
     required this.onIndentCommand,
@@ -76,6 +77,7 @@ class BusyMarkWysiwygToolbar extends StatelessWidget {
   final VoidCallback? onDisplayMathCommand;
   final VoidCallback onImageCommand;
   final VoidCallback onInlineImageCommand;
+  final VoidCallback? onAudioCommand;
   final VoidCallback? onTableCommand;
   final VoidCallback? onHtmlCommand;
   final VoidCallback onIndentCommand;
@@ -95,6 +97,9 @@ class BusyMarkWysiwygToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final direction = Directionality.of(context);
+    final commands =
+        BusyMarkCommandRegistryScope.maybeOf(context) ??
+        BusyMarkCommandCatalog.metadata;
     return SingleChildScrollView(
       scrollDirection: axis,
       reverse: alignEnd,
@@ -362,11 +367,7 @@ class BusyMarkWysiwygToolbar extends StatelessWidget {
               context,
               tooltip: context.l10n.image,
               icon: BusyMarkGlyphs.image,
-              shortcut:
-                  (BusyMarkCommandRegistryScope.maybeOf(context) ??
-                          BusyMarkCommandCatalog.metadata)['editor.image']
-                      ?.shortcut
-                      ?.label,
+              shortcut: commands['editor.image']?.shortcut?.label,
               onPressed: _blockCommandEnabled(BusyWysiwygBlockCommand.image)
                   ? onImageCommand
                   : null,
@@ -374,22 +375,23 @@ class BusyMarkWysiwygToolbar extends StatelessWidget {
             _button(
               context,
               tooltip: context.l10n.inlineImage,
-              shortcut:
-                  (BusyMarkCommandRegistryScope.maybeOf(context) ??
-                          BusyMarkCommandCatalog.metadata)['editor.inlineImage']
-                      ?.shortcut
-                      ?.label,
+              shortcut: commands['editor.inlineImage']?.shortcut?.label,
               icon: BusyMarkGlyphs.inlineImage,
               onPressed: inlineCommandsEnabled ? onInlineImageCommand : null,
             ),
             _button(
               context,
-              tooltip: context.l10n.table,
+              key: const ValueKey('wysiwyg-insert-audio'),
+              tooltip: context.l10n.insertAudio,
+              icon: BusyMarkGlyphs.audioFile,
               shortcut:
-                  (BusyMarkCommandRegistryScope.maybeOf(context) ??
-                          BusyMarkCommandCatalog.metadata)['editor.table']
-                      ?.shortcut
-                      ?.label,
+                  commands[BusyMarkCommandIds.insertAudio]?.shortcut?.label,
+              onPressed: onAudioCommand,
+            ),
+            _button(
+              context,
+              tooltip: context.l10n.table,
+              shortcut: commands['editor.table']?.shortcut?.label,
               icon: BusyMarkGlyphs.table,
               onPressed: onTableCommand,
             ),

@@ -8750,12 +8750,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audioUrl => 'HTTPS 音频网址';
 
   @override
-  String get audioDestination => '相对于文档的音频文件夹';
-
-  @override
-  String get audioSaveFirst => '请先保存文档，再添加音频文件。';
-
-  @override
   String get audioStaleTarget => '原文档已更改，未插入音频。';
 
   @override
@@ -8769,9 +8763,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readAloud => '朗读';
-
-  @override
-  String get generateAudio => '生成音频';
 
   @override
   String get speechProvider => '语音服务提供商';
@@ -8982,10 +8973,13 @@ class AppLocalizationsZh extends AppLocalizations {
       'Writerside 不支持交互式音频标记。请将录音放入资源目录并添加资源链接。';
 
   @override
-  String get audioLinkFile => '链接到此工作区中的文件';
+  String get audioChooseFile => '选择音频文件';
 
   @override
-  String get audioCopyFile => '将选中的音频复制到文档的资源目录';
+  String get audioNoteAttachment => '音频文件将作为笔记附件添加。';
+
+  @override
+  String get audioFilePermission => '允许访问此音频文件';
 
   @override
   String get audioInvalidUrl => '请输入不含凭据的有效 HTTPS 网址。';
@@ -17777,12 +17771,6 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get audioUrl => 'HTTPS 音频网址';
 
   @override
-  String get audioDestination => '相对于文档的音频文件夹';
-
-  @override
-  String get audioSaveFirst => '请先保存文档，再添加音频文件。';
-
-  @override
   String get audioStaleTarget => '原文档已更改，未插入音频。';
 
   @override
@@ -17796,9 +17784,6 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get readAloud => '朗读';
-
-  @override
-  String get generateAudio => '生成音频';
 
   @override
   String get speechProvider => '语音服务提供商';
@@ -18009,10 +17994,13 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
       'Writerside 不支持交互式音频标记。请将录音放入资源目录并添加资源链接。';
 
   @override
-  String get audioLinkFile => '链接到此工作区中的文件';
+  String get audioChooseFile => '选择音频文件';
 
   @override
-  String get audioCopyFile => '将选中的音频复制到文档的资源目录';
+  String get audioNoteAttachment => '音频文件将作为笔记附件添加。';
+
+  @override
+  String get audioFilePermission => '允许访问此音频文件';
 
   @override
   String get audioInvalidUrl => '请输入不含凭据的有效 HTTPS 网址。';

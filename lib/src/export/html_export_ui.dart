@@ -10,6 +10,7 @@ import 'export_options_editor.dart';
 import '../app/busymark_design.dart';
 import '../app/busymark_dialogs.dart';
 import '../app/localization.dart';
+import '../editor/audio_authoring.dart';
 import '../math/math_providers.dart';
 import '../markdown/markdown_model.dart';
 import '../visualization/visualization_providers.dart';
@@ -102,6 +103,7 @@ Future<void> exportWorkspaceToHtml(
   if (authorization == null || !context.mounted) return;
   final destination = authorization.path;
   final overwrite = authorization.replacesExisting;
+  final buffer = snapshot.activeBuffer;
   final request = MarkdownHtmlExportRequest(
     source: snapshot.activeText,
     media: media,
@@ -112,6 +114,9 @@ Future<void> exportWorkspaceToHtml(
     authorization: authorization,
     options: options,
     mode: workspace.markdown?.mode ?? MarkdownMode.commonMark,
+    selectedAudioFiles: buffer == null || remoteRef != null
+        ? const {}
+        : audioFileAccessFor(buffer.opening).selectedFiles,
   );
   final selected = instance;
   final token = HtmlExportCancellationToken();

@@ -363,7 +363,6 @@ Private code.
       aiProviderPreference: AiProviderPreference.ollamaLocal,
       speech: const SpeechPreferences(
         backend: SpeechBackend.espeak,
-        audioDirectory: 'recitals',
         outputName: 'French example.wav',
         providers: {
           SpeechBackend.espeak: SpeechOptions(
@@ -375,14 +374,17 @@ Private code.
         narration: NarrationRules(footnotes: true, inlineCode: false),
       ),
     );
-    final restored = AppSettings.fromJson(original.toJson());
+    final json = original.toJson();
+    final legacySpeech = Map<String, Object?>.from(original.speech.toJson())
+      ..['audioDirectory'] = 'recitals';
+    final restored = AppSettings.fromJson({...json, 'speech': legacySpeech});
     expect(restored.aiProviderPreference, AiProviderPreference.ollamaLocal);
     expect(restored.speech.options.voice, 'fr');
     expect(restored.speech.options.speed, 0.9);
     expect(restored.speech.options.pitch, 40);
     expect(restored.speech.narration.footnotes, true);
     expect(restored.speech.narration.inlineCode, false);
-    expect(restored.speech.audioDirectory, 'recitals');
+    expect(restored.speech.toJson(), isNot(contains('audioDirectory')));
     expect(restored.speech.outputName, 'French example.wav');
     expect(AppSettings.fromJson({}).speech.backend, SpeechBackend.espeak);
   });

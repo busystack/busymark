@@ -27,6 +27,8 @@ import '../../ai/ai_models.dart';
 import '../../assets/asset_ingestion_service.dart';
 import '../../assets/audio_asset_format.dart';
 import '../audio_authoring.dart';
+import '../audio_dialogs.dart';
+import '../document_audio_view.dart';
 import '../../assets/asset_input_service.dart';
 import '../../clipboard/clipboard_insertion.dart';
 import '../../clipboard/clipboard_models.dart';
@@ -129,7 +131,8 @@ class BusyMarkWysiwygEditor extends StatefulWidget {
     this.workspaceRoot,
     this.writersideRoot,
     this.imagesDir = 'images',
-    this.audioDirectory = '',
+    this.onAudioCommand,
+    this.onInsertUnsavedAudioFile,
     this.assetWorkspaceKind,
     this.assetIngestionService = const AssetIngestionService(),
     this.assetInputService,
@@ -194,7 +197,9 @@ class BusyMarkWysiwygEditor extends StatefulWidget {
   final String? workspaceRoot;
   final String? writersideRoot;
   final String imagesDir;
-  final String audioDirectory;
+  final VoidCallback? onAudioCommand;
+  final Future<bool> Function(String path, int offset)?
+  onInsertUnsavedAudioFile;
   final AssetWorkspaceKind? assetWorkspaceKind;
   final AssetIngestionService assetIngestionService;
   final AssetInputService? assetInputService;
@@ -1237,6 +1242,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
                           _applyAsyncToolbarCommand(_applyImageCommand),
                       onInlineImageCommand: () =>
                           _applyAsyncToolbarCommand(_applyInlineImageCommand),
+                      onAudioCommand: _supportsAudio
+                          ? widget.onAudioCommand
+                          : null,
                       onTableCommand: _documentController.document.isXmlTopic
                           ? null
                           : () => _applyAsyncToolbarCommand(_applyTableCommand),
@@ -6398,13 +6406,18 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       final files = await input.readClipboardImageFiles();
       Uint8List? png;
       if (files.isEmpty) png = await input.readClipboardImagePng();
+      final audio = files.isEmpty && png == null && _supportsAudio
+          ? await input.readClipboardAudio()
+          : null;
       final second = await _clipboard.read();
       if (!_isClipboardTargetCurrent(target)) {
         return BusyMarkEditorTextPasteAvailability.unavailable;
       }
       normal =
           first.sameExternalIdentity(second) &&
-          (files.isNotEmpty || (png != null && png.isNotEmpty));
+          (files.isNotEmpty ||
+              (png != null && png.isNotEmpty) ||
+              (audio != null && AudioAssetFormat.identify(audio) != null));
     }
     return BusyMarkEditorTextPasteAvailability(
       normal: normal,
@@ -6427,17 +6440,22 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       return true;
     }
     final audio = candidate.fragment.audioReferences;
+    if (audio.isNotEmpty && !_supportsAudio) return false;
+    final canReuseAudio =
+        snapshot.sessionOwned && p.isAbsolute(candidate.fragment.sourcePath);
     return snapshot.mediaComplete &&
         candidate.fragment.mediaPaths.entries.every((entry) {
           final bytes = snapshot.mediaBytes[entry.key];
-          if (bytes == null) return false;
           final service = widget.assetIngestionService;
-          return audio.contains(entry.key)
-              ? service.canIngestAudioBytes(bytes)
-              : service.canIngestMediaBytes(
-                  bytes: bytes,
-                  suggestedFileName: p.basename(entry.value),
-                );
+          if (audio.contains(entry.key)) {
+            return (canReuseAudio && p.isAbsolute(entry.value)) ||
+                (bytes != null && service.canIngestAudioBytes(bytes));
+          }
+          return bytes != null &&
+              service.canIngestMediaBytes(
+                bytes: bytes,
+                suggestedFileName: p.basename(entry.value),
+              );
         });
   }
 
@@ -6463,6 +6481,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       }
       if (candidate is BusyMarkStructuredPasteCandidate) {
         final decoded = candidate.fragment;
+        final service = widget.assetIngestionService;
+        if (decoded.audioReferences.isNotEmpty && !_supportsAudio) continue;
         var fragment = decoded.rebase(_documentController.document.filePath);
         var assets = const <IngestedAsset>[];
         if (decoded.mediaPaths.isNotEmpty) {
@@ -6471,6 +6491,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             decoded,
             snapshot,
             target,
+            service,
           );
           if (prepared == null) {
             if (!_isClipboardTargetCurrent(target)) {
@@ -6482,7 +6503,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           assets = prepared.assets;
         }
         if (!_isClipboardTargetCurrent(target)) {
-          await _deleteUncommittedClipboardAssets(assets);
+          await service.rollbackAll(assets);
           return (result: ClipboardPasteResult.staleTarget, capture: null);
         }
         final inserted = _pasteStyledClipboardIntoActiveBlock(
@@ -6492,10 +6513,10 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           fragment: fragment,
         );
         if (inserted) {
-          await _finalizeInsertedClipboardAssets(assets);
+          await _finalizeInsertedClipboardAssets(assets, service: service);
           return (result: ClipboardPasteResult.inserted, capture: null);
         }
-        await _deleteUncommittedClipboardAssets(assets);
+        await service.rollbackAll(assets);
         continue;
       }
       if (candidate is BusyMarkImagePasteCandidate) {
@@ -6529,6 +6550,13 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       if (text == null) continue;
       if (mode == BusyMarkPasteMode.normal &&
           candidate is BusyMarkPlainTextPasteCandidate) {
+        if (_supportsAudio &&
+            systemIdentity != null &&
+            !snapshot.sessionOwned &&
+            hasClipboardAudioFileHint(text)) {
+          final native = await _pasteNativeAudioFile(target, systemIdentity);
+          if (native != null) return (result: native, capture: null);
+        }
         final filePath = busyMarkLocalImagePathFromClipboardText(text);
         if (filePath != null) {
           final image = await _ingestExternalImageFile(
@@ -6577,6 +6605,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     final files = await assetInput.readClipboardImageFiles();
     Uint8List? png;
     if (files.isEmpty) png = await assetInput.readClipboardImagePng();
+    final audio = files.isEmpty && png == null && _supportsAudio
+        ? await assetInput.readClipboardAudio()
+        : null;
     final second = await _clipboard.read();
     if (!_isClipboardTargetCurrent(target) ||
         !first.sameExternalIdentity(second)) {
@@ -6601,6 +6632,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             : null,
       );
     }
+    if (audio != null && AudioAssetFormat.identify(audio) != null) {
+      return (result: await _pasteAudioBytes(audio, target), capture: null);
+    }
     if (png == null || png.isEmpty) {
       return (result: ClipboardPasteResult.unsupported, capture: null);
     }
@@ -6622,6 +6656,81 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             )
           : null,
     );
+  }
+
+  Future<ClipboardPasteResult?> _pasteNativeAudioFile(
+    _ClipboardTarget target,
+    RichClipboardData first,
+  ) async {
+    final input = widget.assetInputService ?? busyMarkAssetInputService;
+    final files = await input.readClipboardImageFiles();
+    if (files.isEmpty) return null;
+    final second = await _clipboard.read();
+    if (!_isClipboardTargetCurrent(target) ||
+        !first.sameExternalIdentity(second)) {
+      return ClipboardPasteResult.staleTarget;
+    }
+    final path = files.first;
+    try {
+      if (await AudioAssetFormat.inspect(File(path)) == null) return null;
+    } on FileSystemException {
+      return null;
+    }
+    return (await _ingestExternalImageFile(
+      path,
+      AssetIngestionOrigin.clipboardImageFile,
+      clipboardTarget: target,
+    )).result;
+  }
+
+  Future<ClipboardPasteResult> _pasteAudioBytes(
+    Uint8List bytes,
+    _ClipboardTarget target,
+  ) async {
+    try {
+      if (DocumentMediaScope.of(context) != null) {
+        final service = widget.assetIngestionService;
+        final asset = await service.ingestAudioBytes(
+          bytes: bytes,
+          suggestedFileName: 'recording',
+          request: _assetIngestionRequest,
+          origin: AssetIngestionOrigin.clipboardImageFile,
+        );
+        if (_isClipboardTargetCurrent(target) &&
+            _insertAudioClipboardMarkup(
+              audioReferenceMarkup(asset.markdownPath),
+            )) {
+          await _finalizeInsertedClipboardAssets([asset], service: service);
+          if (mounted) {
+            BusyMarkToastOverlay.maybeShow(
+              context,
+              message: context.l10n.audioNoteAttachment,
+            );
+          }
+          return ClipboardPasteResult.inserted;
+        }
+        await service.rollback(asset);
+        return ClipboardPasteResult.staleTarget;
+      }
+      final saved = await saveClipboardAudioBytes(
+        context,
+        bytes: bytes,
+        fileName: 'recording',
+        isCurrent: () => _isClipboardTargetCurrent(target),
+      );
+      if (saved == null) return ClipboardPasteResult.cancelled;
+      return (await _ingestExternalImageFile(
+        saved,
+        AssetIngestionOrigin.clipboardImageFile,
+        clipboardTarget: target,
+      )).result;
+    } on IOException {
+      _reportAudioCannotResolve();
+      return ClipboardPasteResult.unsupported;
+    } on AssetIngestionException catch (error) {
+      if (mounted) BusyMarkToastOverlay.show(context, message: error.message);
+      return ClipboardPasteResult.unsupported;
+    }
   }
 
   bool _pasteStyledClipboardIntoActiveBlock(
@@ -7288,8 +7397,10 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     workspaceRoot: widget.workspaceRoot,
     writersideRoot: widget.writersideRoot,
     imagesDir: widget.imagesDir,
-    audioDir: widget.audioDirectory,
   );
+
+  bool get _supportsAudio =>
+      !_clipboardReadOnly && !_documentController.document.isWriterside;
 
   void _listenForDroppedAssets() {
     final input = widget.assetInputService ?? busyMarkAssetInputService;
@@ -7316,12 +7427,50 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }) async {
     try {
       final captured = clipboardTarget ?? _captureClipboardTarget();
-      final localMedia = DocumentMediaScope.of(context) == null;
-      if (!_documentController.document.isXmlTopic &&
-          widget.writersideRoot == null &&
+      final media = DocumentMediaScope.of(context);
+      if (_supportsAudio &&
           await AudioAssetFormat.inspect(File(sourcePath)) != null) {
-        if (!_isClipboardTargetCurrent(captured)) {
+        if (!mounted || !_isClipboardTargetCurrent(captured)) {
           return (result: ClipboardPasteResult.staleTarget, bytes: null);
+        }
+        if (media == null) {
+          final document = _documentController.document.filePath;
+          if (document.isEmpty) {
+            final offset = narrationSelection()?.selectionEnd ?? 0;
+            final inserted =
+                await widget.onInsertUnsavedAudioFile?.call(
+                  sourcePath,
+                  offset,
+                ) ??
+                false;
+            return (
+              result: inserted
+                  ? ClipboardPasteResult.inserted
+                  : ClipboardPasteResult.cancelled,
+              bytes: null,
+            );
+          }
+          final access =
+              DocumentAudioScope.fileAccessOf(context) ?? AudioFileAccess();
+          final reference = await access.referenceForFile(
+            selectedPath: sourcePath,
+            documentPath: document,
+          );
+          if (!_isClipboardTargetCurrent(captured)) {
+            return (result: ClipboardPasteResult.staleTarget, bytes: null);
+          }
+          final inserted =
+              reference != null &&
+              _insertAudioClipboardMarkup(
+                audioReferenceMarkup(reference, localPath: true),
+              );
+          if (reference == null) _reportAudioCannotResolve();
+          return (
+            result: inserted
+                ? ClipboardPasteResult.inserted
+                : ClipboardPasteResult.unsupported,
+            bytes: null,
+          );
         }
         final service = widget.assetIngestionService;
         final asset = await service.ingestAudioFile(
@@ -7333,30 +7482,17 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           await service.rollback(asset);
           return (result: ClipboardPasteResult.staleTarget, bytes: null);
         }
-        final markup = audioReferenceMarkup(
-          asset.markdownPath,
-          localPath: localMedia,
+        final inserted = _insertAudioClipboardMarkup(
+          audioReferenceMarkup(asset.markdownPath),
         );
-        final parsed = const MarkdownParser().parse(
-          filePath: _documentController.document.filePath,
-          source: markup,
-          mode: _documentController.document.mode,
-          validateLocalReferences: false,
-        );
-        final block = parsed.busyDocument.blocks.singleOrNull;
-        final inserted =
-            block != null &&
-            _pasteStyledClipboardIntoActiveBlock([
-              BusyWysiwygStyledBlock(
-                kind: block.kind,
-                text: block.plainText,
-                ranges: const [],
-                attributes: block.attributes,
-                completeBlock: block,
-              ),
-            ], markup);
         if (inserted) {
-          await _finalizeInsertedClipboardAssets([asset]);
+          await _finalizeInsertedClipboardAssets([asset], service: service);
+          if (mounted) {
+            BusyMarkToastOverlay.maybeShow(
+              context,
+              message: context.l10n.audioNoteAttachment,
+            );
+          }
         } else {
           await service.rollback(asset);
         }
@@ -7415,6 +7551,38 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             ? ClipboardPasteResult.staleTarget
             : ClipboardPasteResult.unsupported,
         bytes: null,
+      );
+    }
+  }
+
+  bool _insertAudioClipboardMarkup(String markup) {
+    final block = const MarkdownParser()
+        .parse(
+          filePath: _documentController.document.filePath,
+          source: markup,
+          mode: _documentController.document.mode,
+          validateLocalReferences: false,
+        )
+        .busyDocument
+        .blocks
+        .singleOrNull;
+    return block != null &&
+        _pasteStyledClipboardIntoActiveBlock([
+          BusyWysiwygStyledBlock(
+            kind: block.kind,
+            text: block.plainText,
+            ranges: const [],
+            attributes: block.attributes,
+            completeBlock: block,
+          ),
+        ], markup);
+  }
+
+  void _reportAudioCannotResolve() {
+    if (mounted) {
+      BusyMarkToastOverlay.maybeShow(
+        context,
+        message: context.l10n.audioCannotResolve,
       );
     }
   }
@@ -7535,10 +7703,11 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }
 
   Future<void> _finalizeInsertedClipboardAssets(
-    Iterable<IngestedAsset> assets,
-  ) async {
+    Iterable<IngestedAsset> assets, {
+    required AssetIngestionService service,
+  }) async {
     try {
-      await widget.assetIngestionService.commitAll(assets);
+      await service.commitAll(assets);
     } on Object catch (error) {
       // The document already references these paths. Leave any failed pending
       // record in place so the bytes remain protected from reuse or rollback.
@@ -9299,18 +9468,26 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     WysiwygClipboardFragment fragment,
     BusyMarkClipboardSnapshot snapshot,
     _ClipboardTarget target,
+    AssetIngestionService service,
   ) async {
     final destinations = <String, String>{};
     final publishedAudio = <String, String>{};
     final assets = <IngestedAsset>[];
     final audio = fragment.audioReferences;
+    final media = DocumentMediaScope.of(context);
+    final access =
+        DocumentAudioScope.fileAccessOf(context) ?? AudioFileAccess();
+    final document = _documentController.document.filePath;
+    final request = _assetIngestionRequest;
+    final trustedPaths =
+        snapshot.sessionOwned && p.isAbsolute(fragment.sourcePath);
     try {
       for (final entry in fragment.mediaPaths.entries) {
-        final bytes = snapshot.mediaBytes[entry.key];
-        if (bytes == null || bytes.isEmpty) {
-          await _deleteUncommittedClipboardAssets(assets);
+        if (!mounted || !_isClipboardTargetCurrent(target)) {
+          await service.rollbackAll(assets);
           return null;
         }
+        final bytes = snapshot.mediaBytes[entry.key];
         final resource = audio.contains(entry.key)
             ? busyMarkAudioResourcePath(entry.key)
             : null;
@@ -9318,29 +9495,57 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           destinations[entry.key] = reference;
           continue;
         }
-        final ingest = resource != null
-            ? widget.assetIngestionService.ingestAudioBytes
-            : widget.assetIngestionService.ingestMediaBytes;
-        final asset = await ingest(
-          bytes: bytes,
-          suggestedFileName: p.basename(entry.value),
-          request: _assetIngestionRequest,
-          origin: AssetIngestionOrigin.clipboardImageFile,
-        );
+        final source = trustedPaths && p.isAbsolute(entry.value)
+            ? entry.value
+            : null;
+        if (resource != null && media == null) {
+          final reference = await prepareClipboardAudioReference(
+            context,
+            access: access,
+            documentPath: document,
+            sourcePath: source,
+            fileName: p.basename(entry.value),
+            bytes: bytes,
+            isCurrent: () => _isClipboardTargetCurrent(target),
+          );
+          if (reference == null) {
+            await service.rollbackAll(assets);
+            return null;
+          }
+          destinations[entry.key] = publishedAudio[resource] = reference;
+          continue;
+        }
+        final IngestedAsset asset;
+        if (resource != null && bytes == null && source != null) {
+          final canonical = await File(source).resolveSymbolicLinks();
+          if (!p.equals(canonical, source) ||
+              !_isClipboardTargetCurrent(target)) {
+            await service.rollbackAll(assets);
+            return null;
+          }
+          asset = await service.ingestAudioFile(
+            sourcePath: source,
+            request: request,
+            origin: AssetIngestionOrigin.clipboardImageFile,
+          );
+        } else {
+          if (bytes == null || bytes.isEmpty) {
+            await service.rollbackAll(assets);
+            return null;
+          }
+          final ingest = resource == null
+              ? service.ingestMediaBytes
+              : service.ingestAudioBytes;
+          asset = await ingest(
+            bytes: bytes,
+            suggestedFileName: p.basename(entry.value),
+            request: request,
+            origin: AssetIngestionOrigin.clipboardImageFile,
+          );
+        }
         assets.add(asset);
-        if (!_isClipboardTargetCurrent(target)) {
-          await _deleteUncommittedClipboardAssets(assets);
-          return null;
-        }
-        destinations[entry.key] =
-            audio.contains(entry.key) &&
-                mounted &&
-                DocumentMediaScope.of(context) == null
-            ? asset.markdownPath.split('/').map(Uri.encodeComponent).join('/')
-            : asset.markdownPath;
-        if (resource != null) {
-          publishedAudio[resource] = destinations[entry.key]!;
-        }
+        destinations[entry.key] = asset.markdownPath;
+        if (resource != null) publishedAudio[resource] = asset.markdownPath;
       }
       return (
         fragment: fragment.rebase(
@@ -9350,11 +9555,11 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         assets: List<IngestedAsset>.unmodifiable(assets),
       );
     } on AssetSaveRequiredException {
-      await _deleteUncommittedClipboardAssets(assets);
+      await service.rollbackAll(assets);
       widget.onAssetSaveRequired?.call();
       return null;
     } on AssetIngestionException catch (error) {
-      await _deleteUncommittedClipboardAssets(assets);
+      await service.rollbackAll(assets);
       if (mounted) {
         BusyMarkToastOverlay.show(
           context,
@@ -9364,16 +9569,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       }
       return null;
     } on FileSystemException {
-      await _deleteUncommittedClipboardAssets(assets);
+      await service.rollbackAll(assets);
       return null;
-    }
-  }
-
-  Future<void> _deleteUncommittedClipboardAssets(
-    Iterable<IngestedAsset> assets,
-  ) async {
-    for (final asset in assets) {
-      await _deleteUncommittedClipboardAsset(asset);
     }
   }
 
@@ -9474,6 +9671,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
     fragment.documentBlocks.forEach(block);
     final media = DocumentMediaScope.of(context);
+    final audioAccess = DocumentAudioScope.fileAccessOf(context);
     final workspaceRoot = widget.workspaceRoot;
     final writersideRoot = widget.writersideRoot;
     final imagesDir = widget.imagesDir;
@@ -9505,6 +9703,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
               ? await resolveDocumentAudioPath(
                   resource,
                   documentPath: fragment.sourcePath,
+                  access: audioAccess,
                   rootPath:
                       workspaceRoot ??
                       writersideRoot ??
@@ -9525,7 +9724,17 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           continue;
         }
         final file = File(path);
+        if (isAudio &&
+            media == null &&
+            await AudioAssetFormat.inspect(file) == null) {
+          complete = false;
+          continue;
+        }
         final length = await file.length();
+        if (isAudio && media == null && length > 0) {
+          paths[value] = path;
+          if (length > remaining) continue;
+        }
         if (length <= 0 || length > remaining) {
           complete = false;
           continue;

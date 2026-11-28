@@ -9149,12 +9149,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get audioUrl => 'نشانی HTTPS صدا';
 
   @override
-  String get audioDestination => 'پوشهٔ صدا نسبت به سند';
-
-  @override
-  String get audioSaveFirst => 'پیش از افزودن فایل صوتی، سند را ذخیره کنید.';
-
-  @override
   String get audioStaleTarget => 'سند اصلی تغییر کرده است. صدا درج نشد.';
 
   @override
@@ -9168,9 +9162,6 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get readAloud => 'بلند بخوان';
-
-  @override
-  String get generateAudio => 'تولید صدا';
 
   @override
   String get speechProvider => 'ارائه‌دهندهٔ تولید گفتار';
@@ -9387,10 +9378,14 @@ class AppLocalizationsFa extends AppLocalizations {
       'Writerside از نشانه‌گذاری تعاملی صدا پشتیبانی نمی‌کند. صدای ضبط‌شده را در پوشهٔ منابع بگذارید و پیوندی به آن اضافه کنید.';
 
   @override
-  String get audioLinkFile => 'پیوند به فایلی در این فضای کاری';
+  String get audioChooseFile => 'انتخاب فایل صوتی';
 
   @override
-  String get audioCopyFile => 'کپی صدای انتخاب‌شده در منابع سند';
+  String get audioNoteAttachment =>
+      'فایل صوتی به‌عنوان پیوست به یادداشت افزوده می‌شود.';
+
+  @override
+  String get audioFilePermission => 'اجازهٔ دسترسی به این فایل صوتی';
 
   @override
   String get audioInvalidUrl =>

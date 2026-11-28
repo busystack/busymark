@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -7,21 +9,102 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
 import '../app/localization.dart';
+import '../app/save_destination_picker.dart';
+import '../assets/asset_ingestion_service.dart';
+import '../assets/asset_limits.dart';
+import '../assets/audio_asset_format.dart';
+import '../core/atomic_file_writer.dart';
 import '../markdown/audio_media.dart';
 import '../markdown/audio_syntax.dart';
+import 'audio_authoring.dart';
+
+/// Restore an audio reference from a trusted clipboard file, or let the user
+/// explicitly save retained bytes when there is no longer a reusable file.
+Future<String?> prepareClipboardAudioReference(
+  BuildContext context, {
+  required AudioFileAccess access,
+  required String documentPath,
+  required String? sourcePath,
+  required String fileName,
+  required Uint8List? bytes,
+  required bool Function() isCurrent,
+}) async {
+  if (!p.isAbsolute(documentPath)) throw const AssetSaveRequiredException();
+  if (sourcePath != null) {
+    try {
+      final relative = await access.referenceForFile(
+        selectedPath: sourcePath,
+        documentPath: documentPath,
+        expectedPath: sourcePath,
+      );
+      if (relative != null && isCurrent()) {
+        return encodeAudioReferencePath(relative);
+      }
+    } on FileSystemException {
+      // A retained snapshot remains usable with an explicit save location.
+    }
+  }
+  if (!context.mounted || !isCurrent() || bytes == null) return null;
+  final savedPath = await saveClipboardAudioBytes(
+    context,
+    bytes: bytes,
+    fileName: fileName,
+    isCurrent: isCurrent,
+  );
+  if (savedPath == null || !isCurrent()) return null;
+  final relative = await access.referenceForFile(
+    selectedPath: savedPath,
+    documentPath: documentPath,
+  );
+  return relative == null ? null : encodeAudioReferencePath(relative);
+}
+
+Future<String?> saveClipboardAudioBytes(
+  BuildContext context, {
+  required Uint8List bytes,
+  required String fileName,
+  required bool Function() isCurrent,
+}) async {
+  if (bytes.length > maximumManagedAssetBytes) return null;
+  final format = AudioAssetFormat.identify(bytes);
+  if (format == null) return null;
+  final suffix = '.${format.extension}';
+  final l10n = context.l10n;
+  final destination = await pickSaveDestination(
+    context,
+    suggestedName: p.setExtension(p.basename(fileName), suffix),
+    actionLabel: l10n.speechSaveAudio,
+    filterLabel: l10n.audioChooseFile,
+    patterns: ['*$suffix'],
+    suffix: suffix,
+    isCurrent: isCurrent,
+  );
+  if (destination == null || !isCurrent()) return null;
+  await const AtomicFileWriter().writeBytes(
+    destination.path,
+    bytes,
+    overwrite: destination.replacesExisting,
+    authorization: destination,
+    checkBeforeCommit: () {
+      if (!isCurrent()) {
+        throw const FileSystemException('Audio paste target changed.');
+      }
+    },
+  );
+  return isCurrent() ? destination.path : null;
+}
 
 class AudioInsertion {
-  const AudioInsertion.file({this.link = false}) : url = null;
-  const AudioInsertion.remote(this.url) : link = false;
+  const AudioInsertion.file() : url = null;
+  const AudioInsertion.remote(this.url);
 
   final String? url;
-  final bool link;
 }
 
 class InsertAudioDialog extends StatefulWidget {
-  const InsertAudioDialog({super.key, required this.canLinkFile});
+  const InsertAudioDialog({super.key, this.attachToNote = false});
 
-  final bool canLinkFile;
+  final bool attachToNote;
 
   @override
   State<InsertAudioDialog> createState() => _InsertAudioDialogState();
@@ -72,23 +155,16 @@ class _InsertAudioDialogState extends State<InsertAudioDialog> {
           filled: true,
           children: [
             BusyMarkActionRow(
-              title: l10n.audioCopyFile,
-              titleWidget: Text(l10n.audioCopyFile),
+              title: l10n.audioChooseFile,
               leading: const Icon(BusyMarkGlyphs.audioFile),
               onTap: () => Navigator.pop(context, const AudioInsertion.file()),
             ),
-            if (widget.canLinkFile)
-              BusyMarkActionRow(
-                title: l10n.audioLinkFile,
-                titleWidget: Text(l10n.audioLinkFile),
-                leading: const Icon(BusyMarkGlyphs.link),
-                onTap: () => Navigator.pop(
-                  context,
-                  const AudioInsertion.file(link: true),
-                ),
-              ),
           ],
         ),
+        if (widget.attachToNote) ...[
+          const SizedBox(height: BusyMarkSpacing.sm),
+          Text(l10n.audioNoteAttachment),
+        ],
         const SizedBox(height: BusyMarkSpacing.md),
         BusyMarkGroupedList(
           filled: true,

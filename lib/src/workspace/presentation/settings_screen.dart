@@ -630,9 +630,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       case BusyMarkMainMenuAction.save:
       case BusyMarkMainMenuAction.saveAs:
         break;
-      case BusyMarkMainMenuAction.insertAudio:
       case BusyMarkMainMenuAction.readAloud:
-      case BusyMarkMainMenuAction.generateAudio:
         return;
       case BusyMarkMainMenuAction.export:
         return;

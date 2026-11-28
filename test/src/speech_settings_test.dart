@@ -220,7 +220,7 @@ cat sample.wav
         }
         expect(_combo<NarrationLinks>(l10n.speechLinks), findsOneWidget);
         expect(_entry(l10n.speechLanguage), findsOneWidget);
-        expect(_entry(l10n.audioDestination), findsOneWidget);
+        expect(_entry(l10n.speechFilename), findsOneWidget);
         expect(find.byType(BusyMarkSwitchRow), findsNWidgets(7));
         expect(_action(l10n.speechPiperImport), findsOneWidget);
         for (final voice in PiperVoiceStore.downloads) {
@@ -249,6 +249,49 @@ cat sample.wav
         AppSettings.fromJson(store.settings).speech.backend,
         SpeechBackend.piper,
       );
+    },
+  );
+
+  testWidgets(
+    'obsolete recording directory preserves other speech preferences',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync(
+        'speech-settings-migration-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final obsolete = Directory('${root.path}/former-storage-directory');
+      final store = _MemoryStore({
+        'speech': {
+          'backend': 'espeak',
+          'audioDirectory': obsolete.path,
+          'outputName': 'old-suggestion.wav',
+          'narration': {'headings': false},
+          'providers': {
+            'espeak': {'language': 'fr', 'speed': 1.25},
+          },
+        },
+      });
+      await _mount(tester, store, const SpeechSettings());
+      final l10n = _localizations(tester);
+      expect(find.text('Audio destination'), findsNothing);
+      final filename = _entry(l10n.speechFilename);
+      expect(
+        tester.widget<BusyMarkGroupedTextEntry>(filename).initialValue,
+        'old-suggestion.wav',
+      );
+      await tester.ensureVisible(filename);
+      await tester.enterText(filename, 'new-suggestion.wav');
+      await tester.pumpAndSettle();
+      final settings = AppSettings.fromJson(store.settings).speech;
+      expect(settings.outputName, 'new-suggestion.wav');
+      expect(settings.options.language, 'fr');
+      expect(settings.options.speed, 1.25);
+      expect(settings.narration.headings, isFalse);
+      expect(
+        (store.settings['speech'] as Map).containsKey('audioDirectory'),
+        isFalse,
+      );
+      expect(obsolete.existsSync(), isFalse);
     },
   );
 
@@ -587,12 +630,10 @@ cat sample.wav
       await tester.tap(find.text('Begin document narration'));
       await tester.pumpAndSettle();
       expect(synthesis, isEmpty);
-      await tester.runAsync(
-        () => tester.tap(_dialogAction(l10n.generateAudio)),
-      );
+      await tester.runAsync(() => tester.tap(_dialogAction(l10n.audioPlay)));
       await _waitFor(
         tester,
-        () => find.text(l10n.speechSaveAudio).evaluate().isNotEmpty,
+        () => _dialogAction(l10n.speechSaveAudio).evaluate().isNotEmpty,
       );
       expect(services, hasLength(2));
       expect(identical(services.first, services.last), isFalse);
@@ -608,6 +649,11 @@ cat sample.wav
         File('${directory.path}/speech-usage.json').readAsStringSync(),
       );
       expect(usage['elevenLabs'], {'requests': 2, 'characters': 1500});
+      await tester.tap(_dialogAction(l10n.close));
+      await _waitFor(
+        tester,
+        () => find.byType(SpeechNarrationDialog).evaluate().isEmpty,
+      );
     },
   );
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -77,6 +78,11 @@ class DocumentAudioScope extends StatefulWidget {
   static _DocumentAudioScopeState? _of(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<_DocumentAudioContext>()
       ?.state;
+
+  static AudioFileAccess? fileAccessOf(BuildContext context) {
+    final opening = _of(context)?.widget.document?.opening;
+    return opening == null ? null : audioFileAccessFor(opening);
+  }
 
   @override
   State<DocumentAudioScope> createState() => _DocumentAudioScopeState();
@@ -183,19 +189,70 @@ class _DocumentAudioScopeState extends State<DocumentAudioScope> {
   Widget build(BuildContext context) =>
       _DocumentAudioContext(state: this, child: widget.child);
 
-  Future<File?> _local(String destination, DocumentMediaContext? media) async {
+  Future<File?> _local(
+    BuildContext context,
+    String destination,
+    DocumentMediaContext? media,
+    AudioDocumentIdentity? document,
+    int version,
+  ) async {
     if (media != null) {
       final path = await media.resolve(busyMarkAudioResourcePath(destination));
       return path == null ? null : File(path);
     }
-    final document = widget.document?.path;
-    if (document == null || document.isEmpty) return null;
+    final documentPath = document?.path;
+    if (documentPath == null || documentPath.isEmpty) return null;
+    final rootPath = widget.rootPath ?? p.dirname(documentPath);
+    final access = audioFileAccessFor(document!.opening);
     final path = await resolveDocumentAudioPath(
       destination,
-      documentPath: document,
-      rootPath: widget.rootPath ?? p.dirname(document),
+      documentPath: documentPath,
+      rootPath: rootPath,
+      access: access,
     );
-    return path == null ? null : File(path);
+    if (path != null) return File(path);
+    final candidate = await documentAudioCandidate(destination, documentPath);
+    final root = await Directory(rootPath).resolveSymbolicLinks();
+    if (candidate == null ||
+        p.isWithin(root, candidate) ||
+        _version != version ||
+        !context.mounted) {
+      return null;
+    }
+    final choose = await showBusyMarkModalDialog<bool>(
+      context,
+      builder: (context) => BusyMarkDialogShell(
+        title: context.l10n.audioFilePermission,
+        maxWidth: BusyMarkSizes.dialogNarrow,
+        actions: [
+          BusyMarkDialogButton(
+            label: context.l10n.cancel,
+            onPressed: () => Navigator.pop(context, false),
+          ),
+          BusyMarkDialogButton(
+            label: context.l10n.audioChooseFile,
+            onPressed: () => Navigator.pop(context, true),
+            suggested: true,
+          ),
+        ],
+        children: [SelectableText(candidate, textDirection: TextDirection.ltr)],
+      ),
+    );
+    if (choose != true || _version != version || !context.mounted) return null;
+    final selected = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(extensions: AudioAssetFormat.extensions),
+      ],
+    );
+    if (selected == null || _version != version || !context.mounted) {
+      return null;
+    }
+    final relative = await access.referenceForFile(
+      selectedPath: selected.path,
+      documentPath: documentPath,
+      expectedPath: candidate,
+    );
+    return relative == null ? null : File(candidate);
   }
 
   Future<_RemoteAudio?> _remote(Uri source, int version) async {
@@ -414,7 +471,13 @@ class _DocumentAudioScopeState extends State<DocumentAudioScope> {
             if (identical(_downloading, pending)) _downloading = null;
           }
         } else {
-          target = await _local(candidate.destination, media);
+          target = await _local(
+            context,
+            candidate.destination,
+            media,
+            document,
+            version,
+          );
         }
         if (_version != version) break;
         final stream = remote?.stream;

@@ -26,6 +26,7 @@ import '../core/source_span.dart';
 import '../core/path_utils.dart' show isMarkdownPath, isTextDocumentationPath;
 import '../editor/wysiwyg/wysiwyg_session_state.dart';
 import '../markdown/busymark_document.dart';
+import '../markdown/audio_syntax.dart';
 import '../markdown/document_outline.dart';
 import '../markdown/preview_model.dart';
 import '../local_history/local_history_controller.dart';
@@ -8106,6 +8107,94 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
+  ({String from, String to})? _markdownRelocationDirectories(
+    String? sourcePath,
+    String destination,
+  ) {
+    if (sourcePath == null ||
+        !isMarkdownPath(sourcePath) ||
+        !isMarkdownPath(destination)) {
+      return null;
+    }
+    String resolveParent(String path) {
+      final directory = p.dirname(p.absolute(path));
+      try {
+        return Directory(directory).resolveSymbolicLinksSync();
+      } on FileSystemException {
+        // A Save As can recover a draft whose former directory disappeared.
+        return directory;
+      }
+    }
+
+    final from = resolveParent(sourcePath);
+    final to = resolveParent(destination);
+    return p.equals(from, to) ? null : (from: from, to: to);
+  }
+
+  DocumentEditorState _rebaseSavedAsEditor(
+    DocumentBuffer buffer,
+    List<MarkdownDestinationEdit> Function(String) editsFor,
+  ) {
+    TextSelection mapSelection(
+      TextSelection selection,
+      List<MarkdownDestinationEdit> edits,
+    ) {
+      if (!selection.isValid || edits.isEmpty) return selection;
+      int move(int offset) {
+        var delta = 0;
+        for (final edit in edits) {
+          if (offset < edit.start) break;
+          if (offset < edit.end) {
+            return edit.start +
+                delta +
+                math.min(offset - edit.start, edit.after.length);
+          }
+          delta += edit.after.length - edit.before.length;
+        }
+        return offset + delta;
+      }
+
+      return selection.copyWith(
+        baseOffset: move(selection.baseOffset),
+        extentOffset: move(selection.extentOffset),
+      );
+    }
+
+    final relocated = <DocumentHistoryState, DocumentHistoryState>{};
+    DocumentHistoryState mapEntry(DocumentHistoryState entry) =>
+        relocated.putIfAbsent(entry, () {
+          final edits = editsFor(entry.text);
+          if (edits.isEmpty) return entry;
+          return DocumentHistoryState(
+            text: applyMarkdownDestinationEdits(entry.text, edits),
+            selection: mapSelection(entry.selection, edits),
+            format: entry.format,
+            wysiwygState: entry.wysiwygState,
+          );
+        });
+
+    final editor = buffer.editorState;
+    final history = editor.undoState;
+    final selection = mapSelection(editor.selection, editsFor(buffer.text));
+    final undo = history.undo.map(mapEntry).toList();
+    final redo = history.redo.map(mapEntry).toList();
+    final restored = history.restoredEntry == null
+        ? null
+        : mapEntry(history.restoredEntry!);
+    if (selection == editor.selection &&
+        relocated.entries.every((entry) => identical(entry.key, entry.value))) {
+      return editor;
+    }
+    return editor.copyWith(
+      selection: selection,
+      undoState: DocumentUndoState(
+        undo: List.unmodifiable(undo),
+        redo: List.unmodifiable(redo),
+        restoredEntry: restored,
+      ),
+    );
+  }
+
   Future<bool> _writeMarkdownCopy(
     String path, {
     required ActiveDocumentSaveTarget target,
@@ -8139,8 +8228,20 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         );
       } else {
         final reviewed = authorization!;
+        final directories = _markdownRelocationDirectories(target.path, path);
+        final copyText = directories == null
+            ? target.text
+            : applyMarkdownDestinationEdits(
+                target.text,
+                audioReferenceRelocationEdits(
+                  source: target.text,
+                  sourcePath: target.path!,
+                  fromDirectory: directories.from,
+                  toDirectory: directories.to,
+                ),
+              );
         final text = target.format.formattedText(
-          target.text,
+          copyText,
           mixedNormalization: normalization,
         );
         if (overwrite) {
@@ -8227,6 +8328,38 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               mixedLineEndingNormalization != null
           ? target.format.normalized(mixedLineEndingNormalization)
           : target.format;
+      final history = _bufferForSaveBinding(target)?.editorState.undoState;
+      final sources = {
+        target.text,
+        ...?history?.undo.map((entry) => entry.text),
+        ...?history?.redo.map((entry) => entry.text),
+        if (history?.restoredEntry case final restored?) restored.text,
+      }.where(authoredAudioOpening.hasMatch).toList(growable: false);
+      final sourcePath = target.path;
+      final directories = _markdownRelocationDirectories(sourcePath, path);
+      List<MarkdownDestinationEdit> prepareEdits(String source) =>
+          directories == null
+          ? const []
+          : audioReferenceRelocationEdits(
+              source: source,
+              sourcePath: sourcePath!,
+              fromDirectory: directories.from,
+              toDirectory: directories.to,
+            );
+      final plannedEdits = directories == null || sources.isEmpty
+          ? <String, List<MarkdownDestinationEdit>>{}
+          : await planAudioReferenceRelocations(
+              sources: sources,
+              sourcePath: sourcePath!,
+              fromDirectory: directories.from,
+              toDirectory: directories.to,
+            );
+      List<MarkdownDestinationEdit> editsFor(String source) =>
+          plannedEdits.putIfAbsent(source, () => prepareEdits(source));
+      final relocatedSaveText = applyMarkdownDestinationEdits(
+        target.text,
+        editsFor(target.text),
+      );
       final sourceHistorySnapshot = LocalHistoryBufferSnapshot(
         bufferId: target.bufferId,
         displayName: target.path == null
@@ -8248,7 +8381,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             destination: LocalHistoryBufferSnapshot(
               bufferId: target.bufferId,
               displayName: p.basename(path),
-              text: target.text,
+              text: relocatedSaveText,
               format: savedFormat,
               revision: target.editRevision,
               path: path,
@@ -8277,7 +8410,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (!stillCurrent()) return false;
       authorization?.requireCurrent(path);
       final text = target.format.formattedText(
-        target.text,
+        relocatedSaveText,
         mixedNormalization: mixedLineEndingNormalization,
       );
       Future<void> onPublished() async {
@@ -8380,10 +8513,20 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final hasNewerEdits =
           currentBuffer.revision != target.editRevision ||
           currentBuffer.text != target.text;
+      final rebasedBufferText = hasNewerEdits
+          ? applyMarkdownDestinationEdits(
+              currentBuffer.text,
+              editsFor(currentBuffer.text),
+            )
+          : relocatedSaveText;
       final savedBuffer = currentBuffer.copyWith(
         filePath: path,
         untitledName: null,
-        lastSavedText: target.text,
+        text: rebasedBufferText,
+        lastSavedText: relocatedSaveText,
+        editorState: directories == null
+            ? currentBuffer.editorState
+            : _rebaseSavedAsEditor(currentBuffer, editsFor),
         dirty: hasNewerEdits,
         diskSnapshot: savedSnapshot,
         lastSavedFormat: savedFormat,
@@ -8426,6 +8569,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           sourceHistorySnapshot,
           path,
           destinationExisted: destinationExisted,
+          destinationText: relocatedSaveText,
           destinationFormat: savedFormat,
           recordSourceHistory: saveAsOperation?.recordSourceHistory,
           recordDestinationHistory: saveAsOperation?.recordDestinationHistory,
@@ -8465,6 +8609,19 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         historyTransition,
         committed: true,
       );
+      if (hasNewerEdits && rebasedBufferText != currentBuffer.text) {
+        final live = state.documentBuffers
+            .where((buffer) => identical(buffer.opening, savedBuffer.opening))
+            .firstOrNull;
+        if (live?.filePath == path &&
+            live?.revision == savedBuffer.revision &&
+            live?.text == rebasedBufferText) {
+          _localHistory.observeEdit(
+            savedBuffer.copyWith(text: relocatedSaveText, dirty: false),
+            savedBuffer,
+          );
+        }
+      }
       historyTransition = null;
       await _localHistory.acknowledgeStagedPathOperation(
         destinationCleanupOperationId,

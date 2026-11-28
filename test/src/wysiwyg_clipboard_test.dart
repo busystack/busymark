@@ -3052,6 +3052,85 @@ void main() {
       expect(captures.single.origin?.documentPath, '/one/a.md');
     });
 
+    testWidgets('local Editor audio clipboard rebases the original files', (
+      tester,
+    ) async {
+      final root = Directory.systemTemp.createTempSync(
+        'editor-audio-reference-',
+      );
+      addTearDown(() => root.deleteSync(recursive: true));
+      final input = Directory(p.join(root.path, 'input'))..createSync();
+      final output = Directory(p.join(root.path, 'output', 'nested'))
+        ..createSync(recursive: true);
+      final wave = encodeSpeechWave(
+        SpeechPcm(Uint8List(4800), sampleRate: 24000),
+      );
+      final recording = File(p.join(input.path, 'Café.wav'))
+        ..writeAsBytesSync(wave);
+      final alternate = File(p.join(input.path, 'alternate.wav'))
+        ..writeAsBytesSync(wave);
+      const source =
+          "<audio controls='false' aria-label='Audio'>\n"
+          '<source src="Caf%C3%A9.wav?take=1&amp;part=2#t=1">\n'
+          '<source src=alternate.wav>\n'
+          '<a href=alternate.wav#download>Recording</a>\n'
+          '<a href="transcript.md?lang=fr#part">Transcript</a></audio>\n';
+      final clipboard = RichClipboardService();
+      final captured = <BusyMarkClipboardCapture>[];
+      await mount(
+        tester,
+        'local-audio-origin',
+        'Before\n\n$source\nAfter\n',
+        (_) {},
+        filePath: p.join(input.path, 'origin.md'),
+        workspaceRoot: root.path,
+        mode: MarkdownMode.commonMark,
+        clipboardService: clipboard,
+        onCaptured: captured.add,
+      );
+      await key(tester, LogicalKeyboardKey.keyA);
+      await key(tester, LogicalKeyboardKey.keyA);
+      await key(tester, LogicalKeyboardKey.keyC, startsRealIo: true);
+      await waitForImageIo(
+        tester,
+        () => captured.isNotEmpty,
+        operation: 'capture local audio references',
+      );
+      expect(captured.single.mediaComplete, isTrue);
+
+      var pasted = '';
+      await mount(
+        tester,
+        'local-audio-destination',
+        'Destination\n',
+        (value) => pasted = value,
+        filePath: p.join(output.path, 'destination.md'),
+        workspaceRoot: root.path,
+        mode: MarkdownMode.commonMark,
+        clipboardService: clipboard,
+      );
+      await key(tester, LogicalKeyboardKey.keyV, startsRealIo: true);
+      await waitForImageIo(
+        tester,
+        () => pasted.isNotEmpty,
+        operation: 'paste local audio references',
+      );
+      expect(pasted, contains("controls='false' aria-label='Audio'"));
+      expect(
+        pasted,
+        contains('src="../../input/Caf%C3%A9.wav?take=1&amp;part=2#t=1"'),
+      );
+      expect(pasted, contains('href=../../input/alternate.wav#download'));
+      expect(pasted, contains('href="../../input/transcript.md?lang=fr#part"'));
+      expect(
+        root
+            .listSync(recursive: true)
+            .whereType<File>()
+            .map((file) => file.path),
+        unorderedEquals([recording.path, alternate.path]),
+      );
+    });
+
     testWidgets(
       'unplayed Notes audio copies across notes and after offline restart',
       (tester) async {

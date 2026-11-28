@@ -86,6 +86,8 @@ import 'package:busymark/src/platform/gtk_header_icon_service.dart';
 import 'package:busymark/src/platform/rich_clipboard_service.dart';
 import 'package:busymark/src/spellcheck/spelling_dictionary_downloader.dart';
 import 'package:busymark/src/spellcheck/spelling_session_controller.dart';
+import 'package:busymark/src/speech/speech_pcm.dart';
+import 'package:busymark/src/speech/speech_provider.dart';
 import 'package:busymark/src/writerside/writerside_model.dart';
 import 'package:busymark/src/writerside/writerside_project.dart';
 import 'package:busymark/src/writerside/writerside_toc_editor.dart';
@@ -185,6 +187,181 @@ void main() {
       isFalse,
     );
   });
+
+  testWidgets(
+    'Editor toolbar inserts references and removing markup preserves the file',
+    (tester) async {
+      tester.view.physicalSize = const Size(1480, 850);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final root = Directory.systemTemp.createTempSync(
+        'busymark-audio-toolbar-',
+      );
+      addTearDown(() => root.deleteSync(recursive: true));
+      final doc = File(p.join(root.path, 'notes.md'))
+        ..writeAsStringSync('# Notes\n\nText.\n');
+      final recordings = Directory(p.join(root.path, 'recordings'))
+        ..createSync();
+      final wav = encodeSpeechWave(
+        SpeechPcm(Uint8List(4800), sampleRate: 24000),
+      );
+      final recording = File(p.join(recordings.path, 'Café & Intro#.wav'))
+        ..writeAsBytesSync(wav);
+      const picker = MethodChannel('plugins.flutter.io/file_selector');
+      var picks = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(picker, (
+        call,
+      ) async {
+        picks++;
+        return [recording.path];
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          picker,
+          null,
+        ),
+      );
+      final settings = _MemorySettingsStore()
+        ..value = AppSettings.defaults()
+            .copyWith(
+              autoSave: false,
+              documentViewMode: DocumentViewModePreference.editor,
+            )
+            .toJson();
+      final container = ProviderContainer(
+        overrides: [
+          ..._smokeAccentOverrides,
+          startupPathProvider.overrideWithValue(doc.path),
+          workspaceFileMonitorProvider.overrideWith(
+            (ref) => _SearchTestFileMonitor(),
+          ),
+          localSettingsStoreProvider.overrideWithValue(settings),
+          localHistoryStoreProvider.overrideWithValue(
+            MemoryLocalHistoryStore(),
+          ),
+          documentSessionStoreProvider.overrideWithValue(
+            MemoryDocumentSessionStore(),
+          ),
+          documentRecoveryStoreProvider.overrideWithValue(
+            MemoryDocumentRecoveryStore(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const BusyMarkApp(),
+        ),
+      );
+      final button = find.byKey(const ValueKey('wysiwyg-insert-audio'));
+      WorkspaceState state() => container.read(workspaceControllerProvider);
+      await _waitForSearchCondition(tester, () => button.evaluate().isNotEmpty);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.audioChooseFile), findsOneWidget);
+      await tester.tap(find.text(l10n.audioChooseFile));
+      const reference = 'recordings/Caf%C3%A9%20%26%20Intro%23.wav';
+      await _waitForSearchCondition(
+        tester,
+        () => state().activeBuffer!.text.contains(reference),
+      );
+      expect(state().isDirty, isTrue);
+      expect(picks, 1);
+      expect(
+        root
+            .listSync(recursive: true)
+            .whereType<File>()
+            .map((file) => file.path),
+        unorderedEquals([doc.path, recording.path]),
+      );
+
+      final properties = find.byTooltip(l10n.audioProperties);
+      await tester.ensureVisible(properties);
+      await tester.tap(properties);
+      await _waitForSearchCondition(
+        tester,
+        () => find.text(l10n.audioRemove).evaluate().isNotEmpty,
+      );
+      await tester.tap(find.text(l10n.audioRemove));
+      await _waitForSearchCondition(
+        tester,
+        () => !state().activeBuffer!.text.contains(reference),
+      );
+      expect(recording.readAsBytesSync(), wav);
+
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byType(BusyMarkDialogShell),
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(
+        field,
+        'https://media.example.test/intro.mp3?x=1&y=2#t=3',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _waitForSearchCondition(
+        tester,
+        () => state().activeBuffer!.text.contains('intro.mp3?x=1&amp;y=2#t=3'),
+      );
+      expect(find.text(l10n.audioRemotePermission), findsNothing);
+      expect(picks, 1);
+
+      final controller = container.read(workspaceControllerProvider.notifier);
+      bool? created;
+      unawaited(
+        controller.createMarkdownFile().then((result) => created = result),
+      );
+      await _waitForSearchCondition(tester, () => created != null);
+      expect(created, isTrue);
+      await tester.pumpAndSettle();
+      final untitled = state().activeBuffer!;
+      final savedDocument = File(p.join(root.path, 'new.md'));
+      const chooser = MethodChannel('busymark/save_chooser');
+      var savePicks = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(chooser, (
+        _,
+      ) async {
+        savePicks++;
+        return savePicks == 1
+            ? null
+            : SaveDestination.inspect(savedDocument.path).chooserReview;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          chooser,
+          null,
+        ),
+      );
+      Future<void> chooseLocal() async {
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.audioChooseFile));
+      }
+
+      await chooseLocal();
+      await _waitForSearchCondition(tester, () => savePicks == 1);
+      await tester.pumpAndSettle();
+      expect(state().activeBuffer!.filePath, isNull);
+      expect(state().activeBuffer!.text, untitled.text);
+      expect(savedDocument.existsSync(), isFalse);
+      await chooseLocal();
+      await _waitForSearchCondition(
+        tester,
+        () =>
+            state().activeBuffer!.filePath == savedDocument.path &&
+            state().activeBuffer!.text.contains(reference),
+      );
+      expect(state().activeBuffer!.opening, same(untitled.opening));
+      expect(savedDocument.readAsStringSync(), isNot(contains('<audio')));
+      expect(recording.readAsBytesSync(), wav);
+    },
+  );
 
   testWidgets(
     'workspace selectors reveal the sidebar and follow configured bindings',

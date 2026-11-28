@@ -2267,6 +2267,129 @@ code
     },
   );
 
+  test(
+    'Save As rebases audio links in saved bytes, newer edits and history',
+    () async {
+      final root = await Directory.systemTemp.createTemp('save-as-audio-refs-');
+      addTearDown(() => root.delete(recursive: true));
+      final notes = await Directory(p.join(root.path, 'notes')).create();
+      final recordings = await Directory(
+        p.join(root.path, 'recordings'),
+      ).create();
+      final archive = await Directory(
+        p.join(root.path, 'archive', 'deep'),
+      ).create(recursive: true);
+      final recording = await File(
+        p.join(recordings.path, 'Mémo #1.mp3'),
+      ).writeAsBytes([1, 2, 3]);
+      final alternate = await File(
+        p.join(recordings.path, 'alt.wav'),
+      ).writeAsBytes([4, 5, 6]);
+      await File(p.join(notes.path, 'words.md')).writeAsString('Transcript');
+      const authored =
+          """<audio controls src='../recordings/M&#233;mo%20%231.mp3&#63;seek=1&amp;rate=2#sample'>
+<source src=../recordings/alt.wav?t&#61;1&#38;b&#61;2>
+<a href='../recordings/alt.wav#end'>Download</a>
+<a href='./words.md?mode=plain&amp;tag=1#words'>Read</a>
+</audio>
+
+Literal: `<audio src=../recordings/alt.wav></audio>`
+""";
+      const rebased =
+          """<audio controls src='../../recordings/M%C3%A9mo%20%231.mp3&#63;seek=1&amp;rate=2#sample'>
+<source src=../../recordings/alt.wav?t&#61;1&#38;b&#61;2>
+<a href='../../recordings/alt.wav#end'>Download</a>
+<a href='../../notes/words.md?mode=plain&amp;tag=1#words'>Read</a>
+</audio>
+
+Literal: `<audio src=../recordings/alt.wav></audio>`
+""";
+      final original = await File(
+        p.join(notes.path, 'old.md'),
+      ).writeAsString(authored);
+      final destination = File(p.join(archive.path, 'new.md'));
+      final staged = Completer<void>();
+      final release = Completer<void>();
+      final history = FileLocalHistoryStore(
+        rootDirectory: () async => Directory(p.join(root.path, '.history')),
+      );
+      final harness = await _createControllerHarness(
+        localHistoryStore: history,
+        service: WorkspaceService(
+          beforeNewFilePublish: (path) async {
+            if (path == destination.path && !staged.isCompleted) {
+              staged.complete();
+              await release.future;
+            }
+          },
+        ),
+      );
+      await harness.settingsController.setAutoSave(false);
+      final controller = harness.controller._notifier;
+      await controller.openPath(original.path);
+      expect(
+        controller.state.activeBuffer,
+        isNotNull,
+        reason: '${controller.state.message?.error}',
+      );
+      final opening = controller.state.activeBuffer!.opening;
+      controller.updateActiveText('Draft\n\n$authored');
+      final saving = controller.saveActiveAs(
+        destination.path,
+        authorization: SaveDestination.inspect(destination.path),
+        intent: SaveAsIntent.markdown,
+      );
+      await staged.future.timeout(const Duration(seconds: 10));
+      controller.updateActiveText('New edit\n\n$authored');
+      release.complete();
+      expect(await saving, isTrue);
+      expect(await original.readAsString(), authored);
+      expect(await destination.readAsString(), 'Draft\n\n$rebased');
+      final active = controller.state.activeBuffer!;
+      expect(active.opening, same(opening));
+      expect(active.filePath, destination.path);
+      expect(active.lastSavedText, 'Draft\n\n$rebased');
+      expect(active.text, 'New edit\n\n$rebased');
+      expect(active.isDirty, isTrue);
+      expect(controller.undoActiveBuffer(), isTrue);
+      expect(controller.state.activeText, 'Draft\n\n$rebased');
+      expect(controller.redoActiveBuffer(), isTrue);
+      expect(controller.state.activeText, 'New edit\n\n$rebased');
+
+      expect(
+        await harness._container
+            .read(localHistoryControllerProvider.notifier)
+            .flushAll(controller.state.documentBuffers),
+        isTrue,
+      );
+
+      final snapshot = await history.load();
+      Future<List<String>> historySources(String path) async {
+        final document = snapshot.documents.singleWhere(
+          (item) => item.currentPath == path,
+        );
+        return [
+          for (final version in snapshot.revisionsFor(document.id))
+            (await history.readRevision(version.id))!.source,
+        ];
+      }
+
+      final originalRevisions = await historySources(original.path);
+      expect(originalRevisions, contains(authored));
+      expect(
+        originalRevisions,
+        everyElement(isNot(contains('../../recordings/'))),
+      );
+      expect(
+        await historySources(destination.path),
+        contains('Draft\n\n$rebased'),
+      );
+      expect(await recording.readAsBytes(), [1, 2, 3]);
+      expect(await alternate.readAsBytes(), [4, 5, 6]);
+      expect(archive.listSync().map((item) => item.path), [destination.path]);
+    },
+  );
+
   test('save as writes a new Markdown file and records it as recent', () async {
     final directory = await Directory.systemTemp.createTemp(
       'busymark-save-as-',
@@ -8122,6 +8245,64 @@ class _RemovalNavigationWorkspaceService extends WorkspaceService {
 }
 
 void _registerReferenceMoveTests() {
+  test(
+    'reviewed Markdown move preserves outside audio without modifying it',
+    () async {
+      final fixture = await Directory.systemTemp.createTemp('move-audio-refs-');
+      addTearDown(() => fixture.delete(recursive: true));
+      final root = await Directory(p.join(fixture.path, 'workspace')).create();
+      final destination = await Directory(
+        p.join(root.path, 'section', 'deep'),
+      ).create(recursive: true);
+      final recording = await File(
+        p.join(fixture.path, 'outside clip.wav'),
+      ).writeAsBytes([7, 8, 9]);
+      final transcript = await File(
+        p.join(root.path, 'words.md'),
+      ).writeAsString('Read me');
+      final source = await File(p.join(root.path, 'audio.md')).writeAsString(
+        '<audio controls src="../outside&#32;clip.wav?start=1&amp;end=2#clip">'
+        '<a href="words.md#notes">Transcript</a></audio>\n',
+      );
+      final moved = File(p.join(destination.path, 'audio.md'));
+      final harness = await _createControllerHarness(
+        localHistoryStore: FileLocalHistoryStore(
+          rootDirectory: () async =>
+              Directory(p.join(fixture.path, '.history')),
+        ),
+      );
+      await harness.settingsController.setAutoSave(false);
+      final controller = harness.controller._notifier;
+      await controller.openPath(root.path);
+      await controller.openActiveFile(source.path);
+      final opening = controller.state.activeBuffer!.opening;
+      final plan = (await controller.prepareMarkdownMove(
+        source.path,
+        moved.path,
+      ))!;
+      const expected =
+          '<audio controls src="../../../outside%20clip.wav?start=1&amp;end=2#clip">'
+          '<a href="../../words.md#notes">Transcript</a></audio>\n';
+      expect(plan.files.single.path, source.path);
+      expect(plan.files.single.result, expected);
+      expect(plan.snapshots.containsKey(recording.path), isFalse);
+      expect(
+        await controller.moveWorkspaceEntity(
+          source.path,
+          destination.path,
+          reviewedPlan: plan,
+        ),
+        isTrue,
+      );
+      expect(await source.exists(), isFalse);
+      expect(await moved.readAsString(), expected);
+      expect(controller.state.activeBuffer!.opening, same(opening));
+      expect(controller.state.activeText, expected);
+      expect(await recording.readAsBytes(), [7, 8, 9]);
+      expect(await transcript.readAsString(), 'Read me');
+    },
+  );
+
   test(
     'ordinary local rename refuses unreviewed links and dirty buffers and preserves tab identity after reviewed application',
     () async {

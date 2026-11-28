@@ -9132,12 +9132,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get audioUrl => 'عنوان الصوت عبر HTTPS';
 
   @override
-  String get audioDestination => 'مجلد الصوت بالنسبة إلى المستند';
-
-  @override
-  String get audioSaveFirst => 'احفظ المستند قبل إضافة ملف صوتي.';
-
-  @override
   String get audioStaleTarget => 'تغيّر المستند الأصلي. لم يُدرج الصوت.';
 
   @override
@@ -9151,9 +9145,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get readAloud => 'القراءة بصوت عالٍ';
-
-  @override
-  String get generateAudio => 'إنشاء تسجيل صوتي';
 
   @override
   String get speechProvider => 'مزود توليد الكلام';
@@ -9370,10 +9361,13 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا يدعم Writerside ترميز الصوت التفاعلي. ضع التسجيل في مجلد الموارد وأضف رابطًا إليه.';
 
   @override
-  String get audioLinkFile => 'ربط ملف في مساحة العمل هذه';
+  String get audioChooseFile => 'اختيار ملف صوتي';
 
   @override
-  String get audioCopyFile => 'نسخ التسجيل المحدد إلى أصول المستند';
+  String get audioNoteAttachment => 'سيُضاف الملف الصوتي كمرفق في الملاحظة.';
+
+  @override
+  String get audioFilePermission => 'السماح بالوصول إلى هذا الملف الصوتي';
 
   @override
   String get audioInvalidUrl =>

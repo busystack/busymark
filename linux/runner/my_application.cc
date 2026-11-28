@@ -1289,6 +1289,50 @@ static FlValue* local_paths_from_uris(gchar** uris) {
   return paths;
 }
 
+static void clipboard_audio_received(GtkClipboard*,
+                                     GtkSelectionData* selection,
+                                     gpointer user_data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user_data);
+  // Keep the platform message within the shared asset limit in Dart.
+  constexpr gint kMaximumAudioBytes = 100 * 1024 * 1024;
+  const guchar* data = gtk_selection_data_get_data(selection);
+  const gint length = gtk_selection_data_get_length(selection);
+  g_autoptr(FlValue) result = nullptr;
+  if (data != nullptr && length > 0 && length <= kMaximumAudioBytes &&
+      gtk_selection_data_get_format(selection) == 8) {
+    result = fl_value_new_uint8_list(data, static_cast<size_t>(length));
+  }
+  fl_method_call_respond_success(call, result, nullptr);
+}
+
+static void clipboard_audio_targets_received(GtkClipboard* clipboard,
+                                             GdkAtom* targets,
+                                             gint count,
+                                             gpointer user_data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user_data);
+  // Request only byte representations for supported audio containers. URI
+  // lists and image targets remain on their existing clipboard paths.
+  constexpr const char* kMimeTypes[] = {
+      "audio/wav",   "audio/x-wav",  "audio/wave",   "audio/vnd.wave",
+      "audio/mpeg",  "audio/mp3",    "audio/x-mp3",  "audio/ogg",
+      "audio/opus",  "audio/flac",   "audio/x-flac", "audio/aac",
+      "audio/x-aac", "audio/mp4",   "audio/m4a",    "audio/x-m4a",
+      "audio/webm",
+  };
+  if (targets != nullptr && count > 0) {
+    for (const auto* mime_type : kMimeTypes) {
+      const GdkAtom target = gdk_atom_intern_static_string(mime_type);
+      if (std::find(targets, targets + count, target) != targets + count) {
+        gtk_clipboard_request_contents(clipboard, target,
+                                       clipboard_audio_received,
+                                       g_steal_pointer(&call));
+        return;
+      }
+    }
+  }
+  fl_method_call_respond_success(call, nullptr, nullptr);
+}
+
 static void asset_input_method_call_cb(FlMethodChannel*,
                                        FlMethodCall* method_call,
                                        gpointer) {
@@ -1322,6 +1366,11 @@ static void asset_input_method_call_cb(FlMethodChannel*,
     g_autoptr(GBytes) bytes = g_bytes_new_take(buffer, length);
     g_autoptr(FlValue) result = fl_value_new_uint8_list_from_bytes(bytes);
     fl_method_call_respond_success(method_call, result, nullptr);
+    return;
+  }
+  if (strcmp(method, "readClipboardAudio") == 0) {
+    gtk_clipboard_request_targets(clipboard, clipboard_audio_targets_received,
+                                  g_object_ref(method_call));
     return;
   }
   fl_method_call_respond_not_implemented(method_call, nullptr);

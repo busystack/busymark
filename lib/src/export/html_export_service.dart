@@ -106,6 +106,7 @@ class HtmlExportService {
       token: token,
       onProgress: onProgress,
       media: request.media,
+      selectedAudioFiles: request.selectedAudioFiles,
     );
   }
 
@@ -187,6 +188,7 @@ class HtmlExportService {
     required List<String> roots,
     List<WritersideModule> modules = const [],
     DocumentMediaContext? media,
+    Set<String> selectedAudioFiles = const {},
     required List<HtmlExportWarning> warnings,
     required HtmlExportCancellationToken token,
     HtmlExportProgress? onProgress,
@@ -210,6 +212,7 @@ class HtmlExportService {
         urlDirectory: assetName,
         packaging: options.packaging,
         media: media,
+        selectedAudioFiles: selectedAudioFiles,
         allowedRoots: canonicalRoots,
         token: token,
         warnings: warnings,

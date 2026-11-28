@@ -1,6 +1,7 @@
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
+import 'package:analyzer/dart/element/type.dart';
 
 // These files own general control implementation or native window chrome.
 // A feature-local wrapper does not acquire this permission.
@@ -18,6 +19,10 @@ const _controls = {
   'Dialog',
   'DialogRoute',
   'RawDialogRoute',
+  'Material',
+  'InkWell',
+  'InkResponse',
+  'ListTile',
   'DropdownButton',
   'DropdownButtonFormField',
   'DropdownMenu',
@@ -58,14 +63,16 @@ const _routes = {
   'showMenu',
 };
 
-// Existing feature call sites predate the shared-control requirement. Keep the
+// Existing feature call sites predate the checks for their control types. Keep the
 // allowance attached to the original declaration and capped by control count.
 // New controls belong in the design system even in files on this list.
 const _legacyCalls = <String, Map<String, int>>{
   'src/ai/ai_edit_ui.dart': {
     '_AiProposalDialogState.build CircularProgressIndicator': 1,
   },
+  'src/app/busymark_toast.dart': {'_BusyMarkToastSurface.build Material': 1},
   'src/editor/document_collapsible.dart': {
+    '_BusyMarkDocumentCollapsibleState._header InkWell': 1,
     '_BusyMarkDocumentCollapsibleState._header.row IconButton': 1,
     '_BusyMarkDocumentCollapsibleState._header.row Tooltip': 1,
   },
@@ -74,12 +81,16 @@ const _legacyCalls = <String, Map<String, int>>{
   },
   'src/editor/source/source_editor.dart': {
     'BusyMarkSourceEditorState.build TextField': 1,
+    '_SourceAutocompletePopup.build InkWell': 1,
+    '_SourceAutocompletePopup.build Material': 1,
     '_SourceSearchPanelState.build TextField': 1,
   },
   'src/editor/source/source_gutter.dart': {
     '_SourceDiagnosticMarkerDot.build Tooltip': 1,
   },
   'src/editor/writerside_video_view.dart': {
+    '_BusyMarkWritersideVideoViewState._posterCard InkWell': 1,
+    '_BusyMarkWritersideVideoViewState._posterCard Material': 2,
     '_BusyMarkWritersideVideoViewState._buildVideo Tooltip': 1,
     '_BusyMarkWritersideVideoViewState._buildVideo.activePlayer CircularProgressIndicator':
         1,
@@ -109,6 +120,7 @@ const _legacyCalls = <String, Map<String, int>>{
   'src/local_history/local_history_comparison_view.dart': {
     '_ComparisonBody.build IconButton': 2,
     '_ComparisonBody.build LinearProgressIndicator': 1,
+    '_ComparisonBody.build Material': 1,
     '_ComparisonBody.build OutlinedButton': 3,
     '_LocalHistoryComparisonViewState.build CircularProgressIndicator': 1,
   },
@@ -139,14 +151,17 @@ const _legacyCalls = <String, Map<String, int>>{
     'showNotesBatch LinearProgressIndicator': 1,
   },
   'src/search/search_sidebar.dart': {
+    '_SearchResultListState.build Material': 1,
     'SearchSidebar.build LinearProgressIndicator': 1,
     'SearchSidebar.build TextButton': 1,
     'SearchSidebar.build Tooltip': 3,
   },
   'src/visualization/visualization_card.dart': {
+    '_BusyMarkVisualizationCardState._buildDiagnostics InkWell': 1,
     '_BusyMarkVisualizationCardState._buildDiagnostics TextButton': 1,
     '_BusyMarkVisualizationCardState._buildOutput CircularProgressIndicator': 1,
     '_BusyMarkVisualizationCardState._buildStatus CircularProgressIndicator': 1,
+    '_FullScreenDiagramState.build Material': 1,
     '_OpenApiSummaryState.build FilledButton': 1,
     '_OpenApiSummaryState.build TextField': 1,
   },
@@ -155,6 +170,8 @@ const _legacyCalls = <String, Map<String, int>>{
   },
   'src/workspace/presentation/document_status_bar.dart': {
     '_DocumentStatusAction.build Tooltip': 1,
+    '_DocumentStatusAction.build.action InkWell': 1,
+    '_DocumentStatusAction.build.action Material': 1,
     '_SaveStatusIndicator.build Tooltip': 1,
   },
   'src/workspace/presentation/keyboard_shortcuts_settings.dart': {
@@ -169,12 +186,22 @@ const _legacyCalls = <String, Map<String, int>>{
     '_WelcomeScreenState.build.welcomeContent LinearProgressIndicator': 1,
   },
   'src/workspace/presentation/workspace_screen.dart': {
+    '_DiagnosticRow.build InkWell': 1,
+    '_DiagnosticRow.build Material': 1,
+    '_EditorPreviewSplitState._withProperties Material': 1,
     '_SidebarHeaderLine.build Tooltip': 2,
+    '_SidebarNavigationResultRow.build InkWell': 1,
+    '_SidebarNavigationResultRow.build Material': 1,
     '_TocHeader.build Tooltip': 1,
+    '_TocTabState.build Material': 1,
     '_WorkspaceReplacementProgressState.build CircularProgressIndicator': 1,
+    '_WorkspaceTabButton.build InkWell': 1,
+    '_WorkspaceTabButton.build Material': 1,
+    '_previewInlineSpan InkWell': 1,
     '_previewInlineSpan PopupMenuButton': 1,
     '_previewInlineSpan PopupMenuItem': 1,
     '_previewInlineSpan Tooltip': 1,
+    '_previewLinkedImage InkWell': 1,
   },
   'src/workspace/presentation/writerside_instance_dialog.dart': {
     '_BusyMarkWritersideInstanceDialogState._importFileSelection TextButton': 2,
@@ -189,6 +216,9 @@ const _legacyCalls = <String, Map<String, int>>{
   'src/workspace/presentation/writerside_toc_dialogs.dart': {
     '_WritersideTitleDialogState._field TextField': 1,
     '_WritersideTitleDialogState.build TextButton': 2,
+  },
+  'src/writerside/writerside_table_view.dart': {
+    '_WritersideTableViewState.build InkWell': 1,
   },
   'src/writerside/writerside_tabs_view.dart': {
     '_WritersideTabsViewState.build TextButton': 1,
@@ -250,7 +280,12 @@ class _MaterialBoundary extends RecursiveAstVisitor<void> {
 
   @override
   void visitExtendsClause(ExtendsClause node) {
-    _check(node, node.superclass.element, _controls);
+    final resolved = node.superclass.type;
+    _check(
+      node,
+      resolved is InterfaceType ? resolved.element : node.superclass.element,
+      _controls,
+    );
     super.visitExtendsClause(node);
   }
 

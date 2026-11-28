@@ -1,17 +1,19 @@
 # Audio in Markdown
 
-Choose **Insert audio** in the main menu or command palette of an editable
-Markdown document. **Copy audio file** imports a copy. For a saved local
-document, **Link to audio file** references a file within the document workspace.
-You can also enter an HTTPS URL. Source and Editor accept audio files from the
-clipboard and through drag and drop. Save an untitled document before importing
-a local copy.
+Choose **Insert audio** beside **Image** and **Inline image** in the Editor
+toolbar of an editable Markdown document. The command is also available in the
+command palette, editing context menus, and keyboard shortcut settings. Choose
+an existing audio file or enter an HTTPS URL.
 
-Local copies go beside the Markdown file by default. To use a subdirectory,
-enter a document-relative path in **Settings → Speech → Audio destination**.
-Existing image destinations are independent of this setting. For Nextcloud
-Notes, copied recordings are note attachments and use the note's synchronized
-storage. Available cached attachments play offline in BusyMark.
+For a local document, BusyMark adds a relative reference to the selected file
+at its existing location. Source and Editor also accept recordings from the
+clipboard and through drag and drop. BusyMark opens the regular document save
+dialog when an untitled document needs a location for the reference. When the
+clipboard contains recording bytes alone, choose a filename and destination
+before BusyMark inserts the reference.
+
+Nextcloud Notes attaches a selected local recording to the note. Remote HTTPS
+URLs remain external references. Cached attachments play offline in BusyMark.
 
 ## Markup and properties
 
@@ -42,14 +44,14 @@ controls. Preview omits controls if the element does not declare them.
 Use **Audio properties** in Editor to change the source markup, order of
 alternatives, MIME hints, accessible label, or authored settings. The same
 markup is available directly in Source. Inline audio has one selection position
-in Editor, so adjacent text and table cells remain editable. Copying audio to
-another document retains the recording and rebases its download link. BusyMark
-fetches uncached Notes attachments through the original note's account before
-copying. If the recording is unavailable, normal Paste does not insert an
-audio element with a missing attachment. On local files, the properties dialog
-can open the recording in the desktop's default application or show its
-folder. Removing an element leaves the recording file available for other
-references and document history.
+in Editor, so adjacent text and table cells remain editable. Copying audio
+between local documents keeps the recordings in place and rebases source,
+download and transcript links. BusyMark fetches uncached Notes attachments
+through the original note's account before copying. A missing attachment
+prevents Normal Paste from inserting a broken audio element. On local files,
+the properties dialog can open the recording in the desktop's default
+application or show its folder. Removing an element leaves the recording
+available for other references and document history.
 
 ## Playback
 
@@ -72,6 +74,12 @@ such as HLS and DASH are unsupported. Switching documents pauses the active
 recording.
 Starting a different recording or narration transfers the in-app transport.
 
+The document or workspace folder is the default boundary for local audio.
+Selecting a file outside that boundary authorizes that exact recording for
+the open document. When you reopen the document, choose the same recording
+to grant access again. A symbolic link cannot extend that authorization to
+another file.
+
 File types recognized for audio include MP3, WAV, Ogg, FLAC, AAC, M4A and WebM.
 Playback depends on the codec inside the container. A corrupt file or
 unsupported codec can fail even if its extension looks right. If no authored
@@ -80,9 +88,9 @@ alternative plays, check the file, access permissions and codec, then use
 
 ## Narration and export
 
-[Read aloud and Generate audio](speech.md) use the spoken text from the
-document. Generate audio can produce a separate WAV or insert it through
-the Markdown audio workflow. Keep the original passage near a generated
+[Read aloud](speech.md) uses the spoken text from the document. Engines that
+produce a recording let you replay that result, save a WAV to a location you
+choose, and insert a reference. Keep the original passage near a generated
 recording as its text equivalent.
 
 [HTML export](html-export.md) can package local audio as relative companion
@@ -92,5 +100,5 @@ default. PDF uses a recording label and available text or a portable link.
 The official Writerside builder supports downloadable resources. Put a
 recording in the project's configured resources directory and use
 `<resource src="recording.wav"/>` in the topic. Writerside does not define
-an interactive audio element. For a Writerside topic, Generate audio can
-save the WAV separately before you add it as a resource.
+an interactive audio element. For a Writerside topic, use **Save audio** in
+Read Aloud before you add the WAV as a resource.

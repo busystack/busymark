@@ -15513,18 +15513,6 @@ abstract class AppLocalizations {
   /// **'HTTPS audio URL'**
   String get audioUrl;
 
-  /// No description provided for @audioDestination.
-  ///
-  /// In en, this message translates to:
-  /// **'Audio folder relative to the document'**
-  String get audioDestination;
-
-  /// No description provided for @audioSaveFirst.
-  ///
-  /// In en, this message translates to:
-  /// **'Save the document before adding an audio file.'**
-  String get audioSaveFirst;
-
   /// No description provided for @audioStaleTarget.
   ///
   /// In en, this message translates to:
@@ -15554,12 +15542,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read aloud'**
   String get readAloud;
-
-  /// No description provided for @generateAudio.
-  ///
-  /// In en, this message translates to:
-  /// **'Generate audio'**
-  String get generateAudio;
 
   /// No description provided for @speechProvider.
   ///
@@ -15969,17 +15951,23 @@ abstract class AppLocalizations {
   /// **'Writerside does not support interactive audio markup. Put the recording in the resources directory and add a resource link.'**
   String get diagnosticWritersideAudioUnsupported;
 
-  /// No description provided for @audioLinkFile.
+  /// No description provided for @audioChooseFile.
   ///
   /// In en, this message translates to:
-  /// **'Link to a file in this workspace'**
-  String get audioLinkFile;
+  /// **'Choose Audio File'**
+  String get audioChooseFile;
 
-  /// No description provided for @audioCopyFile.
+  /// No description provided for @audioNoteAttachment.
   ///
   /// In en, this message translates to:
-  /// **'Copy the selected audio into the document’s assets'**
-  String get audioCopyFile;
+  /// **'The audio file will be added as a note attachment.'**
+  String get audioNoteAttachment;
+
+  /// No description provided for @audioFilePermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access to this audio file'**
+  String get audioFilePermission;
 
   /// No description provided for @audioInvalidUrl.
   ///

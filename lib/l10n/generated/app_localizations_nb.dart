@@ -9141,12 +9141,6 @@ class AppLocalizationsNb extends AppLocalizations {
   String get audioUrl => 'HTTPS-adresse til lyden';
 
   @override
-  String get audioDestination => 'Lydmappe relativt til dokumentet';
-
-  @override
-  String get audioSaveFirst => 'Lagre dokumentet før du legger til en lydfil.';
-
-  @override
   String get audioStaleTarget =>
       'Det opprinnelige dokumentet er endret. Lyden ble ikke satt inn.';
 
@@ -9161,9 +9155,6 @@ class AppLocalizationsNb extends AppLocalizations {
 
   @override
   String get readAloud => 'Les høyt';
-
-  @override
-  String get generateAudio => 'Generer lyd';
 
   @override
   String get speechProvider => 'Leverandør av talesyntese';
@@ -9381,11 +9372,14 @@ class AppLocalizationsNb extends AppLocalizations {
       'Writerside støtter ikke interaktiv HTML-lyd. Legg opptaket i ressursmappen og legg til en lenke til ressursen.';
 
   @override
-  String get audioLinkFile => 'Lenk til en fil i dette arbeidsområdet';
+  String get audioChooseFile => 'Velg lydfil';
 
   @override
-  String get audioCopyFile =>
-      'Kopier den valgte lyden til dokumentets ressurser';
+  String get audioNoteAttachment =>
+      'Lydfilen legges til som vedlegg til notatet.';
+
+  @override
+  String get audioFilePermission => 'Tillat tilgang til denne lydfilen';
 
   @override
   String get audioInvalidUrl =>

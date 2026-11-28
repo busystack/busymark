@@ -166,16 +166,16 @@ import '../../writerside/writerside_title_editor.dart';
 import '../workspace_service.dart' show WritersideTitleEditSession;
 
 final _outlineSpeechProvider =
-    NotifierProvider<_OutlineSpeechController, (Object, int, bool, int)?>(
+    NotifierProvider<_OutlineSpeechController, (Object, int, int)?>(
       _OutlineSpeechController.new,
     );
 
-class _OutlineSpeechController extends Notifier<(Object, int, bool, int)?> {
+class _OutlineSpeechController extends Notifier<(Object, int, int)?> {
   @override
-  (Object, int, bool, int)? build() => null;
+  (Object, int, int)? build() => null;
 
-  void request(DocumentBuffer target, int offset, {required bool readAloud}) {
-    state = (target.opening, offset, readAloud, (state?.$4 ?? 0) + 1);
+  void request(DocumentBuffer target, int offset) {
+    state = (target.opening, offset, (state?.$3 ?? 0) + 1);
   }
 }
 
@@ -989,9 +989,7 @@ class _WorkspaceScreenContents extends ConsumerWidget {
       case BusyMarkMainMenuAction.save:
       case BusyMarkMainMenuAction.saveAs:
         break;
-      case BusyMarkMainMenuAction.insertAudio:
       case BusyMarkMainMenuAction.readAloud:
-      case BusyMarkMainMenuAction.generateAudio:
         return;
       case BusyMarkMainMenuAction.export:
         unawaited(exportWorkspace(context, ref));
@@ -8253,15 +8251,10 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
         await _refineActiveSourceRangesWithAi(context, ref, ranges);
         return;
       case _OutlineSectionAction.readAloud:
-      case _OutlineSectionAction.generateAudio:
         if (singleSection != null) {
           ref
               .read(_outlineSpeechProvider.notifier)
-              .request(
-                buffer,
-                singleSection.startOffset,
-                readAloud: action == _OutlineSectionAction.readAloud,
-              );
+              .request(buffer, singleSection.startOffset);
         }
         return;
       case _OutlineSectionAction.delete:
@@ -8433,7 +8426,6 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
 
 enum _OutlineSectionAction {
   readAloud,
-  generateAudio,
   copy,
   cut,
   refineWithAi,
@@ -8510,11 +8502,6 @@ List<PopupMenuEntry<_OutlineSectionAction>> _outlineSectionMenuItems(
         value: _OutlineSectionAction.readAloud,
         label: context.l10n.readAloud,
         icon: BusyMarkGlyphs.speaker,
-      ),
-      BusyMarkPopupMenuItem(
-        value: _OutlineSectionAction.generateAudio,
-        label: context.l10n.generateAudio,
-        icon: BusyMarkGlyphs.generateAudio,
       ),
     ],
     if (!multipleSelection) ...[
@@ -9573,45 +9560,33 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     return ref.read(workspaceControllerProvider).activeBuffer?.text == next;
   }
 
-  AssetIngestionRequest _audioIngestionRequest(
-    Workspace workspace,
-    DocumentBuffer buffer,
-    String folder,
-  ) => AssetIngestionRequest(
-    documentFilePath: buffer.filePath ?? '',
-    workspaceKind: workspace.kind == WorkspaceKind.markdownFolder
-        ? AssetWorkspaceKind.markdownWorkspace
-        : AssetWorkspaceKind.standalone,
-    workspaceRoot: workspace.filesystemRootPath,
-    audioDir: folder,
+  static const _noteAttachmentRequest = AssetIngestionRequest(
+    documentFilePath: '',
+    workspaceKind: AssetWorkspaceKind.standalone,
   );
 
-  AssetIngestionService _audioIngestionService(DocumentBuffer buffer) {
-    final note = buffer.remoteNote;
-    if (note == null) return const AssetIngestionService();
-    final repository = ref.read(nextcloudNotesRepositoryProvider).value;
-    if (repository == null) return ProviderAssetIngestionService.unavailable;
-    return _remoteMedia
-        .putIfAbsent(
-          note.identity,
-          () =>
-              NextcloudDocumentMedia(repository, note.accountId, note.localId),
-        )
-        .ingestion;
-  }
-
-  Future<bool> _publishAudio(
+  Future<bool> _publishNoteAudio(
     Workspace workspace,
     DocumentBuffer buffer,
     Future<IngestedAsset> Function(AssetIngestionService service) ingest, {
     required int offset,
     String? accessibleName,
   }) async {
-    if (!_audioTargetIsCurrent(buffer, workspace)) return false;
-    final service = _audioIngestionService(buffer);
-    if (buffer.filePath == null && buffer.remoteNote == null) {
-      throw AssetPublicationUiException(context.l10n.audioSaveFirst);
-    }
+    final note = buffer.remoteNote;
+    if (note == null || !_audioTargetIsCurrent(buffer, workspace)) return false;
+    final repository = ref.read(nextcloudNotesRepositoryProvider).value;
+    final service = repository == null
+        ? ProviderAssetIngestionService.unavailable
+        : _remoteMedia
+              .putIfAbsent(
+                note.identity,
+                () => NextcloudDocumentMedia(
+                  repository,
+                  note.accountId,
+                  note.localId,
+                ),
+              )
+              .ingestion;
     final IngestedAsset asset;
     try {
       asset = await ingest(service);
@@ -9624,11 +9599,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     final applied = _writeAudioMarkup(
       workspace,
       buffer,
-      audioReferenceMarkup(
-        asset.markdownPath,
-        localPath: !buffer.isRemote,
-        accessibleName: accessibleName,
-      ),
+      audioReferenceMarkup(asset.markdownPath, accessibleName: accessibleName),
       offset: offset,
     );
     if (applied) {
@@ -9637,6 +9608,56 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       await service.rollback(asset);
     }
     return applied;
+  }
+
+  Future<({Workspace workspace, DocumentBuffer buffer})?> _ensureAudioLocation(
+    Workspace workspace,
+    DocumentBuffer buffer,
+  ) async {
+    if (!_audioTargetIsCurrent(buffer, workspace)) return null;
+    if (buffer.filePath != null) return (workspace: workspace, buffer: buffer);
+    if (!await saveActiveToNewLocation(context, ref) || !mounted) return null;
+    final state = ref.read(workspaceControllerProvider);
+    final current = state.activeBuffer;
+    if (current == null ||
+        state.workspace == null ||
+        !identical(current.opening, buffer.opening) ||
+        current.filePath == null ||
+        current.text != buffer.text ||
+        current.revision != buffer.revision ||
+        !busyMarkCanUseDocumentSpeech(state, inserting: true)) {
+      return null;
+    }
+    return (workspace: state.workspace!, buffer: current);
+  }
+
+  Future<bool> _insertLocalAudioReference(
+    Workspace workspace,
+    DocumentBuffer buffer,
+    String path, {
+    required int offset,
+    String? accessibleName,
+  }) async {
+    final target = await _ensureAudioLocation(workspace, buffer);
+    if (target == null) return false;
+    final document = target.buffer.filePath!;
+    final relative = await audioFileAccessFor(
+      target.buffer.opening,
+    ).referenceForFile(selectedPath: path, documentPath: document);
+    if (!mounted) return false;
+    if (relative == null) {
+      throw AssetPublicationUiException(context.l10n.audioCannotResolve);
+    }
+    return _writeAudioMarkup(
+      target.workspace,
+      target.buffer,
+      audioReferenceMarkup(
+        relative,
+        localPath: true,
+        accessibleName: accessibleName,
+      ),
+      offset: offset,
+    );
   }
 
   void _audioToast(String message) {
@@ -9649,6 +9670,28 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     }
   }
 
+  Future<bool> _insertUnsavedAudioFile(
+    DocumentBuffer buffer,
+    String path,
+    int offset,
+  ) async {
+    final workspace = ref.read(workspaceControllerProvider).workspace;
+    if (workspace == null) return false;
+    try {
+      return await _insertLocalAudioReference(
+        workspace,
+        buffer,
+        path,
+        offset: offset,
+      );
+    } on AssetPublicationUiException catch (error) {
+      _audioToast(error.message);
+    } on IOException {
+      if (mounted) _audioToast(context.l10n.audioCannotResolve);
+    }
+    return false;
+  }
+
   Future<void> _insertAudio() async {
     final state = ref.read(workspaceControllerProvider);
     final workspace = state.workspace;
@@ -9659,15 +9702,9 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       return;
     }
     final offset = _narrationSelection(buffer).selection.end;
-    final folder = ref
-        .read(appSettingsControllerProvider)
-        .speech
-        .audioDirectory;
     final choice = await showBusyMarkModalDialog<AudioInsertion>(
       context,
-      builder: (_) => InsertAudioDialog(
-        canLinkFile: !buffer.isRemote && buffer.filePath != null,
-      ),
+      builder: (_) => InsertAudioDialog(attachToNote: buffer.isRemote),
     );
     if (choice == null || !_audioTargetIsCurrent(buffer, workspace)) return;
     if (choice.url != null) {
@@ -9686,38 +9723,25 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     );
     if (selected == null || !_audioTargetIsCurrent(buffer, workspace)) return;
     try {
-      if (choice.link) {
-        final document = buffer.filePath!;
-        final relative = p.relative(selected.path, from: p.dirname(document));
-        final encoded = relative.split('/').map(Uri.encodeComponent).join('/');
-        final path = await resolveDocumentAudioPath(
-          encoded,
-          documentPath: document,
-          rootPath: workspace.filesystemRootPath ?? p.dirname(document),
-        );
-        if (path == null ||
-            await AudioAssetFormat.inspect(File(path)) == null) {
-          if (mounted) _audioToast(context.l10n.audioCannotResolve);
-          return;
-        }
-        _writeAudioMarkup(
-          workspace,
-          buffer,
-          audioReferenceMarkup(relative, localPath: true),
-          offset: offset,
-        );
-      } else {
-        final inserted = await _publishAudio(
+      if (buffer.isRemote) {
+        final inserted = await _publishNoteAudio(
           workspace,
           buffer,
           (service) => service.ingestAudioFile(
             sourcePath: selected.path,
-            request: _audioIngestionRequest(workspace, buffer, folder),
+            request: _noteAttachmentRequest,
             origin: AssetIngestionOrigin.audioPicker,
           ),
           offset: offset,
         );
         if (!inserted && mounted) _audioToast(context.l10n.audioStaleTarget);
+      } else {
+        await _insertLocalAudioReference(
+          workspace,
+          buffer,
+          selected.path,
+          offset: offset,
+        );
       }
     } on AssetPublicationUiException catch (error) {
       _audioToast(error.message);
@@ -9751,6 +9775,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
               return await resolveDocumentAudioPath(
                 target,
                 documentPath: buffer.filePath!,
+                access: audioFileAccessFor(buffer.opening),
                 rootPath:
                     workspace.filesystemRootPath ?? p.dirname(buffer.filePath!),
               );
@@ -9778,10 +9803,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     }
   }
 
-  Future<void> _narrate({
-    required bool readAloud,
-    (Object, int)? outlineTarget,
-  }) async {
+  Future<void> _narrate({(Object, int)? outlineTarget}) async {
     final state = ref.read(workspaceControllerProvider);
     final workspace = state.workspace;
     final buffer = state.activeBuffer;
@@ -9820,8 +9842,8 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     final outputName = preferences.outputName.isEmpty
         ? '${p.basenameWithoutExtension(buffer.displayName)}-narration.wav'
         : p.basename(preferences.outputName);
-    final mayInsert =
-        !readAloud && busyMarkCanUseDocumentSpeech(state, inserting: true);
+    final mayInsert = busyMarkCanUseDocumentSpeech(state, inserting: true);
+    final suggestedFilename = p.setExtension(outputName, '.wav');
     await showSpeechNarrationDialog(
       context,
       options: preferences.options,
@@ -9846,25 +9868,35 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
           ? NarrationScope.selection
           : NarrationScope.document,
       scopes: scopes,
-      suggestedFilename: p.setExtension(outputName, '.wav'),
-      readAloud: readAloud,
+      suggestedFilename: suggestedFilename,
+      insertAsAttachment: buffer.isRemote,
+      canInsert: () => _audioTargetIsCurrent(buffer, workspace),
       insert: mayInsert
-          ? (plan, bytes) => _publishAudio(
-              workspace,
-              buffer,
-              (service) => service.ingestAudioBytes(
-                bytes: bytes,
-                suggestedFileName: p.setExtension(outputName, '.wav'),
-                request: _audioIngestionRequest(
+          ? (plan, bytes, path) async {
+              final label = '${l10n.speechGenerated} · ${buffer.displayName}';
+              if (buffer.isRemote) {
+                return _publishNoteAudio(
                   workspace,
                   buffer,
-                  preferences.audioDirectory,
-                ),
-                origin: AssetIngestionOrigin.speechGeneration,
-              ),
-              offset: plan.insertionOffset,
-              accessibleName: '${l10n.speechGenerated} · ${buffer.displayName}',
-            )
+                  (service) => service.ingestAudioBytes(
+                    bytes: bytes,
+                    suggestedFileName: suggestedFilename,
+                    request: _noteAttachmentRequest,
+                    origin: AssetIngestionOrigin.speechGeneration,
+                  ),
+                  offset: plan.insertionOffset,
+                  accessibleName: label,
+                );
+              }
+              return path != null &&
+                  await _insertLocalAudioReference(
+                    workspace,
+                    buffer,
+                    path,
+                    offset: plan.insertionOffset,
+                    accessibleName: label,
+                  );
+            }
           : null,
     );
   }
@@ -9873,12 +9905,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
   Widget build(BuildContext context) {
     ref.listen(_outlineSpeechProvider, (_, request) {
       if (request != null) {
-        unawaited(
-          _narrate(
-            readAloud: request.$3,
-            outlineTarget: (request.$1, request.$2),
-          ),
-        );
+        unawaited(_narrate(outlineTarget: (request.$1, request.$2)));
       }
     });
     ref.listen(workspaceNavigationCommandProvider, (_, request) {
@@ -9886,9 +9913,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         case BusyMarkCommandIds.insertAudio:
           unawaited(_insertAudio());
         case BusyMarkCommandIds.readAloud:
-          unawaited(_narrate(readAloud: true));
-        case BusyMarkCommandIds.generateAudio:
-          unawaited(_narrate(readAloud: false));
+          unawaited(_narrate());
       }
     });
     ref.listen(outlineNavigationTargetProvider, (previous, next) {
@@ -10239,7 +10264,6 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                                       ?.writersideModule
                                       ?.effectiveImagesDir ??
                                   'images',
-                              audioDirectory: settings.speech.audioDirectory,
                               assetWorkspaceKind:
                                   switch (widget.state.workspace?.kind) {
                                     WorkspaceKind.writersideModule =>
@@ -10260,6 +10284,19 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                               onAssetSaveRequired: () => unawaited(
                                 saveActiveToNewLocation(context, ref),
                               ),
+                              onAudioCommand:
+                                  busyMarkCanUseDocumentSpeech(
+                                    widget.state,
+                                    inserting: true,
+                                  )
+                                  ? () => unawaited(_insertAudio())
+                                  : null,
+                              onInsertUnsavedAudioFile: (path, offset) =>
+                                  _insertUnsavedAudioFile(
+                                    activeBuffer,
+                                    path,
+                                    offset,
+                                  ),
                               onDocumentChanged: (document) =>
                                   _cacheWysiwygDocument(
                                     activeBuffer.id,
@@ -10393,7 +10430,6 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                                       ?.writersideModule
                                       ?.effectiveImagesDir ??
                                   'images',
-                              audioDirectory: settings.speech.audioDirectory,
                               assetWorkspaceKind:
                                   switch (widget.state.workspace?.kind) {
                                     WorkspaceKind.writersideModule =>
@@ -10415,6 +10451,13 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                                 saveActiveToNewLocation(context, ref),
                               ),
                               spellingAnnotations: _spelling.annotations,
+                              onInsertUnsavedAudioFile: activeBuffer == null
+                                  ? null
+                                  : (path, offset) => _insertUnsavedAudioFile(
+                                      activeBuffer,
+                                      path,
+                                      offset,
+                                    ),
                               onCheckSpelling: () =>
                                   unawaited(_openSpellingReview()),
                               readSpellingMenuItems: _prepareSourceSpellingMenu,

@@ -9137,12 +9137,6 @@ class AppLocalizationsEt extends AppLocalizations {
   String get audioUrl => 'Heli HTTPS-aadress';
 
   @override
-  String get audioDestination => 'Helikaust dokumendi suhtes';
-
-  @override
-  String get audioSaveFirst => 'Salvesta dokument enne helifaili lisamist.';
-
-  @override
   String get audioStaleTarget => 'Algne dokument on muutunud. Heli ei lisatud.';
 
   @override
@@ -9156,9 +9150,6 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get readAloud => 'Loe ette';
-
-  @override
-  String get generateAudio => 'Loo helifail';
 
   @override
   String get speechProvider => 'Kõnesünteesi teenusepakkuja';
@@ -9376,11 +9367,13 @@ class AppLocalizationsEt extends AppLocalizations {
       'Writerside ei toeta interaktiivset heli märgendust. Paiguta salvestis ressursikausta ja lisa ressursi link.';
 
   @override
-  String get audioLinkFile => 'Lingi tööruumis oleva failiga';
+  String get audioChooseFile => 'Vali helifail';
 
   @override
-  String get audioCopyFile =>
-      'Kopeeri valitud helifail dokumendi manuste hulka';
+  String get audioNoteAttachment => 'Helifail lisatakse märkme manusena.';
+
+  @override
+  String get audioFilePermission => 'Luba sellele helifailile juurdepääs';
 
   @override
   String get audioInvalidUrl =>

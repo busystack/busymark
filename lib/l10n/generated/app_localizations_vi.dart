@@ -9121,13 +9121,6 @@ class AppLocalizationsVi extends AppLocalizations {
   String get audioUrl => 'URL HTTPS của âm thanh';
 
   @override
-  String get audioDestination =>
-      'Thư mục âm thanh theo đường dẫn tương đối với tài liệu';
-
-  @override
-  String get audioSaveFirst => 'Hãy lưu tài liệu trước khi thêm tệp âm thanh.';
-
-  @override
   String get audioStaleTarget =>
       'Tài liệu gốc đã thay đổi nên âm thanh chưa được chèn.';
 
@@ -9142,9 +9135,6 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get readAloud => 'Đọc thành tiếng';
-
-  @override
-  String get generateAudio => 'Tạo âm thanh';
 
   @override
   String get speechProvider => 'Nhà cung cấp dịch vụ giọng nói';
@@ -9362,12 +9352,14 @@ class AppLocalizationsVi extends AppLocalizations {
       'Writerside không hỗ trợ mã đánh dấu cho âm thanh tương tác. Hãy đặt bản ghi vào thư mục tài nguyên rồi thêm liên kết đến tệp.';
 
   @override
-  String get audioLinkFile =>
-      'Liên kết đến một tệp trong không gian làm việc này';
+  String get audioChooseFile => 'Chọn tệp âm thanh';
 
   @override
-  String get audioCopyFile =>
-      'Sao chép âm thanh đã chọn vào tài nguyên của tài liệu';
+  String get audioNoteAttachment =>
+      'Tệp âm thanh sẽ được thêm dưới dạng tệp đính kèm của ghi chú.';
+
+  @override
+  String get audioFilePermission => 'Cho phép truy cập tệp âm thanh này';
 
   @override
   String get audioInvalidUrl =>

@@ -9227,13 +9227,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get audioUrl => 'HTTPS-Adresse der Audiodatei';
 
   @override
-  String get audioDestination => 'Audioordner relativ zum Dokument';
-
-  @override
-  String get audioSaveFirst =>
-      'Speichern Sie das Dokument, bevor Sie eine Audiodatei hinzufügen.';
-
-  @override
   String get audioStaleTarget =>
       'Das ursprüngliche Dokument wurde geändert. Die Audiodatei wurde nicht eingefügt.';
 
@@ -9248,9 +9241,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get readAloud => 'Vorlesen';
-
-  @override
-  String get generateAudio => 'Audio erzeugen';
 
   @override
   String get speechProvider => 'Anbieter für Sprachausgabe';
@@ -9473,11 +9463,14 @@ class AppLocalizationsDe extends AppLocalizations {
       'Writerside unterstützt kein interaktives Audio-Markup. Legen Sie die Aufnahme im Ressourcenverzeichnis ab und fügen Sie einen Ressourcenlink hinzu.';
 
   @override
-  String get audioLinkFile => 'Datei im Arbeitsbereich verknüpfen';
+  String get audioChooseFile => 'Audiodatei auswählen';
 
   @override
-  String get audioCopyFile =>
-      'Ausgewählte Audiodatei zu den Dokumentressourcen kopieren';
+  String get audioNoteAttachment =>
+      'Die Audiodatei wird der Notiz als Anhang hinzugefügt.';
+
+  @override
+  String get audioFilePermission => 'Zugriff auf diese Audiodatei erlauben';
 
   @override
   String get audioInvalidUrl =>

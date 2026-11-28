@@ -9144,13 +9144,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get audioUrl => 'URL HTTPS untuk audio';
 
   @override
-  String get audioDestination => 'Folder audio relatif terhadap dokumen';
-
-  @override
-  String get audioSaveFirst =>
-      'Simpan dokumen sebelum menambahkan berkas audio.';
-
-  @override
   String get audioStaleTarget =>
       'Dokumen asal telah berubah. Audio tidak disisipkan.';
 
@@ -9165,9 +9158,6 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get readAloud => 'Bacakan';
-
-  @override
-  String get generateAudio => 'Buat audio';
 
   @override
   String get speechProvider => 'Penyedia layanan suara';
@@ -9385,10 +9375,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Writerside tidak mendukung markah audio interaktif. Tempatkan rekaman dalam direktori sumber daya lalu tambahkan tautannya.';
 
   @override
-  String get audioLinkFile => 'Tautkan ke berkas di ruang kerja ini';
+  String get audioChooseFile => 'Pilih berkas audio';
 
   @override
-  String get audioCopyFile => 'Salin audio yang dipilih ke aset dokumen';
+  String get audioNoteAttachment =>
+      'Berkas audio akan ditambahkan sebagai lampiran catatan.';
+
+  @override
+  String get audioFilePermission => 'Izinkan akses ke berkas audio ini';
 
   @override
   String get audioInvalidUrl =>

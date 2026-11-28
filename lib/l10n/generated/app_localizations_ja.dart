@@ -8888,12 +8888,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get audioUrl => 'HTTPS 音声の URL';
 
   @override
-  String get audioDestination => '文書からの相対パスで指定する音声フォルダー';
-
-  @override
-  String get audioSaveFirst => '音声ファイルを追加する前に文書を保存してください。';
-
-  @override
   String get audioStaleTarget => '元の文書が変更されたため、音声を挿入できませんでした。';
 
   @override
@@ -8907,9 +8901,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get readAloud => '読み上げ';
-
-  @override
-  String get generateAudio => '音声を生成';
 
   @override
   String get speechProvider => '音声合成サービス';
@@ -9123,10 +9114,13 @@ class AppLocalizationsJa extends AppLocalizations {
       'Writerside は再生操作ができる音声マークアップに対応していません。音声ファイルをリソースディレクトリに置き、ファイルへのリンクを追加してください。';
 
   @override
-  String get audioLinkFile => 'このワークスペース内のファイルにリンク';
+  String get audioChooseFile => '音声ファイルを選択';
 
   @override
-  String get audioCopyFile => '選択した音声を文書のアセットにコピー';
+  String get audioNoteAttachment => '音声ファイルはノートの添付ファイルとして追加されます。';
+
+  @override
+  String get audioFilePermission => 'この音声ファイルへのアクセスを許可';
 
   @override
   String get audioInvalidUrl => '認証情報を含まない有効な HTTPS URL を入力してください。';

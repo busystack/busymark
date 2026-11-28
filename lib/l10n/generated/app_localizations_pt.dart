@@ -9218,13 +9218,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get audioUrl => 'Endereço HTTPS do áudio';
 
   @override
-  String get audioDestination => 'Pasta de áudio relativa ao documento';
-
-  @override
-  String get audioSaveFirst =>
-      'Guarde o documento antes de adicionar um ficheiro de áudio.';
-
-  @override
   String get audioStaleTarget =>
       'O documento original foi alterado. O áudio não foi inserido.';
 
@@ -9239,9 +9232,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get readAloud => 'Ler em voz alta';
-
-  @override
-  String get generateAudio => 'Gerar áudio';
 
   @override
   String get speechProvider => 'Fornecedor de síntese de voz';
@@ -9461,12 +9451,14 @@ class AppLocalizationsPt extends AppLocalizations {
       'O Writerside não suporta marcação interativa de áudio. Coloque a gravação na pasta de recursos e adicione uma ligação para o recurso.';
 
   @override
-  String get audioLinkFile =>
-      'Criar uma ligação para um ficheiro nesta área de trabalho';
+  String get audioChooseFile => 'Escolher ficheiro de áudio';
 
   @override
-  String get audioCopyFile =>
-      'Copiar o áudio selecionado para os recursos do documento';
+  String get audioNoteAttachment =>
+      'O ficheiro de áudio será adicionado como anexo à nota.';
+
+  @override
+  String get audioFilePermission => 'Permitir acesso a este ficheiro de áudio';
 
   @override
   String get audioInvalidUrl =>
@@ -18725,13 +18717,6 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get audioUrl => 'Endereço HTTPS do áudio';
 
   @override
-  String get audioDestination => 'Pasta de áudio relativa ao documento';
-
-  @override
-  String get audioSaveFirst =>
-      'Salve o documento antes de adicionar um arquivo de áudio.';
-
-  @override
   String get audioStaleTarget =>
       'O documento original foi alterado. O áudio não foi inserido.';
 
@@ -18746,9 +18731,6 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get readAloud => 'Ler em voz alta';
-
-  @override
-  String get generateAudio => 'Gerar áudio';
 
   @override
   String get speechProvider => 'Fornecedor de síntese de voz';
@@ -18968,12 +18950,14 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
       'O Writerside não oferece suporte à marcação interativa de áudio. Coloque a gravação na pasta de recursos e adicione um link para ela.';
 
   @override
-  String get audioLinkFile =>
-      'Criar um link para um arquivo nesta área de trabalho';
+  String get audioChooseFile => 'Escolher arquivo de áudio';
 
   @override
-  String get audioCopyFile =>
-      'Copiar o áudio selecionado para os recursos do documento';
+  String get audioNoteAttachment =>
+      'O arquivo de áudio será adicionado como anexo à nota.';
+
+  @override
+  String get audioFilePermission => 'Permitir acesso a este arquivo de áudio';
 
   @override
   String get audioInvalidUrl =>

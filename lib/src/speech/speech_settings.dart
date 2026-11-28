@@ -167,7 +167,6 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
         scopes: const [NarrationScope.document],
         suggestedFilename: 'busymark-sample.wav',
         sample: true,
-        readAloud: options.backend == SpeechBackend.system,
         service: service,
       ),
     );
@@ -498,30 +497,24 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
               ),
           ],
         ),
-        BusyMarkGroupedList(
-          title: l10n.generateAudio,
-          filled: true,
-          children: [
-            if (engine.supportsFiles)
+        if (engine.supportsFiles)
+          BusyMarkGroupedList(
+            title: l10n.speechSaveAudio,
+            filled: true,
+            children: [
               BusyMarkActionRow(
                 title: l10n.speechWav,
                 leading: const Icon(BusyMarkGlyphs.audioFile),
               ),
-            BusyMarkGroupedTextEntry(
-              label: l10n.audioDestination,
-              initialValue: settings.audioDirectory,
-              onChanged: (value) => unawaited(
-                save(settings.copyWith(audioDirectory: value.trim())),
+              BusyMarkGroupedTextEntry(
+                label: l10n.speechFilename,
+                initialValue: settings.outputName,
+                onChanged: (value) => unawaited(
+                  save(settings.copyWith(outputName: value.trim())),
+                ),
               ),
-            ),
-            BusyMarkGroupedTextEntry(
-              label: l10n.speechFilename,
-              initialValue: settings.outputName,
-              onChanged: (value) =>
-                  unawaited(save(settings.copyWith(outputName: value.trim()))),
-            ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }

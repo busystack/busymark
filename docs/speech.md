@@ -1,12 +1,11 @@
-# Read aloud and Generate audio
+# Read aloud
 
-Use **Read aloud** for temporary playback, or **Generate audio** to review a
-recording and save a WAV file. Open either command from the main menu,
-command palette, or a text editor’s context menu. The outline offers the same
-commands for a section. Source and Editor use the current buffer, including
-unsaved edits. Choose the current selection, block, section, or document in
-the narration dialog. A section ends at the next heading of the same or higher
-level. Read-only documents can be read or saved as independent audio.
+Open **Read aloud** from the main menu, command palette, or a text editor’s
+context menu. The outline can open it for a section. Source and Editor use the
+current buffer, including unsaved edits. Choose the current selection, block,
+section, or document, then select **Play** to start. A section ends at the next
+heading of the same or higher level. Read-only documents support narration and
+independent audio saving when the selected engine produces a recording.
 
 The dialog shows the text that will be spoken and the omitted content. The
 default projection reads heading titles, visible text and descriptive link
@@ -28,11 +27,13 @@ the omission. [Writerside conditional content](https://www.jetbrains.com/help/wr
 [tabs](https://www.jetbrains.com/help/writerside/tabs.html),
 [collapsible elements](https://www.jetbrains.com/help/writerside/collapsible-elements.html).
 
-A completed file is available for repeated playback without another synthesis
-request. Use **Save audio** for a separate WAV file. In an editable Markdown
-document, **Insert audio** adds a standard HTML audio reference after the
-chosen passage. A completed result stays available to save if the source
-document changes while the job runs. The original passage remains in the
+A completed recording stays available for replay, saving and insertion. Use
+**Save audio** to choose a WAV filename and location. **Insert audio** adds a
+standard HTML audio reference after the chosen passage in editable Markdown.
+It uses a recording you already saved or asks where to save it first. In a
+Nextcloud note, insertion adds a note attachment. Playback controls, saving and
+insertion reuse the completed synthesis. You can still save the recording if
+the source changes while the job is running. The passage remains in the
 document as the text alternative.
 
 ## Set up a voice

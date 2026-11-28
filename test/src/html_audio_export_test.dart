@@ -163,6 +163,52 @@ Inline <audio src="a%20voice.wav"></audio> audio without controls.
     },
   );
 
+  test(
+    'portable export includes only the exact selected external audio',
+    () async {
+      final outside = await Directory.systemTemp.createTemp(
+        'busymark-export-selected-',
+      );
+      addTearDown(() => outside.delete(recursive: true));
+      final recording = await File(
+        p.join(outside.path, 'recording.wav'),
+      ).writeAsBytes(wav);
+      final second = await File(
+        p.join(outside.path, 'another.wav'),
+      ).writeAsBytes(wav);
+      final relative = p.relative(recording.path, from: root.path);
+      final other = p.relative(second.path, from: root.path);
+      for (final grant in [false, true]) {
+        final result = await service.exportMarkdown(
+          MarkdownHtmlExportRequest(
+            source:
+                '<audio controls src="$relative"></audio>\n\n<audio controls src="$other"></audio>',
+            filePath: p.join(root.path, 'source.md'),
+            workspaceRoot: root.path,
+            selectedAudioFiles: grant
+                ? {await recording.resolveSymbolicLinks()}
+                : const {},
+            destinationPath: p.join(root.path, 'selected-$grant.html'),
+          ),
+        );
+        final parsed = html.parse(
+          await File(result.entryPointPath).readAsString(),
+        );
+        final exported = parsed.querySelectorAll('audio[src]');
+        expect(exported.length, grant ? 1 : 0);
+        if (grant) {
+          final uri = Uri.parse(exported.single.attributes['src']!);
+          expect(
+            await File(
+              p.join(root.path, Uri.decodeComponent(uri.path)),
+            ).readAsBytes(),
+            wav,
+          );
+        }
+      }
+    },
+  );
+
   test('PDF audio fallback links only to distributable destinations', () {
     const source = '''
 <audio aria-label="Local voice" src="x.wav">Read the transcript.</audio>

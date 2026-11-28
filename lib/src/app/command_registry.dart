@@ -388,7 +388,6 @@ class BusyMarkCommandRegistry {
         BusyMarkCommandIds.export,
         BusyMarkCommandIds.insertAudio,
         BusyMarkCommandIds.readAloud,
-        BusyMarkCommandIds.generateAudio,
         BusyMarkCommandIds.closeTab,
         BusyMarkCommandIds.elementProperties,
         BusyMarkCommandIds.references,
@@ -531,7 +530,6 @@ abstract final class BusyMarkCommandIds {
   static const textEscape = 'text.escape';
   static const insertAudio = 'document.insertAudio';
   static const readAloud = 'document.readAloud';
-  static const generateAudio = 'document.generateAudio';
   static const editorRefineWithAi = 'editor.refineWithAi';
   static const checkSpelling = 'spelling.check';
   static const references = 'sidebar.references';
@@ -615,17 +613,18 @@ abstract final class BusyMarkCommandCatalog {
     }
 
     final commands = <BusyMarkCommand>[
-      for (final (id, label) in <(String, BusyMarkCommandLabel)>[
-        (BusyMarkCommandIds.insertAudio, (c) => c.l10n.insertAudio),
-        (BusyMarkCommandIds.readAloud, (c) => c.l10n.readAloud),
-        (BusyMarkCommandIds.generateAudio, (c) => c.l10n.generateAudio),
-      ])
-        command(
-          id: id,
-          label: label,
-          category: (c) => c.l10n.speech,
-          scope: BusyMarkCommandScope.documentView,
-        ),
+      command(
+        id: BusyMarkCommandIds.insertAudio,
+        label: (c) => c.l10n.insertAudio,
+        category: (c) => c.l10n.insert,
+        scope: BusyMarkCommandScope.documentView,
+      ),
+      command(
+        id: BusyMarkCommandIds.readAloud,
+        label: (c) => c.l10n.readAloud,
+        category: (c) => c.l10n.speech,
+        scope: BusyMarkCommandScope.documentView,
+      ),
       command(
         id: BusyMarkCommandIds.sourceDeclaration,
         label: (c) => c.l10n.goToDeclaration,

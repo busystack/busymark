@@ -144,7 +144,6 @@ final _busyMarkDefaultCommandRegistryProvider =
             BusyMarkCommandIds.sidebarGit,
             BusyMarkCommandIds.insertAudio,
             BusyMarkCommandIds.readAloud,
-            BusyMarkCommandIds.generateAudio,
           ])
             id: () => ref
                 .read(workspaceNavigationCommandProvider.notifier)
@@ -279,7 +278,6 @@ final _busyMarkDefaultCommandRegistryProvider =
           for (final id in [
             BusyMarkCommandIds.insertAudio,
             BusyMarkCommandIds.readAloud,
-            BusyMarkCommandIds.generateAudio,
           ])
             id: () {
               final state = ref.read(workspaceControllerProvider);

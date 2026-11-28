@@ -13,9 +13,7 @@ enum BusyMarkMainMenuAction {
   save,
   saveAs,
   export,
-  insertAudio,
   readAloud,
-  generateAudio,
   fullScreen,
   settings,
   syntaxReference,
@@ -39,6 +37,7 @@ class BusyMarkMainMenuButton extends ConsumerWidget {
     final boundCommands = BusyMarkCommandRegistryScope.maybeOf(context);
     final commands = boundCommands ?? BusyMarkCommandCatalog.metadata;
     BusyMarkCommand command(String id) => commands[id]!;
+    final readAloud = command(BusyMarkCommandIds.readAloud);
     final fullScreen = ref.watch(
       windowControlServiceProvider.select((service) => service.isFullScreen),
     );
@@ -68,29 +67,14 @@ class BusyMarkMainMenuButton extends ConsumerWidget {
           ).shortcut?.gtkAccelerator,
           enabled: canExport,
         ),
-        for (final (action, id, icon) in [
-          (
-            BusyMarkMainMenuAction.insertAudio,
-            BusyMarkCommandIds.insertAudio,
-            BusyMarkGlyphs.audioFile,
+        if (readAloud.canExecute)
+          BusyMarkPopupMenuItem(
+            value: BusyMarkMainMenuAction.readAloud,
+            label: readAloud.label(context),
+            icon: BusyMarkGlyphs.speaker,
+            shortcut: readAloud.shortcut?.label,
+            gtkAccelerator: readAloud.shortcut?.gtkAccelerator,
           ),
-          (
-            BusyMarkMainMenuAction.readAloud,
-            BusyMarkCommandIds.readAloud,
-            BusyMarkGlyphs.speaker,
-          ),
-          (
-            BusyMarkMainMenuAction.generateAudio,
-            BusyMarkCommandIds.generateAudio,
-            BusyMarkGlyphs.generateAudio,
-          ),
-        ])
-          if (command(id).canExecute)
-            BusyMarkPopupMenuItem(
-              value: action,
-              label: command(id).label(context),
-              icon: icon,
-            ),
         BusyMarkPopupMenuItem(
           value: BusyMarkMainMenuAction.fullScreen,
           label: command(BusyMarkCommandIds.fullScreen).label(context),
@@ -137,10 +121,7 @@ class BusyMarkMainMenuButton extends ConsumerWidget {
           BusyMarkMainMenuAction.save => BusyMarkCommandIds.save,
           BusyMarkMainMenuAction.saveAs => BusyMarkCommandIds.saveAs,
           BusyMarkMainMenuAction.export => BusyMarkCommandIds.export,
-          BusyMarkMainMenuAction.insertAudio => BusyMarkCommandIds.insertAudio,
           BusyMarkMainMenuAction.readAloud => BusyMarkCommandIds.readAloud,
-          BusyMarkMainMenuAction.generateAudio =>
-            BusyMarkCommandIds.generateAudio,
           BusyMarkMainMenuAction.fullScreen => BusyMarkCommandIds.fullScreen,
           BusyMarkMainMenuAction.settings => BusyMarkCommandIds.settings,
           BusyMarkMainMenuAction.syntaxReference =>

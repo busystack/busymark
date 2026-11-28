@@ -8885,12 +8885,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get audioUrl => 'HTTPS 오디오 URL';
 
   @override
-  String get audioDestination => '문서를 기준으로 한 오디오 폴더';
-
-  @override
-  String get audioSaveFirst => '오디오 파일을 추가하기 전에 문서를 저장하세요.';
-
-  @override
   String get audioStaleTarget => '원본 문서가 변경되어 오디오를 삽입하지 못했습니다.';
 
   @override
@@ -8904,9 +8898,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get readAloud => '소리 내어 읽기';
-
-  @override
-  String get generateAudio => '오디오 생성';
 
   @override
   String get speechProvider => '음성 합성 제공업체';
@@ -9121,10 +9112,13 @@ class AppLocalizationsKo extends AppLocalizations {
       'Writerside는 재생 가능한 오디오 마크업을 지원하지 않습니다. 녹음 파일을 리소스 디렉터리에 넣고 리소스 링크를 추가하세요.';
 
   @override
-  String get audioLinkFile => '이 작업 공간의 파일에 연결';
+  String get audioChooseFile => '오디오 파일 선택';
 
   @override
-  String get audioCopyFile => '선택한 오디오를 문서의 에셋 폴더에 복사';
+  String get audioNoteAttachment => '오디오 파일이 노트에 첨부됩니다.';
+
+  @override
+  String get audioFilePermission => '이 오디오 파일에 대한 접근 허용';
 
   @override
   String get audioInvalidUrl => '인증 정보가 없는 유효한 HTTPS URL을 입력하세요.';

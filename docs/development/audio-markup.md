@@ -19,6 +19,14 @@ semantic uses so comments, code and tag-looking prose do not enter file moves
 or attachment replacement. Unknown attributes can survive source round trips
 without being published as executable HTML.
 
+Local insertion and clipboard file paste emit document-relative references to
+existing files. The renderer resolves them within the canonical workspace root
+or against an exact external file selected for the open document. Save As and
+workspace moves rebase source and anchor destinations using the authored
+spans. Local clipboard transfers reuse trusted paths. A byte-only transfer
+requires a native save destination. Nextcloud uses the existing attachment
+transaction and resolves provider references through the note context.
+
 The managed audio limit is 100 MiB. HTML export uses its existing 16 MiB
 per-asset limit, 128 MiB total asset limit and total HTML byte bound. Export
 validation counts encoded data URI bytes at the publication boundary.

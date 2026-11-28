@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
@@ -13,6 +14,7 @@ import '../app/busymark_glyphs.dart';
 import '../app/localization.dart';
 import '../app/save_destination_picker.dart';
 import '../core/atomic_file_writer.dart';
+import '../core/save_destination.dart';
 import '../editor/audio_playback.dart';
 import '../editor/document_audio_view.dart';
 import 'narration.dart';
@@ -63,9 +65,10 @@ Future<void> showSpeechNarrationDialog(
   required NarrationScope initialScope,
   required List<NarrationScope> scopes,
   required String suggestedFilename,
-  bool readAloud = false,
   bool sample = false,
-  Future<bool> Function(NarrationPlan, Uint8List)? insert,
+  bool insertAsAttachment = false,
+  bool Function()? canInsert,
+  Future<bool> Function(NarrationPlan, Uint8List, String? savedPath)? insert,
   SpeechService? service,
 }) => showBusyMarkModalDialog<void>(
   context,
@@ -75,8 +78,9 @@ Future<void> showSpeechNarrationDialog(
     initialScope: initialScope,
     scopes: scopes,
     suggestedFilename: suggestedFilename,
-    readAloud: readAloud,
     sample: sample,
+    insertAsAttachment: insertAsAttachment,
+    canInsert: canInsert,
     insert: insert,
     service: service,
   ),
@@ -90,8 +94,9 @@ class SpeechNarrationDialog extends StatefulWidget {
     required this.initialScope,
     required this.scopes,
     required this.suggestedFilename,
-    this.readAloud = false,
     this.sample = false,
+    this.insertAsAttachment = false,
+    this.canInsert,
     this.insert,
     this.service,
   });
@@ -101,9 +106,15 @@ class SpeechNarrationDialog extends StatefulWidget {
   final NarrationScope initialScope;
   final List<NarrationScope> scopes;
   final String suggestedFilename;
-  final bool readAloud;
   final bool sample;
-  final Future<bool> Function(NarrationPlan plan, Uint8List bytes)? insert;
+  final bool insertAsAttachment;
+  final bool Function()? canInsert;
+  final Future<bool> Function(
+    NarrationPlan plan,
+    Uint8List bytes,
+    String? savedPath,
+  )?
+  insert;
   final SpeechService? service;
 
   @override
@@ -117,6 +128,7 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   late var _plan = widget.planForScope(_scope);
   AiCancellationToken? _job;
   SpeechResult? _result;
+  final _savedRecordings = <SaveDestination>[];
   Directory? _temporary;
   String? _error;
   int _finished = 0;
@@ -132,6 +144,8 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   Future<void>? _retirement;
 
   bool get _system => widget.options.backend == SpeechBackend.system;
+  bool get _insertable =>
+      widget.insert != null && (widget.canInsert?.call() ?? true);
 
   @override
   void initState() {
@@ -202,6 +216,7 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   Future<void> _generate() async {
     final job = AiCancellationToken();
     final plan = _plan;
+    SpeechResult? result;
     setState(() {
       _job = job;
       _error = null;
@@ -223,16 +238,13 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
         }
         return;
       }
-      final result = await _service.generate(
+      result = await _service.generate(
         plan.segments,
         widget.options,
         cancellationToken: job,
         resumeCompletedChunks: _resumeChunks,
         onProgress: (finished, total) => _progress(job, finished, total),
       );
-      if (!mounted || !identical(_job, job) || job.isCancelled) return;
-      setState(() => _result = result);
-      if (widget.readAloud) await _play();
     } on AiException catch (error) {
       if (mounted) {
         setState(() {
@@ -255,8 +267,14 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
       }
     } finally {
       await job.dispose();
-      if (mounted && identical(_job, job)) setState(() => _job = null);
+      if (mounted && identical(_job, job)) {
+        setState(() {
+          _job = null;
+          if (!job.isCancelled) _result = result;
+        });
+      }
     }
+    if (mounted && _result != null && !widget.sample) await _play();
   }
 
   void _selectScope(NarrationScope scope) {
@@ -319,60 +337,143 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
       if (!await file.exists()) {
         await file.writeAsBytes(result.wavBytes, flush: true);
       }
-      if (mounted) await _audio.open(this, file);
+      if (mounted && _retirement == null && _stoppingPlayback == null) {
+        await _audio.open(this, file);
+      }
     } on FileSystemException {
       if (mounted) setState(() => _error = context.l10n.audioPlaybackFailure);
     }
   }
 
-  Future<void> _save() async {
-    final result = _result;
-    if (result == null) return;
-    final destination = await pickSaveDestination(
-      context,
-      suggestedName: widget.suggestedFilename,
-      actionLabel: context.l10n.speechSaveAudio,
-      filterLabel: context.l10n.speechWav,
-      patterns: const ['*.wav'],
-      suffix: '.wav',
-    );
-    if (destination == null || !mounted) return;
-    try {
-      await const AtomicFileWriter().writeBytes(
-        destination.path,
-        result.wavBytes,
-        overwrite: destination.replacesExisting,
-        authorization: destination,
-      );
-    } on Exception {
-      if (mounted) {
-        setState(() => _error = context.l10n.errorFileOperationInvalidTarget);
+  Future<SaveDestination?> _saveRecording(
+    SpeechResult result, {
+    bool forInsertion = false,
+  }) async {
+    final l10n = context.l10n;
+    void requireCurrent() {
+      if (_retirement != null || (forInsertion && !_insertable)) {
+        throw AssetPublicationUiException(l10n.audioStaleTarget);
       }
     }
+
+    final selected = await pickSaveDestination(
+      context,
+      suggestedName: widget.suggestedFilename,
+      actionLabel: l10n.speechSaveAudio,
+      filterLabel: l10n.speechWav,
+      patterns: const ['*.wav'],
+      suffix: '.wav',
+      isCurrent: () => _retirement == null && (!forInsertion || _insertable),
+    );
+    if (!mounted || _retirement != null) return null;
+    requireCurrent();
+    if (selected == null) return null;
+    final destination = selected.withResolvedParent();
+    if (_temporary case final playbackDirectory?
+        when p.isWithin(
+          playbackDirectory.resolveSymbolicLinksSync(),
+          destination.path,
+        )) {
+      throw AssetPublicationUiException(l10n.documentSaveFailed);
+    }
+
+    await const AtomicFileWriter().writeBytes(
+      destination.path,
+      result.wavBytes,
+      overwrite: destination.replacesExisting,
+      authorization: destination,
+      beforePublish: requireCurrent,
+      checkBeforeCommit: requireCurrent,
+    );
+
+    // The user can save more than once. Keep each confirmed recording eligible
+    // for reuse until that file or its containing directory changes.
+    final saved = SaveDestination.inspect(destination.path);
+    if (!saved.replacesRegularFile ||
+        await sha256.bind(File(saved.path).openRead()).first !=
+            sha256.convert(result.wavBytes)) {
+      throw FileSystemException('The published recording changed', saved.path);
+    }
+    saved.requireCurrent(saved.path);
+    _savedRecordings.removeWhere((recording) => recording.path == saved.path);
+    _savedRecordings.add(saved);
+    return saved;
   }
 
-  Future<void> _insert() async {
+  Future<SaveDestination?> _recordingForInsertion() async {
+    for (final recording in _savedRecordings.reversed) {
+      try {
+        // Verify readability and check that the reviewed version remains at
+        // this pathname throughout the check.
+        recording.requireCurrent(recording.path);
+        final file = await File(recording.path).open();
+        await file.close();
+        recording.requireCurrent(recording.path);
+        return recording;
+      } on Exception {
+        // An inaccessible or modified copy can still be independently saved
+        // at a destination the user chooses during insertion.
+      }
+    }
+    return null;
+  }
+
+  Future<void> _save() => _publish((result) async {
+    await _saveRecording(result);
+    return false;
+  });
+
+  Future<void> _insert() => _publish((result) async {
+    final l10n = context.l10n;
+    if (!_insertable) {
+      throw AssetPublicationUiException(l10n.audioStaleTarget);
+    }
+    SaveDestination? recording;
+    if (!widget.insertAsAttachment) {
+      recording = await _recordingForInsertion();
+      if (!mounted || _retirement != null) return false;
+      if (!_insertable) {
+        throw AssetPublicationUiException(l10n.audioStaleTarget);
+      }
+      recording ??= await _saveRecording(result, forInsertion: true);
+      if (recording == null || !mounted || _retirement != null) return false;
+      recording.requireCurrent(recording.path);
+    }
+    if (!_insertable) {
+      throw AssetPublicationUiException(l10n.audioStaleTarget);
+    }
+    final inserted = await widget.insert!(
+      _plan,
+      result.wavBytes,
+      recording?.path,
+    );
+    if (!mounted || _retirement != null) return false;
+    if (!inserted) {
+      throw AssetPublicationUiException(l10n.audioStaleTarget);
+    }
+    return true;
+  });
+
+  Future<void> _publish(Future<bool> Function(SpeechResult) action) async {
     final result = _result;
-    final publish = widget.insert;
-    if (result == null || publish == null || _publishing) return;
+    if (result == null || _publishing || _retirement != null || _job != null) {
+      return;
+    }
     setState(() {
       _publishing = true;
       _error = null;
     });
+    var dismiss = false;
     try {
-      final inserted = await publish(_plan, result.wavBytes);
-      if (!mounted) return;
-      if (inserted) {
-        await _retire();
-        if (mounted) Navigator.pop(context);
-      } else {
-        setState(() => _error = context.l10n.audioStaleTarget);
-      }
+      dismiss = await action(result);
     } on AssetPublicationUiException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } on Exception {
+      if (mounted) setState(() => _error = context.l10n.documentSaveFailed);
     } finally {
       if (mounted) setState(() => _publishing = false);
     }
+    if (dismiss && mounted) await _dismiss();
   }
 
   String _usageLabel(List<SpeechUsage> usage) {
@@ -423,12 +524,9 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
     final result = _result;
     final job = _job;
     final idle = !_publishing && _retirement == null;
-    final available = widget.readAloud || widget.options.backend.supportsFiles;
-    final title = widget.sample
-        ? l10n.speechSample
-        : widget.readAloud
-        ? l10n.readAloud
-        : l10n.generateAudio;
+    final title = widget.sample ? l10n.speechSample : l10n.readAloud;
+    final insertionOffered =
+        !widget.sample && widget.options.backend.supportsFiles && _insertable;
     return BusyMarkDialogShell(
       title: title,
       maxWidth: BusyMarkSizes.dialogWide,
@@ -513,16 +611,13 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
           ],
           if (result != null && widget.options.backend.isCloud)
             Text(_usageLabel(result.usage)),
-          if (_system && widget.readAloud && job == null)
+          if (_system && job == null)
             BusyMarkStatusBox(
               message: l10n.speechUnknownLocality,
               kind: BusyMarkStatusKind.warning,
             ),
-          if (!available)
-            BusyMarkStatusBox(
-              message: l10n.speechUnavailable,
-              kind: BusyMarkStatusKind.warning,
-            ),
+          if (widget.insertAsAttachment && insertionOffered && result != null)
+            BusyMarkStatusBox(message: l10n.audioNoteAttachment),
           if (_systemCompleted)
             BusyMarkStatusBox(
               message: l10n.speechReadComplete,
@@ -586,23 +681,23 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
           ),
         ] else if (result == null)
           BusyMarkDialogButton(
-            label: title,
+            label: widget.sample ? title : l10n.audioPlay,
             suggested: true,
-            onPressed: idle && available && _plan.passages.isNotEmpty
+            onPressed: idle && _plan.passages.isNotEmpty
                 ? _startGeneration
                 : null,
           )
-        else if (!widget.readAloud && !widget.sample) ...[
+        else if (!widget.sample && widget.options.backend.supportsFiles) ...[
           BusyMarkDialogButton(
             label: l10n.speechSaveAudio,
-            suggested: widget.insert == null,
+            suggested: !insertionOffered,
             onPressed: idle ? _save : null,
           ),
           if (widget.insert != null)
             BusyMarkDialogButton(
               label: l10n.insertAudio,
               suggested: true,
-              onPressed: idle ? _insert : null,
+              onPressed: idle && insertionOffered ? _insert : null,
             ),
         ],
       ],
@@ -621,7 +716,7 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
             label: l10n.speechGenerated,
             start: _play,
           ),
-          if (widget.readAloud && _audio.owns(this))
+          if (!widget.sample && _audio.owns(this))
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [

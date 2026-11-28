@@ -22,6 +22,7 @@ class HtmlExportAssets {
     this.limits = const HtmlExportLimits(),
     this.packaging = HtmlPackaging.assetsDirectory,
     this.media,
+    this.selectedAudioFiles = const {},
   });
   final HtmlPackaging packaging;
   final DocumentMediaContext? media;
@@ -39,6 +40,7 @@ class HtmlExportAssets {
   final Directory directory;
   final String urlDirectory;
   final List<String> allowedRoots;
+  final Set<String> selectedAudioFiles;
   final HtmlExportCancellationToken token;
   final List<HtmlExportWarning> warnings;
   final HtmlExportLimits limits;
@@ -110,7 +112,12 @@ class HtmlExportAssets {
       for (final candidate in candidates) {
         try {
           final canonical = await File(candidate).resolveSymbolicLinks();
-          if (!allowedRoots.any((root) => p.isWithin(root, canonical))) {
+          final selected =
+              audio &&
+              selectedAudioFiles.contains(canonical) &&
+              p.equals(p.normalize(p.absolute(candidate)), canonical);
+          if (!selected &&
+              !allowedRoots.any((root) => p.isWithin(root, canonical))) {
             continue;
           }
           if (await FileSystemEntity.type(canonical, followLinks: false) ==
