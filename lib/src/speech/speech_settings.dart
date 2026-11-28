@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
@@ -10,6 +9,7 @@ import '../app/app_settings.dart';
 import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
 import '../app/localization.dart';
+import '../app/save_destination_picker.dart';
 import 'narration.dart';
 import 'speech.dart';
 import 'speech_dialog.dart';
@@ -123,16 +123,16 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
 
   Future<void> _importPiper(SpeechOptions options) =>
       _run(context.l10n.speechPiperImport, (token) async {
-        final model = await openFile(
-          acceptedTypeGroups: const [
-            XTypeGroup(extensions: ['onnx']),
-          ],
+        final model = await pickLocalReferenceFile(
+          context,
+          filterLabel: context.l10n.speechPiperModel,
+          patterns: const ['*.onnx'],
         );
         if (model == null || !mounted || token.isCancelled) return;
         await _service.piperVoices.importVoice(
-          File(model.path),
-          File('${model.path}.json'),
-          File(p.join(p.dirname(model.path), 'MODEL_CARD')),
+          File(model),
+          File('$model.json'),
+          File(p.join(p.dirname(model), 'MODEL_CARD')),
           cancellationToken: token,
         );
         await _refreshCatalog(options, token);

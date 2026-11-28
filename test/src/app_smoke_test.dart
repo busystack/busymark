@@ -208,13 +208,24 @@ void main() {
       );
       final recording = File(p.join(recordings.path, 'Café & Intro#.wav'))
         ..writeAsBytesSync(wav);
-      const picker = MethodChannel('plugins.flutter.io/file_selector');
+      final savedDocument = File(p.join(root.path, 'new.md'));
+      const picker = MethodChannel('busymark/save_chooser');
       var picks = 0;
+      var savePicks = 0;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(picker, (
         call,
       ) async {
+        if (call.method == 'save') {
+          savePicks++;
+          return savePicks == 1
+              ? null
+              : SaveDestination.inspect(savedDocument.path).chooserReview;
+        }
+        expect(call.method, 'open');
+        expect(call.arguments['filterLabel'], l10n.audio);
+        expect(call.arguments['patterns'], containsAll(['*.wav', '*.WAV']));
         picks++;
-        return [recording.path];
+        return picks == 1 ? null : recording.path;
       });
       addTearDown(
         () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -257,11 +268,18 @@ void main() {
       );
       final button = find.byKey(const ValueKey('wysiwyg-insert-audio'));
       WorkspaceState state() => container.read(workspaceControllerProvider);
+      final controller = container.read(workspaceControllerProvider.notifier);
       await _waitForSearchCondition(tester, () => button.evaluate().isNotEmpty);
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.text(l10n.audioChooseFile), findsOneWidget);
+      await tester.tap(find.text(l10n.audioChooseFile));
+      await _waitForSearchCondition(tester, () => picks == 1);
+      expect(state().isDirty, isFalse);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.audioChooseFile));
       const reference = 'recordings/Caf%C3%A9%20%26%20Intro%23.wav';
       await _waitForSearchCondition(
@@ -269,7 +287,7 @@ void main() {
         () => state().activeBuffer!.text.contains(reference),
       );
       expect(state().isDirty, isTrue);
-      expect(picks, 1);
+      expect(picks, 2);
       expect(
         root
             .listSync(recursive: true)
@@ -277,6 +295,12 @@ void main() {
             .map((file) => file.path),
         unorderedEquals([doc.path, recording.path]),
       );
+      expect(controller.undoActiveBuffer(), isTrue);
+      expect(state().activeBuffer!.text, doc.readAsStringSync());
+      expect(recording.readAsBytesSync(), wav);
+      expect(controller.redoActiveBuffer(), isTrue);
+      expect(state().activeBuffer!.text, contains(reference));
+      await tester.pumpAndSettle();
 
       final properties = find.byTooltip(l10n.audioProperties);
       await tester.ensureVisible(properties);
@@ -309,9 +333,8 @@ void main() {
         () => state().activeBuffer!.text.contains('intro.mp3?x=1&amp;y=2#t=3'),
       );
       expect(find.text(l10n.audioRemotePermission), findsNothing);
-      expect(picks, 1);
+      expect(picks, 2);
 
-      final controller = container.read(workspaceControllerProvider.notifier);
       bool? created;
       unawaited(
         controller.createMarkdownFile().then((result) => created = result),
@@ -320,23 +343,6 @@ void main() {
       expect(created, isTrue);
       await tester.pumpAndSettle();
       final untitled = state().activeBuffer!;
-      final savedDocument = File(p.join(root.path, 'new.md'));
-      const chooser = MethodChannel('busymark/save_chooser');
-      var savePicks = 0;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(chooser, (
-        _,
-      ) async {
-        savePicks++;
-        return savePicks == 1
-            ? null
-            : SaveDestination.inspect(savedDocument.path).chooserReview;
-      });
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          chooser,
-          null,
-        ),
-      );
       Future<void> chooseLocal() async {
         await tester.ensureVisible(button);
         await tester.tap(button);

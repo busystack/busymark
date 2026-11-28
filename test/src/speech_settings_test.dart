@@ -122,6 +122,68 @@ cat sample.wav
   });
 
   testWidgets(
+    'Piper import uses the selected local model and its sibling files',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync('piper-open-test-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final source = Directory('${root.path}/Voice files')..createSync();
+      final model = File('${source.path}/en_US-fixture.onnx')
+        ..writeAsBytesSync([1, 2, 3]);
+      final config = File('${model.path}.json')
+        ..writeAsStringSync('{"audio":{"sample_rate":22050}}');
+      final license = File('${source.path}/MODEL_CARD')
+        ..writeAsStringSync('Qualification fixture');
+      final installed = Directory('${root.path}/installed');
+      final voices = PiperVoiceStore(directory: () async => installed);
+      await _mount(
+        tester,
+        _MemoryStore({
+          'speech': {'backend': 'piper'},
+        }),
+        SpeechSettings(
+          createService: () => SpeechService(
+            piperVoices: voices,
+            providerFactory: (options) =>
+                PiperSpeechProvider(options, voices, python: '/usr/bin/true'),
+            client: () => MockClient((_) async => fail('Unexpected network')),
+          ),
+        ),
+      );
+      final l10n = _localizations(tester);
+      const chooser = MethodChannel('busymark/save_chooser');
+      var picks = 0;
+      messenger.setMockMethodCallHandler(chooser, (call) async {
+        expect(call.method, 'open');
+        expect(call.arguments['patterns'], ['*.onnx']);
+        expect(call.arguments['filterLabel'], l10n.speechPiperModel);
+        return ++picks == 1 ? null : model.path;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(chooser, null));
+      final import = _action(l10n.speechPiperImport);
+      await tester.ensureVisible(import);
+      await tester.tap(import);
+      await tester.pumpAndSettle();
+      expect(picks, 1);
+      expect(installed.existsSync(), isFalse);
+
+      await tester.runAsync(() => tester.tap(import));
+      await _waitFor(
+        tester,
+        () => _combo<String>(l10n.speechVoice).evaluate().isNotEmpty,
+      );
+      expect(picks, 2);
+      for (final (name, expected) in [
+        ('en_US-fixture.onnx', model),
+        ('en_US-fixture.onnx.json', config),
+        ('MODEL_CARD', license),
+      ]) {
+        final published = File('${installed.path}/en_US-fixture/$name');
+        expect(published.readAsBytesSync(), expected.readAsBytesSync());
+      }
+    },
+  );
+
+  testWidgets(
     'Settings keeps the original valid speed and shows invalid input',
     (tester) async {
       final store = _MemoryStore({

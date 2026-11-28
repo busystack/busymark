@@ -27,6 +27,13 @@ spans. Local clipboard transfers reuse trusted paths. A byte-only transfer
 requires a native save destination. Nextcloud uses the existing attachment
 transaction and resolves provider references through the note context.
 
+On Linux, audio selection uses BusyMark's existing in-process GTK chooser with
+its Open action. This gives authoring the actual local pathname. The XDG
+FileChooser portal can return a document mount path, which would break a
+reference that needs to remain usable outside that mount. The chooser runs
+under the application's normal filesystem permissions and strict Snap policy.
+[GTK FileChooserDialog](https://docs.gtk.org/gtk3/class.FileChooserDialog.html) · [Snap portal document mounts](https://snapcraft.io/docs/explanation/snap-development/xdg-desktop-portals/#file-chooser-portal-vs-home-interface)
+
 The managed audio limit is 100 MiB. HTML export uses its existing 16 MiB
 per-asset limit, 128 MiB total asset limit and total HTML byte bound. Export
 validation counts encoded data URI bytes at the publication boundary.

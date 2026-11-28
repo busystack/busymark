@@ -48,7 +48,6 @@ import 'package:yaru/yaru.dart';
 
 import '../../ai/ai_edit_ui.dart';
 import '../../ai/ai_markdown_edit_resolver.dart';
-import '../../assets/audio_asset_format.dart';
 import '../../editor/audio_authoring.dart';
 import '../../editor/audio_dialogs.dart';
 import '../../markdown/audio_media.dart';
@@ -9706,7 +9705,11 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       context,
       builder: (_) => InsertAudioDialog(attachToNote: buffer.isRemote),
     );
-    if (choice == null || !_audioTargetIsCurrent(buffer, workspace)) return;
+    if (choice == null ||
+        !mounted ||
+        !_audioTargetIsCurrent(buffer, workspace)) {
+      return;
+    }
     if (choice.url != null) {
       _writeAudioMarkup(
         workspace,
@@ -9716,19 +9719,20 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       );
       return;
     }
-    final selected = await openFile(
-      acceptedTypeGroups: const [
-        XTypeGroup(extensions: AudioAssetFormat.extensions),
-      ],
-    );
-    if (selected == null || !_audioTargetIsCurrent(buffer, workspace)) return;
     try {
+      final selected = await pickLocalAudioFile(
+        context,
+        initialDirectory: buffer.filePath == null
+            ? null
+            : p.dirname(buffer.filePath!),
+      );
+      if (selected == null || !_audioTargetIsCurrent(buffer, workspace)) return;
       if (buffer.isRemote) {
         final inserted = await _publishNoteAudio(
           workspace,
           buffer,
           (service) => service.ingestAudioFile(
-            sourcePath: selected.path,
+            sourcePath: selected,
             request: _noteAttachmentRequest,
             origin: AssetIngestionOrigin.audioPicker,
           ),
@@ -9739,7 +9743,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         await _insertLocalAudioReference(
           workspace,
           buffer,
-          selected.path,
+          selected,
           offset: offset,
         );
       }

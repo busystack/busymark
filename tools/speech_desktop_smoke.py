@@ -103,23 +103,13 @@ def open_save_chooser(app):
     app.accessibility('wait', 'Save audio', role='file chooser')
 
 
-def chooser_input(app, *arguments, **options):
-    # Keep keyboard input on the verified native chooser. Reactivating its
-    # parent window would move focus away from the filename field on X11.
-    environment = dict(os.environ)
-    if app.backend == 'wayland':
-        environment['DISPLAY'] = os.environ['BUSYMARK_INPUT_DISPLAY']
-        environment['XAUTHORITY'] = os.environ['BUSYMARK_INPUT_XAUTHORITY']
-    run('xdotool', *arguments, env=environment, **options)
-
-
 def choose_recording(app, destination):
     open_save_chooser(app)
     app.accessibility('focused', role='text')
-    chooser_input(app, 'key', '--clearmodifiers', 'ctrl+a')
-    chooser_input(app, 'type', '--clearmodifiers', '--delay', '20', '--file', '/dev/stdin',
-                  input=os.fsencode(destination))
-    chooser_input(app, 'key', 'Return')
+    app.chooser_input('key', '--clearmodifiers', 'ctrl+a')
+    app.chooser_input('type', '--clearmodifiers', '--delay', '20', '--file', '/dev/stdin',
+                      input=os.fsencode(destination))
+    app.chooser_input('key', 'Return')
     app.accessibility('gone', 'Save audio', role='file chooser')
     until(destination.is_file, 12, 'The selected WAV was not saved')
 
@@ -136,7 +126,8 @@ def exercise(app, document, report):
     report['generatedPlayback'] = verify_signal(monitor)
 
     open_save_chooser(app)
-    chooser_input(app, 'key', 'Escape')
+    report['openedNativeSaveBeforeCancel'] = True
+    app.chooser_input('key', 'Escape')
     app.accessibility('gone', 'Save audio', role='file chooser')
     app.accessibility('wait', 'Save audio', role='button')
     if document.read_bytes() != original or set(document.parent.rglob('*.wav')) != {monitor}:

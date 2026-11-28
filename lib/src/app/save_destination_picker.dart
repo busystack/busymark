@@ -14,6 +14,27 @@ import 'localization.dart';
 
 const _saveChooser = MethodChannel('busymark/save_chooser');
 
+/// Choose a local file whose real location will be written to the document.
+/// Portal selections may return a document-mount path instead of that location.
+Future<String?> pickLocalReferenceFile(
+  BuildContext context, {
+  required String filterLabel,
+  required List<String> patterns,
+  String? initialDirectory,
+}) async {
+  try {
+    return await _saveChooser.invokeMethod<String>('open', {
+      'actionLabel': context.l10n.open,
+      'cancelLabel': context.l10n.cancel,
+      'filterLabel': filterLabel,
+      'patterns': patterns,
+      'initialDirectory': initialDirectory,
+    });
+  } on PlatformException catch (error) {
+    throw FileSystemException('Native file selection failed (${error.code}).');
+  }
+}
+
 /// Use GTK's save dialog for a single file. GtkFileChooserNative and the
 /// FileChooser portal return a pathname without the pre-confirmation review.
 Future<SaveDestination?> pickSaveDestination(

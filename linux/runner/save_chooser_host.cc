@@ -8,7 +8,7 @@
 
 namespace {
 
-constexpr char kActiveChooser[] = "busymark-active-save-chooser";
+constexpr char kActiveChooser[] = "busymark-active-file-chooser";
 
 const gchar* string_arg(FlValue* args, const gchar* key) {
   FlValue* value = fl_value_lookup_string(args, key);
@@ -85,7 +85,7 @@ FlValue* selection(const gchar* path, bool replacing, bool allow_link) {
   return g_steal_pointer(&result);
 }
 
-struct SaveChooser {
+struct FileChooser {
   FlMethodCall* call;
   FlValue* review = nullptr;
   std::string reviewed_path;
@@ -94,13 +94,13 @@ struct SaveChooser {
   bool allow_link;
   bool replied = false;
 
-  ~SaveChooser() {
+  ~FileChooser() {
     g_clear_pointer(&review, fl_value_unref);
     g_object_unref(call);
   }
 };
 
-void finish(GtkWidget* dialog, SaveChooser* state, FlValue* result,
+void finish(GtkWidget* dialog, FileChooser* state, FlValue* result,
             const gchar* error = nullptr) {
   state->replied = true;
   if (error != nullptr) {
@@ -112,7 +112,7 @@ void finish(GtkWidget* dialog, SaveChooser* state, FlValue* result,
 }
 
 void dialog_destroyed(GtkWidget* widget, gpointer data) {
-  auto* state = static_cast<SaveChooser*>(data);
+  auto* state = static_cast<FileChooser*>(data);
   GtkWindow* parent = gtk_window_get_transient_for(GTK_WINDOW(widget));
   if (parent != nullptr) g_object_set_data(G_OBJECT(parent), kActiveChooser, nullptr);
   if (!state->replied) {
@@ -123,7 +123,7 @@ void dialog_destroyed(GtkWidget* widget, gpointer data) {
 // Keep the amended name in the chooser. GTK then validates that pathname
 // itself and prompts only if that exact destination exists.
 bool amend_name(GtkFileChooser* chooser, const gchar* path,
-                const SaveChooser* state) {
+                const FileChooser* state) {
   if (state->suffix.empty()) return false;
   g_autofree gchar* name = g_path_get_basename(path);
   const gchar* extension = strrchr(name, '.');
@@ -172,7 +172,7 @@ bool confirm_replacement(GtkWindow* chooser, const gchar* path) {
 
 GtkFileChooserConfirmation confirm_overwrite(GtkFileChooser* chooser,
                                               gpointer data) {
-  auto* state = static_cast<SaveChooser*>(data);
+  auto* state = static_cast<FileChooser*>(data);
   g_clear_pointer(&state->review, fl_value_unref);
   state->reviewed_path.clear();
   g_autofree gchar* path = gtk_file_chooser_get_filename(chooser);
@@ -191,8 +191,8 @@ GtkFileChooserConfirmation confirm_overwrite(GtkFileChooser* chooser,
   return GTK_FILE_CHOOSER_CONFIRMATION_ACCEPT_FILENAME;
 }
 
-void response(GtkDialog* dialog, gint response_id, gpointer data) {
-  auto* state = static_cast<SaveChooser*>(data);
+void save_response(GtkDialog* dialog, gint response_id, gpointer data) {
+  auto* state = static_cast<FileChooser*>(data);
   GtkWidget* widget = GTK_WIDGET(dialog);
   if (response_id != GTK_RESPONSE_ACCEPT) {
     finish(widget, state, nullptr);
@@ -217,6 +217,25 @@ void response(GtkDialog* dialog, gint response_id, gpointer data) {
   g_autoptr(FlValue) result = selection(path, false, state->allow_link);
   finish(widget, state, result,
          result == nullptr ? "invalid-destination" : nullptr);
+}
+
+void open_response(GtkDialog* dialog, gint response_id, gpointer data) {
+  auto* state = static_cast<FileChooser*>(data);
+  GtkWidget* widget = GTK_WIDGET(dialog);
+  if (response_id != GTK_RESPONSE_ACCEPT) {
+    finish(widget, state, nullptr);
+    return;
+  }
+  g_autofree gchar* path =
+      gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+  if (path == nullptr || !g_path_is_absolute(path) ||
+      !g_utf8_validate(path, -1, nullptr) ||
+      !g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
+    finish(widget, state, nullptr, "invalid-source");
+    return;
+  }
+  g_autoptr(FlValue) result = fl_value_new_string(path);
+  finish(widget, state, result);
 }
 
 void add_filter(GtkFileChooser* chooser, FlValue* args) {
@@ -244,7 +263,9 @@ void add_filter(GtkFileChooser* chooser, FlValue* args) {
 }
 
 void method_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
-  if (g_strcmp0(fl_method_call_get_name(call), "save") != 0) {
+  const auto* method = fl_method_call_get_name(call);
+  const bool saving = g_strcmp0(method, "save") == 0;
+  if (!saving && g_strcmp0(method, "open") != 0) {
     fl_method_call_respond_not_implemented(call, nullptr);
     return;
   }
@@ -263,36 +284,42 @@ void method_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   const gchar* cancel = string_arg(args, "cancelLabel");
   const gchar* name = string_arg(args, "suggestedName");
   const gchar* suffix = string_arg(args, "suffix");
-  if (action == nullptr || cancel == nullptr || name == nullptr) {
+  if (action == nullptr || cancel == nullptr || (saving && name == nullptr)) {
     fl_method_call_respond_error(call, "invalid-arguments", nullptr, nullptr,
                                  nullptr);
     return;
   }
   GtkWidget* dialog = gtk_file_chooser_dialog_new(
-      action, parent, GTK_FILE_CHOOSER_ACTION_SAVE, cancel, GTK_RESPONSE_CANCEL,
-      action, GTK_RESPONSE_ACCEPT, nullptr);
-  auto* state = new SaveChooser{
+      action, parent,
+      saving ? GTK_FILE_CHOOSER_ACTION_SAVE : GTK_FILE_CHOOSER_ACTION_OPEN,
+      cancel, GTK_RESPONSE_CANCEL, action, GTK_RESPONSE_ACCEPT, nullptr);
+  auto* state = new FileChooser{
       FL_METHOD_CALL(g_object_ref(call)), nullptr, {},
       suffix != nullptr ? suffix : "", bool_arg(args, "suffixOnlyWhenMissing"),
       bool_arg(args, "allowLink")};
-  g_object_set_data_full(G_OBJECT(dialog), "busymark-save-chooser", state,
+  g_object_set_data_full(G_OBJECT(dialog), "busymark-file-chooser", state,
                          [](gpointer state) {
-                           delete static_cast<SaveChooser*>(state);
+                           delete static_cast<FileChooser*>(state);
                          });
   g_object_set_data(G_OBJECT(parent), kActiveChooser, dialog);
   gtk_window_set_modal(GTK_WINDOW(dialog), TRUE);
   gtk_window_set_destroy_with_parent(GTK_WINDOW(dialog), TRUE);
   gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
   GtkFileChooser* chooser = GTK_FILE_CHOOSER(dialog);
-  gtk_file_chooser_set_do_overwrite_confirmation(chooser, TRUE);
   if (const gchar* folder = string_arg(args, "initialDirectory")) {
     gtk_file_chooser_set_current_folder(chooser, folder);
   }
-  gtk_file_chooser_set_current_name(chooser, name);
   add_filter(chooser, args);
-  g_signal_connect(dialog, "confirm-overwrite", G_CALLBACK(confirm_overwrite),
-                   state);
-  g_signal_connect(dialog, "response", G_CALLBACK(response), state);
+  if (saving) {
+    gtk_file_chooser_set_do_overwrite_confirmation(chooser, TRUE);
+    gtk_file_chooser_set_current_name(chooser, name);
+    g_signal_connect(dialog, "confirm-overwrite", G_CALLBACK(confirm_overwrite),
+                     state);
+    g_signal_connect(dialog, "response", G_CALLBACK(save_response), state);
+  } else {
+    gtk_file_chooser_set_local_only(chooser, TRUE);
+    g_signal_connect(dialog, "response", G_CALLBACK(open_response), state);
+  }
   g_signal_connect(dialog, "destroy", G_CALLBACK(dialog_destroyed), state);
   gtk_widget_show(dialog);
 }

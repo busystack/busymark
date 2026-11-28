@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -14,6 +13,7 @@ import '../assets/asset_limits.dart';
 import '../assets/audio_asset_format.dart';
 import '../assets/document_media_context.dart';
 import '../markdown/audio_media.dart';
+import 'audio_dialogs.dart';
 import 'audio_playback.dart';
 import 'audio_authoring.dart';
 
@@ -239,16 +239,15 @@ class _DocumentAudioScopeState extends State<DocumentAudioScope> {
       ),
     );
     if (choose != true || _version != version || !context.mounted) return null;
-    final selected = await openFile(
-      acceptedTypeGroups: const [
-        XTypeGroup(extensions: AudioAssetFormat.extensions),
-      ],
+    final selected = await pickLocalAudioFile(
+      context,
+      initialDirectory: p.dirname(candidate),
     );
     if (selected == null || _version != version || !context.mounted) {
       return null;
     }
     final relative = await access.referenceForFile(
-      selectedPath: selected.path,
+      selectedPath: selected,
       documentPath: documentPath,
       expectedPath: candidate,
     );

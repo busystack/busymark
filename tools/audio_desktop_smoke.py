@@ -201,6 +201,14 @@ class DesktopApp:
     def type(self, text):
         self._send_input('type', '--clearmodifiers', '--delay', '30', '--file', '/dev/stdin', input=text.encode())
 
+    def chooser_input(self, *arguments, **options):
+        # Reactivating the main window moves focus away from its native chooser.
+        environment = dict(os.environ)
+        if self.backend == 'wayland':
+            environment['DISPLAY'] = os.environ['BUSYMARK_INPUT_DISPLAY']
+            environment['XAUTHORITY'] = os.environ['BUSYMARK_INPUT_XAUTHORITY']
+        run('xdotool', *arguments, env=environment, **options)
+
     def palette(self, label):
         self.key('ctrl+shift+p')
         self.accessibility('wait', 'Search actions…')
@@ -246,6 +254,69 @@ def validate_desktop(backend, sink):
         raise ValueError('The test requires an isolated audio session with no existing streams')
     if not any(source['name'] == f'{sink}.monitor' for source in pulse_devices('sources')):
         raise ValueError('The test-owned monitor is unavailable')
+
+
+def verify_local_insertion(app, document, authored, report):
+    root = document.parent
+    recordings = root / 'recordings'
+    recordings.mkdir()
+    selected = recordings / 'Existing tone.WAV'
+    original = (root / 'tone.wav').read_bytes()
+    selected.write_bytes(original)
+    app.accessibility('click', 'Hide sidebar', seconds=0, optional=True)
+
+    def open_audio_chooser():
+        app.accessibility('click', 'Insert audio', role='button')
+        app.accessibility('click', 'Choose Audio File')
+        app.accessibility('wait', 'Open', role='file chooser')
+
+    def save_document():
+        if app.backend == 'wayland':
+            app.menu('Save')
+        else:
+            app.key('ctrl+s')
+
+    open_audio_chooser()
+    app.chooser_input('key', 'Escape')
+    app.accessibility('gone', 'Open', role='file chooser')
+    app.accessibility('wait', 'Saved')
+    app.accessibility('gone', 'Modified')
+    if document.read_text(encoding='utf-8') != authored:
+        raise RuntimeError('Cancelling local audio selection changed the document')
+    report['cancelledOpenKeptDocument'] = True
+
+    open_audio_chooser()
+    app.chooser_input('key', 'ctrl+l')
+    app.accessibility('focused', role='text')
+    app.chooser_input('type', '--clearmodifiers', '--delay', '20', '--file', '/dev/stdin',
+                      input=os.fsencode(selected))
+    app.chooser_input('key', 'Return')
+    app.accessibility('gone', 'Open', role='file chooser')
+    app.accessibility('wait', 'Modified')
+    # Undo and redo while focus remains in the Editor. The native main menu
+    # used for Wayland saving transfers focus to the window header.
+    app.key('ctrl+z')
+    app.accessibility('wait', 'Saved')
+    if selected.read_bytes() != original:
+        raise RuntimeError('Undo changed the referenced recording')
+    report['undoKeptRecording'] = True
+    app.key('ctrl+shift+z')
+    app.accessibility('wait', 'Modified')
+
+    save_document()
+    relative = 'recordings/Existing%20tone.WAV'
+    until(lambda: f'src="{relative}"' in document.read_text(encoding='utf-8'),
+          12, 'The local chooser did not insert the original relative pathname')
+    waves = {path for path in root.rglob('*') if path.suffix.lower() == '.wav'}
+    if selected.read_bytes() != original or waves != {selected, root / 'tone.wav', root / 'monitor.wav'}:
+        raise RuntimeError('Local audio insertion changed or duplicated the selected recording')
+    report['localRecordingReference'] = relative
+    authored_insertion = f'<audio controls preload="none" src="{relative}"></audio>'
+    current = document.read_text(encoding='utf-8')
+    if not any(current.replace(markup, '', 1) == authored for markup in (
+            authored_insertion + '\n\n', '\n' + authored_insertion)):
+        raise RuntimeError('Local audio insertion changed the surrounding source')
+    return current
 
 
 def main():
@@ -307,6 +378,10 @@ def main():
             app.accessibility('click', 'Play')
             until(app.playing, 8, 'Resume did not restart the paused stream')
             report['resumed'] = True
+            if args.mode == 'editor':
+                app.accessibility('click', 'Pause')
+                until(lambda: not app.playing(), 6, 'Pause left an audible stream')
+                authored = verify_local_insertion(app, document, authored, report)
             app.close()
             report['sourcePreserved'] = document.read_text(encoding='utf-8') == authored
     except Exception as error:

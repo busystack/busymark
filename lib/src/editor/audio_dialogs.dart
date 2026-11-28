@@ -18,6 +18,21 @@ import '../markdown/audio_media.dart';
 import '../markdown/audio_syntax.dart';
 import 'audio_authoring.dart';
 
+Future<String?> pickLocalAudioFile(
+  BuildContext context, {
+  String? initialDirectory,
+}) => pickLocalReferenceFile(
+  context,
+  filterLabel: context.l10n.audio,
+  patterns: [
+    for (final extension in AudioAssetFormat.extensions) ...[
+      '*.$extension',
+      '*.${extension.toUpperCase()}',
+    ],
+  ],
+  initialDirectory: initialDirectory,
+);
+
 /// Restore an audio reference from a trusted clipboard file, or let the user
 /// explicitly save retained bytes when there is no longer a reusable file.
 Future<String?> prepareClipboardAudioReference(
