@@ -416,11 +416,16 @@ void main() {
           ..writeAsBytesSync(
             encodeSpeechWave(SpeechPcm(Uint8List(4800), sampleRate: 24000)),
           );
+        final stamp = File(
+          'test/fixtures/writerside/basic_project/images/logo.png',
+        ).copySync(p.join(origin.path, 'stamp.png'));
         final sourcePath = p.join(origin.path, 'source.md');
         File(sourcePath).writeAsStringSync('# Existing workspace\n');
         final saved = File(p.join(target.path, 'new.md'));
+        final staleDestination = File(p.join(target.path, 'stale.md'));
         const copied =
-            'Captured <audio controls src="recording.wav#t=1"></audio> text.';
+            'Captured <audio controls src="recording.wav#t=1"></audio> '
+            '![Stamp](stamp.png) text.';
         final parsed = const MarkdownParser()
             .parse(
               filePath: sourcePath,
@@ -431,7 +436,10 @@ void main() {
         final fragment = WysiwygClipboardFragment(
           mode: parsed.mode,
           sourcePath: sourcePath,
-          mediaPaths: {'recording.wav#t=1': recording.path},
+          mediaPaths: {
+            'recording.wav#t=1': recording.path,
+            'stamp.png': stamp.path,
+          },
           blocks: [
             for (final block in parsed.blocks)
               BusyWysiwygStyledBlock(
@@ -482,10 +490,12 @@ void main() {
         });
         addTearDown(() => messenger.setMockMethodCallHandler(clipboard, null));
         var saves = 0;
+        final staleSave = Completer<Object?>();
         messenger.setMockMethodCallHandler(picker, (call) async {
           expect(call.method, 'save');
           saves++;
           if (saves == 1) return null;
+          if (saves == 2) return staleSave.future;
           clipboardData = {
             'text': 'New clipboard contents after Save As opened',
           };
@@ -506,6 +516,7 @@ void main() {
           tester,
           () => active()?.filePath == sourcePath,
         );
+        final existing = active()!;
         unawaited(controller.createMarkdownFile());
         await _waitForSearchCondition(
           tester,
@@ -525,7 +536,11 @@ void main() {
         final original = active()!;
         expect(
           await busyMarkRichClipboardService.write(
-            RichClipboardData(text: copied, richFragment: fragment.encode()),
+            RichClipboardData(
+              text: copied,
+              richFragment: fragment.encode(),
+              mediaBytes: {'stamp.png': stamp.readAsBytesSync()},
+            ),
           ),
           isTrue,
         );
@@ -541,6 +556,33 @@ void main() {
         await tester.pumpAndSettle();
         expect(active()?.text, original.text);
         expect(saved.existsSync(), isFalse);
+        expect(target.listSync(), isEmpty);
+
+        await paste();
+        await _waitForSearchCondition(tester, () => saves == 2);
+        unawaited(controller.activateDocumentBuffer(existing.id));
+        await _waitForSearchCondition(
+          tester,
+          () => active()?.id == existing.id,
+        );
+        staleSave.complete(
+          SaveDestination.inspect(staleDestination.path).chooserReview,
+        );
+        await tester.pumpAndSettle();
+        expect(active()?.text, existing.text);
+        expect(target.listSync(), isEmpty);
+
+        unawaited(controller.activateDocumentBuffer(original.id));
+        await _waitForSearchCondition(
+          tester,
+          () => active()?.id == original.id,
+        );
+        await tester.pumpAndSettle();
+        expect(active()?.text, original.text);
+        await tester.showKeyboard(field);
+        tester.widget<TextField>(field).controller!.selection =
+            const TextSelection.collapsed(offset: 7);
+        await tester.pumpAndSettle();
 
         await paste();
         await _waitForSearchCondition(
@@ -550,16 +592,32 @@ void main() {
           debugState: () =>
               'saves=$saves reads=$reads path=${active()?.filePath} text=${active()?.text}',
         );
-        expect(saves, 2);
-        expect(reads, 2);
+        expect(saves, 3);
+        expect(reads, 3);
         expect(active()?.opening, same(original.opening));
         expect(active()?.text, contains('Before Captured'));
         expect(active()?.text, contains('text.After'));
         expect(active()?.text, isNot(contains('New clipboard contents')));
         expect(saved.readAsStringSync(), original.text);
-        expect(target.listSync().whereType<File>().map((file) => file.path), [
-          saved.path,
-        ]);
+        final published = target
+            .listSync(recursive: true)
+            .whereType<File>()
+            .toList();
+        expect(
+          published
+              .where(
+                (file) =>
+                    ['.md', '.wav', '.png'].contains(p.extension(file.path)),
+              )
+              .map((file) => p.basename(file.path)),
+          unorderedEquals(['new.md', 'stamp.png']),
+        );
+        expect(
+          published
+              .singleWhere((file) => p.basename(file.path) == 'stamp.png')
+              .readAsBytesSync(),
+          stamp.readAsBytesSync(),
+        );
         expect(controller.undoActiveBuffer(), isTrue);
         expect(active()?.text, original.text);
       },
