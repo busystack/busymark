@@ -9861,6 +9861,8 @@ void main() {
   ) async {
     final root = Directory.systemTemp.createTempSync('busymark-source-audio-');
     addTearDown(() => root.delete(recursive: true));
+    final document = File('${root.path}/target.md')
+      ..writeAsStringSync('Target: ');
     final recording = File('${root.path}/recordings/Intro #?é.wav');
     recording.parent.createSync();
     final wave = encodeSpeechWave(SpeechPcm(Uint8List(1600), sampleRate: 8000));
@@ -9882,7 +9884,7 @@ void main() {
     final controller = await _pumpClipboardSourceEditor(
       tester,
       source: 'Target: ',
-      filePath: '${root.path}/target.md',
+      filePath: document.path,
       workspaceRoot: root.path,
       clipboard: clipboard,
       assetInputService: input,
@@ -9917,7 +9919,7 @@ void main() {
     );
     expect(
       root.listSync(recursive: true).whereType<File>().map((f) => f.path),
-      [recording.path],
+      unorderedEquals([document.path, recording.path]),
     );
     expect(recording.readAsBytesSync(), wave);
 
@@ -9969,11 +9971,14 @@ void main() {
 <source src=alt.wav>
 <a href='track%20one.wav#download'>Download</a>
 <a href='transcript.vtt?lang=en#cue'>Transcript</a></audio>''';
+      final original = File('${origin.path}/original.md')
+        ..writeAsStringSync(markup);
+      final destination = File('${target.path}/copy.md')..writeAsStringSync('');
       final clipboard = _SourceTestClipboard();
       final copying = await _pumpClipboardSourceEditor(
         tester,
         source: markup,
-        filePath: '${origin.path}/original.md',
+        filePath: original.path,
         workspaceRoot: root.path,
         clipboard: clipboard,
       );
@@ -10002,7 +10007,7 @@ void main() {
       final pasting = await _pumpClipboardSourceEditor(
         tester,
         source: '',
-        filePath: '${target.path}/copy.md',
+        filePath: destination.path,
         workspaceRoot: root.path,
         clipboard: clipboard,
       );
@@ -10021,8 +10026,18 @@ void main() {
             .replaceFirst('alt.wav', '../../draft/alt.wav')
             .replaceFirst('transcript.vtt', '../../draft/transcript.vtt'),
       );
-      expect(target.listSync(recursive: true), isEmpty);
-      expect(origin.listSync().whereType<File>(), hasLength(3));
+      expect(target.listSync(recursive: true).map((e) => e.path), [
+        destination.path,
+      ]);
+      expect(
+        origin.listSync().map((e) => e.path),
+        unorderedEquals([
+          original.path,
+          '${origin.path}/track one.wav',
+          '${origin.path}/alt.wav',
+          '${origin.path}/transcript.vtt',
+        ]),
+      );
     },
   );
 
@@ -10033,6 +10048,8 @@ void main() {
       'busymark-source-audio-raw-',
     );
     addTearDown(() => root.delete(recursive: true));
+    final document = File('${root.path}/target.md')
+      ..writeAsStringSync('Target');
     final recording = File('${root.path}/recordings/Chosen by user.wav');
     recording.parent.createSync();
     final wave = encodeSpeechWave(SpeechPcm(Uint8List(1600), sampleRate: 8000));
@@ -10064,7 +10081,7 @@ void main() {
       clipboard: _SourceTestClipboard(
         readData: const RichClipboardData(generation: 87),
       ),
-      filePath: '${root.path}/target.md',
+      filePath: document.path,
       workspaceRoot: root.path,
       assetInputService: input,
     );
@@ -10073,7 +10090,10 @@ void main() {
     await tester.pump();
     expect(requests, 1);
     expect(controller.text, 'Target');
-    expect(root.listSync(recursive: true).whereType<File>(), isEmpty);
+    expect(
+      root.listSync(recursive: true).whereType<File>().map((f) => f.path),
+      [document.path],
+    );
 
     await tester.runAsync(
       () => _pressControlKey(tester, LogicalKeyboardKey.keyV),
@@ -10090,7 +10110,7 @@ void main() {
     );
     expect(
       root.listSync(recursive: true).whereType<File>().map((f) => f.path),
-      [recording.path],
+      unorderedEquals([document.path, recording.path]),
     );
     expect(recording.readAsBytesSync(), wave);
   });
