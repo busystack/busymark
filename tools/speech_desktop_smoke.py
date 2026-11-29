@@ -98,6 +98,13 @@ def open_read_aloud(app, *, palette=False):
         raise RuntimeError('Opening Read Aloud started playback without an explicit action')
 
 
+def select_speech_engine(app, engine):
+    # The provider selector exposes its value separately from its accessible
+    # name. Exercise the actual menu before asking BusyMark to play.
+    app.accessibility('click', 'Speech provider', role='button', seconds=12)
+    app.accessibility('click', {'espeak': 'eSpeak NG', 'piper': 'Piper'}[engine])
+
+
 def open_save_chooser(app):
     app.accessibility('click', 'Save audio', role='button')
     app.accessibility('wait', 'Save audio', role='file chooser')
@@ -117,7 +124,7 @@ def choose_recording(app, destination):
 def exercise(app, document, report):
     original = document.read_bytes()
     open_read_aloud(app, palette=app.backend == 'x11')
-    app.accessibility('wait', {'espeak': 'eSpeak NG', 'piper': 'Piper'}[report['engine']])
+    select_speech_engine(app, report['engine'])
     app.accessibility('click', 'Play', role='button')
     app.accessibility('wait', 'Save audio', seconds=50)
     until(app.playing, 8, 'Generated audio did not play')
@@ -179,6 +186,7 @@ def exercise(app, document, report):
 def exercise_cancellation(app, document, report):
     source_before = document.read_bytes()
     open_read_aloud(app, palette=app.backend == 'x11')
+    select_speech_engine(app, report['engine'])
     app.accessibility('click', 'Play', role='button')
     worker = until(lambda: observe_piper_worker(app), 15, 'No owned Piper synthesis worker was observed')
     app.accessibility('click', 'Cancel synthesis', role='button')
