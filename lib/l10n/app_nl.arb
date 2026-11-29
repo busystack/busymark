@@ -4575,8 +4575,8 @@
     "description": "Selected-text context-menu action that opens AI refinement."
   },
   "aiInstruction": "Instructie",
-  "aiChangeTarget": "Wat kan er veranderen",
-  "aiSharedContext": "Context gedeeld met AI",
+  "aiChangeTarget": "Te wijzigen inhoud",
+  "aiSharedContext": "Gedeelde context",
   "aiTargetSelection": "Geselecteerde inhoud",
   "aiTargetInsertAfterBlock": "Invoegen na huidig blok",
   "aiTargetCurrentBlock": "Huidig blok",
@@ -4660,10 +4660,6 @@
   "@aiApiKey": {
     "description": "Label for a cloud AI provider API key."
   },
-  "aiApiKeyStoredHint": "Er wordt een sleutel opgeslagen in het systeemreferentiearchief",
-  "@aiApiKeyStoredHint": {
-    "description": "Hint when a cloud API key is already stored."
-  },
   "aiApiKeyEnterHint": "Voer de API-sleutel van de provider in",
   "@aiApiKeyEnterHint": {
     "description": "Hint for entering a cloud provider API key."
@@ -4672,11 +4668,11 @@
   "@aiReplaceApiKey": {
     "description": "Action that replaces a stored cloud provider key."
   },
-  "aiSaveApiKey": "API-sleutel veilig opslaan",
+  "aiSaveApiKey": "API-sleutel toevoegen",
   "@aiSaveApiKey": {
     "description": "Action that saves a cloud provider key to the system credential store."
   },
-  "aiRemoveApiKey": "Opgeslagen API-sleutel verwijderen",
+  "aiRemoveApiKey": "API-sleutel verwijderen",
   "@aiRemoveApiKey": {
     "description": "Action that removes a cloud provider key from the system credential store."
   },
@@ -6163,7 +6159,6 @@
   "audioFile": "Audiobestand kiezen",
   "audioUrl": "HTTPS-adres van de audio",
   "audioStaleTarget": "Het oorspronkelijke document is gewijzigd. De audio is niet ingevoegd.",
-  "audioProperties": "Audio-eigenschappen",
   "audioMarkup": "HTML-audiomarkering",
   "speech": "Spraaksynthese",
   "readAloud": "Voorlezen",
@@ -6175,11 +6170,6 @@
   "speechSpeed": "Synthesesnelheid",
   "speechPitch": "Toonhoogte",
   "speechRefresh": "Spraakengines en stemmen zoeken",
-  "speechKey": "API-sleutel van de aanbieder",
-  "speechStoreKey": "Sleutel opslaan",
-  "speechDeleteKey": "Sleutel verwijderen",
-  "speechKeyStored": "De sleutel is in de beveiligde opslag bewaard.",
-  "speechKeyDeleted": "De sleutel is uit de beveiligde opslag verwijderd.",
   "speechCredentialStoreUnavailable": "BusyMark kreeg geen toegang tot de beveiligde service voor aanmeldgegevens.",
   "speechCredentialKeyInvalid": "Voer een geldige API-sleutel voor spraaksynthese in.",
   "speechCredentialKeyRequired": "Sla een geldige API-sleutel van de provider op in de spraakinstellingen voordat je spraaksynthese aanvraagt.",
@@ -6190,7 +6180,7 @@
   "speechDocument": "Volledig document",
   "speechOmissions": "Overgeslagen inhoud",
   "speechNoText": "In dit bereik staat geen tekst om voor te lezen.",
-  "speechCloudConsent": "Audio genereren met de geselecteerde cloudaanbieder? De getoonde tekst wordt naar de aanbieder verstuurd. Ook als je een aanvraag annuleert, kunnen er kosten gelden.",
+  "speechCloudConsent": "De getoonde tekst wordt naar de gekozen cloudaanbieder gestuurd. Ook als je annuleert, kunnen er kosten gelden.",
   "speechSample": "Stemvoorbeeld genereren",
   "speechSampleText": "Dit is een kort stemvoorbeeld van BusyMark. De voorleessnelheid en de stem volgen de gekozen instellingen voor spraaksynthese.",
   "speechUnavailable": "De geselecteerde spraakengine is niet beschikbaar.",
@@ -6250,5 +6240,33 @@
   "speechReportedUsage": "Door de aanbieder gemeld verbruik",
   "speechInputCharacters": "{count} invoertekens",
   "speechInputTokens": "{count} invoertokens",
-  "speechOutputTokens": "{count} uitvoertokens"
+  "speechOutputTokens": "{count} uitvoertokens",
+  "audioOptions": "Opties",
+  "apiKeyChecking": "API-sleutel controleren…",
+  "apiKeyNotConfigured": "API-sleutel niet ingesteld",
+  "apiKeyConfigured": "API-sleutel ingesteld",
+  "apiKeyUnavailable": "Geen toegang tot de opgeslagen API-sleutel",
+  "apiKeyShared": "AI en spraaksynthese gebruiken dezelfde API-sleutel.",
+  "apiKeySaveFailed": "BusyMark kon de API-sleutel niet veilig opslaan.",
+  "apiKeyRemoveFailed": "BusyMark kon de opgeslagen API-sleutel niet verwijderen.",
+  "aiOpenSettings": "AI-instellingen openen",
+  "aiSharedContentPreview": "Inhoud om te wijzigen en te delen met AI",
+  "aiInstructionTooLong": "Gebruik maximaal {max} tekens voor de instructie.",
+  "speechNarrationPreview": "Voorbeeld van de voor te lezen tekst",
+  "speechProviderNotConfigured": "Deze spraaksyntheseprovider is niet ingesteld.",
+  "openSpeechSettings": "Spraakinstellingen openen",
+  "speechModelDiscoveryIssue": "Modellen ophalen mislukt: {reason}",
+  "speechVoiceDiscoveryIssue": "Stemmen ophalen mislukt: {reason}",
+  "speechDiscoveryNoModels": "Geen compatibele spraaksynthesemodellen gevonden.",
+  "speechDiscoveryNoVoices": "Er zijn geen stemmen beschikbaar.",
+  "speechDiscoveryInvalidResponse": "De provider gaf een ongeldig antwoord op de zoekopdracht.",
+  "speechDiscoveryPagination": "De provider gaf ongeldige pagineringsinformatie.",
+  "speechDiscoveryTimeout": "De zoekopdracht duurde te lang.",
+  "speechDiscoveryCredentialRejected": "De provider heeft de API-sleutel geweigerd.",
+  "speechDiscoveryRateLimit": "De aanvraaglimiet of het quotum van de provider is bereikt.",
+  "speechDiscoveryUnavailable": "De provider is momenteel niet beschikbaar.",
+  "speechDiscoveryResponseTooLarge": "Het antwoord overschreed de maximale grootte.",
+  "speechProviderChecking": "Spraaksyntheseprovider controleren…",
+  "speechProviderUnverified": "De provider is nog niet geverifieerd.",
+  "speechDiscoveryComplete": "Spraaksynthesefuncties gevonden."
 }

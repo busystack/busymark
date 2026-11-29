@@ -104,6 +104,10 @@ Future<void> exportWorkspaceToHtml(
   final destination = authorization.path;
   final overwrite = authorization.replacesExisting;
   final buffer = snapshot.activeBuffer;
+  final selectedAudioFiles = buffer == null || remoteRef != null
+      ? const <String>{}
+      : await audioFileAccessFor(buffer.opening).selectedFilesFor(path);
+  if (!context.mounted) return;
   final request = MarkdownHtmlExportRequest(
     source: snapshot.activeText,
     media: media,
@@ -114,9 +118,7 @@ Future<void> exportWorkspaceToHtml(
     authorization: authorization,
     options: options,
     mode: workspace.markdown?.mode ?? MarkdownMode.commonMark,
-    selectedAudioFiles: buffer == null || remoteRef != null
-        ? const {}
-        : audioFileAccessFor(buffer.opening).selectedFiles,
+    selectedAudioFiles: selectedAudioFiles,
   );
   final selected = instance;
   final token = HtmlExportCancellationToken();

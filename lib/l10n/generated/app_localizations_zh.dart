@@ -3938,10 +3938,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiInstruction => '指令';
 
   @override
-  String get aiChangeTarget => '可更改内容';
+  String get aiChangeTarget => '要修改的内容';
 
   @override
-  String get aiSharedContext => '与 AI 共享的上下文';
+  String get aiSharedContext => '共享的上下文';
 
   @override
   String get aiTargetSelection => '选中的内容';
@@ -4023,19 +4023,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiApiKey => 'API 密钥';
 
   @override
-  String get aiApiKeyStoredHint => '密钥已存储在系统凭据存储中';
-
-  @override
   String get aiApiKeyEnterHint => '输入提供商 API 密钥';
 
   @override
   String get aiReplaceApiKey => '替换 API 密钥';
 
   @override
-  String get aiSaveApiKey => '安全保存 API 密钥';
+  String get aiSaveApiKey => '添加 API 密钥';
 
   @override
-  String get aiRemoveApiKey => '移除已保存的 API 密钥';
+  String get aiRemoveApiKey => '移除 API 密钥';
 
   @override
   String get aiCredentialSaved => 'API 密钥已保存到系统凭据存储中。';
@@ -8753,9 +8750,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audioStaleTarget => '原文档已更改，未插入音频。';
 
   @override
-  String get audioProperties => '音频属性';
-
-  @override
   String get audioMarkup => 'HTML 音频标记';
 
   @override
@@ -8789,21 +8783,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speechRefresh => '查找语音引擎和声音';
 
   @override
-  String get speechKey => '服务商 API 密钥';
-
-  @override
-  String get speechStoreKey => '保存密钥';
-
-  @override
-  String get speechDeleteKey => '删除密钥';
-
-  @override
-  String get speechKeyStored => '密钥已存入安全存储。';
-
-  @override
-  String get speechKeyDeleted => '密钥已从安全存储中移除。';
-
-  @override
   String get speechCredentialStoreUnavailable => 'BusyMark 无法访问安全凭据服务。';
 
   @override
@@ -8834,8 +8813,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speechNoText => '此范围内没有可朗读的文本。';
 
   @override
-  String get speechCloudConsent =>
-      '要使用所选云服务生成音频吗？界面显示的文本将发送给该服务商。即使取消请求，也可能产生费用。';
+  String get speechCloudConsent => '界面显示的文本将发送给所选云服务提供商。即使取消请求，也可能产生费用。';
 
   @override
   String get speechSample => '生成语音样本';
@@ -9025,6 +9003,96 @@ class AppLocalizationsZh extends AppLocalizations {
   String speechOutputTokens(int count) {
     return '$count 个输出词元';
   }
+
+  @override
+  String get audioOptions => '选项';
+
+  @override
+  String get apiKeyChecking => '正在检查 API 密钥…';
+
+  @override
+  String get apiKeyNotConfigured => '未配置 API 密钥';
+
+  @override
+  String get apiKeyConfigured => '已配置 API 密钥';
+
+  @override
+  String get apiKeyUnavailable => '无法访问已保存的 API 密钥';
+
+  @override
+  String get apiKeyShared => 'AI 和语音服务使用同一个 API 密钥。';
+
+  @override
+  String get apiKeySaveFailed => 'BusyMark 无法安全地保存 API 密钥。';
+
+  @override
+  String get apiKeyRemoveFailed => 'BusyMark 无法移除已保存的 API 密钥。';
+
+  @override
+  String get aiOpenSettings => '打开 AI 设置';
+
+  @override
+  String get aiSharedContentPreview => '要修改并与 AI 共享的内容';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return '指令最多可包含 $max 个字符。';
+  }
+
+  @override
+  String get speechNarrationPreview => '朗读文本预览';
+
+  @override
+  String get speechProviderNotConfigured => '尚未配置此语音服务提供商。';
+
+  @override
+  String get openSpeechSettings => '打开语音设置';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return '无法查找模型：$reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return '无法查找语音：$reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels => '未找到兼容的语音合成模型。';
+
+  @override
+  String get speechDiscoveryNoVoices => '没有可用的语音。';
+
+  @override
+  String get speechDiscoveryInvalidResponse => '服务提供商返回了无效的查询响应。';
+
+  @override
+  String get speechDiscoveryPagination => '服务提供商返回了无效的分页信息。';
+
+  @override
+  String get speechDiscoveryTimeout => '查询超时。';
+
+  @override
+  String get speechDiscoveryCredentialRejected => '服务提供商拒绝了 API 密钥。';
+
+  @override
+  String get speechDiscoveryRateLimit => '已达到服务提供商的请求限制或用量配额。';
+
+  @override
+  String get speechDiscoveryUnavailable => '服务提供商当前不可用。';
+
+  @override
+  String get speechDiscoveryResponseTooLarge => '查询响应超出了大小限制。';
+
+  @override
+  String get speechProviderChecking => '正在检查语音服务提供商…';
+
+  @override
+  String get speechProviderUnverified => '尚未验证此服务提供商。';
+
+  @override
+  String get speechDiscoveryComplete => '已查明可用的语音合成功能。';
 }
 
 /// The translations for Chinese, as used in China (`zh_CN`).
@@ -12959,10 +13027,10 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get aiInstruction => '指令';
 
   @override
-  String get aiChangeTarget => '可更改内容';
+  String get aiChangeTarget => '要修改的内容';
 
   @override
-  String get aiSharedContext => '与 AI 共享的上下文';
+  String get aiSharedContext => '共享的上下文';
 
   @override
   String get aiTargetSelection => '选中的内容';
@@ -13044,19 +13112,16 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get aiApiKey => 'API 密钥';
 
   @override
-  String get aiApiKeyStoredHint => '密钥已存储在系统凭据存储中';
-
-  @override
   String get aiApiKeyEnterHint => '输入提供商 API 密钥';
 
   @override
   String get aiReplaceApiKey => '替换 API 密钥';
 
   @override
-  String get aiSaveApiKey => '安全保存 API 密钥';
+  String get aiSaveApiKey => '添加 API 密钥';
 
   @override
-  String get aiRemoveApiKey => '移除已保存的 API 密钥';
+  String get aiRemoveApiKey => '移除 API 密钥';
 
   @override
   String get aiCredentialSaved => 'API 密钥已保存到系统凭据存储中。';
@@ -17774,9 +17839,6 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get audioStaleTarget => '原文档已更改，未插入音频。';
 
   @override
-  String get audioProperties => '音频属性';
-
-  @override
   String get audioMarkup => 'HTML 音频标记';
 
   @override
@@ -17810,21 +17872,6 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get speechRefresh => '查找语音引擎和声音';
 
   @override
-  String get speechKey => '服务商 API 密钥';
-
-  @override
-  String get speechStoreKey => '保存密钥';
-
-  @override
-  String get speechDeleteKey => '删除密钥';
-
-  @override
-  String get speechKeyStored => '密钥已存入安全存储。';
-
-  @override
-  String get speechKeyDeleted => '密钥已从安全存储中移除。';
-
-  @override
   String get speechCredentialStoreUnavailable => 'BusyMark 无法访问安全凭据服务。';
 
   @override
@@ -17855,8 +17902,7 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get speechNoText => '此范围内没有可朗读的文本。';
 
   @override
-  String get speechCloudConsent =>
-      '要使用所选云服务生成音频吗？界面显示的文本将发送给该服务商。即使取消请求，也可能产生费用。';
+  String get speechCloudConsent => '界面显示的文本将发送给所选云服务提供商。即使取消请求，也可能产生费用。';
 
   @override
   String get speechSample => '生成语音样本';
@@ -18046,4 +18092,94 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String speechOutputTokens(int count) {
     return '$count 个输出词元';
   }
+
+  @override
+  String get audioOptions => '选项';
+
+  @override
+  String get apiKeyChecking => '正在检查 API 密钥…';
+
+  @override
+  String get apiKeyNotConfigured => '未配置 API 密钥';
+
+  @override
+  String get apiKeyConfigured => '已配置 API 密钥';
+
+  @override
+  String get apiKeyUnavailable => '无法访问已保存的 API 密钥';
+
+  @override
+  String get apiKeyShared => 'AI 和语音服务使用同一个 API 密钥。';
+
+  @override
+  String get apiKeySaveFailed => 'BusyMark 无法安全地保存 API 密钥。';
+
+  @override
+  String get apiKeyRemoveFailed => 'BusyMark 无法移除已保存的 API 密钥。';
+
+  @override
+  String get aiOpenSettings => '打开 AI 设置';
+
+  @override
+  String get aiSharedContentPreview => '要修改并与 AI 共享的内容';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return '指令最多可包含 $max 个字符。';
+  }
+
+  @override
+  String get speechNarrationPreview => '朗读文本预览';
+
+  @override
+  String get speechProviderNotConfigured => '尚未配置此语音服务提供商。';
+
+  @override
+  String get openSpeechSettings => '打开语音设置';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return '无法查找模型：$reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return '无法查找语音：$reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels => '未找到兼容的语音合成模型。';
+
+  @override
+  String get speechDiscoveryNoVoices => '没有可用的语音。';
+
+  @override
+  String get speechDiscoveryInvalidResponse => '服务提供商返回了无效的查询响应。';
+
+  @override
+  String get speechDiscoveryPagination => '服务提供商返回了无效的分页信息。';
+
+  @override
+  String get speechDiscoveryTimeout => '查询超时。';
+
+  @override
+  String get speechDiscoveryCredentialRejected => '服务提供商拒绝了 API 密钥。';
+
+  @override
+  String get speechDiscoveryRateLimit => '已达到服务提供商的请求限制或用量配额。';
+
+  @override
+  String get speechDiscoveryUnavailable => '服务提供商当前不可用。';
+
+  @override
+  String get speechDiscoveryResponseTooLarge => '查询响应超出了大小限制。';
+
+  @override
+  String get speechProviderChecking => '正在检查语音服务提供商…';
+
+  @override
+  String get speechProviderUnverified => '尚未验证此服务提供商。';
+
+  @override
+  String get speechDiscoveryComplete => '已查明可用的语音合成功能。';
 }

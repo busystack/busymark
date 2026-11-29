@@ -4153,10 +4153,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiInstruction => 'Instruction';
 
   @override
-  String get aiChangeTarget => 'What may change';
+  String get aiChangeTarget => 'Content to modify';
 
   @override
-  String get aiSharedContext => 'Context shared with AI';
+  String get aiSharedContext => 'Context shared';
 
   @override
   String get aiTargetSelection => 'Selected content';
@@ -4246,20 +4246,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiApiKey => 'API key';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'A key is stored in the system credential store';
-
-  @override
   String get aiApiKeyEnterHint => 'Enter a provider API key';
 
   @override
   String get aiReplaceApiKey => 'Replace API key';
 
   @override
-  String get aiSaveApiKey => 'Save API key securely';
+  String get aiSaveApiKey => 'Add API key';
 
   @override
-  String get aiRemoveApiKey => 'Remove saved API key';
+  String get aiRemoveApiKey => 'Remove API key';
 
   @override
   String get aiCredentialSaved =>
@@ -9140,9 +9136,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'The original document changed. The audio was not inserted.';
 
   @override
-  String get audioProperties => 'Audio properties';
-
-  @override
   String get audioMarkup => 'HTML audio markup';
 
   @override
@@ -9174,21 +9167,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speechRefresh => 'Discover engines and voices';
-
-  @override
-  String get speechKey => 'Provider API key';
-
-  @override
-  String get speechStoreKey => 'Store key';
-
-  @override
-  String get speechDeleteKey => 'Delete key';
-
-  @override
-  String get speechKeyStored => 'The key was saved in secure storage.';
-
-  @override
-  String get speechKeyDeleted => 'The key was removed from secure storage.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9224,7 +9202,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'Generate with the selected cloud provider? The displayed text will be sent to the provider. Charges may apply, including when a request is cancelled.';
+      'The displayed text is sent to the selected cloud provider. Charges may apply even if you cancel.';
 
   @override
   String get speechSample => 'Generate voice sample';
@@ -9420,4 +9398,104 @@ class AppLocalizationsEn extends AppLocalizations {
   String speechOutputTokens(int count) {
     return '$count output tokens';
   }
+
+  @override
+  String get audioOptions => 'Options';
+
+  @override
+  String get apiKeyChecking => 'Checking API key…';
+
+  @override
+  String get apiKeyNotConfigured => 'API key not configured';
+
+  @override
+  String get apiKeyConfigured => 'API key configured';
+
+  @override
+  String get apiKeyUnavailable => 'Unable to access saved API key';
+
+  @override
+  String get apiKeyShared => 'AI and Speech use this same API key.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark could not save the API key securely.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark could not remove the saved API key.';
+
+  @override
+  String get aiOpenSettings => 'Open AI Settings';
+
+  @override
+  String get aiSharedContentPreview => 'Content to modify and share with AI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Use no more than $max characters for the instruction.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Narration preview';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'This speech provider is not configured.';
+
+  @override
+  String get openSpeechSettings => 'Open Speech Settings';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Model discovery failed: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Voice discovery failed: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'No compatible speech models were found.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'No voices are available.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'The provider returned an invalid discovery response.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'The provider returned invalid pagination information.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Discovery timed out.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'The provider rejected the API key.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'The provider rate limit or quota was reached.';
+
+  @override
+  String get speechDiscoveryUnavailable =>
+      'The provider is currently unavailable.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'The discovery response exceeded the size limit.';
+
+  @override
+  String get speechProviderChecking => 'Checking speech provider…';
+
+  @override
+  String get speechProviderUnverified => 'Provider has not been verified.';
+
+  @override
+  String get speechDiscoveryComplete => 'Speech capabilities discovered.';
 }

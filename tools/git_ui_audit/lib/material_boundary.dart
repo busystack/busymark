@@ -67,9 +67,6 @@ const _routes = {
 // allowance attached to the original declaration and capped by control count.
 // New controls belong in the design system even in files on this list.
 const _legacyCalls = <String, Map<String, int>>{
-  'src/ai/ai_edit_ui.dart': {
-    '_AiProposalDialogState.build CircularProgressIndicator': 1,
-  },
   'src/app/busymark_toast.dart': {'_BusyMarkToastSurface.build Material': 1},
   'src/editor/document_collapsible.dart': {
     '_BusyMarkDocumentCollapsibleState._header InkWell': 1,
@@ -178,7 +175,6 @@ const _legacyCalls = <String, Map<String, int>>{
     '_ShortcutEditorState.build LinearProgressIndicator': 1,
   },
   'src/workspace/presentation/settings_screen.dart': {
-    '_AiSettingsPageState.build CircularProgressIndicator': 1,
     '_SettingsPageSelector.build Tooltip': 1,
     '_SpellingDictionaryResourceRow.build LinearProgressIndicator': 1,
   },

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:busymark/src/assets/asset_ingestion_service.dart';
+import 'package:busymark/src/assets/asset_limits.dart';
 import 'package:busymark/src/assets/audio_asset_format.dart';
 import 'package:busymark/src/assets/provider_asset_ingestion_service.dart';
 import 'package:busymark/src/editor/audio_authoring.dart';
@@ -117,6 +118,121 @@ void main() {
       await recording.delete();
       await Link(recording.path).create(second.path);
       expect(await resolve(uri, access), isNull);
+    },
+  );
+
+  test(
+    'large recordings can be referenced but cannot be managed assets',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'audio-large-reference-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final document = await File(
+        p.join(root.path, 'notes.md'),
+      ).writeAsString('');
+      final recording = File(p.join(root.path, 'long recording.wav'));
+      final bytes = ByteData.sublistView(wave);
+      const length = maximumManagedAssetBytes + 4096;
+      bytes.setUint32(4, length - 8, Endian.little);
+      bytes.setUint32(40, length - 44, Endian.little);
+      final output = await recording.open(mode: FileMode.write);
+      await output.writeFrom(wave);
+      await output.truncate(length);
+      await output.close();
+      bytes.setUint32(4, wave.length - 8, Endian.little);
+      bytes.setUint32(40, wave.length - 44, Endian.little);
+      expect(await AudioAssetFormat.inspect(recording), isNull);
+      expect(
+        await AudioAssetFormat.inspectReference(recording),
+        AudioAssetFormat.wav,
+      );
+      final reference = await AudioFileAccess().referenceForFile(
+        selectedPath: recording.path,
+        documentPath: document.path,
+      );
+      expect(reference, 'long recording.wav');
+      await document.writeAsString(
+        audioReferenceMarkup(reference!, localPath: true),
+      );
+      final reopened = parseAuthoredAudio(await document.readAsString())!;
+      expect(
+        await resolveDocumentAudioPath(
+          reopened.directSource!.destination,
+          documentPath: document.path,
+          rootPath: root.path,
+        ),
+        recording.path,
+      );
+      expect(await recording.length(), length);
+      expect(
+        await root.list().map((entry) => entry.path).toList(),
+        unorderedEquals([document.path, recording.path]),
+      );
+    },
+  );
+
+  test(
+    'a picker remembers only the exact document and recording after reopening',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'audio-remembered-reference-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final documents = await Directory(p.join(root.path, 'project')).create();
+      final document = await File(
+        p.join(documents.path, 'notes.md'),
+      ).writeAsString('');
+      final otherDocument = await File(
+        p.join(documents.path, 'unrelated.md'),
+      ).writeAsString('');
+      final recording = await File(
+        p.join(root.path, 'recording.wav'),
+      ).writeAsBytes(wave);
+      final otherRecording = await File(
+        p.join(root.path, 'other.wav'),
+      ).writeAsBytes(wave);
+      final permissions = Directory(p.join(root.path, 'private'));
+      AudioFileAccess newOpening() =>
+          AudioFileAccess(permissionsDirectory: permissions);
+      final grant = newOpening();
+      await grant.referenceForFile(
+        selectedPath: recording.path,
+        documentPath: document.path,
+        remember: true,
+      );
+      await grant.referenceForFile(
+        selectedPath: otherRecording.path,
+        documentPath: document.path,
+      );
+      // A regular document save may replace the Markdown inode.
+      await (await File(p.join(documents.path, 'saved')).writeAsString(
+        '<audio controls src="../recording.wav"></audio>',
+      )).rename(document.path);
+
+      Future<String?> reopen(File doc, String reference) =>
+          resolveDocumentAudioPath(
+            reference,
+            documentPath: doc.path,
+            rootPath: documents.path,
+            access: newOpening(),
+          );
+      expect(
+        await reopen(document, '../recording.wav?take=1#t=1'),
+        recording.path,
+      );
+      expect(await reopen(otherDocument, '../recording.wav'), isNull);
+      expect(await reopen(document, '../other.wav'), isNull);
+      expect(await newOpening().selectedFilesFor(document.path), {
+        recording.path,
+      });
+      await recording.delete();
+      final symlink = await Link(recording.path).create(otherRecording.path);
+      expect(await reopen(document, '../recording.wav'), isNull);
+      await symlink.delete();
+      await otherRecording.rename(recording.path);
+      expect(await reopen(document, '../recording.wav'), isNull);
+      expect(await newOpening().selectedFilesFor(document.path), isEmpty);
     },
   );
 

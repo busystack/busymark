@@ -29,6 +29,7 @@ import '../../app/busymark_main_menu.dart';
 import '../../app/command_registry.dart';
 import '../../app/busymark_toast.dart';
 import '../../app/localization.dart';
+import '../../app/provider_api_key_settings.dart';
 import '../../app/window_control_service.dart';
 import '../../core/atomic_file_writer.dart';
 import '../../feedback/presentation/feedback_dialog.dart';
@@ -1901,13 +1902,13 @@ class _AiSettingsPage extends ConsumerStatefulWidget {
 
 class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
   late final TextEditingController _endpointController;
-  late final TextEditingController _apiKeyController;
   late AiProviderKind _configurationProvider;
   final Map<AiProviderKind, List<AiModelInfo>> _modelsByProvider = {};
   String? _status;
   BusyMarkStatusKind _statusKind = BusyMarkStatusKind.information;
-  var _testing = false;
-  var _credentialConfigured = false;
+  AiCancellationToken? _connectionTest;
+
+  bool get _testing => _connectionTest != null;
 
   @override
   void initState() {
@@ -1918,14 +1919,12 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
     _endpointController = TextEditingController(
       text: settings.aiOllamaEndpoint,
     );
-    _apiKeyController = TextEditingController();
-    unawaited(_loadCredentialState(_configurationProvider));
   }
 
   @override
   void dispose() {
     _endpointController.dispose();
-    _apiKeyController.dispose();
+    _connectionTest?.cancel();
     super.dispose();
   }
 
@@ -1936,7 +1935,25 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
     final enabled = settings.defaultAiProviderKind != null;
     final providerKind = _configurationProvider;
     final local = providerKind == AiProviderKind.ollamaLocal;
-    final cloud = providerKind.isCloud;
+    final credential = switch (providerKind) {
+      AiProviderKind.openAi => ProviderApiKey.openAi,
+      AiProviderKind.gemini => ProviderApiKey.gemini,
+      AiProviderKind.ollamaLocal => null,
+    };
+    final credentialStatus = credential == null
+        ? null
+        : ref.watch(providerApiKeyStatusProvider(credential));
+    ref.listen(providerApiKeyChangesProvider, (_, change) {
+      final changedProvider = change?.$1.aiProvider;
+      if (changedProvider == null) return;
+      setState(() {
+        _modelsByProvider.remove(changedProvider);
+        if (_configurationProvider == changedProvider) {
+          _connectionTest?.cancel();
+          _status = null;
+        }
+      });
+    });
     final provider = ref
         .watch(aiProviderRegistryProvider)
         .require(providerKind);
@@ -2002,9 +2019,8 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
                     label: _providerKindLabel(kind),
                   ),
               ],
-              onSelected: !_testing
-                  ? (kind) => unawaited(_selectConfigurationProvider(kind))
-                  : (_) {},
+              onSelected: _selectConfigurationProvider,
+              enabled: !_testing,
             ),
           ),
         ),
@@ -2017,38 +2033,11 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
             textInputAction: TextInputAction.done,
             onSubmitted: _saveEndpoint,
           ),
-        if (cloud) ...[
-          BusyMarkGroupedTextEntry(
-            key: ValueKey('ai-api-key-${providerKind.id}'),
-            label: context.l10n.aiApiKey,
-            hintText: _credentialConfigured
-                ? context.l10n.aiApiKeyStoredHint
-                : context.l10n.aiApiKeyEnterHint,
-            controller: _apiKeyController,
+        if (credential != null)
+          BusyMarkProviderApiKeySettings(
+            credential: credential,
             enabled: !_testing,
-            obscureText: true,
-            enableSuggestions: false,
-            autocorrect: false,
-            textInputAction: TextInputAction.done,
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (_) => unawaited(_saveApiKey(providerKind)),
           ),
-          BusyMarkActionRow(
-            title: _credentialConfigured
-                ? context.l10n.aiReplaceApiKey
-                : context.l10n.aiSaveApiKey,
-            leading: const Icon(BusyMarkGlyphs.check),
-            onTap: !_testing && _apiKeyController.text.trim().isNotEmpty
-                ? () => _saveApiKey(providerKind)
-                : null,
-          ),
-          if (_credentialConfigured)
-            BusyMarkActionRow(
-              title: context.l10n.aiRemoveApiKey,
-              leading: const Icon(BusyMarkGlyphs.delete),
-              onTap: !_testing ? () => _removeApiKey(providerKind) : null,
-            ),
-        ],
         if (enabled)
           BusyMarkActionRow(
             title: context.l10n.aiModelRouting,
@@ -2116,12 +2105,13 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
               ? context.l10n.aiTestingConnection
               : context.l10n.aiTestConnection,
           leading: _testing
-              ? const SizedBox.square(
-                  dimension: BusyMarkSizes.iconSm,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+              ? const BusyMarkProgressIndicator(compact: true)
               : const Icon(BusyMarkGlyphs.refresh),
-          onTap: !_testing && (!cloud || _credentialConfigured)
+          onTap:
+              !_testing &&
+                  (credentialStatus == null ||
+                      (!credentialStatus.isLoading &&
+                          credentialStatus.value == ApiKeyStatus.configured))
               ? _testConnection
               : null,
         ),
@@ -2144,25 +2134,28 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
   }
 
   Future<void> _testConnection() async {
+    if (_testing) return;
     final l10n = context.l10n;
+    final providerKind = _configurationProvider;
+    final cancellationToken = AiCancellationToken();
     setState(() {
-      _testing = true;
+      _connectionTest = cancellationToken;
       _status = null;
     });
     final settingsController = ref.read(appSettingsControllerProvider.notifier);
-    final cancellationToken = AiCancellationToken();
-    final totalTestDeadline = Timer(
-      const Duration(minutes: 5),
-      cancellationToken.cancel,
-    );
+    var timedOut = false;
+    final totalTestDeadline = Timer(const Duration(minutes: 5), () {
+      timedOut = true;
+      cancellationToken.cancel();
+    });
     try {
       var settings = ref.read(appSettingsControllerProvider);
-      final providerKind = _configurationProvider;
       if (providerKind.isCloud && !settings.hasCloudConsent(providerKind)) {
         final confirmed = await _confirmCloudConsent(providerKind);
         if (!confirmed) {
           return;
         }
+        cancellationToken.throwIfCancelled();
         settings = ref.read(appSettingsControllerProvider);
       }
       if (providerKind == AiProviderKind.ollamaLocal) {
@@ -2170,6 +2163,7 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
           _endpointController.text,
         );
         await settingsController.setAiOllamaEndpoint(endpoint.origin);
+        cancellationToken.throwIfCancelled();
         settings = ref.read(appSettingsControllerProvider);
       }
       final provider = ref
@@ -2178,6 +2172,7 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
       final models = await provider.listModels(
         cancellationToken: cancellationToken,
       );
+      cancellationToken.throwIfCancelled();
       final selected = settings.selectedAiModel(providerKind);
       final candidates =
           selected.isNotEmpty && models.any((model) => model.name == selected)
@@ -2192,6 +2187,7 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
       AiHealthResult? health;
       AiException? lastFailure;
       for (final model in candidates) {
+        cancellationToken.throwIfCancelled();
         try {
           health = await provider.checkHealth(
             model: model,
@@ -2212,8 +2208,9 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
               l10n.aiNoCompatibleModels,
             );
       }
+      cancellationToken.throwIfCancelled();
       await _saveSelectedModel(providerKind, health.model.name);
-      if (!mounted) {
+      if (!mounted || cancellationToken.isCancelled) {
         return;
       }
       setState(() {
@@ -2228,14 +2225,14 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
         _statusKind = BusyMarkStatusKind.success;
       });
     } on AiException catch (error) {
-      if (mounted) {
+      if (mounted && (!cancellationToken.isCancelled || timedOut)) {
         setState(() {
-          _status = error.message;
+          _status = timedOut ? l10n.aiConnectionFailed : error.message;
           _statusKind = BusyMarkStatusKind.error;
         });
       }
     } on Object {
-      if (mounted) {
+      if (mounted && (!cancellationToken.isCancelled || timedOut)) {
         setState(() {
           _status = context.l10n.aiConnectionFailed;
           _statusKind = BusyMarkStatusKind.error;
@@ -2243,10 +2240,10 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
       }
     } finally {
       totalTestDeadline.cancel();
-      await cancellationToken.dispose();
       if (mounted) {
-        setState(() => _testing = false);
+        setState(() => _connectionTest = null);
       }
+      await cancellationToken.dispose();
     }
   }
 
@@ -2271,83 +2268,14 @@ class _AiSettingsPageState extends ConsumerState<_AiSettingsPage> {
     }
   }
 
-  Future<void> _selectConfigurationProvider(AiProviderKind provider) async {
+  void _selectConfigurationProvider(AiProviderKind provider) {
     if (provider == _configurationProvider) {
       return;
     }
-    _apiKeyController.clear();
     setState(() {
       _configurationProvider = provider;
       _status = null;
-      _credentialConfigured = false;
     });
-    await _loadCredentialState(provider);
-  }
-
-  Future<void> _loadCredentialState(AiProviderKind kind) async {
-    if (!kind.isCloud) {
-      if (mounted && _configurationProvider == kind) {
-        setState(() => _credentialConfigured = false);
-      }
-      return;
-    }
-    try {
-      final stored = await ref.read(aiSecretStoreProvider).read(kind);
-      if (mounted && _configurationProvider == kind) {
-        setState(() => _credentialConfigured = stored != null);
-      }
-    } on AiException catch (error) {
-      if (mounted && _configurationProvider == kind) {
-        setState(() {
-          _status = error.message;
-          _statusKind = BusyMarkStatusKind.error;
-        });
-      }
-    }
-  }
-
-  Future<void> _saveApiKey(AiProviderKind provider) async {
-    try {
-      await ref
-          .read(aiSecretStoreProvider)
-          .write(provider, _apiKeyController.text);
-      if (mounted && _configurationProvider == provider) {
-        _apiKeyController.clear();
-        setState(() {
-          _credentialConfigured = true;
-          _status = context.l10n.aiCredentialSaved;
-          _statusKind = BusyMarkStatusKind.success;
-        });
-      }
-    } on AiException catch (error) {
-      if (mounted && _configurationProvider == provider) {
-        setState(() {
-          _status = error.message;
-          _statusKind = BusyMarkStatusKind.error;
-        });
-      }
-    }
-  }
-
-  Future<void> _removeApiKey(AiProviderKind provider) async {
-    try {
-      await ref.read(aiSecretStoreProvider).delete(provider);
-      if (mounted && _configurationProvider == provider) {
-        _apiKeyController.clear();
-        setState(() {
-          _credentialConfigured = false;
-          _status = context.l10n.aiCredentialRemoved;
-          _statusKind = BusyMarkStatusKind.success;
-        });
-      }
-    } on AiException catch (error) {
-      if (mounted && _configurationProvider == provider) {
-        setState(() {
-          _status = error.message;
-          _statusKind = BusyMarkStatusKind.error;
-        });
-      }
-    }
   }
 
   Future<void> _saveSelectedModel(AiProviderKind provider, String model) {

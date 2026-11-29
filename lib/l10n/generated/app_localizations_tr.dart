@@ -4143,10 +4143,10 @@ class AppLocalizationsTr extends AppLocalizations {
   String get aiInstruction => 'Talimat';
 
   @override
-  String get aiChangeTarget => 'Neler değişebilir?';
+  String get aiChangeTarget => 'Değiştirilecek içerik';
 
   @override
-  String get aiSharedContext => 'AI ile paylaşılan bağlam';
+  String get aiSharedContext => 'Paylaşılan bağlam';
 
   @override
   String get aiTargetSelection => 'Seçilen içerik';
@@ -4230,20 +4230,16 @@ class AppLocalizationsTr extends AppLocalizations {
   String get aiApiKey => 'API anahtarı';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Sistemin kimlik bilgileri deposunda bir anahtar saklanır';
-
-  @override
   String get aiApiKeyEnterHint => 'Sağlayıcının API anahtarını girin';
 
   @override
   String get aiReplaceApiKey => 'API anahtarını değiştir';
 
   @override
-  String get aiSaveApiKey => 'API anahtarını güvenle kaydet';
+  String get aiSaveApiKey => 'API anahtarı ekle';
 
   @override
-  String get aiRemoveApiKey => 'Kaydedilen API anahtarını kaldır';
+  String get aiRemoveApiKey => 'API anahtarını kaldır';
 
   @override
   String get aiCredentialSaved =>
@@ -9136,9 +9132,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get audioStaleTarget => 'Özgün belge değişti. Ses eklenmedi.';
 
   @override
-  String get audioProperties => 'Ses özellikleri';
-
-  @override
   String get audioMarkup => 'HTML ses işaretlemesi';
 
   @override
@@ -9170,21 +9163,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get speechRefresh => 'Motorları ve sesleri bul';
-
-  @override
-  String get speechKey => 'Sağlayıcının API anahtarı';
-
-  @override
-  String get speechStoreKey => 'Anahtarı sakla';
-
-  @override
-  String get speechDeleteKey => 'Anahtarı sil';
-
-  @override
-  String get speechKeyStored => 'Anahtar güvenli depoya kaydedildi.';
-
-  @override
-  String get speechKeyDeleted => 'Anahtar güvenli depodan kaldırıldı.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9221,7 +9199,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'Seçili bulut sağlayıcısıyla ses oluşturulsun mu? Gösterilen metin sağlayıcıya gönderilir. İstek iptal edilse bile ücret alınabilir.';
+      'Gösterilen metin seçili bulut sağlayıcısına gönderilir. İsteği iptal etseniz bile ücret alınabilir.';
 
   @override
   String get speechSample => 'Ses örneği oluştur';
@@ -9417,4 +9395,104 @@ class AppLocalizationsTr extends AppLocalizations {
   String speechOutputTokens(int count) {
     return 'Çıktı belirteçleri: $count';
   }
+
+  @override
+  String get audioOptions => 'Seçenekler';
+
+  @override
+  String get apiKeyChecking => 'API anahtarı denetleniyor…';
+
+  @override
+  String get apiKeyNotConfigured => 'API anahtarı yapılandırılmadı';
+
+  @override
+  String get apiKeyConfigured => 'API anahtarı yapılandırıldı';
+
+  @override
+  String get apiKeyUnavailable => 'Kayıtlı API anahtarına erişilemiyor';
+
+  @override
+  String get apiKeyShared =>
+      'Yapay zekâ ve konuşma aynı API anahtarını kullanır.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark API anahtarını güvenli bir şekilde kaydedemedi.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark kayıtlı API anahtarını kaldıramadı.';
+
+  @override
+  String get aiOpenSettings => 'Yapay zekâ ayarlarını aç';
+
+  @override
+  String get aiSharedContentPreview =>
+      'Değiştirilecek ve yapay zekâyla paylaşılacak içerik';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Talimat için en fazla $max karakter kullanın.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Okunacak metnin önizlemesi';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Bu konuşma sağlayıcısı yapılandırılmadı.';
+
+  @override
+  String get openSpeechSettings => 'Konuşma ayarlarını aç';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Modeller bulunamadı: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Sesler bulunamadı: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels => 'Uyumlu konuşma modeli bulunamadı.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Kullanılabilir ses yok.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Sağlayıcı keşif isteğine geçersiz bir yanıt verdi.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Sağlayıcı geçersiz sayfalama bilgileri döndürdü.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Keşif isteği zaman aşımına uğradı.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Sağlayıcı API anahtarını reddetti.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Sağlayıcının istek sınırına veya kotasına ulaşıldı.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'Sağlayıcı şu anda kullanılamıyor.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Keşif yanıtı boyut sınırını aştı.';
+
+  @override
+  String get speechProviderChecking => 'Konuşma sağlayıcısı denetleniyor…';
+
+  @override
+  String get speechProviderUnverified => 'Sağlayıcı henüz doğrulanmadı.';
+
+  @override
+  String get speechDiscoveryComplete => 'Konuşma özellikleri bulundu.';
 }

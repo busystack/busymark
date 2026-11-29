@@ -4019,10 +4019,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get aiInstruction => '지침';
 
   @override
-  String get aiChangeTarget => '무엇이 바뀔 수 있나요?';
+  String get aiChangeTarget => '수정할 내용';
 
   @override
-  String get aiSharedContext => 'AI와 컨텍스트 공유';
+  String get aiSharedContext => '공유할 문맥';
 
   @override
   String get aiTargetSelection => '선택한 콘텐츠';
@@ -4105,19 +4105,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get aiApiKey => 'API 키';
 
   @override
-  String get aiApiKeyStoredHint => '키는 시스템 자격 증명 저장소에 저장됩니다.';
-
-  @override
   String get aiApiKeyEnterHint => '공급자 API 키를 입력하세요.';
 
   @override
   String get aiReplaceApiKey => 'API 키 교체';
 
   @override
-  String get aiSaveApiKey => 'API 키를 안전하게 저장';
+  String get aiSaveApiKey => 'API 키 추가';
 
   @override
-  String get aiRemoveApiKey => '저장된 API 키 제거';
+  String get aiRemoveApiKey => 'API 키 삭제';
 
   @override
   String get aiCredentialSaved => '시스템 자격 증명 저장소에 저장된 API 키입니다.';
@@ -8888,9 +8885,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get audioStaleTarget => '원본 문서가 변경되어 오디오를 삽입하지 못했습니다.';
 
   @override
-  String get audioProperties => '오디오 속성';
-
-  @override
   String get audioMarkup => 'HTML 오디오 마크업';
 
   @override
@@ -8922,21 +8916,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get speechRefresh => '엔진과 음성 찾기';
-
-  @override
-  String get speechKey => '제공업체 API 키';
-
-  @override
-  String get speechStoreKey => '키 저장';
-
-  @override
-  String get speechDeleteKey => '키 삭제';
-
-  @override
-  String get speechKeyStored => '키를 보안 저장소에 저장했습니다.';
-
-  @override
-  String get speechKeyDeleted => '보안 저장소에서 키를 삭제했습니다.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -8972,7 +8951,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      '선택한 클라우드 제공업체를 사용하여 오디오를 생성할까요? 화면에 표시된 텍스트가 해당 업체에 전송됩니다. 요청을 취소해도 요금이 발생할 수 있습니다.';
+      '화면에 표시된 텍스트가 선택한 클라우드 제공업체에 전송됩니다. 요청을 취소해도 요금이 발생할 수 있습니다.';
 
   @override
   String get speechSample => '음성 샘플 생성';
@@ -9165,4 +9144,94 @@ class AppLocalizationsKo extends AppLocalizations {
   String speechOutputTokens(int count) {
     return '출력 토큰 $count개';
   }
+
+  @override
+  String get audioOptions => '옵션';
+
+  @override
+  String get apiKeyChecking => 'API 키 확인 중…';
+
+  @override
+  String get apiKeyNotConfigured => 'API 키가 설정되지 않음';
+
+  @override
+  String get apiKeyConfigured => 'API 키가 설정됨';
+
+  @override
+  String get apiKeyUnavailable => '저장된 API 키에 접근할 수 없음';
+
+  @override
+  String get apiKeyShared => 'AI와 음성 합성은 동일한 API 키를 사용합니다.';
+
+  @override
+  String get apiKeySaveFailed => 'BusyMark에서 API 키를 안전하게 저장할 수 없습니다.';
+
+  @override
+  String get apiKeyRemoveFailed => 'BusyMark에서 저장된 API 키를 삭제할 수 없습니다.';
+
+  @override
+  String get aiOpenSettings => 'AI 설정 열기';
+
+  @override
+  String get aiSharedContentPreview => '수정하고 AI와 공유할 내용';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return '지시 사항은 최대 $max자까지 입력할 수 있습니다.';
+  }
+
+  @override
+  String get speechNarrationPreview => '읽어 줄 텍스트 미리 보기';
+
+  @override
+  String get speechProviderNotConfigured => '이 음성 합성 제공업체는 설정되지 않았습니다.';
+
+  @override
+  String get openSpeechSettings => '음성 합성 설정 열기';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return '모델을 찾지 못했습니다: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return '음성을 찾지 못했습니다: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels => '호환되는 음성 합성 모델을 찾지 못했습니다.';
+
+  @override
+  String get speechDiscoveryNoVoices => '사용 가능한 음성이 없습니다.';
+
+  @override
+  String get speechDiscoveryInvalidResponse => '제공업체가 검색 요청에 잘못된 응답을 보냈습니다.';
+
+  @override
+  String get speechDiscoveryPagination => '제공업체가 잘못된 페이지 정보를 반환했습니다.';
+
+  @override
+  String get speechDiscoveryTimeout => '검색 시간이 초과되었습니다.';
+
+  @override
+  String get speechDiscoveryCredentialRejected => '제공업체가 API 키를 거부했습니다.';
+
+  @override
+  String get speechDiscoveryRateLimit => '제공업체의 요청 한도 또는 사용량 한도에 도달했습니다.';
+
+  @override
+  String get speechDiscoveryUnavailable => '현재 제공업체를 사용할 수 없습니다.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge => '검색 응답이 허용된 크기를 초과했습니다.';
+
+  @override
+  String get speechProviderChecking => '음성 합성 제공업체 확인 중…';
+
+  @override
+  String get speechProviderUnverified => '제공업체가 아직 확인되지 않았습니다.';
+
+  @override
+  String get speechDiscoveryComplete => '음성 합성 기능을 확인했습니다.';
 }

@@ -4572,8 +4572,8 @@
     "description": "Selected-text context-menu action that opens AI refinement."
   },
   "aiInstruction": "Hướng dẫn",
-  "aiChangeTarget": "Có thể thay đổi gì",
-  "aiSharedContext": "Ngữ cảnh được chia sẻ với AI",
+  "aiChangeTarget": "Nội dung sẽ sửa",
+  "aiSharedContext": "Ngữ cảnh được chia sẻ",
   "aiTargetSelection": "Nội dung đã chọn",
   "aiTargetInsertAfterBlock": "Chèn sau khối hiện tại",
   "aiTargetCurrentBlock": "Khối hiện tại",
@@ -4660,10 +4660,6 @@
   "@aiApiKey": {
     "description": "Label for a cloud AI provider API key."
   },
-  "aiApiKeyStoredHint": "Khóa đã được lưu trong kho thông tin xác thực của hệ thống",
-  "@aiApiKeyStoredHint": {
-    "description": "Hint when a cloud API key is already stored."
-  },
   "aiApiKeyEnterHint": "Nhập khóa API của nhà cung cấp",
   "@aiApiKeyEnterHint": {
     "description": "Hint for entering a cloud provider API key."
@@ -4672,11 +4668,11 @@
   "@aiReplaceApiKey": {
     "description": "Action that replaces a stored cloud provider key."
   },
-  "aiSaveApiKey": "Lưu an toàn khóa API",
+  "aiSaveApiKey": "Thêm khóa API",
   "@aiSaveApiKey": {
     "description": "Action that saves a cloud provider key to the system credential store."
   },
-  "aiRemoveApiKey": "Xóa khóa API đã lưu",
+  "aiRemoveApiKey": "Xóa khóa API",
   "@aiRemoveApiKey": {
     "description": "Action that removes a cloud provider key from the system credential store."
   },
@@ -6163,7 +6159,6 @@
   "audioFile": "Chọn tệp âm thanh",
   "audioUrl": "URL HTTPS của âm thanh",
   "audioStaleTarget": "Tài liệu gốc đã thay đổi nên âm thanh chưa được chèn.",
-  "audioProperties": "Thuộc tính âm thanh",
   "audioMarkup": "Mã đánh dấu HTML cho âm thanh",
   "speech": "Tổng hợp giọng nói",
   "readAloud": "Đọc thành tiếng",
@@ -6175,11 +6170,6 @@
   "speechSpeed": "Tốc độ tổng hợp",
   "speechPitch": "Cao độ",
   "speechRefresh": "Tìm bộ tổng hợp và giọng đọc",
-  "speechKey": "Khóa API của nhà cung cấp",
-  "speechStoreKey": "Lưu khóa",
-  "speechDeleteKey": "Xóa khóa",
-  "speechKeyStored": "Đã lưu khóa trong kho lưu trữ bảo mật.",
-  "speechKeyDeleted": "Đã xóa khóa khỏi kho lưu trữ bảo mật.",
   "speechCredentialStoreUnavailable": "BusyMark không thể truy cập dịch vụ lưu trữ thông tin xác thực an toàn.",
   "speechCredentialKeyInvalid": "Nhập khóa API hợp lệ cho dịch vụ tổng hợp giọng nói.",
   "speechCredentialKeyRequired": "Lưu khóa API hợp lệ của nhà cung cấp trong phần cài đặt giọng nói trước khi yêu cầu tổng hợp giọng nói.",
@@ -6190,7 +6180,7 @@
   "speechDocument": "Toàn bộ tài liệu",
   "speechOmissions": "Nội dung đã bỏ qua",
   "speechNoText": "Không có văn bản để đọc trong phạm vi này.",
-  "speechCloudConsent": "Tạo âm thanh bằng nhà cung cấp đám mây đã chọn? Văn bản hiển thị sẽ được gửi cho nhà cung cấp. Yêu cầu có thể phát sinh phí ngay cả khi bị hủy.",
+  "speechCloudConsent": "Văn bản hiển thị sẽ được gửi đến nhà cung cấp đám mây đã chọn. Có thể phát sinh phí ngay cả khi bạn hủy yêu cầu.",
   "speechSample": "Tạo mẫu giọng đọc",
   "speechSampleText": "Đây là mẫu giọng đọc ngắn của BusyMark. Tốc độ đọc và giọng đọc được lấy từ cài đặt đã chọn.",
   "speechUnavailable": "Bộ tổng hợp giọng nói đã chọn không khả dụng.",
@@ -6250,5 +6240,33 @@
   "speechReportedUsage": "Mức sử dụng do nhà cung cấp báo cáo",
   "speechInputCharacters": "{count} ký tự đầu vào",
   "speechInputTokens": "{count} token đầu vào",
-  "speechOutputTokens": "{count} token đầu ra"
+  "speechOutputTokens": "{count} token đầu ra",
+  "audioOptions": "Tùy chọn",
+  "apiKeyChecking": "Đang kiểm tra khóa API…",
+  "apiKeyNotConfigured": "Chưa cấu hình khóa API",
+  "apiKeyConfigured": "Đã cấu hình khóa API",
+  "apiKeyUnavailable": "Không thể truy cập khóa API đã lưu",
+  "apiKeyShared": "AI và dịch vụ giọng nói dùng chung khóa API này.",
+  "apiKeySaveFailed": "BusyMark không thể lưu khóa API một cách an toàn.",
+  "apiKeyRemoveFailed": "BusyMark không thể xóa khóa API đã lưu.",
+  "aiOpenSettings": "Mở cài đặt AI",
+  "aiSharedContentPreview": "Nội dung sẽ sửa và chia sẻ với AI",
+  "aiInstructionTooLong": "Dùng tối đa {max} ký tự cho chỉ dẫn.",
+  "speechNarrationPreview": "Xem trước văn bản sẽ đọc",
+  "speechProviderNotConfigured": "Chưa cấu hình nhà cung cấp dịch vụ giọng nói này.",
+  "openSpeechSettings": "Mở cài đặt giọng nói",
+  "speechModelDiscoveryIssue": "Không thể tìm mô hình: {reason}",
+  "speechVoiceDiscoveryIssue": "Không thể tìm giọng nói: {reason}",
+  "speechDiscoveryNoModels": "Không tìm thấy mô hình tổng hợp giọng nói tương thích.",
+  "speechDiscoveryNoVoices": "Không có giọng nói nào khả dụng.",
+  "speechDiscoveryInvalidResponse": "Nhà cung cấp trả về phản hồi tra cứu không hợp lệ.",
+  "speechDiscoveryPagination": "Nhà cung cấp trả về thông tin phân trang không hợp lệ.",
+  "speechDiscoveryTimeout": "Hết thời gian chờ tra cứu.",
+  "speechDiscoveryCredentialRejected": "Nhà cung cấp từ chối khóa API.",
+  "speechDiscoveryRateLimit": "Đã đạt giới hạn yêu cầu hoặc hạn mức sử dụng của nhà cung cấp.",
+  "speechDiscoveryUnavailable": "Nhà cung cấp hiện không khả dụng.",
+  "speechDiscoveryResponseTooLarge": "Phản hồi tra cứu vượt quá giới hạn kích thước.",
+  "speechProviderChecking": "Đang kiểm tra nhà cung cấp dịch vụ giọng nói…",
+  "speechProviderUnverified": "Chưa xác minh nhà cung cấp.",
+  "speechDiscoveryComplete": "Đã tìm thấy các tính năng tổng hợp giọng nói."
 }

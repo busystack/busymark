@@ -61,6 +61,226 @@ void main() {
     );
   });
 
+  group('Gemini metadata discovery', () {
+    GeminiSpeechProvider provider(
+      Future<http.Response> Function(http.Request) fixture, {
+      Duration timeout = const Duration(seconds: 2),
+    }) => GeminiSpeechProvider(
+      client: MockClient((request) {
+        expect(request.method, 'GET');
+        expect(request.headers['x-goog-api-key'], 'fixture-key');
+        return fixture(request);
+      }),
+      key: 'fixture-key',
+      options: const SpeechOptions(backend: SpeechBackend.gemini),
+      discoveryTimeout: timeout,
+    );
+
+    http.Response json(Object body, [int status = 200]) =>
+        http.Response(jsonEncode(body), status);
+
+    const model = {'name': 'models/gemini-3.8-flash-tts'};
+
+    test(
+      'follows both pagination contracts and preserves stable IDs',
+      () async {
+        final requests = <(String, String?)>[];
+        final catalog = await provider((request) async {
+          final query = request.url.queryParameters;
+          switch (request.url.path) {
+            case '/v1beta/models':
+              expect(query['pageSize'], '100');
+              requests.add(('model', query['pageToken']));
+              return query['pageToken'] == null
+                  ? json({
+                      'models': [
+                        model,
+                        {'name': 'models/text-only'},
+                      ],
+                      'nextPageToken': 'more-models',
+                    })
+                  : json({
+                      'models': [
+                        model,
+                        {'name': 'models/gemini-3.8-flash-lite-tts'},
+                      ],
+                    });
+            case '/v1beta/voices':
+              expect(query['page_size'], '1000');
+              expect(query['type'], 'prebuilt');
+              requests.add(('voice', query['page_token']));
+              return query['page_token'] == null
+                  ? json({
+                      'voices': [
+                        {
+                          'id': 'catalog/voice-1',
+                          'display_name': 'French narrator',
+                          'language_code': 'fr-FR',
+                          'type': 'prebuilt',
+                        },
+                        {'id': 'Bare identifier', 'type': 'prebuilt'},
+                      ],
+                      'next_page_token': 'more-voices',
+                    })
+                  : json({
+                      'voices': [
+                        {'id': 'catalog/voice-1', 'type': 'prebuilt'},
+                        {'id': 'Kore', 'type': 'prebuilt'},
+                      ],
+                    });
+            default:
+              fail('Unexpected metadata request');
+          }
+        }).discover(token);
+        expect(
+          requests,
+          unorderedEquals([
+            ('model', null),
+            ('model', 'more-models'),
+            ('voice', null),
+            ('voice', 'more-voices'),
+          ]),
+        );
+        expect(catalog.modelIssue, isNull);
+        expect(catalog.voiceIssue, isNull);
+        expect(catalog.models.map((choice) => choice.id), [
+          'gemini-3.8-flash-lite-tts',
+          'gemini-3.8-flash-tts',
+        ]);
+        expect(catalog.voices.map((choice) => choice.id), [
+          'catalog/voice-1',
+          'Bare identifier',
+          'Kore',
+        ]);
+        expect(catalog.voices.first.label, 'French narrator');
+        expect(catalog.voices.first.language, 'fr-FR');
+        expect(catalog.voices[1].label, 'Bare identifier');
+        expect(catalog.voices[1].language, isNull);
+      },
+    );
+
+    test(
+      'keeps independent results for valid empty catalogues and errors',
+      () async {
+        for (final (voiceResponse, expected, httpStatus) in [
+          (json({'voices': []}), SpeechDiscoveryFailure.empty, null),
+          (json({}), SpeechDiscoveryFailure.empty, null),
+          (
+            json({'voices': 'malformed'}),
+            SpeechDiscoveryFailure.invalidResponse,
+            null,
+          ),
+          (
+            json({
+              'voices': [
+                {'display_name': 'Missing ID'},
+              ],
+            }),
+            SpeechDiscoveryFailure.invalidResponse,
+            null,
+          ),
+          (
+            json({
+              'voices': [
+                {'id': 'Kore'},
+              ],
+              'next_page_token': 'repeated-token',
+            }),
+            SpeechDiscoveryFailure.pagination,
+            null,
+          ),
+          (
+            json({'next_page_token': 17}),
+            SpeechDiscoveryFailure.pagination,
+            null,
+          ),
+          (
+            json({
+              'error': {
+                'details': [
+                  {'reason': 'API_KEY_INVALID', 'metadata': 'do not expose'},
+                ],
+              },
+            }, 400),
+            SpeechDiscoveryFailure.credentialRejected,
+            400,
+          ),
+          (json({}, 403), SpeechDiscoveryFailure.credentialRejected, 403),
+          (json({}, 429), SpeechDiscoveryFailure.rateLimited, 429),
+          (json({}, 503), SpeechDiscoveryFailure.unavailable, 503),
+        ]) {
+          final catalog = await provider(
+            (request) async => request.url.path.endsWith('/models')
+                ? json({
+                    'models': [model],
+                  })
+                : voiceResponse,
+          ).discover(token);
+          expect(catalog.models.single.id, model['name']!.substring(7));
+          expect(catalog.modelIssue, isNull);
+          expect(catalog.voices, isEmpty);
+          expect(catalog.voiceIssue?.failure, expected);
+          expect(catalog.voiceIssue?.httpStatus, httpStatus);
+        }
+        final voiceOnly = await provider(
+          (request) async => request.url.path.endsWith('/voices')
+              ? json({
+                  'voices': [
+                    {'id': 'Kore'},
+                  ],
+                })
+              : json({
+                  'models': [
+                    {'name': 'models/text-only'},
+                  ],
+                }),
+        ).discover(token);
+        expect(voiceOnly.modelIssue?.failure, SpeechDiscoveryFailure.empty);
+        expect(voiceOnly.voiceIssue, isNull);
+        expect(voiceOnly.voices.single.id, 'Kore');
+      },
+    );
+
+    test('a timed-out voice request retains models', () async {
+      final stalled = Completer<http.Response>();
+      final catalog = await provider(
+        (request) async => request.url.path.endsWith('/models')
+            ? json({
+                'models': [model],
+              })
+            : stalled.future,
+        timeout: const Duration(milliseconds: 100),
+      ).discover(token);
+      expect(catalog.modelIssue, isNull);
+      expect(catalog.models.single.id, 'gemini-3.8-flash-tts');
+      expect(catalog.voiceIssue?.failure, SpeechDiscoveryFailure.timeout);
+      stalled.complete(json({}));
+    });
+
+    test('cancellation retires both independent requests', () async {
+      final start = Completer<void>();
+      final stalled = Completer<http.Response>();
+      var requests = 0;
+      final discovery = provider((_) {
+        if (++requests == 2) start.complete();
+        return stalled.future;
+      }).discover(token);
+      await start.future;
+      token.cancel();
+      await expectLater(
+        discovery,
+        throwsA(
+          isA<AiException>().having(
+            (error) => error.code,
+            'code',
+            AiFailureCode.cancelled,
+          ),
+        ),
+      );
+      stalled.complete(json({}));
+    });
+  });
+
   test(
     'Gemini requests annotated content and reads actual WAV metadata',
     () async {

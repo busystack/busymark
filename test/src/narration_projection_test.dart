@@ -185,6 +185,29 @@ Private code.
     expect(plan.text, 'éclair and lab');
   });
 
+  test(
+    'partial Markdown table selections read only the selected cell text',
+    () {
+      const source = '''| Name | Detail |
+| --- | --- |
+| Outside | **Before selected after** |
+| Unrelated | Other detail |
+''';
+      final start = source.indexOf('selected');
+      NarrationPlan selection(NarrationRules rules) => project(
+        source,
+        scope: NarrationScope.selection,
+        start: start,
+        end: start + 'selected'.length,
+        rules: rules,
+      );
+      expect(selection(const NarrationRules()).text, 'selected');
+      final skipped = selection(const NarrationRules(tables: false));
+      expect(skipped.text, isEmpty);
+      expect(skipped.omissions, contains(NarrationOmission.tables));
+    },
+  );
+
   test('link and quote rules never read metadata or bare links by default', () {
     const source =
         '> quote\n\nRead [the article](https://a.test) and <https://b.test>.';

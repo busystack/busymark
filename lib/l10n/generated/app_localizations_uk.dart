@@ -4205,10 +4205,10 @@ class AppLocalizationsUk extends AppLocalizations {
   String get aiInstruction => 'Інструкція';
 
   @override
-  String get aiChangeTarget => 'Що можна змінити';
+  String get aiChangeTarget => 'Вміст для змінення';
 
   @override
-  String get aiSharedContext => 'Контекст, що передається ШІ';
+  String get aiSharedContext => 'Переданий контекст';
 
   @override
   String get aiTargetSelection => 'Вибраний вміст';
@@ -4292,20 +4292,16 @@ class AppLocalizationsUk extends AppLocalizations {
   String get aiApiKey => 'Ключ API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Ключ збережено в системному сховищі облікових даних';
-
-  @override
   String get aiApiKeyEnterHint => 'Введіть ключ API постачальника';
 
   @override
   String get aiReplaceApiKey => 'Замінити ключ API';
 
   @override
-  String get aiSaveApiKey => 'Безпечно зберегти ключ API';
+  String get aiSaveApiKey => 'Додати ключ API';
 
   @override
-  String get aiRemoveApiKey => 'Видалити збережений ключ API';
+  String get aiRemoveApiKey => 'Видалити ключ API';
 
   @override
   String get aiCredentialSaved =>
@@ -9227,9 +9223,6 @@ class AppLocalizationsUk extends AppLocalizations {
       'Початковий документ змінився. Аудіо не вставлено.';
 
   @override
-  String get audioProperties => 'Властивості аудіо';
-
-  @override
   String get audioMarkup => 'Розмітка аудіо HTML';
 
   @override
@@ -9261,21 +9254,6 @@ class AppLocalizationsUk extends AppLocalizations {
 
   @override
   String get speechRefresh => 'Знайти рушії та голоси';
-
-  @override
-  String get speechKey => 'Ключ API постачальника';
-
-  @override
-  String get speechStoreKey => 'Зберегти ключ';
-
-  @override
-  String get speechDeleteKey => 'Видалити ключ';
-
-  @override
-  String get speechKeyStored => 'Ключ збережено в захищеному сховищі.';
-
-  @override
-  String get speechKeyDeleted => 'Ключ видалено із захищеного сховища.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9312,7 +9290,7 @@ class AppLocalizationsUk extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'Створити аудіо через вибраного хмарного постачальника? Йому буде надіслано показаний текст. Запит може бути платним, навіть якщо його скасувати.';
+      'Показаний текст буде надіслано вибраному хмарному постачальнику. Запит може бути платним, навіть якщо його скасувати.';
 
   @override
   String get speechSample => 'Створити зразок голосу';
@@ -9511,4 +9489,105 @@ class AppLocalizationsUk extends AppLocalizations {
   String speechOutputTokens(int count) {
     return 'Вихідні токени: $count';
   }
+
+  @override
+  String get audioOptions => 'Параметри';
+
+  @override
+  String get apiKeyChecking => 'Перевірка ключа API…';
+
+  @override
+  String get apiKeyNotConfigured => 'Ключ API не налаштовано';
+
+  @override
+  String get apiKeyConfigured => 'Ключ API налаштовано';
+
+  @override
+  String get apiKeyUnavailable =>
+      'Не вдалося отримати доступ до збереженого ключа API';
+
+  @override
+  String get apiKeyShared => 'ШІ й озвучення використовують один ключ API.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark не вдалося безпечно зберегти ключ API.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark не вдалося видалити збережений ключ API.';
+
+  @override
+  String get aiOpenSettings => 'Відкрити налаштування ШІ';
+
+  @override
+  String get aiSharedContentPreview => 'Вміст для змінення й передавання ШІ';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Використовуйте не більше ніж $max символів у настанові.';
+  }
+
+  @override
+  String get speechNarrationPreview =>
+      'Попередній перегляд тексту для озвучення';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Цього постачальника озвучення не налаштовано.';
+
+  @override
+  String get openSpeechSettings => 'Відкрити налаштування озвучення';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Не вдалося знайти моделі: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Не вдалося знайти голоси: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Сумісних моделей озвучення не знайдено.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Немає доступних голосів.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Постачальник повернув неприпустиму відповідь на запит про доступні можливості.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Постачальник повернув неприпустимі дані про сторінки результатів.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Час очікування відповіді минув.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Постачальник відхилив ключ API.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Досягнуто обмеження запитів або вичерпано квоту постачальника.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'Постачальник зараз недоступний.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Відповідь перевищила допустимий розмір.';
+
+  @override
+  String get speechProviderChecking => 'Перевірка постачальника озвучення…';
+
+  @override
+  String get speechProviderUnverified => 'Постачальника ще не перевірено.';
+
+  @override
+  String get speechDiscoveryComplete => 'Можливості озвучення визначено.';
 }

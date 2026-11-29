@@ -4575,8 +4575,8 @@
     "description": "Selected-text context-menu action that opens AI refinement."
   },
   "aiInstruction": "Petunjuk",
-  "aiChangeTarget": "Apa yang mungkin berubah",
-  "aiSharedContext": "Konteks dibagikan dengan AI",
+  "aiChangeTarget": "Konten yang akan diubah",
+  "aiSharedContext": "Konteks yang dibagikan",
   "aiTargetSelection": "Konten yang dipilih",
   "aiTargetInsertAfterBlock": "Sisipkan setelah blok saat ini",
   "aiTargetCurrentBlock": "Blok saat ini",
@@ -4660,10 +4660,6 @@
   "@aiApiKey": {
     "description": "Label for a cloud AI provider API key."
   },
-  "aiApiKeyStoredHint": "Kunci disimpan di penyimpanan kredensial sistem",
-  "@aiApiKeyStoredHint": {
-    "description": "Hint when a cloud API key is already stored."
-  },
   "aiApiKeyEnterHint": "Masukkan kunci API penyedia",
   "@aiApiKeyEnterHint": {
     "description": "Hint for entering a cloud provider API key."
@@ -4672,11 +4668,11 @@
   "@aiReplaceApiKey": {
     "description": "Action that replaces a stored cloud provider key."
   },
-  "aiSaveApiKey": "Simpan kunci API dengan aman",
+  "aiSaveApiKey": "Tambahkan kunci API",
   "@aiSaveApiKey": {
     "description": "Action that saves a cloud provider key to the system credential store."
   },
-  "aiRemoveApiKey": "Hapus kunci API yang disimpan",
+  "aiRemoveApiKey": "Hapus kunci API",
   "@aiRemoveApiKey": {
     "description": "Action that removes a cloud provider key from the system credential store."
   },
@@ -6163,7 +6159,6 @@
   "audioFile": "Pilih berkas audio",
   "audioUrl": "URL HTTPS untuk audio",
   "audioStaleTarget": "Dokumen asal telah berubah. Audio tidak disisipkan.",
-  "audioProperties": "Properti audio",
   "audioMarkup": "Markah HTML untuk audio",
   "speech": "Sintesis suara",
   "readAloud": "Bacakan",
@@ -6175,11 +6170,6 @@
   "speechSpeed": "Kecepatan sintesis",
   "speechPitch": "Nada",
   "speechRefresh": "Cari mesin dan suara",
-  "speechKey": "Kunci API penyedia",
-  "speechStoreKey": "Simpan kunci",
-  "speechDeleteKey": "Hapus kunci",
-  "speechKeyStored": "Kunci disimpan di penyimpanan aman.",
-  "speechKeyDeleted": "Kunci dihapus dari penyimpanan aman.",
   "speechCredentialStoreUnavailable": "BusyMark tidak dapat mengakses layanan kredensial aman.",
   "speechCredentialKeyInvalid": "Masukkan kunci API yang valid untuk sintesis suara.",
   "speechCredentialKeyRequired": "Simpan kunci API yang valid dari penyedia di pengaturan suara sebelum meminta sintesis suara.",
@@ -6190,7 +6180,7 @@
   "speechDocument": "Seluruh dokumen",
   "speechOmissions": "Konten yang dilewati",
   "speechNoText": "Tidak ada teks yang dapat dibacakan dalam cakupan ini.",
-  "speechCloudConsent": "Buat audio dengan penyedia layanan awan yang dipilih? Teks yang ditampilkan akan dikirim ke penyedia. Biaya mungkin tetap dikenakan jika permintaan dibatalkan.",
+  "speechCloudConsent": "Teks yang ditampilkan dikirim ke penyedia layanan awan yang dipilih. Biaya mungkin tetap dikenakan jika permintaan dibatalkan.",
   "speechSample": "Buat sampel suara",
   "speechSampleText": "Ini adalah sampel suara singkat BusyMark. Kecepatan baca dan suara mengikuti pengaturan yang dipilih.",
   "speechUnavailable": "Mesin suara yang dipilih tidak tersedia.",
@@ -6250,5 +6240,33 @@
   "speechReportedUsage": "Penggunaan yang dilaporkan penyedia",
   "speechInputCharacters": "{count} karakter masukan",
   "speechInputTokens": "{count} token masukan",
-  "speechOutputTokens": "{count} token keluaran"
+  "speechOutputTokens": "{count} token keluaran",
+  "audioOptions": "Opsi",
+  "apiKeyChecking": "Memeriksa kunci API…",
+  "apiKeyNotConfigured": "Kunci API belum dikonfigurasi",
+  "apiKeyConfigured": "Kunci API sudah dikonfigurasi",
+  "apiKeyUnavailable": "Kunci API yang tersimpan tidak dapat diakses",
+  "apiKeyShared": "AI dan layanan suara menggunakan kunci API yang sama.",
+  "apiKeySaveFailed": "BusyMark tidak dapat menyimpan kunci API dengan aman.",
+  "apiKeyRemoveFailed": "BusyMark tidak dapat menghapus kunci API yang tersimpan.",
+  "aiOpenSettings": "Buka Pengaturan AI",
+  "aiSharedContentPreview": "Konten yang akan diubah dan dibagikan dengan AI",
+  "aiInstructionTooLong": "Gunakan maksimal {max} karakter untuk instruksi.",
+  "speechNarrationPreview": "Pratinjau teks yang akan dibacakan",
+  "speechProviderNotConfigured": "Penyedia layanan suara ini belum dikonfigurasi.",
+  "openSpeechSettings": "Buka Pengaturan Suara",
+  "speechModelDiscoveryIssue": "Gagal menemukan model: {reason}",
+  "speechVoiceDiscoveryIssue": "Gagal menemukan pilihan suara: {reason}",
+  "speechDiscoveryNoModels": "Tidak ditemukan model sintesis suara yang kompatibel.",
+  "speechDiscoveryNoVoices": "Tidak ada pilihan suara yang tersedia.",
+  "speechDiscoveryInvalidResponse": "Penyedia mengirim respons pencarian yang tidak valid.",
+  "speechDiscoveryPagination": "Penyedia mengirim informasi halaman hasil yang tidak valid.",
+  "speechDiscoveryTimeout": "Waktu pencarian habis.",
+  "speechDiscoveryCredentialRejected": "Penyedia menolak kunci API.",
+  "speechDiscoveryRateLimit": "Batas permintaan atau kuota penyedia telah tercapai.",
+  "speechDiscoveryUnavailable": "Penyedia sedang tidak tersedia.",
+  "speechDiscoveryResponseTooLarge": "Respons pencarian melebihi batas ukuran.",
+  "speechProviderChecking": "Memeriksa penyedia layanan suara…",
+  "speechProviderUnverified": "Penyedia belum diverifikasi.",
+  "speechDiscoveryComplete": "Kemampuan sintesis suara terdeteksi."
 }

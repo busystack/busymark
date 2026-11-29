@@ -138,12 +138,15 @@ void main() {
       'edited after',
     );
 
-    await tester.tap(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is Icon && widget.semanticLabel == 'Audio properties',
-      ),
-    );
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('Options'));
+      // The menu inspects the document-relative recording to determine
+      // whether a desktop handler can safely receive its local pathname.
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Show in Folder'), findsNothing);
+    await tester.tap(find.text('Edit HTML…'));
     await tester.pumpAndSettle();
     expect(properties?.rawSource, _audio);
     expect(properties?.sourceSpan?.startOffset, 'Edited before '.length);

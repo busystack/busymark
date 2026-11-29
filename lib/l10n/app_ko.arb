@@ -4575,8 +4575,8 @@
     "description": "Selected-text context-menu action that opens AI refinement."
   },
   "aiInstruction": "지침",
-  "aiChangeTarget": "무엇이 바뀔 수 있나요?",
-  "aiSharedContext": "AI와 컨텍스트 공유",
+  "aiChangeTarget": "수정할 내용",
+  "aiSharedContext": "공유할 문맥",
   "aiTargetSelection": "선택한 콘텐츠",
   "aiTargetInsertAfterBlock": "현재 블록 뒤에 삽입",
   "aiTargetCurrentBlock": "현재 블록",
@@ -4660,10 +4660,6 @@
   "@aiApiKey": {
     "description": "Label for a cloud AI provider API key."
   },
-  "aiApiKeyStoredHint": "키는 시스템 자격 증명 저장소에 저장됩니다.",
-  "@aiApiKeyStoredHint": {
-    "description": "Hint when a cloud API key is already stored."
-  },
   "aiApiKeyEnterHint": "공급자 API 키를 입력하세요.",
   "@aiApiKeyEnterHint": {
     "description": "Hint for entering a cloud provider API key."
@@ -4672,11 +4668,11 @@
   "@aiReplaceApiKey": {
     "description": "Action that replaces a stored cloud provider key."
   },
-  "aiSaveApiKey": "API 키를 안전하게 저장",
+  "aiSaveApiKey": "API 키 추가",
   "@aiSaveApiKey": {
     "description": "Action that saves a cloud provider key to the system credential store."
   },
-  "aiRemoveApiKey": "저장된 API 키 제거",
+  "aiRemoveApiKey": "API 키 삭제",
   "@aiRemoveApiKey": {
     "description": "Action that removes a cloud provider key from the system credential store."
   },
@@ -6163,7 +6159,6 @@
   "audioFile": "오디오 파일 선택",
   "audioUrl": "HTTPS 오디오 URL",
   "audioStaleTarget": "원본 문서가 변경되어 오디오를 삽입하지 못했습니다.",
-  "audioProperties": "오디오 속성",
   "audioMarkup": "HTML 오디오 마크업",
   "speech": "음성 합성",
   "readAloud": "소리 내어 읽기",
@@ -6175,11 +6170,6 @@
   "speechSpeed": "합성 속도",
   "speechPitch": "음높이",
   "speechRefresh": "엔진과 음성 찾기",
-  "speechKey": "제공업체 API 키",
-  "speechStoreKey": "키 저장",
-  "speechDeleteKey": "키 삭제",
-  "speechKeyStored": "키를 보안 저장소에 저장했습니다.",
-  "speechKeyDeleted": "보안 저장소에서 키를 삭제했습니다.",
   "speechCredentialStoreUnavailable": "BusyMark가 보안 자격 증명 서비스에 접근하지 못했습니다.",
   "speechCredentialKeyInvalid": "유효한 음성 합성 API 키를 입력하세요.",
   "speechCredentialKeyRequired": "음성 합성을 요청하기 전에 음성 설정에 유효한 제공업체 API 키를 저장하세요.",
@@ -6190,7 +6180,7 @@
   "speechDocument": "문서 전체",
   "speechOmissions": "생략된 내용",
   "speechNoText": "이 범위에는 읽을 텍스트가 없습니다.",
-  "speechCloudConsent": "선택한 클라우드 제공업체를 사용하여 오디오를 생성할까요? 화면에 표시된 텍스트가 해당 업체에 전송됩니다. 요청을 취소해도 요금이 발생할 수 있습니다.",
+  "speechCloudConsent": "화면에 표시된 텍스트가 선택한 클라우드 제공업체에 전송됩니다. 요청을 취소해도 요금이 발생할 수 있습니다.",
   "speechSample": "음성 샘플 생성",
   "speechSampleText": "짧은 BusyMark 음성 샘플입니다. 읽기 속도와 목소리에 현재 선택한 음성 설정이 적용됩니다.",
   "speechUnavailable": "선택한 음성 엔진을 사용할 수 없습니다.",
@@ -6250,5 +6240,33 @@
   "speechReportedUsage": "제공업체가 보고한 사용량",
   "speechInputCharacters": "입력 문자 {count}개",
   "speechInputTokens": "입력 토큰 {count}개",
-  "speechOutputTokens": "출력 토큰 {count}개"
+  "speechOutputTokens": "출력 토큰 {count}개",
+  "audioOptions": "옵션",
+  "apiKeyChecking": "API 키 확인 중…",
+  "apiKeyNotConfigured": "API 키가 설정되지 않음",
+  "apiKeyConfigured": "API 키가 설정됨",
+  "apiKeyUnavailable": "저장된 API 키에 접근할 수 없음",
+  "apiKeyShared": "AI와 음성 합성은 동일한 API 키를 사용합니다.",
+  "apiKeySaveFailed": "BusyMark에서 API 키를 안전하게 저장할 수 없습니다.",
+  "apiKeyRemoveFailed": "BusyMark에서 저장된 API 키를 삭제할 수 없습니다.",
+  "aiOpenSettings": "AI 설정 열기",
+  "aiSharedContentPreview": "수정하고 AI와 공유할 내용",
+  "aiInstructionTooLong": "지시 사항은 최대 {max}자까지 입력할 수 있습니다.",
+  "speechNarrationPreview": "읽어 줄 텍스트 미리 보기",
+  "speechProviderNotConfigured": "이 음성 합성 제공업체는 설정되지 않았습니다.",
+  "openSpeechSettings": "음성 합성 설정 열기",
+  "speechModelDiscoveryIssue": "모델을 찾지 못했습니다: {reason}",
+  "speechVoiceDiscoveryIssue": "음성을 찾지 못했습니다: {reason}",
+  "speechDiscoveryNoModels": "호환되는 음성 합성 모델을 찾지 못했습니다.",
+  "speechDiscoveryNoVoices": "사용 가능한 음성이 없습니다.",
+  "speechDiscoveryInvalidResponse": "제공업체가 검색 요청에 잘못된 응답을 보냈습니다.",
+  "speechDiscoveryPagination": "제공업체가 잘못된 페이지 정보를 반환했습니다.",
+  "speechDiscoveryTimeout": "검색 시간이 초과되었습니다.",
+  "speechDiscoveryCredentialRejected": "제공업체가 API 키를 거부했습니다.",
+  "speechDiscoveryRateLimit": "제공업체의 요청 한도 또는 사용량 한도에 도달했습니다.",
+  "speechDiscoveryUnavailable": "현재 제공업체를 사용할 수 없습니다.",
+  "speechDiscoveryResponseTooLarge": "검색 응답이 허용된 크기를 초과했습니다.",
+  "speechProviderChecking": "음성 합성 제공업체 확인 중…",
+  "speechProviderUnverified": "제공업체가 아직 확인되지 않았습니다.",
+  "speechDiscoveryComplete": "음성 합성 기능을 확인했습니다."
 }

@@ -135,6 +135,8 @@ class BusyMarkSourceEditor extends StatefulWidget {
     this.markdownMode,
     this.onAssetSaveRequired,
     this.onInsertUnsavedAudioFile,
+    this.saveAudioPasteDocument,
+    this.prepareReadAloud,
     this.onChooseLink,
     this.spellingAnnotations = const [],
     this.onCheckSpelling,
@@ -168,6 +170,8 @@ class BusyMarkSourceEditor extends StatefulWidget {
   final VoidCallback onCloseSearch;
   final ValueChanged<int?>? onVisibleLineChanged;
   final BusyMarkAiEditCallback? onAiEdit;
+  final BusyMarkReadAloudSelection? prepareReadAloud;
+  final Future<String?> Function()? saveAudioPasteDocument;
   final int editRevision;
   final TextSelection? initialSelection;
   final double initialScrollOffset;
@@ -1226,6 +1230,12 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
                                       editableTextState,
                                       refineWithAiLabel:
                                           context.l10n.aiRefineWithAi,
+                                      prepareReadAloud:
+                                          widget.prepareReadAloud == null
+                                          ? null
+                                          : (_) => widget.prepareReadAloud!(
+                                              _controller.fullSelection,
+                                            ),
                                       readSpellingItems:
                                           widget.readSpellingMenuItems == null
                                           ? null
@@ -2707,7 +2717,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
         }
         final file = File(path);
         if (media == null) {
-          if (await AudioAssetFormat.inspect(file) == null) {
+          if (await AudioAssetFormat.inspectReference(file) == null) {
             complete = false;
             continue;
           }
@@ -3025,11 +3035,19 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
             decoded.audioReferences.isNotEmpty) {
           continue;
         }
+        if (decoded.mediaPaths.isNotEmpty && !snapshot.mediaComplete) continue;
+        if (decoded.mediaPaths.keys.any(decoded.audioReferences.contains) &&
+            _audioPasteNeedsDocumentPath) {
+          final saved = await _saveAudioPasteTarget(target);
+          if (saved == null) {
+            return (result: ClipboardPasteResult.cancelled, capture: null);
+          }
+          target = saved;
+        }
         var fragment = decoded.rebase(target.filePath ?? '');
         var assets = const <IngestedAsset>[];
         final service = widget.assetIngestionService;
         if (decoded.mediaPaths.isNotEmpty) {
-          if (!snapshot.mediaComplete) continue;
           final prepared = await _prepareRetainedClipboardMedia(
             decoded,
             snapshot,
@@ -3182,6 +3200,30 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
   bool _formatSupportsAudio(SourceDocumentFormat format) =>
       format == SourceDocumentFormat.markdown && widget.writersideRoot == null;
 
+  bool get _audioPasteNeedsDocumentPath =>
+      DocumentMediaScope.of(context) == null &&
+      !p.isAbsolute(widget.filePath ?? '');
+
+  Future<_SourceClipboardOperationTarget?> _saveAudioPasteTarget(
+    _SourceClipboardOperationTarget captured,
+  ) async {
+    if (!_isClipboardTargetCurrent(captured)) return null;
+    final path = await widget.saveAudioPasteDocument?.call();
+    if (path == null || !mounted) return null;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return null;
+    final saved = _captureClipboardTarget();
+    return saved.filePath == path &&
+            saved.documentId == captured.documentId &&
+            saved.base.sameDocumentVersion(captured.base) &&
+            saved.format == captured.format &&
+            saved.markdownMode == captured.markdownMode &&
+            saved.selection == captured.selection &&
+            _isClipboardTargetCurrent(saved)
+        ? saved
+        : null;
+  }
+
   bool _hasAudioExtension(String path) => AudioAssetFormat.extensions.contains(
     p.extension(path).toLowerCase().replaceFirst('.', ''),
   );
@@ -3193,7 +3235,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
   }) async {
     try {
       if (_formatSupportsAudio(target.format) &&
-          await AudioAssetFormat.inspect(File(sourcePath)) != null) {
+          await AudioAssetFormat.inspectReference(File(sourcePath)) != null) {
         if (!_isClipboardTargetCurrent(target)) {
           return ClipboardPasteResult.staleTarget;
         }
@@ -3257,6 +3299,9 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
     final relative = await access.referenceForFile(
       selectedPath: path,
       documentPath: document,
+      rootPath: widget.workspaceRoot,
+      remember: true,
+      isCurrent: () => _isClipboardTargetCurrent(target),
     );
     if (!mounted || !_isClipboardTargetCurrent(target)) {
       return ClipboardPasteResult.staleTarget;
@@ -3292,6 +3337,11 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
             origin: AssetIngestionOrigin.clipboardImageFile,
           ),
         );
+      }
+      if (_audioPasteNeedsDocumentPath) {
+        final saved = await _saveAudioPasteTarget(target);
+        if (saved == null) return ClipboardPasteResult.cancelled;
+        target = saved;
       }
       final path = await saveClipboardAudioBytes(
         context,
@@ -3587,10 +3637,6 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
         ),
         assets: List<IngestedAsset>.unmodifiable(assets),
       );
-    } on AssetSaveRequiredException {
-      await rollback();
-      if (mounted) widget.onAssetSaveRequired?.call();
-      return null;
     } on AssetIngestionException {
       await rollback();
       return null;

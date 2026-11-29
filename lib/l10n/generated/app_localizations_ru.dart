@@ -4197,10 +4197,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get aiInstruction => 'Инструкция';
 
   @override
-  String get aiChangeTarget => 'Что можно изменить';
+  String get aiChangeTarget => 'Содержимое для изменения';
 
   @override
-  String get aiSharedContext => 'Контекст, передаваемый ИИ';
+  String get aiSharedContext => 'Передаваемый контекст';
 
   @override
   String get aiTargetSelection => 'Выбранное содержимое';
@@ -4284,20 +4284,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get aiApiKey => 'Ключ API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Ключ сохранён в системном хранилище учётных данных';
-
-  @override
   String get aiApiKeyEnterHint => 'Введите ключ API поставщика';
 
   @override
   String get aiReplaceApiKey => 'Заменить ключ API';
 
   @override
-  String get aiSaveApiKey => 'Безопасно сохранить ключ API';
+  String get aiSaveApiKey => 'Добавить ключ API';
 
   @override
-  String get aiRemoveApiKey => 'Удалить сохранённый ключ API';
+  String get aiRemoveApiKey => 'Удалить ключ API';
 
   @override
   String get aiCredentialSaved =>
@@ -9220,9 +9216,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Исходный документ изменился. Аудио не вставлено.';
 
   @override
-  String get audioProperties => 'Свойства аудио';
-
-  @override
   String get audioMarkup => 'Разметка аудио HTML';
 
   @override
@@ -9254,21 +9247,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get speechRefresh => 'Найти движки и голоса';
-
-  @override
-  String get speechKey => 'Ключ API поставщика';
-
-  @override
-  String get speechStoreKey => 'Сохранить ключ';
-
-  @override
-  String get speechDeleteKey => 'Удалить ключ';
-
-  @override
-  String get speechKeyStored => 'Ключ сохранён в защищённом хранилище.';
-
-  @override
-  String get speechKeyDeleted => 'Ключ удалён из защищённого хранилища.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9305,7 +9283,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'Создать аудио у выбранного облачного поставщика? Показанный текст будет отправлен поставщику. Запрос может быть платным, даже если его отменить.';
+      'Показанный текст будет отправлен выбранному облачному поставщику. Запрос может быть платным, даже если его отменить.';
 
   @override
   String get speechSample => 'Создать образец голоса';
@@ -9504,4 +9482,104 @@ class AppLocalizationsRu extends AppLocalizations {
   String speechOutputTokens(int count) {
     return 'Выходные токены: $count';
   }
+
+  @override
+  String get audioOptions => 'Параметры';
+
+  @override
+  String get apiKeyChecking => 'Проверка ключа API…';
+
+  @override
+  String get apiKeyNotConfigured => 'Ключ API не настроен';
+
+  @override
+  String get apiKeyConfigured => 'Ключ API настроен';
+
+  @override
+  String get apiKeyUnavailable =>
+      'Не удалось получить доступ к сохранённому ключу API';
+
+  @override
+  String get apiKeyShared => 'ИИ и озвучивание используют один ключ API.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark не удалось безопасно сохранить ключ API.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark не удалось удалить сохранённый ключ API.';
+
+  @override
+  String get aiOpenSettings => 'Открыть настройки ИИ';
+
+  @override
+  String get aiSharedContentPreview => 'Содержимое для изменения и отправки ИИ';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'В инструкции должно быть не более $max символов.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Предпросмотр озвучиваемого текста';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Этот поставщик озвучивания не настроен.';
+
+  @override
+  String get openSpeechSettings => 'Открыть настройки озвучивания';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Не удалось найти модели: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Не удалось найти голоса: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Совместимые модели озвучивания не найдены.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Нет доступных голосов.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Поставщик вернул недопустимый ответ на запрос списка.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Поставщик вернул недопустимые данные для перехода между страницами.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Время ожидания ответа истекло.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Поставщик отклонил ключ API.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Достигнут лимит запросов или исчерпана квота поставщика.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'Поставщик сейчас недоступен.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Ответ на запрос списка превысил допустимый размер.';
+
+  @override
+  String get speechProviderChecking => 'Проверка поставщика озвучивания…';
+
+  @override
+  String get speechProviderUnverified => 'Поставщик ещё не проверен.';
+
+  @override
+  String get speechDiscoveryComplete => 'Возможности озвучивания определены.';
 }

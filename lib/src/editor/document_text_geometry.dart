@@ -15,10 +15,12 @@ abstract final class BusyMarkDocumentTextGeometry {
   /// above capitals and below descenders in rich Editor fields.
   static const BoxHeightStyle selectionHeightStyle = BoxHeightStyle.strut;
 
-  /// Follows the tallest styled glyph on each Source line. Source syntax can
-  /// enlarge headings beyond the base monospace strut, so a strut-sized box
-  /// can clip the lower edge of selected heading text.
-  static const BoxHeightStyle sourceSelectionHeightStyle = BoxHeightStyle.max;
+  /// The Source paragraph mixes monospace body text with taller headings.
+  /// Include the paragraph's line spacing while keeping the selection bound to
+  /// each line's own font metrics. Source's even leading keeps room for
+  /// descenders without forcing headings into the ordinary text strut.
+  static const BoxHeightStyle sourceSelectionHeightStyle =
+      BoxHeightStyle.includeLineSpacingTop;
   static const BoxWidthStyle selectionWidthStyle = BoxWidthStyle.tight;
   static const double fallbackSelectionAlpha = 0.40;
 }

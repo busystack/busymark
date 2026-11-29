@@ -87,38 +87,50 @@ FlValue* selection(const gchar* path, bool replacing, bool allow_link) {
 
 struct FileChooser {
   FlMethodCall* call;
+  GtkWindow* parent;
   FlValue* review = nullptr;
   std::string reviewed_path;
   std::string suffix;
   bool suffix_only_when_missing;
   bool allow_link;
-  bool replied = false;
   int max_width = 0;
   int max_height = 0;
 
   ~FileChooser() {
+    if (parent != nullptr) {
+      g_object_remove_weak_pointer(G_OBJECT(parent),
+                                   reinterpret_cast<gpointer*>(&parent));
+    }
     g_clear_pointer(&review, fl_value_unref);
-    g_object_unref(call);
+    g_clear_object(&call);
   }
 };
 
 void finish(GtkWidget* dialog, FileChooser* state, FlValue* result,
             const gchar* error = nullptr) {
-  state->replied = true;
-  if (error != nullptr) {
-    fl_method_call_respond_error(state->call, error, nullptr, nullptr, nullptr);
-  } else {
-    fl_method_call_respond_success(state->call, result, nullptr);
-  }
+  g_autoptr(FlMethodCall) call = g_steal_pointer(&state->call);
+  if (call == nullptr) return;
+  // The overwrite result can be owned by the chooser. Keep it alive until
+  // after the modal is retired and the parent's chooser slot is cleared.
+  g_autoptr(FlValue) response = result == nullptr ? nullptr : fl_value_ref(result);
   gtk_widget_destroy(dialog);
+  if (error != nullptr) {
+    fl_method_call_respond_error(call, error, nullptr, nullptr, nullptr);
+  } else {
+    fl_method_call_respond_success(call, response, nullptr);
+  }
 }
 
 void dialog_destroyed(GtkWidget* widget, gpointer data) {
   auto* state = static_cast<FileChooser*>(data);
-  GtkWindow* parent = gtk_window_get_transient_for(GTK_WINDOW(widget));
-  if (parent != nullptr) g_object_set_data(G_OBJECT(parent), kActiveChooser, nullptr);
-  if (!state->replied) {
-    fl_method_call_respond_success(state->call, nullptr, nullptr);
+  GtkWindow* parent = state->parent;
+  if (parent != nullptr &&
+      g_object_get_data(G_OBJECT(parent), kActiveChooser) == widget) {
+    g_object_set_data(G_OBJECT(parent), kActiveChooser, nullptr);
+  }
+  g_autoptr(FlMethodCall) call = g_steal_pointer(&state->call);
+  if (call != nullptr) {
+    fl_method_call_respond_success(call, nullptr, nullptr);
   }
 }
 
@@ -175,6 +187,9 @@ bool confirm_replacement(GtkWindow* chooser, const gchar* path) {
 GtkFileChooserConfirmation confirm_overwrite(GtkFileChooser* chooser,
                                               gpointer data) {
   auto* state = static_cast<FileChooser*>(data);
+  if (state->call == nullptr) {
+    return GTK_FILE_CHOOSER_CONFIRMATION_SELECT_AGAIN;
+  }
   g_clear_pointer(&state->review, fl_value_unref);
   state->reviewed_path.clear();
   g_autofree gchar* path = gtk_file_chooser_get_filename(chooser);
@@ -185,7 +200,7 @@ GtkFileChooserConfirmation confirm_overwrite(GtkFileChooser* chooser,
   // folder metadata lookup. Require a positive response from the native dialog.
   g_autoptr(GtkWidget) parent = GTK_WIDGET(g_object_ref(chooser));
   g_autoptr(FlValue) review = selection(path, true, state->allow_link);
-  if (!confirm_replacement(GTK_WINDOW(parent), path) || state->replied) {
+  if (!confirm_replacement(GTK_WINDOW(parent), path) || state->call == nullptr) {
     return GTK_FILE_CHOOSER_CONFIRMATION_SELECT_AGAIN;
   }
   state->reviewed_path = path;
@@ -195,6 +210,7 @@ GtkFileChooserConfirmation confirm_overwrite(GtkFileChooser* chooser,
 
 void save_response(GtkDialog* dialog, gint response_id, gpointer data) {
   auto* state = static_cast<FileChooser*>(data);
+  if (state->call == nullptr) return;
   GtkWidget* widget = GTK_WIDGET(dialog);
   if (response_id != GTK_RESPONSE_ACCEPT) {
     finish(widget, state, nullptr);
@@ -223,6 +239,7 @@ void save_response(GtkDialog* dialog, gint response_id, gpointer data) {
 
 void open_response(GtkDialog* dialog, gint response_id, gpointer data) {
   auto* state = static_cast<FileChooser*>(data);
+  if (state->call == nullptr) return;
   GtkWidget* widget = GTK_WIDGET(dialog);
   if (response_id != GTK_RESPONSE_ACCEPT) {
     finish(widget, state, nullptr);
@@ -307,8 +324,9 @@ void method_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     fl_method_call_respond_not_implemented(call, nullptr);
     return;
   }
-  GtkWindow* parent = GTK_WINDOW(data);
-  if (g_object_get_data(G_OBJECT(parent), kActiveChooser) != nullptr) {
+  g_autoptr(GtkWindow) parent = GTK_WINDOW(g_weak_ref_get(static_cast<GWeakRef*>(data)));
+  if (parent == nullptr || gtk_widget_in_destruction(GTK_WIDGET(parent)) ||
+      g_object_get_data(G_OBJECT(parent), kActiveChooser) != nullptr) {
     fl_method_call_respond_success(call, nullptr, nullptr);
     return;
   }
@@ -334,9 +352,11 @@ void method_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
       cancel, GTK_RESPONSE_CANCEL, accept != nullptr ? accept : action,
       GTK_RESPONSE_ACCEPT, nullptr);
   auto* state = new FileChooser{
-      FL_METHOD_CALL(g_object_ref(call)), nullptr, {},
+      FL_METHOD_CALL(g_object_ref(call)), parent, nullptr, {},
       suffix != nullptr ? suffix : "", bool_arg(args, "suffixOnlyWhenMissing"),
       bool_arg(args, "allowLink")};
+  g_object_add_weak_pointer(G_OBJECT(parent),
+                            reinterpret_cast<gpointer*>(&state->parent));
   g_object_set_data_full(G_OBJECT(dialog), "busymark-file-chooser", state,
                          [](gpointer state) {
                            delete static_cast<FileChooser*>(state);
@@ -375,7 +395,13 @@ FlMethodChannel* busymark_save_chooser_channel_new(FlView* view,
   FlMethodChannel* channel = fl_method_channel_new(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)),
       "busymark/save_chooser", FL_METHOD_CODEC(codec));
-  fl_method_channel_set_method_call_handler(channel, method_call, parent,
-                                          nullptr);
+  auto* parent_ref = new GWeakRef;
+  g_weak_ref_init(parent_ref, G_OBJECT(parent));
+  fl_method_channel_set_method_call_handler(
+      channel, method_call, parent_ref, [](gpointer data) {
+        auto* ref = static_cast<GWeakRef*>(data);
+        g_weak_ref_clear(ref);
+        delete ref;
+      });
   return channel;
 }

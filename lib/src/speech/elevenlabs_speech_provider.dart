@@ -24,6 +24,11 @@ class ElevenLabsModelLimits {
     };
   }
 
+  void invalidate() {
+    _credentialFingerprint = null;
+    _limits = const {};
+  }
+
   static String _fingerprint(String credential) =>
       sha256.convert(utf8.encode(credential)).toString();
 }
@@ -143,8 +148,32 @@ class ElevenLabsSpeechProvider implements SpeechProvider, SpeechSession {
 
   @override
   Future<SpeechCatalog> discover(AiCancellationToken cancellationToken) async {
+    final [models, voices] = await Future.wait([
+      discoverSpeechChoices(
+        () => _loadModels(
+          cancellationToken,
+          AiDeadline(const Duration(seconds: 30)),
+        ),
+      ),
+      discoverSpeechChoices(() => _loadVoices(cancellationToken)),
+    ]);
+    cancellationToken.throwIfCancelled();
+    if (models.issue == null ||
+        models.issue!.failure == SpeechDiscoveryFailure.empty) {
+      _modelLimits._publish(key, models.choices);
+    }
+    return SpeechCatalog(
+      models: models.choices,
+      voices: voices.choices,
+      modelIssue: models.issue,
+      voiceIssue: voices.issue,
+    );
+  }
+
+  Future<List<SpeechChoice>> _loadVoices(
+    AiCancellationToken cancellationToken,
+  ) async {
     final deadline = AiDeadline(const Duration(seconds: 30));
-    final models = await _loadModels(cancellationToken, deadline);
     final voices = <String, SpeechChoice>{};
     final visited = <String>{};
     String? page;
@@ -175,16 +204,14 @@ class ElevenLabsSpeechProvider implements SpeechProvider, SpeechSession {
       }
       if (data['has_more'] != true) break;
       page = textValue(data['next_page_token']);
-      if (page == null || !visited.add(page) || visited.length > 20) {
-        invalidSpeechResponse();
+      if (page == null ||
+          page.length > 4096 ||
+          !visited.add(page) ||
+          visited.length > 64) {
+        invalidSpeechPagination();
       }
     } while (true);
-    cancellationToken.throwIfCancelled();
-    _modelLimits._publish(key, models);
-    return SpeechCatalog(
-      models: models,
-      voices: List.unmodifiable(voices.values),
-    );
+    return List.unmodifiable(voices.values);
   }
 
   @override
@@ -194,8 +221,11 @@ class ElevenLabsSpeechProvider implements SpeechProvider, SpeechSession {
     return this;
   }
 
+  static bool supportsVoice(String voice) =>
+      RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(voice);
+
   void _validateVoice() {
-    if (!RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(options.voice)) {
+    if (!supportsVoice(options.voice)) {
       throw const AiException(
         AiFailureCode.invalidConfiguration,
         'Select an ElevenLabs voice before generating speech.',

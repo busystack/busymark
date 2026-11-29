@@ -6971,13 +6971,13 @@ abstract class AppLocalizations {
   /// No description provided for @aiChangeTarget.
   ///
   /// In en, this message translates to:
-  /// **'What may change'**
+  /// **'Content to modify'**
   String get aiChangeTarget;
 
   /// No description provided for @aiSharedContext.
   ///
   /// In en, this message translates to:
-  /// **'Context shared with AI'**
+  /// **'Context shared'**
   String get aiSharedContext;
 
   /// No description provided for @aiTargetSelection.
@@ -7130,12 +7130,6 @@ abstract class AppLocalizations {
   /// **'API key'**
   String get aiApiKey;
 
-  /// Hint when a cloud API key is already stored.
-  ///
-  /// In en, this message translates to:
-  /// **'A key is stored in the system credential store'**
-  String get aiApiKeyStoredHint;
-
   /// Hint for entering a cloud provider API key.
   ///
   /// In en, this message translates to:
@@ -7151,13 +7145,13 @@ abstract class AppLocalizations {
   /// Action that saves a cloud provider key to the system credential store.
   ///
   /// In en, this message translates to:
-  /// **'Save API key securely'**
+  /// **'Add API key'**
   String get aiSaveApiKey;
 
   /// Action that removes a cloud provider key from the system credential store.
   ///
   /// In en, this message translates to:
-  /// **'Remove saved API key'**
+  /// **'Remove API key'**
   String get aiRemoveApiKey;
 
   /// Confirmation after saving an AI provider key.
@@ -15519,12 +15513,6 @@ abstract class AppLocalizations {
   /// **'The original document changed. The audio was not inserted.'**
   String get audioStaleTarget;
 
-  /// No description provided for @audioProperties.
-  ///
-  /// In en, this message translates to:
-  /// **'Audio properties'**
-  String get audioProperties;
-
   /// No description provided for @audioMarkup.
   ///
   /// In en, this message translates to:
@@ -15591,36 +15579,6 @@ abstract class AppLocalizations {
   /// **'Discover engines and voices'**
   String get speechRefresh;
 
-  /// No description provided for @speechKey.
-  ///
-  /// In en, this message translates to:
-  /// **'Provider API key'**
-  String get speechKey;
-
-  /// No description provided for @speechStoreKey.
-  ///
-  /// In en, this message translates to:
-  /// **'Store key'**
-  String get speechStoreKey;
-
-  /// No description provided for @speechDeleteKey.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete key'**
-  String get speechDeleteKey;
-
-  /// No description provided for @speechKeyStored.
-  ///
-  /// In en, this message translates to:
-  /// **'The key was saved in secure storage.'**
-  String get speechKeyStored;
-
-  /// No description provided for @speechKeyDeleted.
-  ///
-  /// In en, this message translates to:
-  /// **'The key was removed from secure storage.'**
-  String get speechKeyDeleted;
-
   /// No description provided for @speechCredentialStoreUnavailable.
   ///
   /// In en, this message translates to:
@@ -15684,7 +15642,7 @@ abstract class AppLocalizations {
   /// No description provided for @speechCloudConsent.
   ///
   /// In en, this message translates to:
-  /// **'Generate with the selected cloud provider? The displayed text will be sent to the provider. Charges may apply, including when a request is cancelled.'**
+  /// **'The displayed text is sent to the selected cloud provider. Charges may apply even if you cancel.'**
   String get speechCloudConsent;
 
   /// No description provided for @speechSample.
@@ -16046,6 +16004,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} output tokens'**
   String speechOutputTokens(int count);
+
+  /// No description provided for @audioOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Options'**
+  String get audioOptions;
+
+  /// No description provided for @apiKeyChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking API key…'**
+  String get apiKeyChecking;
+
+  /// No description provided for @apiKeyNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'API key not configured'**
+  String get apiKeyNotConfigured;
+
+  /// No description provided for @apiKeyConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'API key configured'**
+  String get apiKeyConfigured;
+
+  /// No description provided for @apiKeyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to access saved API key'**
+  String get apiKeyUnavailable;
+
+  /// No description provided for @apiKeyShared.
+  ///
+  /// In en, this message translates to:
+  /// **'AI and Speech use this same API key.'**
+  String get apiKeyShared;
+
+  /// No description provided for @apiKeySaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'BusyMark could not save the API key securely.'**
+  String get apiKeySaveFailed;
+
+  /// No description provided for @apiKeyRemoveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'BusyMark could not remove the saved API key.'**
+  String get apiKeyRemoveFailed;
+
+  /// No description provided for @aiOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open AI Settings'**
+  String get aiOpenSettings;
+
+  /// No description provided for @aiSharedContentPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Content to modify and share with AI'**
+  String get aiSharedContentPreview;
+
+  /// No description provided for @aiInstructionTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Use no more than {max} characters for the instruction.'**
+  String aiInstructionTooLong(int max);
+
+  /// No description provided for @speechNarrationPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Narration preview'**
+  String get speechNarrationPreview;
+
+  /// No description provided for @speechProviderNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'This speech provider is not configured.'**
+  String get speechProviderNotConfigured;
+
+  /// No description provided for @openSpeechSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Speech Settings'**
+  String get openSpeechSettings;
+
+  /// No description provided for @speechModelDiscoveryIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Model discovery failed: {reason}'**
+  String speechModelDiscoveryIssue(String reason);
+
+  /// No description provided for @speechVoiceDiscoveryIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice discovery failed: {reason}'**
+  String speechVoiceDiscoveryIssue(String reason);
+
+  /// No description provided for @speechDiscoveryNoModels.
+  ///
+  /// In en, this message translates to:
+  /// **'No compatible speech models were found.'**
+  String get speechDiscoveryNoModels;
+
+  /// No description provided for @speechDiscoveryNoVoices.
+  ///
+  /// In en, this message translates to:
+  /// **'No voices are available.'**
+  String get speechDiscoveryNoVoices;
+
+  /// No description provided for @speechDiscoveryInvalidResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The provider returned an invalid discovery response.'**
+  String get speechDiscoveryInvalidResponse;
+
+  /// No description provided for @speechDiscoveryPagination.
+  ///
+  /// In en, this message translates to:
+  /// **'The provider returned invalid pagination information.'**
+  String get speechDiscoveryPagination;
+
+  /// No description provided for @speechDiscoveryTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Discovery timed out.'**
+  String get speechDiscoveryTimeout;
+
+  /// No description provided for @speechDiscoveryCredentialRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'The provider rejected the API key.'**
+  String get speechDiscoveryCredentialRejected;
+
+  /// No description provided for @speechDiscoveryRateLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'The provider rate limit or quota was reached.'**
+  String get speechDiscoveryRateLimit;
+
+  /// No description provided for @speechDiscoveryUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The provider is currently unavailable.'**
+  String get speechDiscoveryUnavailable;
+
+  /// No description provided for @speechDiscoveryResponseTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The discovery response exceeded the size limit.'**
+  String get speechDiscoveryResponseTooLarge;
+
+  /// No description provided for @speechProviderChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking speech provider…'**
+  String get speechProviderChecking;
+
+  /// No description provided for @speechProviderUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider has not been verified.'**
+  String get speechProviderUnverified;
+
+  /// No description provided for @speechDiscoveryComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech capabilities discovered.'**
+  String get speechDiscoveryComplete;
 }
 
 class _AppLocalizationsDelegate

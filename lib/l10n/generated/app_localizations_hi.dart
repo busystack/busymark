@@ -4139,10 +4139,10 @@ class AppLocalizationsHi extends AppLocalizations {
   String get aiInstruction => 'निर्देश';
 
   @override
-  String get aiChangeTarget => 'क्या बदला जा सकता है';
+  String get aiChangeTarget => 'बदलने के लिए सामग्री';
 
   @override
-  String get aiSharedContext => 'AI के साथ साझा संदर्भ';
+  String get aiSharedContext => 'साझा किया गया संदर्भ';
 
   @override
   String get aiTargetSelection => 'चयनित सामग्री';
@@ -4226,20 +4226,16 @@ class AppLocalizationsHi extends AppLocalizations {
   String get aiApiKey => 'API कुंजी';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'एक कुंजी सिस्टम क्रेडेंशियल स्टोर में सुरक्षित है';
-
-  @override
   String get aiApiKeyEnterHint => 'प्रदाता की API कुंजी दर्ज करें';
 
   @override
   String get aiReplaceApiKey => 'API कुंजी बदलें';
 
   @override
-  String get aiSaveApiKey => 'API कुंजी सुरक्षित रूप से सहेजें';
+  String get aiSaveApiKey => 'API कुंजी जोड़ें';
 
   @override
-  String get aiRemoveApiKey => 'सहेजी गई API कुंजी हटाएँ';
+  String get aiRemoveApiKey => 'API कुंजी हटाएँ';
 
   @override
   String get aiCredentialSaved =>
@@ -9130,9 +9126,6 @@ class AppLocalizationsHi extends AppLocalizations {
       'मूल दस्तावेज़ बदल गया है। ऑडियो नहीं डाला गया।';
 
   @override
-  String get audioProperties => 'ऑडियो के गुण';
-
-  @override
   String get audioMarkup => 'ऑडियो का HTML मार्कअप';
 
   @override
@@ -9164,21 +9157,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get speechRefresh => 'इंजन और आवाज़ें खोजें';
-
-  @override
-  String get speechKey => 'प्रदाता की API कुंजी';
-
-  @override
-  String get speechStoreKey => 'कुंजी सहेजें';
-
-  @override
-  String get speechDeleteKey => 'कुंजी मिटाएँ';
-
-  @override
-  String get speechKeyStored => 'कुंजी सुरक्षित भंडार में सहेज दी गई है।';
-
-  @override
-  String get speechKeyDeleted => 'कुंजी सुरक्षित भंडार से हटा दी गई है।';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9215,7 +9193,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'चुने गए क्लाउड प्रदाता से ऑडियो बनाएँ? दिखाया गया पाठ प्रदाता को भेजा जाएगा। अनुरोध रद्द करने पर भी शुल्क लग सकता है।';
+      'दिखाया गया पाठ चुने गए क्लाउड प्रदाता को भेजा जाएगा। अनुरोध रद्द करने पर भी शुल्क लग सकता है।';
 
   @override
   String get speechSample => 'आवाज़ का नमूना बनाएँ';
@@ -9412,4 +9390,103 @@ class AppLocalizationsHi extends AppLocalizations {
   String speechOutputTokens(int count) {
     return 'आउटपुट में $count टोकन';
   }
+
+  @override
+  String get audioOptions => 'विकल्प';
+
+  @override
+  String get apiKeyChecking => 'API कुंजी की जाँच हो रही है…';
+
+  @override
+  String get apiKeyNotConfigured => 'API कुंजी कॉन्फ़िगर नहीं है';
+
+  @override
+  String get apiKeyConfigured => 'API कुंजी कॉन्फ़िगर है';
+
+  @override
+  String get apiKeyUnavailable => 'सहेजी गई API कुंजी ऐक्सेस नहीं हो सकी';
+
+  @override
+  String get apiKeyShared =>
+      'AI और वाणी सेवा एक ही API कुंजी इस्तेमाल करते हैं।';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark API कुंजी को सुरक्षित तरीके से सहेज नहीं सका।';
+
+  @override
+  String get apiKeyRemoveFailed => 'BusyMark सहेजी गई API कुंजी नहीं हटा सका।';
+
+  @override
+  String get aiOpenSettings => 'AI सेटिंग खोलें';
+
+  @override
+  String get aiSharedContentPreview =>
+      'बदलने और AI के साथ साझा करने के लिए सामग्री';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'निर्देश में अधिकतम $max वर्ण इस्तेमाल करें।';
+  }
+
+  @override
+  String get speechNarrationPreview => 'पढ़े जाने वाले पाठ का पूर्वावलोकन';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'यह वाणी सेवा प्रदाता कॉन्फ़िगर नहीं है।';
+
+  @override
+  String get openSpeechSettings => 'वाणी सेटिंग खोलें';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'मॉडल खोजना विफल रहा: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'आवाज़ें खोजना विफल रहा: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels => 'कोई संगत वाणी मॉडल नहीं मिला।';
+
+  @override
+  String get speechDiscoveryNoVoices => 'कोई आवाज़ उपलब्ध नहीं है।';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'प्रदाता ने खोज अनुरोध का अमान्य जवाब दिया।';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'प्रदाता ने परिणामों के पेजों की अमान्य जानकारी दी।';
+
+  @override
+  String get speechDiscoveryTimeout => 'खोज का समय समाप्त हो गया।';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'प्रदाता ने API कुंजी अस्वीकार कर दी।';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'प्रदाता की अनुरोध सीमा या उपयोग कोटा पूरा हो गया है।';
+
+  @override
+  String get speechDiscoveryUnavailable => 'प्रदाता अभी उपलब्ध नहीं है।';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'खोज का जवाब आकार सीमा से बड़ा था।';
+
+  @override
+  String get speechProviderChecking => 'वाणी सेवा प्रदाता की जाँच हो रही है…';
+
+  @override
+  String get speechProviderUnverified => 'प्रदाता की पुष्टि अभी नहीं हुई है।';
+
+  @override
+  String get speechDiscoveryComplete => 'वाणी सेवा की सुविधाएँ मिल गईं।';
 }

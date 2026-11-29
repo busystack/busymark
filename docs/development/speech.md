@@ -34,6 +34,37 @@ the actual retrained base. Preserve cards and attribution and review licensing
 when adding a voice. [Piper licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md),
 [Piper training chains](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md).
 
+## Configuration and discovery
+
+The saved speech backend is the default for new Read Aloud operations. Speech
+Settings edits one provider’s saved options at a time. The dialog can select
+another provider for the captured operation and builds the narration plan
+again with that provider’s language. A completed recording retains its
+provider and options until the dialog closes. Opening the dialog checks local
+runtime availability or stored cloud configuration without sending text.
+The shared API key editor reads credential status through the vault and
+invalidates discovery when a key changes.
+
+Gemini metadata discovery intersects `GET /v1beta/models` with the two models
+using the implemented 3.8 TTS contract. The current model listing reports
+`generateContent` for both supported models, which also support the documented
+Interactions speech workflow. Voice discovery requests prebuilt voices from
+`GET /v1beta/voices` with `page_size=1000`, follows `next_page_token`, and
+preserves each `id` for synthesis. Both discovery operations have independent
+25-second deadlines. Response bodies are limited to 2 MiB per page and repeated
+or excessive continuation tokens are rejected. Successful models and voices
+are retained independently. Provider errors only expose the failed stage,
+classified reason, and HTTP status. [Model list](https://aistudio.google.com/api-reference/models/list-models),
+[voice list](https://aistudio.google.com/api-reference/voices/list-voices),
+[speech generation](https://aistudio.google.com/docs/speech-generation).
+
+On 2026-11-29, metadata-only requests with the qualification credential
+returned both compatible speech models and 2,150 distinct prebuilt voice IDs.
+Three voice pages contained 1,000, 1,000, and 150 entries. Their JSON bodies
+were 406,486, 399,147, and 58,049 bytes. The previous 50-voice page size and
+20-token continuation limit could not finish that catalogue. No synthesis
+request was made for this correction.
+
 ## Composition and cancellation
 
 The service submits bounded grapheme-safe chunks in order and normalizes

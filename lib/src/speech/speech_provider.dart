@@ -24,6 +24,26 @@ enum SpeechBackend {
     _ => null,
   };
   bool get supportsPitch => this == espeak;
+  bool get supportsLanguage => switch (this) {
+    system || espeak || openai || elevenLabs => true,
+    _ => false,
+  };
+}
+
+enum SpeechAvailability {
+  ready,
+  unverified,
+  notConfigured,
+  credentialMissing,
+  credentialInvalid,
+  credentialStoreUnavailable,
+  unavailable;
+
+  bool get canAttempt => this == ready || this == unverified;
+  bool get needsConfiguration =>
+      this == notConfigured ||
+      this == credentialMissing ||
+      this == credentialInvalid;
 }
 
 class SpeechSpeedRange {
@@ -88,11 +108,35 @@ class SpeechCatalog {
     this.models = const [],
     this.voices = const [],
     this.unavailableReason,
+    this.modelIssue,
+    this.voiceIssue,
   });
 
   final List<SpeechChoice> models;
   final List<SpeechChoice> voices;
   final String? unavailableReason;
+  final SpeechDiscoveryIssue? modelIssue;
+  final SpeechDiscoveryIssue? voiceIssue;
+}
+
+enum SpeechDiscoveryFailure {
+  empty,
+  invalidResponse,
+  pagination,
+  timeout,
+  credentialRejected,
+  rateLimited,
+  unavailable,
+  responseTooLarge,
+}
+
+class SpeechDiscoveryIssue {
+  const SpeechDiscoveryIssue(this.failure, {this.httpStatus});
+
+  final SpeechDiscoveryFailure failure;
+
+  /// Sanitized diagnostics. Discovery errors never include response bodies.
+  final int? httpStatus;
 }
 
 class SpeechSegment {

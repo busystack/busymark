@@ -1464,6 +1464,7 @@ class BusyMarkHeaderPopupMenuButton<T> extends StatefulWidget {
     this.backgroundColor,
     this.borderRadius = BusyMarkRadius.headerButton,
     this.highlightWhenOpen = true,
+    this.compact = false,
     this.nativeMenuService = const NativeMenuService(),
   }) : _requiresNative = false;
 
@@ -1482,6 +1483,7 @@ class BusyMarkHeaderPopupMenuButton<T> extends StatefulWidget {
     this.backgroundColor,
     this.borderRadius = BusyMarkRadius.headerButton,
     this.highlightWhenOpen = true,
+    this.compact = false,
     this.nativeMenuService = const NativeMenuService(),
   }) : _requiresNative = true;
 
@@ -1503,6 +1505,7 @@ class BusyMarkHeaderPopupMenuButton<T> extends StatefulWidget {
   final WidgetStateProperty<Color?>? backgroundColor;
   final double borderRadius;
   final bool highlightWhenOpen;
+  final bool compact;
   final NativeMenuService nativeMenuService;
   final bool _requiresNative;
 
@@ -1561,22 +1564,32 @@ class _BusyMarkHeaderPopupMenuButtonState<T>
 
   @override
   Widget build(BuildContext context) {
+    final selected = widget.highlightWhenOpen && (_loading || _open);
     return KeyedSubtree(
       key: _triggerKey,
       child: Semantics(
         expanded: _open,
-        child: BusyMarkHeaderIconButton(
-          tooltip: widget.tooltip,
-          icon: widget.icon,
-          shortcut: widget.shortcut,
-          selected: widget.highlightWhenOpen && (_loading || _open),
-          transparent: widget.transparent,
-          elevated: widget.elevated,
-          foregroundColor: widget.foregroundColor,
-          backgroundColor: widget.backgroundColor,
-          borderRadius: widget.borderRadius,
-          onPressed: _loadAndShowMenu,
-        ),
+        child: widget.compact
+            ? BusyMarkCompactIconButton(
+                tooltip: widget.tooltip,
+                semanticLabel: widget.tooltip,
+                icon: widget.icon,
+                selected: selected,
+                foregroundColor: widget.foregroundColor,
+                onPressed: _loadAndShowMenu,
+              )
+            : BusyMarkHeaderIconButton(
+                tooltip: widget.tooltip,
+                icon: widget.icon,
+                shortcut: widget.shortcut,
+                selected: selected,
+                transparent: widget.transparent,
+                elevated: widget.elevated,
+                foregroundColor: widget.foregroundColor,
+                backgroundColor: widget.backgroundColor,
+                borderRadius: widget.borderRadius,
+                onPressed: _loadAndShowMenu,
+              ),
       ),
     );
   }

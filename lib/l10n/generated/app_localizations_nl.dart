@@ -4173,10 +4173,10 @@ class AppLocalizationsNl extends AppLocalizations {
   String get aiInstruction => 'Instructie';
 
   @override
-  String get aiChangeTarget => 'Wat kan er veranderen';
+  String get aiChangeTarget => 'Te wijzigen inhoud';
 
   @override
-  String get aiSharedContext => 'Context gedeeld met AI';
+  String get aiSharedContext => 'Gedeelde context';
 
   @override
   String get aiTargetSelection => 'Geselecteerde inhoud';
@@ -4266,20 +4266,16 @@ class AppLocalizationsNl extends AppLocalizations {
   String get aiApiKey => 'API-sleutel';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Er wordt een sleutel opgeslagen in het systeemreferentiearchief';
-
-  @override
   String get aiApiKeyEnterHint => 'Voer de API-sleutel van de provider in';
 
   @override
   String get aiReplaceApiKey => 'Vervang de API-sleutel';
 
   @override
-  String get aiSaveApiKey => 'API-sleutel veilig opslaan';
+  String get aiSaveApiKey => 'API-sleutel toevoegen';
 
   @override
-  String get aiRemoveApiKey => 'Opgeslagen API-sleutel verwijderen';
+  String get aiRemoveApiKey => 'API-sleutel verwijderen';
 
   @override
   String get aiCredentialSaved =>
@@ -9211,9 +9207,6 @@ class AppLocalizationsNl extends AppLocalizations {
       'Het oorspronkelijke document is gewijzigd. De audio is niet ingevoegd.';
 
   @override
-  String get audioProperties => 'Audio-eigenschappen';
-
-  @override
   String get audioMarkup => 'HTML-audiomarkering';
 
   @override
@@ -9245,23 +9238,6 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get speechRefresh => 'Spraakengines en stemmen zoeken';
-
-  @override
-  String get speechKey => 'API-sleutel van de aanbieder';
-
-  @override
-  String get speechStoreKey => 'Sleutel opslaan';
-
-  @override
-  String get speechDeleteKey => 'Sleutel verwijderen';
-
-  @override
-  String get speechKeyStored =>
-      'De sleutel is in de beveiligde opslag bewaard.';
-
-  @override
-  String get speechKeyDeleted =>
-      'De sleutel is uit de beveiligde opslag verwijderd.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9298,7 +9274,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'Audio genereren met de geselecteerde cloudaanbieder? De getoonde tekst wordt naar de aanbieder verstuurd. Ook als je een aanvraag annuleert, kunnen er kosten gelden.';
+      'De getoonde tekst wordt naar de gekozen cloudaanbieder gestuurd. Ook als je annuleert, kunnen er kosten gelden.';
 
   @override
   String get speechSample => 'Stemvoorbeeld genereren';
@@ -9498,4 +9474,107 @@ class AppLocalizationsNl extends AppLocalizations {
   String speechOutputTokens(int count) {
     return '$count uitvoertokens';
   }
+
+  @override
+  String get audioOptions => 'Opties';
+
+  @override
+  String get apiKeyChecking => 'API-sleutel controleren…';
+
+  @override
+  String get apiKeyNotConfigured => 'API-sleutel niet ingesteld';
+
+  @override
+  String get apiKeyConfigured => 'API-sleutel ingesteld';
+
+  @override
+  String get apiKeyUnavailable => 'Geen toegang tot de opgeslagen API-sleutel';
+
+  @override
+  String get apiKeyShared =>
+      'AI en spraaksynthese gebruiken dezelfde API-sleutel.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark kon de API-sleutel niet veilig opslaan.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark kon de opgeslagen API-sleutel niet verwijderen.';
+
+  @override
+  String get aiOpenSettings => 'AI-instellingen openen';
+
+  @override
+  String get aiSharedContentPreview =>
+      'Inhoud om te wijzigen en te delen met AI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Gebruik maximaal $max tekens voor de instructie.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Voorbeeld van de voor te lezen tekst';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Deze spraaksyntheseprovider is niet ingesteld.';
+
+  @override
+  String get openSpeechSettings => 'Spraakinstellingen openen';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Modellen ophalen mislukt: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Stemmen ophalen mislukt: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Geen compatibele spraaksynthesemodellen gevonden.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Er zijn geen stemmen beschikbaar.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'De provider gaf een ongeldig antwoord op de zoekopdracht.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'De provider gaf ongeldige pagineringsinformatie.';
+
+  @override
+  String get speechDiscoveryTimeout => 'De zoekopdracht duurde te lang.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'De provider heeft de API-sleutel geweigerd.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'De aanvraaglimiet of het quotum van de provider is bereikt.';
+
+  @override
+  String get speechDiscoveryUnavailable =>
+      'De provider is momenteel niet beschikbaar.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Het antwoord overschreed de maximale grootte.';
+
+  @override
+  String get speechProviderChecking => 'Spraaksyntheseprovider controleren…';
+
+  @override
+  String get speechProviderUnverified =>
+      'De provider is nog niet geverifieerd.';
+
+  @override
+  String get speechDiscoveryComplete => 'Spraaksynthesefuncties gevonden.';
 }

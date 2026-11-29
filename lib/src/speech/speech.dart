@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -59,6 +60,81 @@ class SpeechService {
   static const _maxSegments = 256;
   static const _maxTextBytes = 256 * 1024;
 
+  /// Checks stored configuration and local runtime availability without
+  /// making cloud metadata or synthesis requests.
+  Future<SpeechAvailability> checkAvailability(
+    SpeechOptions options, {
+    required AiCancellationToken cancellationToken,
+  }) async {
+    try {
+      _validateOptions(options);
+      final backend = options.backend;
+      if (backend.isCloud) {
+        await _readKey(backend, cancellationToken);
+        final supported = switch (backend) {
+          SpeechBackend.gemini => GeminiSpeechProvider.supportsModel(
+            options.model,
+          ),
+          SpeechBackend.openai => OpenAiSpeechProvider.supportsOptions(options),
+          SpeechBackend.elevenLabs => ElevenLabsSpeechProvider.supportsVoice(
+            options.voice,
+          ),
+          _ => false,
+        };
+        return supported
+            ? SpeechAvailability.unverified
+            : SpeechAvailability.notConfigured;
+      }
+      if (backend == SpeechBackend.piper) {
+        await piperVoices.resolve(options.voice);
+      }
+      final catalog = await discover(
+        options,
+        cancellationToken: cancellationToken,
+      );
+      if (catalog.unavailableReason != null) {
+        return SpeechAvailability.unavailable;
+      }
+      if (backend == SpeechBackend.system || backend == SpeechBackend.ollama) {
+        final model = options.model.isNotEmpty
+            ? options.model
+            : backend == SpeechBackend.system
+            ? SystemSpeech.defaultModule
+            : OllamaSpeechProvider.model;
+        if (!catalog.models.any((choice) => choice.id == model)) {
+          return SpeechAvailability.notConfigured;
+        }
+      }
+      return SpeechAvailability.ready;
+    } on AiCredentialException catch (error) {
+      return switch (error.issue) {
+        AiCredentialIssue.storeUnavailable =>
+          SpeechAvailability.credentialStoreUnavailable,
+        AiCredentialIssue.missingKey => SpeechAvailability.credentialMissing,
+        AiCredentialIssue.invalidKey => SpeechAvailability.credentialInvalid,
+      };
+    } on AiException catch (error) {
+      if (error.code == AiFailureCode.cancelled) rethrow;
+      if (error.code == AiFailureCode.invalidConfiguration) {
+        return SpeechAvailability.notConfigured;
+      }
+      return SpeechAvailability.unavailable;
+    } on IOException {
+      return SpeechAvailability.unavailable;
+    }
+  }
+
+  bool systemMayUseNetwork(SpeechOptions options) =>
+      options.backend == SpeechBackend.system &&
+      SystemSpeech.locality(
+            nonBlankSpeechSetting(options.model) ?? SystemSpeech.defaultModule,
+          ) !=
+          SpeechLocality.offline;
+
+  static void invalidateDiscovery(SpeechBackend backend) {
+    if (backend == SpeechBackend.elevenLabs) _elevenLabsLimits.invalidate();
+  }
+
   Future<SpeechCatalog> discover(
     SpeechOptions options, {
     required AiCancellationToken cancellationToken,
@@ -81,26 +157,7 @@ class SpeechService {
     AiCancellationToken token,
   ) async {
     if (_providerFactory case final factory?) return factory(options);
-    Future<String> key() async {
-      final value = await AiDeadline(const Duration(seconds: 10)).wait(
-        credentials.read(options.backend),
-        token,
-        timeoutMessage: 'The secure credential service did not respond.',
-      );
-      if (value == null) {
-        throw const AiCredentialException(
-          AiCredentialIssue.missingKey,
-          'Save a valid provider key in Settings before requesting speech.',
-        );
-      }
-      if (value.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
-        throw const AiCredentialException(
-          AiCredentialIssue.invalidKey,
-          'Enter a valid speech API key.',
-        );
-      }
-      return value;
-    }
+    Future<String> key() => _readKey(options.backend, token);
 
     return switch (options.backend) {
       SpeechBackend.espeak => EspeakSpeechProvider(options),
@@ -129,6 +186,39 @@ class SpeechService {
         'Speech Dispatcher can read text aloud through the desktop.',
       ),
     };
+  }
+
+  Future<String> _readKey(
+    SpeechBackend backend,
+    AiCancellationToken token,
+  ) async {
+    final String? value;
+    try {
+      value = await AiDeadline(const Duration(seconds: 10)).wait(
+        credentials.read(backend),
+        token,
+        timeoutMessage: 'The secure credential service did not respond.',
+      );
+    } on AiException catch (error) {
+      if (error.code != AiFailureCode.timeout) rethrow;
+      throw const AiCredentialException(
+        AiCredentialIssue.storeUnavailable,
+        'The secure credential service did not respond.',
+      );
+    }
+    if (value == null) {
+      throw const AiCredentialException(
+        AiCredentialIssue.missingKey,
+        'Save a valid provider key in Settings before requesting speech.',
+      );
+    }
+    if (value.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
+      throw const AiCredentialException(
+        AiCredentialIssue.invalidKey,
+        'Enter a valid speech API key.',
+      );
+    }
+    return value;
   }
 
   void clearCompletedChunks() => _resume = null;

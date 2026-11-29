@@ -9,10 +9,12 @@ import '../app/app_settings.dart';
 import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
 import '../app/localization.dart';
+import '../app/provider_api_key_settings.dart';
 import '../app/save_destination_picker.dart';
 import 'narration.dart';
 import 'speech.dart';
 import 'speech_dialog.dart';
+import 'speech_preferences.dart';
 
 class SpeechSettings extends ConsumerStatefulWidget {
   const SpeechSettings({super.key, this.createService = SpeechService.new});
@@ -25,7 +27,7 @@ class SpeechSettings extends ConsumerStatefulWidget {
 
 class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
   late final _service = widget.createService();
-  final _key = TextEditingController();
+  SpeechBackend? _configurationBackend;
   final _catalogs = <SpeechBackend, SpeechCatalog>{};
   AiCancellationToken? _operation;
   String? _operationLabel;
@@ -36,7 +38,6 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
   @override
   void dispose() {
     _operation?.cancel();
-    _key.dispose();
     super.dispose();
   }
 
@@ -95,11 +96,73 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
     final catalog = await _service.discover(options, cancellationToken: token);
     if (!mounted || token.isCancelled) return;
     setState(() {
-      _catalogs[options.backend] = catalog;
-      if (catalog.unavailableReason case final reason?) {
-        _status = (message: reason, kind: BusyMarkStatusKind.warning);
-      }
+      final previous = _catalogs[options.backend];
+      _catalogs[options.backend] = SpeechCatalog(
+        models: _retainCatalogChoices(
+          catalog.models,
+          catalog.modelIssue,
+          previous?.models,
+        ),
+        voices: _retainCatalogChoices(
+          catalog.voices,
+          catalog.voiceIssue,
+          previous?.voices,
+        ),
+        modelIssue: catalog.modelIssue,
+        voiceIssue: catalog.voiceIssue,
+        unavailableReason: catalog.unavailableReason,
+      );
     });
+  }
+
+  List<SpeechChoice> _retainCatalogChoices(
+    List<SpeechChoice> choices,
+    SpeechDiscoveryIssue? issue,
+    List<SpeechChoice>? previous,
+  ) => issue == null || issue.failure == SpeechDiscoveryFailure.empty
+      ? choices
+      : previous ?? const [];
+
+  void _invalidateCredentialCatalog(SpeechBackend backend) {
+    SpeechService.invalidateDiscovery(backend);
+    if (_configurationBackend != backend) {
+      _catalogs.remove(backend);
+      return;
+    }
+    _operation?.cancel();
+    setState(() {
+      _catalogs.remove(backend);
+      _status = null;
+    });
+  }
+
+  String _discoveryIssue(SpeechDiscoveryIssue issue, {required bool model}) {
+    final l10n = context.l10n;
+    final String reason;
+    if (issue.failure == SpeechDiscoveryFailure.empty) {
+      return model
+          ? l10n.speechDiscoveryNoModels
+          : l10n.speechDiscoveryNoVoices;
+    }
+    reason = switch (issue.failure) {
+      SpeechDiscoveryFailure.empty => throw StateError('Already localized.'),
+      SpeechDiscoveryFailure.invalidResponse =>
+        l10n.speechDiscoveryInvalidResponse,
+      SpeechDiscoveryFailure.pagination => l10n.speechDiscoveryPagination,
+      SpeechDiscoveryFailure.timeout => l10n.speechDiscoveryTimeout,
+      SpeechDiscoveryFailure.credentialRejected =>
+        l10n.speechDiscoveryCredentialRejected,
+      SpeechDiscoveryFailure.rateLimited => l10n.speechDiscoveryRateLimit,
+      SpeechDiscoveryFailure.unavailable => l10n.speechDiscoveryUnavailable,
+      SpeechDiscoveryFailure.responseTooLarge =>
+        l10n.speechDiscoveryResponseTooLarge,
+    };
+    final detail = issue.httpStatus == null
+        ? reason
+        : '$reason (HTTP ${issue.httpStatus})';
+    return model
+        ? l10n.speechModelDiscoveryIssue(detail)
+        : l10n.speechVoiceDiscoveryIssue(detail);
   }
 
   Future<void> _installPiper(
@@ -161,8 +224,10 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
     unawaited(
       showSpeechNarrationDialog(
         context,
-        options: options,
-        planForScope: (_) => plan,
+        preferences: SpeechPreferences(
+          backend: options.backend,
+        ).copyWith(options: options),
+        planForScope: (_, _) => plan,
         initialScope: NarrationScope.document,
         scopes: const [NarrationScope.document],
         suggestedFilename: 'busymark-sample.wav',
@@ -171,30 +236,6 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
       ),
     );
   }
-
-  Future<void> _keyAction(SpeechBackend provider, {required bool delete}) =>
-      _run(
-        delete ? context.l10n.speechDeleteKey : context.l10n.speechStoreKey,
-        (_) async {
-          const vault = SpeechCredentials();
-          if (delete) {
-            await vault.delete(provider);
-          } else {
-            await vault.write(provider, _key.text);
-          }
-          if (!mounted) return;
-          _key.clear();
-          setState(() {
-            _catalogs.remove(provider);
-            _status = (
-              message: delete
-                  ? context.l10n.speechKeyDeleted
-                  : context.l10n.speechKeyStored,
-              kind: BusyMarkStatusKind.success,
-            );
-          });
-        },
-      );
 
   @override
   Widget build(BuildContext context) {
@@ -205,11 +246,24 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
     final save = ref
         .read(appSettingsControllerProvider.notifier)
         .setSpeechPreferences;
-    final options = settings.options;
-    final engine = options.backend;
+    final engine = _configurationBackend ??= settings.backend;
+    final options = settings.optionsFor(engine);
     final rules = settings.narration;
     final busy = _operation != null;
     final catalog = _catalogs[engine];
+    final credential = ProviderApiKey.values
+        .where((key) => key.speechBackend == engine)
+        .firstOrNull;
+    final credentialStatus = credential == null
+        ? null
+        : ref.watch(providerApiKeyStatusProvider(credential));
+    ref.listen(providerApiKeyChangesProvider, (_, change) {
+      if (change != null) _invalidateCredentialCatalog(change.$1.speechBackend);
+    });
+    final hasCredential =
+        credentialStatus == null ||
+        !credentialStatus.isLoading &&
+            credentialStatus.value == ApiKeyStatus.configured;
     final speedRange = engine.synthesisSpeed;
     final speedInvalid =
         speedRange != null &&
@@ -223,8 +277,8 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
       String? style,
     }) {
       final latest = ref.read(appSettingsControllerProvider).speech;
-      if (latest.backend != engine) return;
-      final current = latest.options;
+      if (_configurationBackend != engine) return;
+      final current = latest.optionsFor(engine);
       unawaited(
         save(
           latest.copyWith(
@@ -276,20 +330,38 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
           filled: true,
           children: [
             BusyMarkComboRow<SpeechBackend>(
-              title: l10n.speechProvider,
+              title: l10n.aiDefaultProvider,
               values: SpeechBackend.values,
-              selected: engine,
+              selected: settings.backend,
               labelFor: (backend) => speechBackendLabel(context, backend),
               leading: const Icon(BusyMarkGlyphs.speaker),
               enabled: !busy,
               onSelected: (backend) {
-                _key.clear();
-                setState(() {
-                  _status = null;
-                  _invalidSpeed = false;
-                });
-                unawaited(save(settings.copyWith(backend: backend)));
+                final latest = ref.read(appSettingsControllerProvider).speech;
+                unawaited(save(latest.copyWith(backend: backend)));
               },
+            ),
+          ],
+        ),
+        BusyMarkGroupedList(
+          filled: true,
+          children: [
+            BusyMarkComboRow<SpeechBackend>(
+              title: l10n.aiConfigureProvider,
+              values: SpeechBackend.values,
+              selected: engine,
+              labelFor: (backend) => speechBackendLabel(context, backend),
+              subtitle:
+                  catalog == null && hasCredential ||
+                      engine == SpeechBackend.openai && hasCredential
+                  ? l10n.speechProviderUnverified
+                  : null,
+              enabled: !busy,
+              onSelected: (backend) => setState(() {
+                _configurationBackend = backend;
+                _status = null;
+                _invalidSpeed = false;
+              }),
             ),
             if (models.isNotEmpty)
               _SpeechChoiceRow(
@@ -307,13 +379,14 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
                 enabled: !busy,
                 onSelected: (value) => update(voice: value),
               ),
-            BusyMarkGroupedTextEntry(
-              key: ValueKey((engine, 'language')),
-              label: l10n.speechLanguage,
-              initialValue: options.language,
-              enabled: !busy,
-              onChanged: (value) => update(language: value.trim()),
-            ),
+            if (engine.supportsLanguage)
+              BusyMarkGroupedTextEntry(
+                key: ValueKey((engine, 'language')),
+                label: l10n.speechLanguage,
+                initialValue: options.language,
+                enabled: !busy,
+                onChanged: (value) => update(language: value.trim()),
+              ),
             if (engine == SpeechBackend.gemini)
               BusyMarkGroupedTextEntry(
                 key: ValueKey((engine, 'style')),
@@ -357,35 +430,14 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
               ),
           ],
         ),
-        if (engine.isCloud)
-          BusyMarkGroupedList(
+        if (credential != null)
+          BusyMarkProviderApiKeySettings(
+            key: ValueKey(credential),
+            credential: credential,
+            enabled: !busy,
+            filled: true,
             title: l10n.speechCloud,
             description: l10n.speechCloudConsent,
-            filled: true,
-            children: [
-              BusyMarkGroupedTextEntry(
-                key: ValueKey((engine, 'credential')),
-                label: l10n.speechKey,
-                controller: _key,
-                enabled: !busy,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-              ),
-              BusyMarkActionRow(
-                title: l10n.speechStoreKey,
-                leading: const Icon(BusyMarkGlyphs.check),
-                enabled: !busy,
-                onTap: () => unawaited(_keyAction(engine, delete: false)),
-              ),
-              BusyMarkActionRow(
-                title: l10n.speechDeleteKey,
-                leading: const Icon(BusyMarkGlyphs.delete),
-                destructive: true,
-                enabled: !busy,
-                onTap: () => unawaited(_keyAction(engine, delete: true)),
-              ),
-            ],
           ),
         if (engine == SpeechBackend.piper)
           BusyMarkGroupedList(
@@ -421,13 +473,17 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
             BusyMarkActionRow(
               title: l10n.speechRefresh,
               leading: const Icon(BusyMarkGlyphs.refresh),
-              enabled: !busy,
+              enabled: !busy && hasCredential,
               onTap: () => unawaited(_discover(options)),
             ),
             BusyMarkActionRow(
               title: l10n.speechSample,
               leading: const Icon(BusyMarkGlyphs.play),
-              enabled: !busy && !speedInvalid,
+              enabled:
+                  !busy &&
+                  !speedInvalid &&
+                  hasCredential &&
+                  catalog?.unavailableReason == null,
               onTap: () => _sample(options),
             ),
             if (_operation case final operation?) ...[
@@ -446,6 +502,38 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
             ],
           ],
         ),
+        if (_status == null && !busy && catalog != null) ...[
+          if (catalog.unavailableReason case final reason?)
+            Padding(
+              padding: const EdgeInsets.only(top: BusyMarkSpacing.md),
+              child: BusyMarkStatusBox(
+                message: reason,
+                kind: BusyMarkStatusKind.warning,
+              ),
+            )
+          else if (catalog.modelIssue == null &&
+              catalog.voiceIssue == null &&
+              engine != SpeechBackend.openai)
+            Padding(
+              padding: const EdgeInsets.only(top: BusyMarkSpacing.md),
+              child: BusyMarkStatusBox(
+                message: l10n.speechDiscoveryComplete,
+                kind: BusyMarkStatusKind.success,
+              ),
+            ),
+          for (final (issue, isModel) in [
+            (catalog.modelIssue, true),
+            (catalog.voiceIssue, false),
+          ])
+            if (issue != null)
+              Padding(
+                padding: const EdgeInsets.only(top: BusyMarkSpacing.md),
+                child: BusyMarkStatusBox(
+                  message: _discoveryIssue(issue, model: isModel),
+                  kind: BusyMarkStatusKind.warning,
+                ),
+              ),
+        ],
         if (_status case final status?)
           Padding(
             padding: const EdgeInsets.only(top: BusyMarkSpacing.md),

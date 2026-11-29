@@ -93,6 +93,109 @@ class SpeechHttp {
       return invalidSpeechResponse();
     }
   }
+
+  Future<Object?> discoveryJson(
+    Uri uri,
+    Map<String, String> headers,
+    AiCancellationToken token,
+    AiDeadline deadline,
+  ) async {
+    http.StreamedResponse? rejected;
+    try {
+      final response = await request(
+        uri,
+        headers,
+        token,
+        deadline,
+        onResponse: (response) {
+          if (response.statusCode == 400) rejected = response;
+        },
+      );
+      return await json(response, token, deadline);
+    } on AiException {
+      // Some Gemini invalid-key responses use HTTP 400 with ErrorInfo rather
+      // than HTTP 401/403. Never retain the message, body, or key metadata.
+      if (rejected case final response?) {
+        Object? body;
+        try {
+          body = await json(response, token, deadline, limit: 16 * 1024);
+        } on AiException {
+          token.throwIfCancelled();
+        }
+        final details = objectList(
+          objectMap(objectMap(body)['error'])['details'],
+        );
+        if (details
+            .map(objectMap)
+            .any(
+              (entry) => const {
+                'API_KEY_INVALID',
+                'API_KEY_EXPIRED',
+              }.contains(entry['reason']),
+            )) {
+          throw const _SpeechDiscoveryException(
+            SpeechDiscoveryFailure.credentialRejected,
+            AiFailureCode.rejected,
+            httpStatus: 400,
+          );
+        }
+      }
+      rethrow;
+    }
+  }
+}
+
+Future<({List<SpeechChoice> choices, SpeechDiscoveryIssue? issue})>
+discoverSpeechChoices(Future<List<SpeechChoice>> Function() load) async {
+  try {
+    final choices = await load();
+    return (
+      choices: choices,
+      issue: choices.isEmpty
+          ? const SpeechDiscoveryIssue(SpeechDiscoveryFailure.empty)
+          : null,
+    );
+  } on _SpeechDiscoveryException catch (error) {
+    return (
+      choices: const <SpeechChoice>[],
+      issue: SpeechDiscoveryIssue(error.failure, httpStatus: error.statusCode),
+    );
+  } on AiException catch (error) {
+    if (error.code == AiFailureCode.cancelled) rethrow;
+    final failure = switch (error.statusCode) {
+      401 || 403 => SpeechDiscoveryFailure.credentialRejected,
+      408 || 504 => SpeechDiscoveryFailure.timeout,
+      _ => switch (error.code) {
+        AiFailureCode.timeout => SpeechDiscoveryFailure.timeout,
+        AiFailureCode.rateLimited ||
+        AiFailureCode.quotaExceeded => SpeechDiscoveryFailure.rateLimited,
+        AiFailureCode.malformedResponse =>
+          SpeechDiscoveryFailure.invalidResponse,
+        AiFailureCode.responseTooLarge =>
+          SpeechDiscoveryFailure.responseTooLarge,
+        _ => SpeechDiscoveryFailure.unavailable,
+      },
+    };
+    return (
+      choices: const <SpeechChoice>[],
+      issue: SpeechDiscoveryIssue(failure, httpStatus: error.statusCode),
+    );
+  }
+}
+
+Never invalidSpeechPagination() => throw const _SpeechDiscoveryException(
+  SpeechDiscoveryFailure.pagination,
+  AiFailureCode.malformedResponse,
+);
+
+class _SpeechDiscoveryException extends AiException {
+  const _SpeechDiscoveryException(
+    this.failure,
+    AiFailureCode code, {
+    int? httpStatus,
+  }) : super(code, 'Provider discovery failed.', statusCode: httpStatus);
+
+  final SpeechDiscoveryFailure failure;
 }
 
 class _ObservingClient extends http.BaseClient {

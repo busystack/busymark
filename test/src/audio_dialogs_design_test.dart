@@ -118,7 +118,7 @@ void main() {
   );
 
   testWidgets(
-    'Russian Audio Properties scales with shared destructive actions',
+    'Russian Edit HTML scales with standard actions and preserves markup',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(520, 620));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -132,21 +132,17 @@ void main() {
       const original = "<audio controls src='clip.wav'></audio>";
       Future<String?> open() => showBusyMarkModalDialog<String>(
         host,
-        builder: (_) => AudioPropertiesDialog(
-          audio: parseAuthoredAudio(original)!,
-          localPath: '/docs/clip.wav',
-        ),
+        builder: (_) =>
+            AudioEditHtmlDialog(audio: parseAuthoredAudio(original)!),
       );
       final result = open();
       await tester.pumpAndSettle();
       expect(find.byType(BusyMarkDialogShell), findsOneWidget);
-      expect(find.byType(BusyMarkActionRow), findsNWidgets(2));
-      expect(
-        tester
-            .widget<BusyMarkDialogButton>(action(labels.audioRemove))
-            .destructive,
-        isTrue,
-      );
+      expect(find.text(labels.editHtml), findsOneWidget);
+      expect(find.byType(BusyMarkActionRow), findsNothing);
+      expect(action(labels.audioRemove), findsNothing);
+      expect(action(labels.cancel), findsOneWidget);
+      expect(action(labels.apply), findsOneWidget);
       expect(tester.widget<EditableText>(entry).controller.text, original);
       expect(tester.takeException(), isNull);
       await tester.enterText(entry, '<audio');
@@ -158,6 +154,12 @@ void main() {
       await tester.tap(action(labels.apply));
       await tester.pumpAndSettle();
       expect(await result, replacement);
+
+      final unchanged = open();
+      await tester.pumpAndSettle();
+      await tester.tap(action(labels.apply));
+      await tester.pumpAndSettle();
+      expect(await unchanged, original);
 
       final dismissed = open();
       await tester.pumpAndSettle();

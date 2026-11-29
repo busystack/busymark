@@ -4188,10 +4188,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get aiInstruction => 'دستور';
 
   @override
-  String get aiChangeTarget => 'چه چیزی می‌تواند تغییر کند';
+  String get aiChangeTarget => 'محتوا برای تغییر';
 
   @override
-  String get aiSharedContext => 'زمینهٔ اشتراکی با هوش مصنوعی';
+  String get aiSharedContext => 'زمینهٔ اشتراک‌گذاری';
 
   @override
   String get aiTargetSelection => 'محتوای انتخاب‌شده';
@@ -4275,20 +4275,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get aiApiKey => 'کلید API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'یک کلید در مخزن اعتبارنامهٔ سیستم ذخیره شده است';
-
-  @override
   String get aiApiKeyEnterHint => 'کلید API ارائه‌دهنده را وارد کنید';
 
   @override
   String get aiReplaceApiKey => 'جایگزینی کلید API';
 
   @override
-  String get aiSaveApiKey => 'ذخیرهٔ امن کلید API';
+  String get aiSaveApiKey => 'افزودن کلید API';
 
   @override
-  String get aiRemoveApiKey => 'حذف کلید API ذخیره‌شده';
+  String get aiRemoveApiKey => 'حذف کلید API';
 
   @override
   String get aiCredentialSaved =>
@@ -9152,9 +9148,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get audioStaleTarget => 'سند اصلی تغییر کرده است. صدا درج نشد.';
 
   @override
-  String get audioProperties => 'ویژگی‌های صدا';
-
-  @override
   String get audioMarkup => 'نشانه‌گذاری صدا در HTML';
 
   @override
@@ -9186,21 +9179,6 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get speechRefresh => 'یافتن موتورهای گفتار و صداها';
-
-  @override
-  String get speechKey => 'کلید API ارائه‌دهنده';
-
-  @override
-  String get speechStoreKey => 'ذخیرهٔ کلید';
-
-  @override
-  String get speechDeleteKey => 'حذف کلید';
-
-  @override
-  String get speechKeyStored => 'کلید در فضای ذخیره‌سازی امن ذخیره شد.';
-
-  @override
-  String get speechKeyDeleted => 'کلید از فضای ذخیره‌سازی امن حذف شد.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9237,7 +9215,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'با ارائه‌دهندهٔ ابری انتخاب‌شده صدا تولید شود؟ متن نمایش‌داده‌شده برای ارائه‌دهنده فرستاده می‌شود. حتی در صورت لغو درخواست، ممکن است هزینه‌ای منظور شود.';
+      'متن نمایش‌داده‌شده به ارائه‌دهندهٔ ابری انتخاب‌شده فرستاده می‌شود. حتی در صورت لغو درخواست، ممکن است هزینه‌ای منظور شود.';
 
   @override
   String get speechSample => 'تولید نمونهٔ صدا';
@@ -9434,4 +9412,105 @@ class AppLocalizationsFa extends AppLocalizations {
   String speechOutputTokens(int count) {
     return 'توکن‌های خروجی: ⁨$count⁩';
   }
+
+  @override
+  String get audioOptions => 'گزینه‌ها';
+
+  @override
+  String get apiKeyChecking => 'در حال بررسی کلید API…';
+
+  @override
+  String get apiKeyNotConfigured => 'کلید API تنظیم نشده است';
+
+  @override
+  String get apiKeyConfigured => 'کلید API تنظیم شده است';
+
+  @override
+  String get apiKeyUnavailable => 'دسترسی به کلید API ذخیره‌شده ممکن نیست';
+
+  @override
+  String get apiKeyShared =>
+      'هوش مصنوعی و گفتار از یک کلید API استفاده می‌کنند.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark نتوانست کلید API را به‌صورت امن ذخیره کند.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark نتوانست کلید API ذخیره‌شده را حذف کند.';
+
+  @override
+  String get aiOpenSettings => 'باز کردن تنظیمات هوش مصنوعی';
+
+  @override
+  String get aiSharedContentPreview =>
+      'محتوا برای تغییر و اشتراک‌گذاری با هوش مصنوعی';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'دستور باید حداکثر $max نویسه داشته باشد.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'پیش‌نمایش متن خواندنی';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'این ارائه‌دهندهٔ گفتار پیکربندی نشده است.';
+
+  @override
+  String get openSpeechSettings => 'باز کردن تنظیمات گفتار';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'یافتن مدل‌ها ممکن نشد: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'یافتن صداها ممکن نشد: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels => 'هیچ مدل سازگار تولید گفتاری پیدا نشد.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'هیچ صدایی در دسترس نیست.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'ارائه‌دهنده به درخواست شناسایی پاسخ نامعتبری داد.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'ارائه‌دهنده اطلاعات صفحه‌بندی نامعتبری برگرداند.';
+
+  @override
+  String get speechDiscoveryTimeout => 'مهلت درخواست شناسایی به پایان رسید.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'ارائه‌دهنده کلید API را نپذیرفت.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'به سقف تعداد درخواست‌ها یا سهمیهٔ ارائه‌دهنده رسیده‌اید.';
+
+  @override
+  String get speechDiscoveryUnavailable =>
+      'ارائه‌دهنده در حال حاضر در دسترس نیست.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'حجم پاسخ شناسایی از حد مجاز بیشتر بود.';
+
+  @override
+  String get speechProviderChecking => 'در حال بررسی ارائه‌دهندهٔ گفتار…';
+
+  @override
+  String get speechProviderUnverified => 'ارائه‌دهنده هنوز تأیید نشده است.';
+
+  @override
+  String get speechDiscoveryComplete => 'امکانات تولید گفتار شناسایی شدند.';
 }

@@ -4122,10 +4122,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aiProvider => 'موفّر الذكاء الاصطناعي';
 
   @override
-  String get aiDefaultProvider => 'موفّر الذكاء الاصطناعي الافتراضي';
+  String get aiDefaultProvider => 'الموفّر الافتراضي';
 
   @override
-  String get aiConfigureProvider => 'تهيئة موفّر الذكاء الاصطناعي';
+  String get aiConfigureProvider => 'تهيئة الموفّر';
 
   @override
   String get aiChooseProvider => 'اختر موفّر الذكاء الاصطناعي';
@@ -4168,10 +4168,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aiInstruction => 'التعليمات';
 
   @override
-  String get aiChangeTarget => 'ما الذي يمكن تغييره';
+  String get aiChangeTarget => 'المحتوى المراد تعديله';
 
   @override
-  String get aiSharedContext => 'السياق المُشارك مع الذكاء الاصطناعي';
+  String get aiSharedContext => 'السياق المُشارَك';
 
   @override
   String get aiTargetSelection => 'المحتوى المحدد';
@@ -4265,20 +4265,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aiApiKey => 'مفتاح API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'يوجد مفتاح محفوظ في مخزن بيانات الاعتماد في النظام';
-
-  @override
   String get aiApiKeyEnterHint => 'أدخل مفتاح API للمزوّد';
 
   @override
   String get aiReplaceApiKey => 'استبدال مفتاح API';
 
   @override
-  String get aiSaveApiKey => 'حفظ مفتاح API بأمان';
+  String get aiSaveApiKey => 'إضافة مفتاح API';
 
   @override
-  String get aiRemoveApiKey => 'إزالة مفتاح API المحفوظ';
+  String get aiRemoveApiKey => 'إزالة مفتاح API';
 
   @override
   String get aiCredentialSaved =>
@@ -9135,9 +9131,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get audioStaleTarget => 'تغيّر المستند الأصلي. لم يُدرج الصوت.';
 
   @override
-  String get audioProperties => 'خصائص الصوت';
-
-  @override
   String get audioMarkup => 'ترميز الصوت في HTML';
 
   @override
@@ -9169,21 +9162,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get speechRefresh => 'البحث عن محركات وأصوات';
-
-  @override
-  String get speechKey => 'مفتاح واجهة API للمزود';
-
-  @override
-  String get speechStoreKey => 'حفظ المفتاح';
-
-  @override
-  String get speechDeleteKey => 'حذف المفتاح';
-
-  @override
-  String get speechKeyStored => 'حُفظ المفتاح في التخزين الآمن.';
-
-  @override
-  String get speechKeyDeleted => 'أُزيل المفتاح من التخزين الآمن.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9220,7 +9198,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'هل تريد إنشاء الصوت بواسطة المزود السحابي المحدد؟ سيُرسل النص المعروض إلى المزود. قد تُحتسب رسوم حتى عند إلغاء الطلب.';
+      'سيُرسل النص المعروض إلى موفّر الخدمة السحابية المحدد. قد تُحتسب رسوم حتى إذا ألغيت الطلب.';
 
   @override
   String get speechSample => 'إنشاء عينة صوت';
@@ -9416,4 +9394,102 @@ class AppLocalizationsAr extends AppLocalizations {
   String speechOutputTokens(int count) {
     return 'رموز الإخراج: ⁨$count⁩';
   }
+
+  @override
+  String get audioOptions => 'خيارات';
+
+  @override
+  String get apiKeyChecking => 'جارٍ التحقق من مفتاح API…';
+
+  @override
+  String get apiKeyNotConfigured => 'مفتاح API غير مهيأ';
+
+  @override
+  String get apiKeyConfigured => 'مفتاح API مهيأ';
+
+  @override
+  String get apiKeyUnavailable => 'تعذّر الوصول إلى مفتاح API المحفوظ';
+
+  @override
+  String get apiKeyShared =>
+      'يستخدم الذكاء الاصطناعي وتوليد الكلام مفتاح API نفسه.';
+
+  @override
+  String get apiKeySaveFailed => 'تعذّر على BusyMark حفظ مفتاح API بأمان.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'تعذّر على BusyMark إزالة مفتاح API المحفوظ.';
+
+  @override
+  String get aiOpenSettings => 'فتح إعدادات الذكاء الاصطناعي';
+
+  @override
+  String get aiSharedContentPreview =>
+      'المحتوى المراد تعديله ومشاركته مع الذكاء الاصطناعي';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'استخدم $max حرفًا على الأكثر في التعليمة.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'معاينة النص المراد قراءته';
+
+  @override
+  String get speechProviderNotConfigured => 'موفّر توليد الكلام هذا غير مهيّأ.';
+
+  @override
+  String get openSpeechSettings => 'فتح إعدادات توليد الكلام';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'تعذّر اكتشاف النماذج: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'تعذّر اكتشاف الأصوات: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'لم يُعثر على نماذج متوافقة لتوليد الكلام.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'لا توجد أصوات متاحة.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'أعاد الموفّر استجابة غير صالحة لطلب الاكتشاف.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'أعاد الموفّر معلومات غير صالحة عن صفحات النتائج.';
+
+  @override
+  String get speechDiscoveryTimeout => 'انتهت مهلة طلب الاكتشاف.';
+
+  @override
+  String get speechDiscoveryCredentialRejected => 'رفض الموفّر مفتاح API.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'تم بلوغ حدّ طلبات الموفّر أو استنفاد حصته.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'الموفّر غير متاح حاليًا.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'تجاوز رد طلب الاكتشاف الحد الأقصى للحجم.';
+
+  @override
+  String get speechProviderChecking => 'جارٍ التحقق من موفّر توليد الكلام…';
+
+  @override
+  String get speechProviderUnverified => 'لم يتم التحقق من الموفّر بعد.';
+
+  @override
+  String get speechDiscoveryComplete => 'تم اكتشاف إمكانات توليد الكلام.';
 }

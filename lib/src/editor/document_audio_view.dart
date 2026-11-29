@@ -4,10 +4,12 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app/busymark_design.dart';
 import '../app/busymark_dialogs.dart';
 import '../app/busymark_glyphs.dart';
+import '../app/busymark_toast.dart';
 import '../app/localization.dart';
 import '../assets/asset_limits.dart';
 import '../assets/audio_asset_format.dart';
@@ -53,6 +55,20 @@ typedef _RemoteAudio = ({
   ({HttpClient client, HttpClientResponse response})? stream,
 });
 
+Uri? _audioHttpsUri(String destination) {
+  final uri = Uri.tryParse(destination);
+  return uri != null &&
+          uri.scheme == 'https' &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty
+      ? uri
+      : null;
+}
+
+enum _AudioOption { editHtml, openExternal, showFolder, remove }
+
+typedef _AudioOptionSelection = (_AudioOption, String?);
+
 Future<void> settleDocumentAudioForWindowClose() async {
   await Future.wait([
     for (final scope in _documentAudioScopes.toList()) scope._reset(),
@@ -67,6 +83,7 @@ class DocumentAudioScope extends StatefulWidget {
     required this.rootPath,
     required this.child,
     this.editAudio,
+    this.removeAudio,
   });
 
   final AudioDocumentIdentity? document;
@@ -74,6 +91,7 @@ class DocumentAudioScope extends StatefulWidget {
   final String? rootPath;
   final Widget child;
   final ValueChanged<BusyAudio>? editAudio;
+  final ValueChanged<BusyAudio>? removeAudio;
 
   static _DocumentAudioScopeState? _of(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<_DocumentAudioContext>()
@@ -189,6 +207,20 @@ class _DocumentAudioScopeState extends State<DocumentAudioScope> {
   Widget build(BuildContext context) =>
       _DocumentAudioContext(state: this, child: widget.child);
 
+  Future<String?> _authorizedLocal(
+    String destination,
+    AudioDocumentIdentity? document,
+  ) async {
+    final documentPath = document?.path;
+    if (documentPath == null || documentPath.isEmpty) return null;
+    return resolveDocumentAudioPath(
+      destination,
+      documentPath: documentPath,
+      rootPath: widget.rootPath ?? p.dirname(documentPath),
+      access: audioFileAccessFor(document!.opening),
+    );
+  }
+
   Future<File?> _local(
     BuildContext context,
     String destination,
@@ -203,13 +235,7 @@ class _DocumentAudioScopeState extends State<DocumentAudioScope> {
     final documentPath = document?.path;
     if (documentPath == null || documentPath.isEmpty) return null;
     final rootPath = widget.rootPath ?? p.dirname(documentPath);
-    final access = audioFileAccessFor(document!.opening);
-    final path = await resolveDocumentAudioPath(
-      destination,
-      documentPath: documentPath,
-      rootPath: rootPath,
-      access: access,
-    );
+    final path = await _authorizedLocal(destination, document);
     if (path != null) return File(path);
     final candidate = await documentAudioCandidate(destination, documentPath);
     final root = await Directory(rootPath).resolveSymbolicLinks();
@@ -246,12 +272,204 @@ class _DocumentAudioScopeState extends State<DocumentAudioScope> {
     if (selected == null || _version != version || !context.mounted) {
       return null;
     }
-    final relative = await access.referenceForFile(
-      selectedPath: selected,
-      documentPath: documentPath,
-      expectedPath: candidate,
-    );
+    final relative = await audioFileAccessFor(document!.opening)
+        .referenceForFile(
+          selectedPath: selected,
+          documentPath: documentPath,
+          expectedPath: candidate,
+          rootPath: rootPath,
+          remember: true,
+          isCurrent: () => _version == version && context.mounted,
+        );
     return relative == null ? null : File(candidate);
+  }
+
+  Future<bool> _allowRemote(
+    BuildContext context,
+    Uri uri,
+    bool Function() isCurrent,
+  ) async {
+    if (!isCurrent()) return false;
+    if (approvedOrigins.contains(uri.origin)) return true;
+    final allowed = await showBusyMarkModalDialog<bool>(
+      context,
+      builder: (context) => BusyMarkDialogShell(
+        title: context.l10n.audioRemotePermission,
+        maxWidth: BusyMarkSizes.dialogNarrow,
+        actions: [
+          BusyMarkDialogButton(
+            label: context.l10n.cancel,
+            onPressed: () => Navigator.pop(context, false),
+          ),
+          BusyMarkDialogButton(
+            label: context.l10n.audioAllowForDocument,
+            onPressed: () => Navigator.pop(context, true),
+            suggested: true,
+          ),
+        ],
+        children: [
+          SelectableText(uri.origin, textDirection: TextDirection.ltr),
+        ],
+      ),
+    );
+    if (allowed != true || !isCurrent()) return false;
+    approvedOrigins.add(uri.origin);
+    return true;
+  }
+
+  Widget _options(BuildContext context, BusyAudio audio) {
+    final document = widget.document;
+    final edit = widget.editAudio;
+    final remove = widget.removeAudio;
+    final media = DocumentMediaScope.of(context);
+    final l10n = context.l10n;
+    final destructive = busyMarkDestructiveForeground(context);
+    bool current() =>
+        mounted &&
+        context.mounted &&
+        document != null &&
+        widget.document == document &&
+        widget.openDocuments[document.opening] == document &&
+        !DocumentReadOnlyScope.of(context);
+    return BusyMarkHeaderPopupMenuButton<_AudioOptionSelection>(
+      key: ValueKey((document, audio.sourceSpan?.startOffset, audio.rawSource)),
+      tooltip: l10n.audioOptions,
+      icon: BusyMarkGlyphs.menuHorizontal,
+      compact: true,
+      itemBuilder: (_) async {
+        final source = await _externalSource(audio, document, media);
+        if (!current()) return [];
+        return [
+          if (edit != null)
+            BusyMarkPopupMenuItem(
+              value: (_AudioOption.editHtml, null),
+              label: '${l10n.editHtml}…',
+              icon: BusyMarkGlyphs.htmlBlock,
+            ),
+          if (source != null)
+            BusyMarkPopupMenuItem(
+              value: (_AudioOption.openExternal, source.reference),
+              label: l10n.audioExternalOpen,
+              icon: BusyMarkGlyphs.externalLink,
+            ),
+          if (source?.local == true)
+            BusyMarkPopupMenuItem(
+              value: (_AudioOption.showFolder, source!.reference),
+              label: l10n.audioShowFolder,
+              icon: BusyMarkGlyphs.folderOpen,
+            ),
+          if (remove != null) ...[
+            if (edit != null || source != null)
+              const PopupMenuDivider(height: BusyMarkSpacing.sm),
+            BusyMarkPopupMenuItem(
+              value: (_AudioOption.remove, null),
+              label: l10n.audioRemove,
+              icon: BusyMarkGlyphs.delete,
+              iconColor: destructive,
+            ),
+          ],
+        ];
+      },
+      onSelected: (selection) {
+        if (!current()) return;
+        switch (selection) {
+          case (_AudioOption.editHtml, _):
+            edit?.call(audio);
+          case (_AudioOption.remove, _):
+            remove?.call(audio);
+          case (final action, final reference?):
+            unawaited(
+              _openExternal(
+                context,
+                reference,
+                document,
+                media,
+                current,
+                folder: action == _AudioOption.showFolder,
+              ),
+            );
+          default:
+            break;
+        }
+      },
+    );
+  }
+
+  Future<({String reference, bool local})?> _externalSource(
+    BusyAudio audio,
+    AudioDocumentIdentity? document,
+    DocumentMediaContext? media,
+  ) async {
+    for (final source in audio.playbackSources) {
+      final reference = source.destination;
+      if (_audioHttpsUri(reference) != null) {
+        return (reference: reference, local: false);
+      }
+      if (media != null) {
+        // The provider validates ownership only when the action is chosen.
+        final uri = Uri.tryParse(reference);
+        if (uri != null &&
+            !uri.hasAuthority &&
+            (!uri.hasScheme || uri.scheme == 'busymark-attachment')) {
+          return (reference: reference, local: false);
+        }
+        continue;
+      }
+      try {
+        final path = await _authorizedLocal(reference, document);
+        if (path != null &&
+            await AudioAssetFormat.inspectReference(File(path)) != null) {
+          return (reference: reference, local: true);
+        }
+      } on IOException {
+        // An inaccessible source can fall through to the next source.
+      } on FormatException {
+        // A malformed reference has no local destination.
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openExternal(
+    BuildContext context,
+    String reference,
+    AudioDocumentIdentity? document,
+    DocumentMediaContext? media,
+    bool Function() current, {
+    required bool folder,
+  }) async {
+    try {
+      var target = _audioHttpsUri(reference);
+      if (target != null) {
+        if (folder || !await _allowRemote(context, target, current)) return;
+      } else {
+        if (folder && media != null) return;
+        final path = media == null
+            ? await _authorizedLocal(reference, document)
+            : await media.resolve(busyMarkAudioResourcePath(reference));
+        if (path != null &&
+            await (media == null
+                    ? AudioAssetFormat.inspectReference(File(path))
+                    : AudioAssetFormat.inspect(File(path))) !=
+                null) {
+          target = Uri.file(folder ? p.dirname(path) : path);
+        }
+      }
+      if (target != null &&
+          current() &&
+          await launchUrl(target, mode: LaunchMode.externalApplication)) {
+        return;
+      }
+    } on Exception {
+      // The source or the desktop handler may have become unavailable.
+    }
+    if (context.mounted && current()) {
+      BusyMarkToastOverlay.maybeShow(
+        context,
+        message: context.l10n.audioCannotResolve,
+        priority: BusyMarkToastPriority.high,
+      );
+    }
   }
 
   Future<_RemoteAudio?> _remote(Uri source, int version) async {
@@ -426,41 +644,20 @@ class _DocumentAudioScopeState extends State<DocumentAudioScope> {
     status.value = AudioPlaybackState.opening;
     for (final candidate in audio.playbackSources) {
       if (_version != version || !context.mounted) break;
-      final uri = Uri.tryParse(candidate.destination);
+      final uri = _audioHttpsUri(candidate.destination);
       _RemoteAudio? remote;
       Future<void>? feeding;
       var keep = false;
       try {
         File? target;
-        if (uri?.scheme == 'https' &&
-            uri!.hasAuthority &&
-            uri.userInfo.isEmpty) {
-          if (!approvedOrigins.contains(uri.origin)) {
-            final allowed = await showBusyMarkModalDialog<bool>(
-              context,
-              builder: (context) => BusyMarkDialogShell(
-                title: context.l10n.audioRemotePermission,
-                maxWidth: BusyMarkSizes.dialogNarrow,
-                actions: [
-                  BusyMarkDialogButton(
-                    label: context.l10n.cancel,
-                    onPressed: () => Navigator.pop(context, false),
-                  ),
-                  BusyMarkDialogButton(
-                    label: context.l10n.audioAllowForDocument,
-                    onPressed: () => Navigator.pop(context, true),
-                    suggested: true,
-                  ),
-                ],
-                children: [
-                  SelectableText(uri.origin, textDirection: TextDirection.ltr),
-                ],
-              ),
-            );
-            if (_version != version) break;
-            if (allowed != true) continue;
-            approvedOrigins.add(uri.origin);
-          }
+        if (uri != null) {
+          final allowed = await _allowRemote(
+            context,
+            uri,
+            () => _version == version && context.mounted,
+          );
+          if (_version != version) break;
+          if (!allowed) continue;
           final pending = _remote(uri, version);
           _downloading = pending;
           try {
@@ -482,7 +679,10 @@ class _DocumentAudioScopeState extends State<DocumentAudioScope> {
         final stream = remote?.stream;
         if (stream == null &&
             (target == null ||
-                await AudioAssetFormat.inspect(target) == null)) {
+                (media == null && remote == null
+                        ? await AudioAssetFormat.inspectReference(target)
+                        : await AudioAssetFormat.inspect(target)) ==
+                    null)) {
           continue;
         }
         if (_version != version) break;
@@ -570,13 +770,16 @@ class BusyMarkDocumentAudioView extends StatelessWidget {
     final scope = DocumentAudioScope._of(context);
     final localized = context.l10n;
     final name = audio.accessibleName ?? localized.audio;
-    final edit = editable ? scope?.widget.editAudio : null;
-    Widget properties() => _audioControl(
-      label: localized.audioProperties,
-      onPressed: edit == null ? null : () => edit(audio),
-      icon: BusyMarkGlyphs.audioFile,
-    );
-    if (!audio.controls || scope == null) return properties();
+    final showOptions =
+        editable &&
+        scope != null &&
+        !DocumentReadOnlyScope.of(context) &&
+        (scope.widget.editAudio != null || scope.widget.removeAudio != null);
+    if (!audio.controls || scope == null) {
+      return showOptions
+          ? scope._options(context, audio)
+          : const SizedBox.shrink();
+    }
     final owner = (
       scope,
       scope.widget.document?.opening,
@@ -606,7 +809,7 @@ class BusyMarkDocumentAudioView extends StatelessWidget {
             start: () => scope.start(context, owner, audio, status),
             cancelOpening: () => scope.cancel(owner, status),
           ),
-          if (edit != null) properties(),
+          if (showOptions) scope._options(context, audio),
         ],
       ),
     );

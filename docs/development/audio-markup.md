@@ -21,9 +21,13 @@ without being published as executable HTML.
 
 Local insertion and clipboard file paste emit document-relative references to
 existing files. The renderer resolves them within the canonical workspace root
-or against an exact external file selected for the open document. Save As and
+or against an exact external file selected for the document. Private stored
+permissions bind the canonical document path and recording path to the
+recording's filesystem identity. Each use revalidates that identity. Save As and
 workspace moves rebase source and anchor destinations using the authored
-spans. Local clipboard transfers reuse trusted paths. A byte-only transfer
+spans. A first-save clipboard operation retains its captured media and selection
+until the same editing session has a destination path. Local clipboard transfers
+reuse trusted paths. A byte-only transfer
 requires a native save destination. Nextcloud uses the existing attachment
 transaction and resolves provider references through the note context.
 
@@ -37,9 +41,12 @@ under the application's normal filesystem permissions and strict Snap policy.
 The shared native Open and Save window uses the parent monitor's work area.
 It also accounts for window-manager decorations outside the GTK client size.
 WAV output uses the standard localized Save action and retains its descriptive
-window title. [GDK monitor work area](https://docs.gtk.org/gdk3/method.Monitor.get_workarea.html) · [GTK window geometry hints](https://docs.gtk.org/gtk3/method.Window.set_geometry_hints.html)
+window title. The chooser binds its active slot to the original owner, retires
+it before returning a reply, and completes a pending method call once across
+response and destroy callbacks. [GDK monitor work area](https://docs.gtk.org/gdk3/method.Monitor.get_workarea.html) · [GTK window geometry hints](https://docs.gtk.org/gtk3/method.Window.set_geometry_hints.html)
 
-The managed audio limit is 100 MiB. HTML export uses its existing 16 MiB
+The managed audio limit is 100 MiB. Validation of an existing local reference
+needs only a regular file and a recognized container header. HTML export uses its existing 16 MiB
 per-asset limit, 128 MiB total asset limit and total HTML byte bound. Export
 validation counts encoded data URI bytes at the publication boundary.
 Container detection selects extensions and MIME values for packaged audio.

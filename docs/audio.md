@@ -2,20 +2,21 @@
 
 Choose **Insert audio** beside **Image** and **Inline image** in the Editor
 toolbar of an editable Markdown document. The command is also available in the
-command palette, editing context menus, and keyboard shortcut settings. Choose
+command palette and keyboard shortcut settings. Choose
 an existing audio file or enter an HTTPS URL.
 
 For a local document, BusyMark adds a relative reference to the selected file
 at its existing location. Source and Editor also accept recordings from the
 clipboard and through drag and drop. BusyMark opens the regular document save
-dialog when an untitled document needs a location for the reference. When the
-clipboard contains recording bytes alone, choose a filename and destination
-before BusyMark inserts the reference.
+dialog when an untitled document needs a location for the reference. A
+structured paste resumes at the original selection after you save the
+document. When the clipboard contains recording bytes alone, choose a filename
+and destination before BusyMark inserts the reference.
 
 Nextcloud Notes attaches a selected local recording to the note. Remote HTTPS
 URLs remain external references. Cached attachments play offline in BusyMark.
 
-## Markup and properties
+## Markup and options
 
 New recordings use standard HTML with controls and no preload.
 
@@ -41,17 +42,17 @@ are enabled by their presence. Remove `controls`, `loop`, or `muted` to switch
 that property off. For example, writing `controls="false"` still enables
 controls. Preview omits controls if the element does not declare them.
 
-Use **Audio properties** in Editor to change the source markup, order of
+Use **Options → Edit HTML** in Editor to change the source markup, order of
 alternatives, MIME hints, accessible label, or authored settings. The same
 markup is available directly in Source. Inline audio has one selection position
 in Editor, so adjacent text and table cells remain editable. Copying audio
 between local documents keeps the recordings in place and rebases source,
 download and transcript links. BusyMark fetches uncached Notes attachments
 through the original note's account before copying. A missing attachment
-prevents Normal Paste from inserting a broken audio element. On local files,
-the properties dialog can open the recording in the desktop's default
-application or show its folder. Removing an element leaves the recording
-available for other references and document history.
+prevents Normal Paste from inserting a broken audio element. Use **Open Audio
+Externally** to open the recording in the system handler. **Show in Folder** is
+available for local recordings. **Remove Audio** is an undoable document edit
+that leaves the recording available for other references and document history.
 
 ## Playback
 
@@ -76,9 +77,10 @@ Starting a different recording or narration transfers the in-app transport.
 
 The document or workspace folder is the default boundary for local audio.
 Selecting a file outside that boundary authorizes that exact recording for
-the open document. When you reopen the document, choose the same recording
-to grant access again. A symbolic link cannot extend that authorization to
-another file.
+the document. BusyMark remembers the permission in its private storage and
+checks the canonical recording and file identity when you open it again. A
+different document or a replacement recording needs its own approval. Local
+references can point to recordings larger than the managed attachment limit.
 
 File types recognized for audio include MP3, WAV, Ogg, FLAC, AAC, M4A and WebM.
 Playback depends on the codec inside the container. A corrupt file or

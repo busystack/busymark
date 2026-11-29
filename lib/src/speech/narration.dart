@@ -4,6 +4,7 @@ import 'package:html/parser.dart' as html;
 import '../core/source_span.dart';
 import '../markdown/busymark_document.dart';
 import '../markdown/markdown_source_map.dart';
+import '../markdown/markdown_source_structure.dart';
 import 'speech_provider.dart';
 
 enum NarrationScope { selection, block, section, document }
@@ -662,6 +663,18 @@ class _NarrationRun {
     final span = block.sourceSpan!;
     if (document.isXmlTopic || block.kind == BusyBlockKind.codeBlock) {
       omissions.add(NarrationOmission.unmappedSelection);
+      return;
+    }
+    if (block.kind == BusyBlockKind.table) {
+      final cells = block.attributes['sourceFormat'] == 'html'
+          ? const <BusyMarkMarkdownTableCellRegion>[]
+          : busyMarkMarkdownTableCellRegions(source: source, table: block);
+      for (final cell in cells) {
+        if (cell.span.startOffset < end && cell.span.endOffset > start) {
+          partial(cell.cell.copyWith(sourceSpan: cell.span), start, end);
+        }
+      }
+      if (cells.isEmpty) omissions.add(NarrationOmission.unmappedSelection);
       return;
     }
     final fragment = source.substring(span.startOffset, span.endOffset);

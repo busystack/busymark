@@ -21,7 +21,7 @@ struct BusyMarkAudioPlayerHost {
 
 namespace {
 
-constexpr guint64 kMaximumAudioBytes = 100 * 1024 * 1024;
+constexpr guint64 kMaximumStreamBytes = 100 * 1024 * 1024;
 constexpr gsize kStreamChunkBytes = 64 * 1024;
 constexpr guint64 kStreamQueueBytes = 512 * 1024;
 
@@ -154,7 +154,7 @@ void feed_stream(BusyMarkAudioPlayerHost* host, FlMethodCall* call,
   gint result = -1;
   if (host->streamed && host->playing && !host->ended &&
       (finish || (size > 0 && size <= kStreamChunkBytes &&
-                  host->streamed_bytes + size <= kMaximumAudioBytes))) {
+                  host->streamed_bytes + size <= kMaximumStreamBytes))) {
     GstElement* source = nullptr;
     g_object_get(host->player, "source", &source, nullptr);
     result = 0;
@@ -201,8 +201,7 @@ void on_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     if (id <= 0 || (!streamed &&
         (path == nullptr || !g_path_is_absolute(path) ||
          lstat(path, &stat_buffer) != 0 || !S_ISREG(stat_buffer.st_mode) ||
-         stat_buffer.st_size <= 0 ||
-         static_cast<guint64>(stat_buffer.st_size) > kMaximumAudioBytes))) {
+         stat_buffer.st_size <= 0))) {
       reply(call, false);
       return;
     }

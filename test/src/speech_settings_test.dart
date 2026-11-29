@@ -61,6 +61,12 @@ void main() {
       await program.writeAsString(r'''#!/bin/sh
 set -eu
 cd -- "$(dirname -- "$0")"
+if [ "$1" = --voices ]; then
+  printf 'Pty Language Age/Gender VoiceName File
+ 5 en --/M English en
+'
+  exit 0
+fi
 [ "$3" = -v ] && [ "$4" = en ]
 cat > input
 cat sample.wav
@@ -93,10 +99,14 @@ cat sample.wav
       await tester.pump();
     }
     expect(_actionHasFocus(l10n.speechSample), isTrue);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await tester.runAsync(() => tester.sendKeyEvent(LogicalKeyboardKey.enter));
+    await _waitFor(tester, () {
+      final action = _dialogAction(l10n.speechSample);
+      return action.evaluate().isNotEmpty &&
+          tester.widget<BusyMarkDialogButton>(action).onPressed != null;
+    });
     expect(find.byType(BusyMarkDialogShell), findsOneWidget);
-    expect(providerCalls, isEmpty);
+    expect(providerCalls, hasLength(1)); // Availability, through --voices.
     expect(capture.existsSync(), isFalse);
 
     await tester.runAsync(() => tester.tap(_dialogAction(l10n.speechSample)));
@@ -104,9 +114,10 @@ cat sample.wav
       tester,
       () => find.text(l10n.speechGenerated).evaluate().isNotEmpty,
     );
-    expect(providerCalls.single.backend, SpeechBackend.espeak);
-    expect(providerCalls.single.voice, isEmpty);
-    expect(providerCalls.single.language, isEmpty);
+    expect(providerCalls, hasLength(2));
+    expect(providerCalls.last.backend, SpeechBackend.espeak);
+    expect(providerCalls.last.voice, isEmpty);
+    expect(providerCalls.last.language, isEmpty);
     expect(capture.readAsStringSync().trim(), l10n.speechSampleText);
     expect(store.settings, isEmpty);
 
@@ -262,26 +273,29 @@ cat sample.wav
         final l10n = context.l10n;
         expect(Theme.of(context).brightness, brightness);
         expect(Directionality.of(context), direction);
-        expect(find.byType(BusyMarkGroupedList), findsNWidgets(5));
+        expect(find.byType(BusyMarkGroupedList), findsNWidgets(6));
         expect(
           tester
               .widgetList<BusyMarkGroupedList>(find.byType(BusyMarkGroupedList))
               .every((group) => group.filled),
           isTrue,
         );
-        final provider = _combo<SpeechBackend>(l10n.speechProvider);
+        final provider = _combo<SpeechBackend>(l10n.aiConfigureProvider);
         expect(provider, findsOneWidget);
         final semantics = tester.ensureSemantics();
         try {
           await tester.pump();
-          final providerSemantics = find.bySemanticsLabel(l10n.speechProvider);
+          await tester.ensureVisible(provider);
+          final providerSemantics = find.bySemanticsLabel(
+            RegExp(RegExp.escape(l10n.aiConfigureProvider)),
+          );
           expect(providerSemantics, findsOneWidget);
           expect(tester.getSemantics(providerSemantics).value, 'Piper');
         } finally {
           semantics.dispose();
         }
         expect(_combo<NarrationLinks>(l10n.speechLinks), findsOneWidget);
-        expect(_entry(l10n.speechLanguage), findsOneWidget);
+        expect(_entry(l10n.speechLanguage), findsNothing);
         expect(_entry(l10n.speechFilename), findsOneWidget);
         expect(find.byType(BusyMarkSwitchRow), findsNWidgets(7));
         expect(_action(l10n.speechPiperImport), findsOneWidget);
@@ -358,19 +372,23 @@ cat sample.wav
   );
 
   testWidgets(
-    'cloud credentials retain secure storage and native status surfaces',
+    'cloud credentials support Add, Replace and Remove in secure storage',
     (tester) async {
       const channel = MethodChannel('com.busymark.app/secure_credentials');
       final messenger = tester.binding.defaultBinaryMessenger;
       final methods = <String>[];
+      final namespaces = <String>{};
+      String? stored;
       messenger.setMockMethodCallHandler(channel, (call) async {
         methods.add(call.method);
-        expect(
-          call.arguments['key'],
-          'busymark.speech.provider-key.elevenlabs',
-        );
-        if (call.method == 'write') {
-          expect(call.arguments['value'], 'speech-test-placeholder');
+        namespaces.add(call.arguments['key'] as String);
+        switch (call.method) {
+          case 'read':
+            return stored;
+          case 'write':
+            stored = call.arguments['value'] as String;
+          case 'delete':
+            stored = null;
         }
         return null;
       });
@@ -388,69 +406,99 @@ cat sample.wav
         ),
       );
       final l10n = _localizations(tester);
-      final key = _entry(l10n.speechKey);
+      final key = _entry(l10n.aiApiKey);
       final entry = tester.widget<BusyMarkGroupedTextEntry>(key);
       expect(entry.obscureText, isTrue);
       expect(entry.autocorrect, isFalse);
       expect(entry.enableSuggestions, isFalse);
       expect(find.text(l10n.speechCloudConsent), findsOneWidget);
-      expect(methods, isEmpty);
+      expect(methods, ['read']);
+      expect(_action(l10n.apiKeyNotConfigured), findsOneWidget);
+      expect(_action(l10n.aiReplaceApiKey), findsNothing);
+      expect(_action(l10n.aiRemoveApiKey), findsNothing);
+      expect(
+        tester.widget<BusyMarkActionRow>(_action(l10n.aiSaveApiKey)).onTap,
+        isNull,
+      );
 
       await tester.ensureVisible(key);
       await tester.enterText(key, 'speech-test-placeholder');
-      final storeKey = _action(l10n.speechStoreKey);
-      await tester.ensureVisible(storeKey);
+      final addKey = _action(l10n.aiSaveApiKey);
+      await tester.ensureVisible(addKey);
       final semantics = tester.ensureSemantics();
       try {
         await tester.pump();
-        final storeButton = find.bySemanticsLabel(l10n.speechStoreKey);
+        final storeButton = find.bySemanticsLabel(l10n.aiSaveApiKey);
         expect(storeButton, findsOneWidget);
         final data = tester.getSemantics(storeButton).getSemanticsData();
         expect(data.flagsCollection.isButton, isTrue);
         expect(data.hasAction(ui.SemanticsAction.tap), isTrue);
-        tester.semantics.tap(find.semantics.byLabel(l10n.speechStoreKey));
+        tester.semantics.tap(find.semantics.byLabel(l10n.aiSaveApiKey));
       } finally {
         semantics.dispose();
       }
       await tester.pumpAndSettle();
-      final status = find.byType(BusyMarkStatusBox);
-      expect(
-        tester.widget<BusyMarkStatusBox>(status).message,
-        l10n.speechKeyStored,
+      expect(stored != null, isTrue, reason: 'Vault calls: $methods');
+      await _waitFor(
+        tester,
+        () => _action(l10n.apiKeyConfigured).evaluate().isNotEmpty,
       );
-      expect(
-        tester.widget<BusyMarkStatusBox>(status).kind,
-        BusyMarkStatusKind.success,
+      expect(find.text(l10n.aiCredentialSaved), findsOneWidget);
+      expect(entry.controller!.text, isEmpty);
+      expect(stored, 'speech-test-placeholder');
+      expect(addKey, findsNothing);
+
+      await tester.ensureVisible(key);
+      await tester.enterText(key, 'replacement-placeholder');
+      await tester.pump();
+      final replace = _action(l10n.aiReplaceApiKey);
+      await tester.ensureVisible(replace);
+      await tester.tap(replace);
+      await tester.pumpAndSettle();
+      await _waitFor(
+        tester,
+        () =>
+            stored == 'replacement-placeholder' &&
+            _action(l10n.apiKeyConfigured).evaluate().isNotEmpty,
       );
       expect(entry.controller!.text, isEmpty);
 
-      final deleteKey = _action(l10n.speechDeleteKey);
-      expect(tester.widget<BusyMarkActionRow>(deleteKey).destructive, isTrue);
-      await tester.ensureVisible(deleteKey);
-      await tester.tap(deleteKey);
+      final remove = _action(l10n.aiRemoveApiKey);
+      expect(tester.widget<BusyMarkActionRow>(remove).destructive, isTrue);
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
       await tester.pumpAndSettle();
-      expect(methods, ['write', 'delete']);
-      expect(
-        tester.widget<BusyMarkStatusBox>(status).message,
-        l10n.speechKeyDeleted,
+      expect(methods.where((method) => method != 'read'), [
+        'write',
+        'write',
+        'delete',
+      ]);
+      expect(namespaces, {'busymark.speech.provider-key.elevenlabs'});
+      expect(find.text(l10n.aiCredentialRemoved), findsOneWidget);
+      expect(stored, isNull);
+      await _waitFor(
+        tester,
+        () => _action(l10n.apiKeyNotConfigured).evaluate().isNotEmpty,
       );
-      expect(
-        jsonEncode(store.settings),
-        isNot(contains('speech-test-placeholder')),
-      );
+      expect(remove, findsNothing);
+      expect(jsonEncode(store.settings), isNot(contains('placeholder')));
     },
   );
 
   testWidgets(
-    'Russian credential settings localize invalid input and vault errors',
+    'Russian credential settings distinguish blocked input and vault errors',
     (tester) async {
       const channel = MethodChannel('com.busymark.app/secure_credentials');
       final messenger = tester.binding.defaultBinaryMessenger;
+      var access = true;
       var writes = 0;
       messenger.setMockMethodCallHandler(channel, (call) async {
-        expect(call.method, 'write');
-        writes++;
-        throw PlatformException(code: 'unavailable');
+        if (call.method == 'write') {
+          writes++;
+          access = false;
+        }
+        if (!access) throw PlatformException(code: 'unavailable');
+        return null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await _mount(
@@ -462,31 +510,165 @@ cat sample.wav
         locale: const Locale('ru'),
       );
       final l10n = _localizations(tester);
-      final storeKey = _action(l10n.speechStoreKey);
-      await tester.ensureVisible(storeKey);
-      await tester.tap(storeKey);
+      final addKey = _action(l10n.aiSaveApiKey);
+      expect(tester.widget<BusyMarkActionRow>(addKey).onTap, isNull);
+
+      final key = _entry(l10n.aiApiKey);
+      await tester.ensureVisible(key);
+      await tester.enterText(key, 'invalid key');
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<BusyMarkStatusBox>(find.byType(BusyMarkStatusBox))
-            .message,
-        l10n.speechCredentialKeyInvalid,
-      );
+      expect(tester.widget<BusyMarkActionRow>(addKey).onTap, isNull);
       expect(writes, 0);
 
-      final key = _entry(l10n.speechKey);
-      await tester.ensureVisible(key);
       await tester.enterText(key, 'synthetic-speech-key');
-      await tester.ensureVisible(storeKey);
-      await tester.tap(storeKey);
+      await tester.pump();
+      await tester.ensureVisible(addKey);
+      expect(tester.widget<BusyMarkActionRow>(addKey).onTap, isNotNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(writes, 1);
+      await _waitFor(
+        tester,
+        () => find.text(l10n.apiKeySaveFailed).evaluate().isNotEmpty,
+      );
+      await _waitFor(
+        tester,
+        () => _action(l10n.apiKeyUnavailable).evaluate().isNotEmpty,
+      );
+      expect(addKey, findsNothing);
+      expect(_action(l10n.aiReplaceApiKey), findsNothing);
+      expect(_action(l10n.aiRemoveApiKey), findsNothing);
+      expect(writes, 1);
+    },
+  );
+
+  testWidgets(
+    'Gemini Settings retains independent defaults and partial discovery',
+    (tester) async {
+      const vault = MethodChannel('com.busymark.app/secure_credentials');
+      messenger.setMockMethodCallHandler(vault, (call) async {
+        expect(call.method, 'read');
+        expect(call.arguments['key'], 'busymark.ai.provider-key.gemini');
+        return 'fixture-gemini-key';
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(vault, null));
+      final store = _MemoryStore({
+        'speech': {
+          'backend': 'espeak',
+          'providers': {
+            'espeak': {'language': 'fr', 'speed': 1.25},
+            'gemini': {'voice': 'Kore'},
+          },
+        },
+      });
+      var voiceFails = true;
+      final visited = <String>[];
+      SpeechService service() => SpeechService(
+        client: () => MockClient((request) async {
+          expect(request.headers['x-goog-api-key'], 'fixture-gemini-key');
+          expect(request.method, 'GET');
+          visited.add(request.url.path);
+          if (request.url.path == '/v1beta/models') {
+            return http.Response(
+              '{"models":[{"name":"models/gemini-3.8-flash-tts"}]}',
+              200,
+            );
+          }
+          expect(request.url.path, '/v1beta/voices');
+          return voiceFails
+              ? http.Response('{}', 503)
+              : http.Response(
+                  '{"voices":[{"id":"Kore"},{"id":"Puck","display_name":"Puck"}]}',
+                  200,
+                );
+        }),
+      );
+      await _mount(tester, store, SpeechSettings(createService: service));
+      final l10n = _localizations(tester);
+      final configuredProvider = _combo<SpeechBackend>(
+        l10n.aiConfigureProvider,
+      );
+      final defaultProvider = _combo<SpeechBackend>(l10n.aiDefaultProvider);
+
+      await tester.tap(configuredProvider);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gemini').last);
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<BusyMarkStatusBox>(find.byType(BusyMarkStatusBox))
-            .message,
-        l10n.speechCredentialStoreUnavailable,
+            .widget<BusyMarkComboRow<SpeechBackend>>(configuredProvider)
+            .selected,
+        SpeechBackend.gemini,
       );
-      expect(writes, 1);
+      expect(
+        tester
+            .widget<BusyMarkComboRow<SpeechBackend>>(defaultProvider)
+            .selected,
+        SpeechBackend.espeak,
+      );
+      expect(_action(l10n.apiKeyConfigured), findsOneWidget);
+      expect(find.text(l10n.apiKeyShared), findsOneWidget);
+      expect(visited, isEmpty);
+
+      final discover = _action(l10n.speechRefresh);
+      await tester.ensureVisible(discover);
+      await tester.runAsync(() => tester.tap(discover));
+      final voiceError = l10n.speechVoiceDiscoveryIssue(
+        '${l10n.speechDiscoveryUnavailable} (HTTP 503)',
+      );
+      await _waitFor(tester, () => find.text(voiceError).evaluate().isNotEmpty);
+      expect(visited, unorderedEquals(['/v1beta/models', '/v1beta/voices']));
+      expect(find.text(l10n.speechDiscoveryComplete), findsNothing);
+      final model = _combo<String>(l10n.speechModel);
+      expect(tester.widget<BusyMarkComboRow<String>>(model).values, [
+        '',
+        'gemini-3.8-flash-tts',
+      ]);
+      expect(_combo<String>(l10n.speechVoice), findsNothing);
+
+      voiceFails = false;
+      await tester.ensureVisible(discover);
+      await tester.runAsync(() => tester.tap(discover));
+      await _waitFor(
+        tester,
+        () => find.text(l10n.speechDiscoveryComplete).evaluate().isNotEmpty,
+      );
+      expect(find.text(voiceError), findsNothing);
+
+      final voice = _combo<String>(l10n.speechVoice);
+      expect(tester.widget<BusyMarkComboRow<String>>(voice).selected, 'Kore');
+      await tester.ensureVisible(voice);
+      await tester.tap(voice);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Puck').last);
+      await tester.pumpAndSettle();
+      var preferences = AppSettings.fromJson(store.settings).speech;
+      expect(preferences.backend, SpeechBackend.espeak);
+      expect(preferences.optionsFor(SpeechBackend.espeak).language, 'fr');
+      expect(preferences.optionsFor(SpeechBackend.gemini).voice, 'Puck');
+
+      await tester.ensureVisible(defaultProvider);
+      await tester.tap(defaultProvider);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('eSpeak NG').last);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<BusyMarkComboRow<SpeechBackend>>(configuredProvider)
+            .selected,
+        SpeechBackend.gemini,
+      );
+      await tester.ensureVisible(defaultProvider);
+      await tester.tap(defaultProvider);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gemini').last);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await _mount(tester, store, SpeechSettings(createService: service));
+      preferences = AppSettings.fromJson(store.settings).speech;
+      expect(preferences.backend, SpeechBackend.gemini);
+      expect(preferences.options.voice, 'Puck');
+      expect(preferences.optionsFor(SpeechBackend.espeak).speed, 1.25);
     },
   );
 
@@ -501,7 +683,7 @@ cat sample.wav
       );
       final l10n = _localizations(tester);
       final discover = _action(l10n.speechRefresh);
-      final provider = _combo<SpeechBackend>(l10n.speechProvider);
+      final provider = _combo<SpeechBackend>(l10n.aiConfigureProvider);
       final cancel = _action(l10n.cancel);
       final progress = find.byType(BusyMarkProgressIndicator);
       expect(discovery.calls, 0);
@@ -567,6 +749,12 @@ cat sample.wav
           },
         },
       });
+      const vault = MethodChannel('com.busymark.app/secure_credentials');
+      messenger.setMockMethodCallHandler(vault, (call) async {
+        expect(call.method, 'read');
+        return 'catalog-fixture-account';
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(vault, null));
       SpeechService createService() {
         final service = SpeechService(
           usageLedger: ledger,
@@ -628,17 +816,16 @@ cat sample.wav
             Consumer(
               builder: (context, ref, _) => BusyMarkPushButton.standard(
                 onPressed: () {
-                  final options = ref
+                  final preferences = ref
                       .read(appSettingsControllerProvider)
-                      .speech
-                      .options;
+                      .speech;
                   final service = createService();
                   unawaited(
                     showSpeechNarrationDialog(
                       context,
-                      options: options,
+                      preferences: preferences,
                       service: service,
-                      planForScope: (_) => NarrationPlan(
+                      planForScope: (_, _) => NarrationPlan(
                         documentId: 'fixture',
                         providerId: 'filesystem',
                         revision: 1,

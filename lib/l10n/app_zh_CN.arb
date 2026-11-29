@@ -4572,8 +4572,8 @@
     "description": "Selected-text context-menu action that opens AI refinement."
   },
   "aiInstruction": "指令",
-  "aiChangeTarget": "可更改内容",
-  "aiSharedContext": "与 AI 共享的上下文",
+  "aiChangeTarget": "要修改的内容",
+  "aiSharedContext": "共享的上下文",
   "aiTargetSelection": "选中的内容",
   "aiTargetInsertAfterBlock": "插入到当前块之后",
   "aiTargetCurrentBlock": "当前块",
@@ -4660,10 +4660,6 @@
   "@aiApiKey": {
     "description": "Label for a cloud AI provider API key."
   },
-  "aiApiKeyStoredHint": "密钥已存储在系统凭据存储中",
-  "@aiApiKeyStoredHint": {
-    "description": "Hint when a cloud API key is already stored."
-  },
   "aiApiKeyEnterHint": "输入提供商 API 密钥",
   "@aiApiKeyEnterHint": {
     "description": "Hint for entering a cloud provider API key."
@@ -4672,11 +4668,11 @@
   "@aiReplaceApiKey": {
     "description": "Action that replaces a stored cloud provider key."
   },
-  "aiSaveApiKey": "安全保存 API 密钥",
+  "aiSaveApiKey": "添加 API 密钥",
   "@aiSaveApiKey": {
     "description": "Action that saves a cloud provider key to the system credential store."
   },
-  "aiRemoveApiKey": "移除已保存的 API 密钥",
+  "aiRemoveApiKey": "移除 API 密钥",
   "@aiRemoveApiKey": {
     "description": "Action that removes a cloud provider key from the system credential store."
   },
@@ -6163,7 +6159,6 @@
   "audioFile": "选择音频文件",
   "audioUrl": "HTTPS 音频网址",
   "audioStaleTarget": "原文档已更改，未插入音频。",
-  "audioProperties": "音频属性",
   "audioMarkup": "HTML 音频标记",
   "speech": "语音",
   "readAloud": "朗读",
@@ -6175,11 +6170,6 @@
   "speechSpeed": "合成速度",
   "speechPitch": "音高",
   "speechRefresh": "查找语音引擎和声音",
-  "speechKey": "服务商 API 密钥",
-  "speechStoreKey": "保存密钥",
-  "speechDeleteKey": "删除密钥",
-  "speechKeyStored": "密钥已存入安全存储。",
-  "speechKeyDeleted": "密钥已从安全存储中移除。",
   "speechCredentialStoreUnavailable": "BusyMark 无法访问安全凭据服务。",
   "speechCredentialKeyInvalid": "请输入有效的语音合成 API 密钥。",
   "speechCredentialKeyRequired": "请求语音合成之前，请在语音设置中保存有效的服务商 API 密钥。",
@@ -6190,7 +6180,7 @@
   "speechDocument": "整个文档",
   "speechOmissions": "已省略的内容",
   "speechNoText": "此范围内没有可朗读的文本。",
-  "speechCloudConsent": "要使用所选云服务生成音频吗？界面显示的文本将发送给该服务商。即使取消请求，也可能产生费用。",
+  "speechCloudConsent": "界面显示的文本将发送给所选云服务提供商。即使取消请求，也可能产生费用。",
   "speechSample": "生成语音样本",
   "speechSampleText": "这是一段 BusyMark 语音样本。朗读速度和声音取自当前语音设置。",
   "speechUnavailable": "所选语音引擎不可用。",
@@ -6250,5 +6240,33 @@
   "speechReportedUsage": "服务商报告的用量",
   "speechInputCharacters": "{count} 个输入字符",
   "speechInputTokens": "{count} 个输入词元",
-  "speechOutputTokens": "{count} 个输出词元"
+  "speechOutputTokens": "{count} 个输出词元",
+  "audioOptions": "选项",
+  "apiKeyChecking": "正在检查 API 密钥…",
+  "apiKeyNotConfigured": "未配置 API 密钥",
+  "apiKeyConfigured": "已配置 API 密钥",
+  "apiKeyUnavailable": "无法访问已保存的 API 密钥",
+  "apiKeyShared": "AI 和语音服务使用同一个 API 密钥。",
+  "apiKeySaveFailed": "BusyMark 无法安全地保存 API 密钥。",
+  "apiKeyRemoveFailed": "BusyMark 无法移除已保存的 API 密钥。",
+  "aiOpenSettings": "打开 AI 设置",
+  "aiSharedContentPreview": "要修改并与 AI 共享的内容",
+  "aiInstructionTooLong": "指令最多可包含 {max} 个字符。",
+  "speechNarrationPreview": "朗读文本预览",
+  "speechProviderNotConfigured": "尚未配置此语音服务提供商。",
+  "openSpeechSettings": "打开语音设置",
+  "speechModelDiscoveryIssue": "无法查找模型：{reason}",
+  "speechVoiceDiscoveryIssue": "无法查找语音：{reason}",
+  "speechDiscoveryNoModels": "未找到兼容的语音合成模型。",
+  "speechDiscoveryNoVoices": "没有可用的语音。",
+  "speechDiscoveryInvalidResponse": "服务提供商返回了无效的查询响应。",
+  "speechDiscoveryPagination": "服务提供商返回了无效的分页信息。",
+  "speechDiscoveryTimeout": "查询超时。",
+  "speechDiscoveryCredentialRejected": "服务提供商拒绝了 API 密钥。",
+  "speechDiscoveryRateLimit": "已达到服务提供商的请求限制或用量配额。",
+  "speechDiscoveryUnavailable": "服务提供商当前不可用。",
+  "speechDiscoveryResponseTooLarge": "查询响应超出了大小限制。",
+  "speechProviderChecking": "正在检查语音服务提供商…",
+  "speechProviderUnverified": "尚未验证此服务提供商。",
+  "speechDiscoveryComplete": "已查明可用的语音合成功能。"
 }

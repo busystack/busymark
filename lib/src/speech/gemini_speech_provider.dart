@@ -17,6 +17,7 @@ class GeminiSpeechProvider implements SpeechProvider, SpeechSession {
     required this.key,
     required this.options,
     this.streaming = false,
+    this.discoveryTimeout = const Duration(seconds: 25),
   }) : _http = SpeechHttp(client, 'Gemini');
 
   static const origin = 'generativelanguage.googleapis.com';
@@ -25,6 +26,12 @@ class GeminiSpeechProvider implements SpeechProvider, SpeechSession {
     SpeechChoice('gemini-3.8-flash-tts', 'Gemini 3.8 Flash TTS'),
   ];
   static const defaultVoice = 'Kore';
+
+  static String effectiveModel(String model) =>
+      model.isEmpty ? models.first.id : model;
+
+  static bool supportsModel(String model) =>
+      models.any((choice) => choice.id == effectiveModel(model));
   // Application bound for one request, independently of the model context.
   @override
   int get maximumInputBytes => 2048;
@@ -33,95 +40,112 @@ class GeminiSpeechProvider implements SpeechProvider, SpeechSession {
   final SpeechOptions options;
   final String key;
   final bool streaming;
+  final Duration discoveryTimeout;
 
   Map<String, String> get _headers => {'x-goog-api-key': key};
-  String get _model => options.model.isEmpty ? models.first.id : options.model;
+  String get _model => effectiveModel(options.model);
 
   @override
   Future<SpeechCatalog> discover(AiCancellationToken cancellationToken) async {
-    final deadline = AiDeadline(const Duration(seconds: 25));
+    final [available, voices] = await Future.wait([
+      discoverSpeechChoices(() => _models(cancellationToken)),
+      discoverSpeechChoices(() => _voices(cancellationToken)),
+    ]);
+    cancellationToken.throwIfCancelled();
+    return SpeechCatalog(
+      models: available.choices,
+      voices: voices.choices,
+      modelIssue: available.issue,
+      voiceIssue: voices.issue,
+    );
+  }
+
+  Future<List<SpeechChoice>> _models(AiCancellationToken token) async {
+    final names = <String>{};
+    await for (final model in _discoveryPages(
+      '/v1beta/models',
+      listField: 'models',
+      tokenField: 'nextPageToken',
+      requestToken: 'pageToken',
+      query: const {'pageSize': '100'},
+      token: token,
+    )) {
+      final name = textValue(model['name']);
+      if (name == null || !name.startsWith('models/')) invalidSpeechResponse();
+      names.add(name);
+    }
+    return List.unmodifiable(
+      models.where((model) => names.contains('models/${model.id}')),
+    );
+  }
+
+  Future<List<SpeechChoice>> _voices(AiCancellationToken token) async {
     final available = <String, SpeechChoice>{};
-    final seenModelPages = <String>{};
-    String? modelPage;
-    do {
-      final response = await _http.request(
-        Uri.https(origin, '/v1beta/models', {
-          'pageSize': '100',
-          if (modelPage != null) 'pageToken': modelPage,
-        }),
-        _headers,
-        cancellationToken,
-        deadline,
-      );
-      final data = objectMap(
-        await _http.json(response, cancellationToken, deadline),
-      );
-      for (final entry in objectList(data['models']).map(objectMap)) {
-        final name = textValue(entry['name']);
-        if (name == null) continue;
-        final id = name.split('/').last;
-        final known = models.where((model) => model.id == id).firstOrNull;
-        if (known != null) available[id] = known;
-      }
-      modelPage = textValue(data['nextPageToken']);
-      if (modelPage != null &&
-          (!seenModelPages.add(modelPage) || seenModelPages.length > 20)) {
-        invalidSpeechResponse();
-      }
-    } while (modelPage != null);
-    if (available.isEmpty) {
-      return const SpeechCatalog(
-        unavailableReason:
-            'This Gemini credential has no supported speech models.',
+    await for (final voice in _discoveryPages(
+      '/v1beta/voices',
+      listField: 'voices',
+      tokenField: 'next_page_token',
+      requestToken: 'page_token',
+      query: const {'type': 'prebuilt', 'page_size': '1000'},
+      token: token,
+    )) {
+      final id = textValue(voice['id']);
+      if (id == null || id.length > 200) invalidSpeechResponse();
+      available.putIfAbsent(
+        id,
+        () => SpeechChoice(
+          id,
+          textValue(voice['display_name']) ?? id,
+          language: textValue(voice['language_code']),
+        ),
       );
     }
-    final voices = <String, SpeechChoice>{};
+    return List.unmodifiable(available.values);
+  }
+
+  Stream<Map<String, Object?>> _discoveryPages(
+    String path, {
+    required String listField,
+    required String tokenField,
+    required String requestToken,
+    required Map<String, String> query,
+    required AiCancellationToken token,
+  }) async* {
+    final deadline = AiDeadline(discoveryTimeout);
     final visited = <String>{};
     String? page;
     do {
-      final response = await _http.request(
-        Uri.https(origin, '/v1beta/voices', {
-          'type': 'prebuilt',
-          'page_size': '50',
-          if (page != null) 'page_token': page,
+      final data = await _http.discoveryJson(
+        Uri.https(origin, path, {
+          ...query,
+          if (page != null) requestToken: page,
         }),
         _headers,
-        cancellationToken,
+        token,
         deadline,
       );
-      final data = objectMap(
-        await _http.json(response, cancellationToken, deadline),
-      );
-      for (final entry in objectList(data['voices'])) {
-        final voice = objectMap(entry);
-        final resource = textValue(voice['id'] ?? voice['name']);
-        if (resource == null) continue;
-        final id = resource.split('/').last;
-        if (id.isEmpty) continue;
-        voices[id] = SpeechChoice(
-          id,
-          textValue(voice['display_name'] ?? voice['displayName']) ?? id,
-          language: textValue(voice['language_code']),
-        );
+      if (data is! Map<String, Object?>) invalidSpeechResponse();
+      // An empty repeated field can be omitted from a successful response.
+      final entries = data[listField] ?? const <Object?>[];
+      if (entries is! List<Object?>) invalidSpeechResponse();
+      for (final entry in entries) {
+        if (entry is! Map<String, Object?>) invalidSpeechResponse();
+        yield entry;
       }
-      page = textValue(data['next_page_token'] ?? data['nextPageToken']);
-      if (page != null && (!visited.add(page) || visited.length > 20)) {
-        invalidSpeechResponse();
+      final next = data[tokenField];
+      if (next != null && next is! String) invalidSpeechPagination();
+      page = textValue(next);
+      if (page != null &&
+          (page.length > 4096 || !visited.add(page) || visited.length > 64)) {
+        invalidSpeechPagination();
       }
     } while (page != null);
-    if (voices.isEmpty) invalidSpeechResponse();
-    return SpeechCatalog(
-      models: List.unmodifiable(
-        models.where((model) => available.containsKey(model.id)),
-      ),
-      voices: List.unmodifiable(voices.values),
-    );
   }
 
   @override
   Future<SpeechSession> open(AiCancellationToken cancellationToken) async {
     cancellationToken.throwIfCancelled();
-    if (!models.any((model) => model.id == _model)) {
+    if (!supportsModel(options.model)) {
       throw const AiException(
         AiFailureCode.invalidConfiguration,
         'Choose a currently supported Gemini speech model.',

@@ -42,6 +42,10 @@ class OpenAiSpeechProvider implements SpeechProvider {
     'cedar',
   ];
 
+  static bool supportsOptions(SpeechOptions options) =>
+      (options.model.isEmpty || options.model == model) &&
+      (options.voice.isEmpty || _voices.contains(options.voice));
+
   final String key;
   final SpeechOptions options;
   final int maximumOutputTokens;
@@ -63,8 +67,7 @@ class OpenAiSpeechProvider implements SpeechProvider {
   @override
   Future<SpeechSession> open(AiCancellationToken cancellationToken) async {
     final voice = options.voice.isEmpty ? 'marin' : options.voice;
-    if ((options.model.isNotEmpty && options.model != model) ||
-        !_voices.contains(voice) ||
+    if (!supportsOptions(options) ||
         maximumOutputTokens < 1 ||
         maximumOutputTokens > 4096) {
       throw const AiException(

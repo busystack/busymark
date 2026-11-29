@@ -39,8 +39,10 @@ class SpeechPreferences {
   final NarrationRules narration;
   final String outputName;
 
-  SpeechOptions get options =>
-      providers[backend] ?? SpeechOptions(backend: backend);
+  SpeechOptions get options => optionsFor(backend);
+
+  SpeechOptions optionsFor(SpeechBackend provider) =>
+      providers[provider] ?? SpeechOptions(backend: provider);
 
   SpeechPreferences copyWith({
     SpeechBackend? backend,

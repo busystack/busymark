@@ -2581,7 +2581,7 @@ void main() {
   testWidgets(
     'source editor gives glyphs, caret, and selection breathing room',
     (tester) async {
-      const source = 'Agjpqy\nSecond line\n';
+      const source = 'First line\nAgjpqy\nSecond line\n';
       const fontSize = 14.0;
       await tester.pumpWidget(
         MaterialApp(
@@ -2626,20 +2626,20 @@ void main() {
       );
       expect(
         BusyMarkDocumentTextGeometry.sourceSelectionHeightStyle,
-        BoxHeightStyle.max,
+        BoxHeightStyle.includeLineSpacingTop,
       );
       expect(
         field.cursorHeight,
         fontSize * BusyMarkTypography.sourceCursorHeightScale,
       );
 
-      const selection = TextSelection(baseOffset: 0, extentOffset: 6);
+      const selection = TextSelection(baseOffset: 11, extentOffset: 17);
       final selectionBox = renderEditable!
           .getBoxesForSelection(selection)
           .single
           .toRect();
       final caret = renderEditable.getLocalRectForCaret(
-        const TextPosition(offset: 3),
+        const TextPosition(offset: 14),
       );
       final textPainter = TextPainter(
         text: TextSpan(text: source, style: field.style),
@@ -2662,14 +2662,13 @@ void main() {
       expect(selectionTopPadding, greaterThan(1));
       expect(selectionBottomPadding, greaterThan(1));
       expect(selectionBottomPadding, closeTo(selectionTopPadding, 1));
-      expect(selectionBox.bottom - caret.bottom, greaterThan(1));
     },
   );
 
   testWidgets('source heading selections cover styled glyphs evenly', (
     tester,
   ) async {
-    const source = '# Agjpqy\nBody\n';
+    const source = 'Body\n\n# Agjpqy\n\nBody\n';
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: busyMarkLocalizationsDelegates,
@@ -2705,7 +2704,7 @@ void main() {
     final renderEditable = _findRenderEditable(
       tester.renderObject<RenderObject>(find.byType(EditableText)),
     )!;
-    const selection = TextSelection(baseOffset: 2, extentOffset: 8);
+    const selection = TextSelection(baseOffset: 8, extentOffset: 14);
     final selectionBox = renderEditable
         .getBoxesForSelection(selection)
         .single

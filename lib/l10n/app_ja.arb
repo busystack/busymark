@@ -4580,8 +4580,8 @@
     "description": "Selected-text context-menu action that opens AI refinement."
   },
   "aiInstruction": "指示",
-  "aiChangeTarget": "変更対象",
-  "aiSharedContext": "AI と共有するコンテキスト",
+  "aiChangeTarget": "変更する内容",
+  "aiSharedContext": "共有するコンテキスト",
   "aiTargetSelection": "選択したコンテンツ",
   "aiTargetInsertAfterBlock": "現在のブロックの後に挿入",
   "aiTargetCurrentBlock": "現在のブロック",
@@ -4668,10 +4668,6 @@
   "@aiApiKey": {
     "description": "Label for a cloud AI provider API key."
   },
-  "aiApiKeyStoredHint": "キーはシステムの認証情報ストアに保存されています",
-  "@aiApiKeyStoredHint": {
-    "description": "Hint when a cloud API key is already stored."
-  },
   "aiApiKeyEnterHint": "プロバイダーの API キーを入力",
   "@aiApiKeyEnterHint": {
     "description": "Hint for entering a cloud provider API key."
@@ -4680,11 +4676,11 @@
   "@aiReplaceApiKey": {
     "description": "Action that replaces a stored cloud provider key."
   },
-  "aiSaveApiKey": "API キーを安全に保存",
+  "aiSaveApiKey": "API キーを追加",
   "@aiSaveApiKey": {
     "description": "Action that saves a cloud provider key to the system credential store."
   },
-  "aiRemoveApiKey": "保存した API キーを削除",
+  "aiRemoveApiKey": "API キーを削除",
   "@aiRemoveApiKey": {
     "description": "Action that removes a cloud provider key from the system credential store."
   },
@@ -6175,7 +6171,6 @@
   "audioFile": "音声ファイルを選択",
   "audioUrl": "HTTPS 音声の URL",
   "audioStaleTarget": "元の文書が変更されたため、音声を挿入できませんでした。",
-  "audioProperties": "音声のプロパティ",
   "audioMarkup": "HTML の音声マークアップ",
   "speech": "音声合成",
   "readAloud": "読み上げ",
@@ -6187,11 +6182,6 @@
   "speechSpeed": "合成速度",
   "speechPitch": "音の高さ",
   "speechRefresh": "エンジンと音声を検索",
-  "speechKey": "サービスの API キー",
-  "speechStoreKey": "キーを保存",
-  "speechDeleteKey": "キーを削除",
-  "speechKeyStored": "キーを安全な保管領域に保存しました。",
-  "speechKeyDeleted": "キーを安全な保管領域から削除しました。",
   "speechCredentialStoreUnavailable": "BusyMark は安全な認証情報サービスにアクセスできませんでした。",
   "speechCredentialKeyInvalid": "音声合成用の有効な API キーを入力してください。",
   "speechCredentialKeyRequired": "音声合成をリクエストする前に、音声設定でサービスの有効な API キーを保存してください。",
@@ -6202,7 +6192,7 @@
   "speechDocument": "文書全体",
   "speechOmissions": "省略された内容",
   "speechNoText": "この範囲には読み上げるテキストがありません。",
-  "speechCloudConsent": "選択したクラウドサービスで音声を生成しますか？表示中のテキストがサービスに送信されます。要求を取り消した場合も料金が発生することがあります。",
+  "speechCloudConsent": "表示中のテキストは選択したクラウドサービスに送信されます。要求を取り消した場合も料金が発生することがあります。",
   "speechSample": "音声サンプルを生成",
   "speechSampleText": "BusyMark の短い音声サンプルです。読み上げの速度と音声は選択した設定に従います。",
   "speechUnavailable": "選択した音声合成エンジンは利用できません。",
@@ -6262,5 +6252,33 @@
   "speechReportedUsage": "サービスが報告した利用量",
   "speechInputCharacters": "入力 {count} 文字",
   "speechInputTokens": "入力 {count} トークン",
-  "speechOutputTokens": "出力 {count} トークン"
+  "speechOutputTokens": "出力 {count} トークン",
+  "audioOptions": "オプション",
+  "apiKeyChecking": "API キーを確認中…",
+  "apiKeyNotConfigured": "API キーが設定されていません",
+  "apiKeyConfigured": "API キーは設定済みです",
+  "apiKeyUnavailable": "保存済みの API キーにアクセスできません",
+  "apiKeyShared": "AI と音声合成は同じ API キーを使用します。",
+  "apiKeySaveFailed": "BusyMark で API キーを安全に保存できませんでした。",
+  "apiKeyRemoveFailed": "BusyMark で保存済みの API キーを削除できませんでした。",
+  "aiOpenSettings": "AI 設定を開く",
+  "aiSharedContentPreview": "変更して AI と共有する内容",
+  "aiInstructionTooLong": "指示は {max} 文字以内で入力してください。",
+  "speechNarrationPreview": "読み上げテキストのプレビュー",
+  "speechProviderNotConfigured": "この音声合成サービスは設定されていません。",
+  "openSpeechSettings": "音声合成の設定を開く",
+  "speechModelDiscoveryIssue": "モデルの取得に失敗しました: {reason}",
+  "speechVoiceDiscoveryIssue": "音声の取得に失敗しました: {reason}",
+  "speechDiscoveryNoModels": "互換性のある音声合成モデルが見つかりませんでした。",
+  "speechDiscoveryNoVoices": "利用できる音声がありません。",
+  "speechDiscoveryInvalidResponse": "サービスから検索に対する無効な応答が返されました。",
+  "speechDiscoveryPagination": "サービスから無効なページ情報が返されました。",
+  "speechDiscoveryTimeout": "検索がタイムアウトしました。",
+  "speechDiscoveryCredentialRejected": "サービスに API キーが拒否されました。",
+  "speechDiscoveryRateLimit": "サービスのリクエスト上限または利用枠に達しました。",
+  "speechDiscoveryUnavailable": "現在サービスを利用できません。",
+  "speechDiscoveryResponseTooLarge": "検索応答がサイズの上限を超えました。",
+  "speechProviderChecking": "音声合成サービスを確認中…",
+  "speechProviderUnverified": "サービスはまだ確認されていません。",
+  "speechDiscoveryComplete": "音声合成機能を確認しました。"
 }

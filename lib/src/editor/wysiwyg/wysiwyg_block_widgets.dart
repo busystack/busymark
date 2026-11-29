@@ -179,6 +179,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
     this.readPasteAvailability,
     this.onCopyPlainText,
     this.onRefineWithAi,
+    this.prepareReadAloud,
     this.editRevision = 0,
     this.selected = false,
     this.selectionRange,
@@ -236,6 +237,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
   final BusyMarkEditorTextPasteAvailabilityReader? readPasteAvailability;
   final VoidCallback? onCopyPlainText;
   final VoidCallback? onRefineWithAi;
+  final BusyMarkReadAloudSelection? prepareReadAloud;
   final int editRevision;
   final bool selected;
   final BusyMarkWysiwygSelectionRange? selectionRange;
@@ -430,6 +432,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
           cellSpellingEditableKey: tableCellSpellingEditableKey,
           cellSpellingMenuReader: tableCellSpellingMenuReader,
           onCheckSpelling: onCheckSpelling,
+          prepareReadAloud: prepareReadAloud,
           suppressContextMenu: documentSelectionActive,
           onCut: onCut,
           onCopy: onCopy,
@@ -597,6 +600,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
                                           refineWithAiLabel:
                                               context.l10n.aiRefineWithAi,
                                           onRefineWithAi: onRefineWithAi,
+                                          prepareReadAloud: prepareReadAloud,
                                           onCut: onCut,
                                           onCopy: onCopy,
                                           onPaste: onPaste,
@@ -1495,6 +1499,7 @@ class _TableBlockEditor extends StatefulWidget {
     this.cellSpellingEditableKey,
     this.cellSpellingMenuReader,
     this.onCheckSpelling,
+    this.prepareReadAloud,
   });
 
   final BusyBlock block;
@@ -1529,6 +1534,7 @@ class _TableBlockEditor extends StatefulWidget {
   final BusyMarkEditorSpellingMenuReader Function(String cellId)?
   cellSpellingMenuReader;
   final VoidCallback? onCheckSpelling;
+  final BusyMarkReadAloudSelection? prepareReadAloud;
 
   @override
   State<_TableBlockEditor> createState() => _TableBlockEditorState();
@@ -1709,6 +1715,7 @@ class _TableBlockEditorState extends State<_TableBlockEditor> {
             ? null
             : widget.cellSpellingMenuReader?.call(cell.id),
         onCheckSpelling: widget.onCheckSpelling,
+        prepareReadAloud: widget.prepareReadAloud,
         suppressContextMenu: widget.suppressContextMenu,
         onCut: widget.onCut,
         onCopy: widget.onCopy,
@@ -2091,6 +2098,7 @@ class _TableCellEditor extends StatefulWidget {
     this.spellingEditableKey,
     this.spellingMenuReader,
     this.onCheckSpelling,
+    this.prepareReadAloud,
   });
 
   final BusyBlock? cell;
@@ -2120,6 +2128,7 @@ class _TableCellEditor extends StatefulWidget {
   final GlobalKey? spellingEditableKey;
   final BusyMarkEditorSpellingMenuReader? spellingMenuReader;
   final VoidCallback? onCheckSpelling;
+  final BusyMarkReadAloudSelection? prepareReadAloud;
 
   @override
   State<_TableCellEditor> createState() => _TableCellEditorState();
@@ -2332,6 +2341,7 @@ class _TableCellEditorState extends State<_TableCellEditor> {
                                 onCopyPlainText: widget.onCopyPlainText,
                                 readSpellingItems: widget.spellingMenuReader,
                                 onCheckSpelling: widget.onCheckSpelling,
+                                prepareReadAloud: widget.prepareReadAloud,
                               ),
                     onTap: () {
                       final onCellFocused = widget.onCellFocused;

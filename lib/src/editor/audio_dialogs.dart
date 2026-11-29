@@ -1,10 +1,8 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
@@ -15,7 +13,6 @@ import '../assets/asset_limits.dart';
 import '../assets/audio_asset_format.dart';
 import '../core/atomic_file_writer.dart';
 import '../markdown/audio_media.dart';
-import '../markdown/audio_syntax.dart';
 import 'audio_authoring.dart';
 
 Future<String?> pickLocalAudioFile(
@@ -51,6 +48,7 @@ Future<String?> prepareClipboardAudioReference(
         selectedPath: sourcePath,
         documentPath: documentPath,
         expectedPath: sourcePath,
+        isCurrent: isCurrent,
       );
       if (relative != null && isCurrent()) {
         return encodeAudioReferencePath(relative);
@@ -70,6 +68,8 @@ Future<String?> prepareClipboardAudioReference(
   final relative = await access.referenceForFile(
     selectedPath: savedPath,
     documentPath: documentPath,
+    remember: true,
+    isCurrent: isCurrent,
   );
   return relative == null ? null : encodeAudioReferencePath(relative);
 }
@@ -202,17 +202,16 @@ class _InsertAudioDialogState extends State<InsertAudioDialog> {
   }
 }
 
-class AudioPropertiesDialog extends StatefulWidget {
-  const AudioPropertiesDialog({super.key, required this.audio, this.localPath});
+class AudioEditHtmlDialog extends StatefulWidget {
+  const AudioEditHtmlDialog({super.key, required this.audio});
 
   final BusyAudio audio;
-  final String? localPath;
 
   @override
-  State<AudioPropertiesDialog> createState() => _AudioPropertiesDialogState();
+  State<AudioEditHtmlDialog> createState() => _AudioEditHtmlDialogState();
 }
 
-class _AudioPropertiesDialogState extends State<AudioPropertiesDialog> {
+class _AudioEditHtmlDialogState extends State<AudioEditHtmlDialog> {
   late final _markup = TextEditingController(text: widget.audio.rawSource);
   String? _error;
 
@@ -223,41 +222,28 @@ class _AudioPropertiesDialogState extends State<AudioPropertiesDialog> {
   }
 
   void _apply() {
+    if (_markup.text == widget.audio.rawSource) {
+      Navigator.pop(context, widget.audio.rawSource);
+      return;
+    }
     final markup = _markup.text.trim();
-    if (authoredAudioOpening.matchAsPrefix(markup) == null ||
-        authoredAudioEnd(markup, 0) != markup.length) {
+    if (parseAuthoredAudio(markup) == null) {
       setState(() => _error = context.l10n.audioInvalidMarkup);
       return;
     }
     Navigator.pop(context, markup);
   }
 
-  Future<void> _open(bool folder) async {
-    final path = widget.localPath;
-    if (path == null) return;
-    try {
-      if (await launchUrl(Uri.file(folder ? p.dirname(path) : path))) return;
-    } on Exception {
-      // The desktop file handler may be unavailable.
-    }
-    if (mounted) setState(() => _error = context.l10n.audioCannotResolve);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return BusyMarkDialogShell(
-      title: l10n.audioProperties,
+      title: l10n.editHtml,
       maxWidth: BusyMarkSizes.dialogWide,
       actions: [
         BusyMarkDialogButton(
           label: l10n.cancel,
           onPressed: () => Navigator.pop(context),
-        ),
-        BusyMarkDialogButton(
-          label: l10n.audioRemove,
-          onPressed: () => Navigator.pop(context, ''),
-          destructive: true,
         ),
         BusyMarkDialogButton(
           label: l10n.apply,
@@ -279,16 +265,6 @@ class _AudioPropertiesDialogState extends State<AudioPropertiesDialog> {
               enableSuggestions: false,
               onChanged: (_) => setState(() => _error = null),
             ),
-            if (widget.localPath != null) ...[
-              BusyMarkActionRow(
-                title: l10n.audioExternalOpen,
-                onTap: () => unawaited(_open(false)),
-              ),
-              BusyMarkActionRow(
-                title: l10n.audioShowFolder,
-                onTap: () => unawaited(_open(true)),
-              ),
-            ],
           ],
         ),
       ],

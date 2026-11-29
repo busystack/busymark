@@ -1,12 +1,17 @@
 # Read aloud
 
 Open **Read aloud** from the main menu, command palette, or a text editor’s
-context menu. The outline can open it for a section. Source and Editor use the
-current buffer, including unsaved edits. Choose the current selection, block,
-section, or document, then select **Play** to start. A section ends at the next
-heading of the same or higher level. Read-only documents support narration and
-independent audio saving when the selected engine produces a recording.
+context menu when text is selected. The outline can open it for a section.
+Source and Editor use the current buffer, including unsaved edits and
+selections that span multiple blocks. Choose the current selection, block,
+section, or document and review the narration preview before selecting **Play**.
+A section ends at the next heading of the same or higher level. Read-only
+documents support narration and independent audio saving when the selected
+engine produces a recording.
 
+Change **Speech provider** in the dialog to use another configured provider for
+this operation. Each provider uses its saved voice, model and applicable
+language. The next Read Aloud operation starts with the default again.
 The dialog shows the text that will be spoken and the omitted content. The
 default projection reads heading titles, visible text and descriptive link
 labels, inline code, quotations, tables with column labels, task states and
@@ -39,7 +44,9 @@ document as the text alternative.
 ## Set up a voice
 
 Open **Settings → Speech**. These choices are independent of text editing and
-commit-message AI.
+commit-message AI. **Default provider** sets the initial choice in Read Aloud.
+**Configure provider** shows the options for the provider you want to change
+or test. BusyMark keeps each provider’s settings.
 
 - **eSpeak NG** works offline with the available installed voices. It supports
   synthesis speed and pitch and exports PCM WAV.
@@ -54,16 +61,22 @@ commit-message AI.
   with such a module. System speech produces live playback. Strict Snap
   installations can use bundled eSpeak NG or Piper for WAV generation.
 - **Gemini**, **OpenAI**, and **ElevenLabs** require a configured account
-  credential and explicit generation. Gemini and OpenAI share the secure keys
-  used for their text providers. ElevenLabs has its own secure entry.
+  credential and explicit generation. Use **Add API key** when the secure vault
+  has no saved credential. **Replace API key** and **Remove API key** appear
+  when a key is saved. The secure keys for Gemini and OpenAI are shared with
+  AI Settings. Replacing or removing either key affects both features.
+  ElevenLabs has its own secure entry.
 - **Ollama** discovery checks the local runtime. Supported speech models must
   be available on that runtime. Existing Ollama text models remain separate.
 
-Use **Discover engines and voices** to update the available choices. **Generate
-voice sample** opens a short example for explicit playback or synthesis. Voice
-selection and editing preferences do not generate audio. Playback speed applies
-to audio already generated. Synthesis speed affects the next recording, and
-the field displays the selected provider's accepted range.
+Use **Discover engines and voices** to update the available choices for the
+provider being configured. Where the provider lists models and voices
+separately, a partial result retains the available choices and shows the
+discovery error. **Generate voice sample** opens a short example for explicit
+playback or synthesis with that provider. Voice selection and editing
+preferences do not generate audio. Playback speed applies to audio already
+generated. Synthesis speed affects the next recording, and the field displays
+the selected provider's accepted range.
 
 ## Cloud generation and privacy
 

@@ -4150,10 +4150,10 @@ class AppLocalizationsId extends AppLocalizations {
   String get aiInstruction => 'Petunjuk';
 
   @override
-  String get aiChangeTarget => 'Apa yang mungkin berubah';
+  String get aiChangeTarget => 'Konten yang akan diubah';
 
   @override
-  String get aiSharedContext => 'Konteks dibagikan dengan AI';
+  String get aiSharedContext => 'Konteks yang dibagikan';
 
   @override
   String get aiTargetSelection => 'Konten yang dipilih';
@@ -4237,20 +4237,16 @@ class AppLocalizationsId extends AppLocalizations {
   String get aiApiKey => 'Kunci API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Kunci disimpan di penyimpanan kredensial sistem';
-
-  @override
   String get aiApiKeyEnterHint => 'Masukkan kunci API penyedia';
 
   @override
   String get aiReplaceApiKey => 'Ganti kunci API';
 
   @override
-  String get aiSaveApiKey => 'Simpan kunci API dengan aman';
+  String get aiSaveApiKey => 'Tambahkan kunci API';
 
   @override
-  String get aiRemoveApiKey => 'Hapus kunci API yang disimpan';
+  String get aiRemoveApiKey => 'Hapus kunci API';
 
   @override
   String get aiCredentialSaved =>
@@ -9148,9 +9144,6 @@ class AppLocalizationsId extends AppLocalizations {
       'Dokumen asal telah berubah. Audio tidak disisipkan.';
 
   @override
-  String get audioProperties => 'Properti audio';
-
-  @override
   String get audioMarkup => 'Markah HTML untuk audio';
 
   @override
@@ -9182,21 +9175,6 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get speechRefresh => 'Cari mesin dan suara';
-
-  @override
-  String get speechKey => 'Kunci API penyedia';
-
-  @override
-  String get speechStoreKey => 'Simpan kunci';
-
-  @override
-  String get speechDeleteKey => 'Hapus kunci';
-
-  @override
-  String get speechKeyStored => 'Kunci disimpan di penyimpanan aman.';
-
-  @override
-  String get speechKeyDeleted => 'Kunci dihapus dari penyimpanan aman.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9234,7 +9212,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'Buat audio dengan penyedia layanan awan yang dipilih? Teks yang ditampilkan akan dikirim ke penyedia. Biaya mungkin tetap dikenakan jika permintaan dibatalkan.';
+      'Teks yang ditampilkan dikirim ke penyedia layanan awan yang dipilih. Biaya mungkin tetap dikenakan jika permintaan dibatalkan.';
 
   @override
   String get speechSample => 'Buat sampel suara';
@@ -9433,4 +9411,106 @@ class AppLocalizationsId extends AppLocalizations {
   String speechOutputTokens(int count) {
     return '$count token keluaran';
   }
+
+  @override
+  String get audioOptions => 'Opsi';
+
+  @override
+  String get apiKeyChecking => 'Memeriksa kunci API…';
+
+  @override
+  String get apiKeyNotConfigured => 'Kunci API belum dikonfigurasi';
+
+  @override
+  String get apiKeyConfigured => 'Kunci API sudah dikonfigurasi';
+
+  @override
+  String get apiKeyUnavailable =>
+      'Kunci API yang tersimpan tidak dapat diakses';
+
+  @override
+  String get apiKeyShared =>
+      'AI dan layanan suara menggunakan kunci API yang sama.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark tidak dapat menyimpan kunci API dengan aman.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark tidak dapat menghapus kunci API yang tersimpan.';
+
+  @override
+  String get aiOpenSettings => 'Buka Pengaturan AI';
+
+  @override
+  String get aiSharedContentPreview =>
+      'Konten yang akan diubah dan dibagikan dengan AI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Gunakan maksimal $max karakter untuk instruksi.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Pratinjau teks yang akan dibacakan';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Penyedia layanan suara ini belum dikonfigurasi.';
+
+  @override
+  String get openSpeechSettings => 'Buka Pengaturan Suara';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Gagal menemukan model: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Gagal menemukan pilihan suara: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Tidak ditemukan model sintesis suara yang kompatibel.';
+
+  @override
+  String get speechDiscoveryNoVoices =>
+      'Tidak ada pilihan suara yang tersedia.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Penyedia mengirim respons pencarian yang tidak valid.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Penyedia mengirim informasi halaman hasil yang tidak valid.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Waktu pencarian habis.';
+
+  @override
+  String get speechDiscoveryCredentialRejected => 'Penyedia menolak kunci API.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Batas permintaan atau kuota penyedia telah tercapai.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'Penyedia sedang tidak tersedia.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Respons pencarian melebihi batas ukuran.';
+
+  @override
+  String get speechProviderChecking => 'Memeriksa penyedia layanan suara…';
+
+  @override
+  String get speechProviderUnverified => 'Penyedia belum diverifikasi.';
+
+  @override
+  String get speechDiscoveryComplete => 'Kemampuan sintesis suara terdeteksi.';
 }

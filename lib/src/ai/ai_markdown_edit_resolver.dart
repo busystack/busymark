@@ -13,6 +13,7 @@ class AiMarkdownEditTarget {
     required this.replacementStart,
     required this.replacementEnd,
     required this.replacementOriginal,
+    this.sharesReplacementRange = false,
     this.replacementPrefix = '',
     this.replacementSuffix = '',
     this.trimReplacementOutput = false,
@@ -25,6 +26,7 @@ class AiMarkdownEditTarget {
   final int replacementStart;
   final int replacementEnd;
   final String replacementOriginal;
+  final bool sharesReplacementRange;
   final String replacementPrefix;
   final String replacementSuffix;
   final bool trimReplacementOutput;
@@ -139,6 +141,9 @@ class AiMarkdownEditResolver {
       replacementStart: targetRange.start,
       replacementEnd: targetRange.end,
       replacementOriginal: original,
+      sharesReplacementRange:
+          contextRange?.start == targetRange.start &&
+          contextRange?.end == targetRange.end,
     );
   }
 

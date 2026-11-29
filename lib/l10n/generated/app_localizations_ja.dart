@@ -4023,10 +4023,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get aiInstruction => '指示';
 
   @override
-  String get aiChangeTarget => '変更対象';
+  String get aiChangeTarget => '変更する内容';
 
   @override
-  String get aiSharedContext => 'AI と共有するコンテキスト';
+  String get aiSharedContext => '共有するコンテキスト';
 
   @override
   String get aiTargetSelection => '選択したコンテンツ';
@@ -4109,19 +4109,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get aiApiKey => 'API キー';
 
   @override
-  String get aiApiKeyStoredHint => 'キーはシステムの認証情報ストアに保存されています';
-
-  @override
   String get aiApiKeyEnterHint => 'プロバイダーの API キーを入力';
 
   @override
   String get aiReplaceApiKey => 'API キーを置き換え';
 
   @override
-  String get aiSaveApiKey => 'API キーを安全に保存';
+  String get aiSaveApiKey => 'API キーを追加';
 
   @override
-  String get aiRemoveApiKey => '保存した API キーを削除';
+  String get aiRemoveApiKey => 'API キーを削除';
 
   @override
   String get aiCredentialSaved => 'API キーをシステムの認証情報ストアに保存しました。';
@@ -8891,9 +8888,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get audioStaleTarget => '元の文書が変更されたため、音声を挿入できませんでした。';
 
   @override
-  String get audioProperties => '音声のプロパティ';
-
-  @override
   String get audioMarkup => 'HTML の音声マークアップ';
 
   @override
@@ -8925,21 +8919,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get speechRefresh => 'エンジンと音声を検索';
-
-  @override
-  String get speechKey => 'サービスの API キー';
-
-  @override
-  String get speechStoreKey => 'キーを保存';
-
-  @override
-  String get speechDeleteKey => 'キーを削除';
-
-  @override
-  String get speechKeyStored => 'キーを安全な保管領域に保存しました。';
-
-  @override
-  String get speechKeyDeleted => 'キーを安全な保管領域から削除しました。';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -8975,7 +8954,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      '選択したクラウドサービスで音声を生成しますか？表示中のテキストがサービスに送信されます。要求を取り消した場合も料金が発生することがあります。';
+      '表示中のテキストは選択したクラウドサービスに送信されます。要求を取り消した場合も料金が発生することがあります。';
 
   @override
   String get speechSample => '音声サンプルを生成';
@@ -9167,4 +9146,94 @@ class AppLocalizationsJa extends AppLocalizations {
   String speechOutputTokens(int count) {
     return '出力 $count トークン';
   }
+
+  @override
+  String get audioOptions => 'オプション';
+
+  @override
+  String get apiKeyChecking => 'API キーを確認中…';
+
+  @override
+  String get apiKeyNotConfigured => 'API キーが設定されていません';
+
+  @override
+  String get apiKeyConfigured => 'API キーは設定済みです';
+
+  @override
+  String get apiKeyUnavailable => '保存済みの API キーにアクセスできません';
+
+  @override
+  String get apiKeyShared => 'AI と音声合成は同じ API キーを使用します。';
+
+  @override
+  String get apiKeySaveFailed => 'BusyMark で API キーを安全に保存できませんでした。';
+
+  @override
+  String get apiKeyRemoveFailed => 'BusyMark で保存済みの API キーを削除できませんでした。';
+
+  @override
+  String get aiOpenSettings => 'AI 設定を開く';
+
+  @override
+  String get aiSharedContentPreview => '変更して AI と共有する内容';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return '指示は $max 文字以内で入力してください。';
+  }
+
+  @override
+  String get speechNarrationPreview => '読み上げテキストのプレビュー';
+
+  @override
+  String get speechProviderNotConfigured => 'この音声合成サービスは設定されていません。';
+
+  @override
+  String get openSpeechSettings => '音声合成の設定を開く';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'モデルの取得に失敗しました: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return '音声の取得に失敗しました: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels => '互換性のある音声合成モデルが見つかりませんでした。';
+
+  @override
+  String get speechDiscoveryNoVoices => '利用できる音声がありません。';
+
+  @override
+  String get speechDiscoveryInvalidResponse => 'サービスから検索に対する無効な応答が返されました。';
+
+  @override
+  String get speechDiscoveryPagination => 'サービスから無効なページ情報が返されました。';
+
+  @override
+  String get speechDiscoveryTimeout => '検索がタイムアウトしました。';
+
+  @override
+  String get speechDiscoveryCredentialRejected => 'サービスに API キーが拒否されました。';
+
+  @override
+  String get speechDiscoveryRateLimit => 'サービスのリクエスト上限または利用枠に達しました。';
+
+  @override
+  String get speechDiscoveryUnavailable => '現在サービスを利用できません。';
+
+  @override
+  String get speechDiscoveryResponseTooLarge => '検索応答がサイズの上限を超えました。';
+
+  @override
+  String get speechProviderChecking => '音声合成サービスを確認中…';
+
+  @override
+  String get speechProviderUnverified => 'サービスはまだ確認されていません。';
+
+  @override
+  String get speechDiscoveryComplete => '音声合成機能を確認しました。';
 }

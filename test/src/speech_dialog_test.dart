@@ -11,6 +11,7 @@ import 'package:busymark/src/speech/narration.dart';
 import 'package:busymark/src/speech/speech.dart';
 import 'package:busymark/src/speech/speech_dialog.dart';
 import 'package:busymark/src/speech/speech_pcm.dart';
+import 'package:busymark/src/speech/speech_preferences.dart';
 import 'package:flutter/services.dart'
     show
         EventChannel,
@@ -58,27 +59,36 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await _mount(
-      tester,
-      service: SpeechService(
-        client: () => MockClient((_) async {
-          requests++;
-          throw StateError('No request is allowed without a credential');
-        }),
-      ),
-      options: const SpeechOptions(backend: SpeechBackend.elevenLabs),
-      sample: true,
-      locale: const Locale('ru'),
-    );
-    final l10n = _l10n(tester);
-    for (final (available, label) in [
-      (false, l10n.speechCredentialStoreUnavailable),
-      (true, l10n.speechCredentialKeyRequired),
-    ]) {
+    for (final available in [false, true]) {
       vaultAvailable = available;
-      await tester.tap(_action(l10n.speechSample));
+      await _mount(
+        tester,
+        service: SpeechService(
+          client: () => MockClient((_) async {
+            requests++;
+            throw StateError('No request is allowed without a credential');
+          }),
+        ),
+        options: const SpeechOptions(backend: SpeechBackend.elevenLabs),
+        onOpenSettings: () {},
+        locale: const Locale('ru'),
+      );
+      final l10n = _l10n(tester);
+      expect(_isEnabled(tester, l10n.audioPlay), isFalse);
+      expect(
+        find.text(
+          available
+              ? l10n.speechCredentialKeyRequired
+              : l10n.speechCredentialStoreUnavailable,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        _action(l10n.openSpeechSettings),
+        available ? findsOneWidget : findsNothing,
+      );
+      await tester.tap(_action(l10n.close));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(BusyMarkStatusBox, label), findsOneWidget);
     }
     expect(requests, 0);
     expect(
@@ -86,6 +96,84 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets(
+    'operation-local provider retains its voice, model and language',
+    (tester) async {
+      final playback = _NativePlaybackFixture(tester);
+      final service = _ControlledSpeechService();
+      const gemini = SpeechOptions(
+        backend: SpeechBackend.gemini,
+        voice: 'Kore',
+        model: 'gemini-3.8-flash-tts',
+        language: 'ru',
+      );
+      const settings = SpeechPreferences(
+        providers: {SpeechBackend.gemini: gemini},
+      );
+      final optionsUsed = <SpeechOptions>[];
+      await _mount(
+        tester,
+        service: service,
+        preferences: settings,
+        planForProvider: (scope, options) {
+          optionsUsed.add(options);
+          return _plan(
+            scope,
+            text: options.language.isEmpty
+                ? 'English fixture.'
+                : 'Только выбранная фраза.',
+          );
+        },
+      );
+      final l10n = _l10n(tester);
+      final provider = find.byType(BusyMarkComboRow<SpeechBackend>);
+      final scope = find.byType(BusyMarkComboRow<NarrationScope>);
+      expect(
+        provider.evaluate().single.widget,
+        isA<BusyMarkComboRow<SpeechBackend>>().having(
+          (row) => row.selected,
+          'provider',
+          SpeechBackend.espeak,
+        ),
+      );
+      expect(
+        tester.widget<BusyMarkComboRow<SpeechBackend>>(provider).title,
+        l10n.speechProvider,
+      );
+      expect(
+        provider
+            .evaluate()
+            .single
+            .findAncestorWidgetOfExactType<BusyMarkGroupedList>(),
+        same(
+          scope
+              .evaluate()
+              .single
+              .findAncestorWidgetOfExactType<BusyMarkGroupedList>(),
+        ),
+      );
+      expect(find.text(l10n.speechNarrationPreview), findsOneWidget);
+      await tester.tap(provider);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gemini').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Только выбранная фраза.'), findsOneWidget);
+      expect(optionsUsed.last, same(gemini));
+      expect(service.requests, 0);
+      await _beginReadAloud(tester, service, playback, l10n);
+      expect(service.requestedOptions, same(gemini));
+      expect(service.segments.single.text, 'Только выбранная фраза.');
+      expect(settings.backend, SpeechBackend.espeak);
+      await _completeReadAloud(tester, service, playback, l10n, _result());
+      expect(
+        tester.widget<BusyMarkComboRow<SpeechBackend>>(provider).enabled,
+        isFalse,
+      );
+      await tester.tap(_action(l10n.close));
+      await tester.pumpAndSettle();
+    },
+  );
 
   testWidgets('document scope, consent and result use the shared modal', (
     tester,
@@ -115,10 +203,7 @@ void main() {
     expect(find.byType(BusyMarkDialogShell), findsOneWidget);
     expect(find.byType(BusyMarkDialogTitleBar), findsOneWidget);
     expect(find.byType(BusyMarkModalShortcutBoundary), findsOneWidget);
-    expect(
-      find.widgetWithText(BusyMarkStatusBox, l10n.speechCloudConsent),
-      findsOneWidget,
-    );
+    expect(find.text(l10n.speechCloudConsent), findsOneWidget);
     expect(find.text('OpenAI'), findsOneWidget);
     expect(find.text(l10n.speechProviderPricing), findsOneWidget);
     expect(
@@ -527,7 +612,10 @@ void main() {
     await _mount(
       tester,
       service: service,
-      options: const SpeechOptions(backend: SpeechBackend.system),
+      options: const SpeechOptions(
+        backend: SpeechBackend.system,
+        model: 'unverified-module',
+      ),
       insert: (_, _, _) async => fail('System Speech cannot insert files.'),
     );
     final l10n = _l10n(tester);
@@ -737,6 +825,9 @@ Future<void> _mount(
   required SpeechService service,
   SpeechOptions options = const SpeechOptions(backend: SpeechBackend.espeak),
   NarrationPlan Function(NarrationScope) planForScope = _plan,
+  NarrationPlan Function(NarrationScope, SpeechOptions)? planForProvider,
+  SpeechPreferences? preferences,
+  VoidCallback? onOpenSettings,
   Future<bool> Function(NarrationPlan, Uint8List, String?)? insert,
   bool Function()? canInsert,
   FocusNode? focus,
@@ -761,8 +852,14 @@ Future<void> _mount(
             onPressed: () => unawaited(
               showSpeechNarrationDialog(
                 context,
-                options: options,
-                planForScope: planForScope,
+                preferences:
+                    preferences ??
+                    SpeechPreferences(
+                      backend: options.backend,
+                    ).copyWith(options: options),
+                planForScope:
+                    planForProvider ?? (scope, _) => planForScope(scope),
+                onOpenSettings: onOpenSettings,
                 initialScope: NarrationScope.document,
                 scopes: NarrationScope.values,
                 suggestedFilename: 'fixture.wav',
@@ -819,6 +916,15 @@ class _ControlledSpeechService extends SpeechService {
   AiCancellationToken? cancellation;
   void Function(int, int)? onProgress;
   int requests = 0;
+  SpeechOptions? requestedOptions;
+
+  @override
+  Future<SpeechAvailability> checkAvailability(
+    SpeechOptions options, {
+    required AiCancellationToken cancellationToken,
+  }) async => options.backend.isCloud
+      ? SpeechAvailability.unverified
+      : SpeechAvailability.ready;
 
   @override
   Future<SpeechResult> generate(
@@ -829,6 +935,7 @@ class _ControlledSpeechService extends SpeechService {
     bool resumeCompletedChunks = false,
   }) {
     requests++;
+    requestedOptions = options;
     this.segments = segments;
     cancellation = cancellationToken;
     this.onProgress = onProgress;
@@ -842,6 +949,12 @@ class _ControlledSystemSpeechService extends SpeechService {
   final controls = <String>[];
   AiCancellationToken? cancellation;
   bool? allowedUnverifiedModule;
+
+  @override
+  Future<SpeechAvailability> checkAvailability(
+    SpeechOptions options, {
+    required AiCancellationToken cancellationToken,
+  }) async => SpeechAvailability.ready;
 
   @override
   Future<void> readSystem(

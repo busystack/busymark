@@ -2,7 +2,6 @@
 """Verify a synthetic speech credential through strict Snap restarts and deletion."""
 
 import argparse
-import json
 import os
 from pathlib import Path
 import re
@@ -18,7 +17,7 @@ from speech_desktop_smoke import assert_offline
 
 
 CREDENTIAL = 'busymark.speech.provider-key.elevenlabs'
-OFFLINE = 'BusyMark could not connect to ElevenLabs.'
+OFFLINE = 'Model discovery failed: The provider is currently unavailable.'
 
 
 def service_owner():
@@ -67,7 +66,6 @@ def open_speech(app, document):
     else:
         app.key('ctrl+alt+s')
     app.accessibility('click', 'Speech', role='button')
-    app.accessibility('wait', 'Store key', role='button')
 
 
 def enter_synthetic_key(app, token):
@@ -97,9 +95,8 @@ def app_phase(args, root, document, service, phase, action):
 def exercise(args, root, document, keyring_directory, report):
     if service_owner() is not None:
         raise RuntimeError('Refusing to replace an existing Secret Service')
-    english_catalog = Path(__file__).resolve().parents[1] / 'lib/l10n/app_en.arb'
-    no_key = json.loads(english_catalog.read_text(encoding='utf-8'))['speechCredentialKeyRequired']
     token = secrets.token_hex(24)
+    replacement = secrets.token_hex(24)
     with tempfile.TemporaryDirectory(prefix='vault-', dir=root) as temporary:
         control = Path(temporary) / 'control'
         control.mkdir(mode=0o700)
@@ -123,11 +120,10 @@ def exercise(args, root, document, keyring_directory, report):
             encrypted = keyring_directory / 'default.keyring'
 
             def store(app):
-                app.accessibility('click', 'Discover engines and voices', role='button')
-                app.accessibility('wait', no_key)
+                app.accessibility('wait', 'API key not configured')
                 enter_synthetic_key(app, token)
-                app.accessibility('click', 'Store key', role='button')
-                app.accessibility('wait', 'The key was saved in secure storage.')
+                app.accessibility('click', 'Add API key', role='button')
+                app.accessibility('wait', 'API key configured')
                 if encrypted.is_file():
                     if encrypted.stat().st_mode & 0o777 != 0o600 or token.encode() in encrypted.read_bytes():
                         raise RuntimeError('Secret portal output is not protected')
@@ -136,19 +132,25 @@ def exercise(args, root, document, keyring_directory, report):
                     report['storage'] = 'desktop Secret Service'
                 else:
                     raise RuntimeError('Stored credential did not reach an observed secure backend')
+                enter_synthetic_key(app, replacement)
+                app.accessibility('click', 'Replace API key', role='button')
+                app.accessibility('wait', 'API key saved in the system credential store.')
+                app.accessibility('wait', 'API key configured')
+                if report['storage'] == 'desktop Secret Service' and stored_secret(environment) != replacement.encode():
+                    raise RuntimeError('The disposable credential was not replaced')
+                report['replaced'] = True
 
             def restart_and_delete(app):
+                app.accessibility('wait', 'API key configured')
                 app.accessibility('click', 'Discover engines and voices', role='button')
                 # With the network disconnected, this response proves that
                 # the new process loaded the credential without a paid call.
                 app.accessibility('wait', OFFLINE, seconds=20)
-                if report['storage'] == 'desktop Secret Service' and stored_secret(environment) != token.encode():
+                if report['storage'] == 'desktop Secret Service' and stored_secret(environment) != replacement.encode():
                     raise RuntimeError('Credential changed between application launches')
                 report['readAfterRestart'] = True
-                app.accessibility('click', 'Delete key', role='button')
-                app.accessibility('wait', 'The key was removed from secure storage.')
-                app.accessibility('click', 'Discover engines and voices', role='button')
-                app.accessibility('wait', no_key)
+                app.accessibility('click', 'Remove API key', role='button')
+                app.accessibility('wait', 'API key not configured')
                 report['deleted'] = stored_secret(environment) is None
                 if not report['deleted']:
                     raise RuntimeError('The isolated vault still contains the credential')
@@ -159,8 +161,10 @@ def exercise(args, root, document, keyring_directory, report):
                 report['launches'].append(app_phase(args, root, document, service, 'restart-delete', restart_and_delete))
             for file in [*keyring_directory.glob('*.keyring'), *root.glob('*.log'),
                          args.profile / 'settings.json']:
-                if file.is_file() and token.encode() in file.read_bytes():
-                    raise RuntimeError('The synthetic credential appeared in plaintext evidence')
+                if file.is_file():
+                    content = file.read_bytes()
+                    if any(candidate.encode() in content for candidate in (token, replacement)):
+                        raise RuntimeError('The synthetic credential appeared in plaintext evidence')
             report['noPlaintext'] = True
         finally:
             if service_owner() == service.pid:
@@ -215,7 +219,7 @@ def main():
     report['ok'] = (not report.get('error') and not report.get('keyringForcedCleanup') and len(launches) == 2
                     and report.get('testSessionServiceRestored', True)
                     and all(launch['ok'] for launch in launches)
-                    and all(report.get(check) is True for check in ('readAfterRestart', 'deleted', 'noPlaintext',
+                    and all(report.get(check) is True for check in ('replaced', 'readAfterRestart', 'deleted', 'noPlaintext',
                                                                    'ownedKeyringExited', 'privateVaultFilesRemoved')))
     return write_report(root / 'report.json', report)
 

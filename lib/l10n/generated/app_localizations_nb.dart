@@ -4144,10 +4144,10 @@ class AppLocalizationsNb extends AppLocalizations {
   String get aiInstruction => 'Instruksjon';
 
   @override
-  String get aiChangeTarget => 'Hva som kan endres';
+  String get aiChangeTarget => 'Innhold som skal endres';
 
   @override
-  String get aiSharedContext => 'Kontekst som deles med KI';
+  String get aiSharedContext => 'Delt kontekst';
 
   @override
   String get aiTargetSelection => 'Markert innhold';
@@ -4231,20 +4231,16 @@ class AppLocalizationsNb extends AppLocalizations {
   String get aiApiKey => 'API-nøkkel';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'En nøkkel er lagret i systemets legitimasjonslager';
-
-  @override
   String get aiApiKeyEnterHint => 'Skriv inn en API-nøkkel for leverandøren';
 
   @override
   String get aiReplaceApiKey => 'Erstatt API-nøkkel';
 
   @override
-  String get aiSaveApiKey => 'Lagre API-nøkkel sikkert';
+  String get aiSaveApiKey => 'Legg til API-nøkkel';
 
   @override
-  String get aiRemoveApiKey => 'Fjern lagret API-nøkkel';
+  String get aiRemoveApiKey => 'Fjern API-nøkkel';
 
   @override
   String get aiCredentialSaved =>
@@ -9145,9 +9141,6 @@ class AppLocalizationsNb extends AppLocalizations {
       'Det opprinnelige dokumentet er endret. Lyden ble ikke satt inn.';
 
   @override
-  String get audioProperties => 'Lydegenskaper';
-
-  @override
   String get audioMarkup => 'HTML-kode for lyd';
 
   @override
@@ -9179,21 +9172,6 @@ class AppLocalizationsNb extends AppLocalizations {
 
   @override
   String get speechRefresh => 'Finn talesyntesemotorer og stemmer';
-
-  @override
-  String get speechKey => 'Leverandørens API-nøkkel';
-
-  @override
-  String get speechStoreKey => 'Lagre nøkkel';
-
-  @override
-  String get speechDeleteKey => 'Slett nøkkel';
-
-  @override
-  String get speechKeyStored => 'Nøkkelen ble lagret i et sikkert lager.';
-
-  @override
-  String get speechKeyDeleted => 'Nøkkelen ble fjernet fra det sikre lageret.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9230,7 +9208,7 @@ class AppLocalizationsNb extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'Generere lyd med den valgte skyleverandøren? Teksten som vises, sendes til leverandøren. Kostnader kan påløpe selv om forespørselen avbrytes.';
+      'Teksten som vises, sendes til den valgte skyleverandøren. Kostnader kan påløpe selv om du avbryter.';
 
   @override
   String get speechSample => 'Generer en stemmeprøve';
@@ -9429,4 +9407,107 @@ class AppLocalizationsNb extends AppLocalizations {
   String speechOutputTokens(int count) {
     return '$count tokener i utdata';
   }
+
+  @override
+  String get audioOptions => 'Alternativer';
+
+  @override
+  String get apiKeyChecking => 'Kontrollerer API-nøkkel …';
+
+  @override
+  String get apiKeyNotConfigured => 'API-nøkkel er ikke konfigurert';
+
+  @override
+  String get apiKeyConfigured => 'API-nøkkel er konfigurert';
+
+  @override
+  String get apiKeyUnavailable => 'Får ikke tilgang til lagret API-nøkkel';
+
+  @override
+  String get apiKeyShared => 'KI og talesyntese bruker samme API-nøkkel.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark kunne ikke lagre API-nøkkelen på en sikker måte.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark kunne ikke fjerne den lagrede API-nøkkelen.';
+
+  @override
+  String get aiOpenSettings => 'Åpne KI-innstillinger';
+
+  @override
+  String get aiSharedContentPreview =>
+      'Innhold som skal endres og deles med KI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Bruk maksimalt $max tegn i instruksjonen.';
+  }
+
+  @override
+  String get speechNarrationPreview =>
+      'Forhåndsvisning av teksten som skal leses';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Denne leverandøren av talesyntese er ikke konfigurert.';
+
+  @override
+  String get openSpeechSettings => 'Åpne talesynteseinnstillinger';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Kunne ikke finne modeller: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Kunne ikke finne stemmer: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Fant ingen kompatible talesyntesemodeller.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Ingen stemmer er tilgjengelige.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Leverandøren ga et ugyldig svar på oppslaget.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Leverandøren ga ugyldige opplysninger om resultatsider.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Oppslaget tok for lang tid.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Leverandøren avviste API-nøkkelen.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Leverandørens forespørselsgrense eller kvote er nådd.';
+
+  @override
+  String get speechDiscoveryUnavailable =>
+      'Leverandøren er ikke tilgjengelig nå.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Svaret på oppslaget overskred størrelsesgrensen.';
+
+  @override
+  String get speechProviderChecking =>
+      'Kontrollerer leverandøren av talesyntese …';
+
+  @override
+  String get speechProviderUnverified => 'Leverandøren er ikke verifisert.';
+
+  @override
+  String get speechDiscoveryComplete => 'Funksjoner for talesyntese funnet.';
 }

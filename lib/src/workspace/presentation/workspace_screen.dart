@@ -91,6 +91,7 @@ import '../../editor/document_text_direction.dart';
 import '../../editor/document_html_inline.dart';
 import '../../editor/document_thematic_break.dart';
 import '../../editor/editor_text_context_menu.dart';
+import 'settings_screen.dart' show SettingsPage;
 import '../../editor/markdown_image_view.dart';
 import '../../editor/markdown_image_permission_scope.dart';
 import '../../editor/source/source_controller.dart';
@@ -9640,9 +9641,15 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     final target = await _ensureAudioLocation(workspace, buffer);
     if (target == null) return false;
     final document = target.buffer.filePath!;
-    final relative = await audioFileAccessFor(
-      target.buffer.opening,
-    ).referenceForFile(selectedPath: path, documentPath: document);
+    final relative = await audioFileAccessFor(target.buffer.opening)
+        .referenceForFile(
+          selectedPath: path,
+          documentPath: document,
+          rootPath: target.workspace.filesystemRootPath,
+          remember: true,
+          isCurrent: () =>
+              _audioTargetIsCurrent(target.buffer, target.workspace),
+        );
     if (!mounted) return false;
     if (relative == null) {
       throw AssetPublicationUiException(context.l10n.audioCannotResolve);
@@ -9657,6 +9664,13 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       ),
       offset: offset,
     );
+  }
+
+  Future<String?> _saveAudioPasteDocument(DocumentBuffer buffer) async {
+    final workspace = ref.read(workspaceControllerProvider).workspace;
+    if (workspace == null) return null;
+    final saved = await _ensureAudioLocation(workspace, buffer);
+    return saved?.buffer.filePath;
   }
 
   void _audioToast(String message) {
@@ -9754,7 +9768,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     }
   }
 
-  Future<void> _editAudio(BusyAudio audio) async {
+  Future<void> _editAudio(BusyAudio audio, {bool remove = false}) async {
     final state = ref.read(workspaceControllerProvider);
     final workspace = state.workspace;
     final buffer = state.activeBuffer;
@@ -9771,30 +9785,13 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
             audio.rawSource) {
       return;
     }
-    final target = audio.playbackSources.firstOrNull?.destination;
-    final local = buffer.filePath == null || target == null
-        ? null
-        : await () async {
-            try {
-              return await resolveDocumentAudioPath(
-                target,
-                documentPath: buffer.filePath!,
-                access: audioFileAccessFor(buffer.opening),
-                rootPath:
-                    workspace.filesystemRootPath ?? p.dirname(buffer.filePath!),
-              );
-            } on IOException {
-              return null;
-            } on FormatException {
-              return null;
-            }
-          }();
-    if (!mounted || !_audioTargetIsCurrent(buffer, workspace)) return;
-    final changed = await showBusyMarkModalDialog<String>(
-      context,
-      builder: (_) => AudioPropertiesDialog(audio: audio, localPath: local),
-    );
-    if (changed == null) return;
+    final changed = remove
+        ? ''
+        : await showBusyMarkModalDialog<String>(
+            context,
+            builder: (_) => AudioEditHtmlDialog(audio: audio),
+          );
+    if (changed == null || changed == audio.rawSource) return;
     if (!_writeAudioMarkup(
           workspace,
           buffer,
@@ -9807,7 +9804,85 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     }
   }
 
-  Future<void> _narrate({(Object, int)? outlineTarget}) async {
+  NarrationPlan _projectNarration({
+    required BusyDocument document,
+    required DocumentBuffer buffer,
+    required TextSelection selection,
+    required NarrationScope scope,
+    required NarrationRules rules,
+    required String language,
+  }) => const NarrationProjection().project(
+    document: document,
+    capturedSource: buffer.text,
+    documentId: buffer.id,
+    providerId: buffer.remoteNote?.accountId ?? 'filesystem',
+    revision: buffer.revision,
+    scope: scope,
+    anchor: selection.extentOffset,
+    selectionStart: selection.start,
+    selectionEnd: selection.end,
+    rules: rules,
+    language: language,
+    completedTask: context.l10n.speechTaskDone,
+    incompleteTask: context.l10n.speechTaskOpen,
+  );
+
+  bool _narrationTargetIsCurrent(DocumentBuffer buffer, Workspace workspace) {
+    if (!mounted) return false;
+    final state = ref.read(workspaceControllerProvider);
+    final current = state.activeBuffer;
+    return state.workspace?.id == workspace.id &&
+        identical(current?.opening, buffer.opening) &&
+        current?.id == buffer.id &&
+        current?.revision == buffer.revision &&
+        current?.identity == buffer.identity &&
+        current?.text == buffer.text;
+  }
+
+  Future<VoidCallback?> _prepareSelectionNarration(
+    DocumentBuffer buffer,
+    TextSelection selection,
+  ) async {
+    final state = ref.read(workspaceControllerProvider);
+    final workspace = state.workspace;
+    if (workspace == null ||
+        !busyMarkCanUseDocumentSpeech(state, inserting: false) ||
+        !_narrationTargetIsCurrent(buffer, workspace) ||
+        !selection.isValid ||
+        selection.isCollapsed ||
+        selection.end > buffer.text.length) {
+      return null;
+    }
+    final view = widget.viewMode;
+    final document = await ref
+        .read(workspaceServiceProvider)
+        .buildNarrationDocument(workspace, buffer);
+    if (document == null || !_narrationTargetIsCurrent(buffer, workspace)) {
+      return null;
+    }
+    final preferences = ref.read(appSettingsControllerProvider).speech;
+    if (_projectNarration(
+      document: document,
+      buffer: buffer,
+      selection: selection,
+      scope: NarrationScope.selection,
+      rules: preferences.narration,
+      language: preferences.options.language,
+    ).passages.isEmpty) {
+      return null;
+    }
+    return () {
+      if (_narrationTargetIsCurrent(buffer, workspace) &&
+          widget.viewMode == view) {
+        unawaited(_narrate(capturedSelection: (selection, document)));
+      }
+    };
+  }
+
+  Future<void> _narrate({
+    (Object, int)? outlineTarget,
+    (TextSelection, BusyDocument)? capturedSelection,
+  }) async {
     final state = ref.read(workspaceControllerProvider);
     final workspace = state.workspace;
     final buffer = state.activeBuffer;
@@ -9819,24 +9894,33 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     if (outlineTarget != null && !identical(outlineTarget.$1, buffer.opening)) {
       return;
     }
-    final selection = outlineTarget == null
-        ? _narrationSelection(buffer)
-        : (
-            selection: TextSelection.collapsed(offset: outlineTarget.$2),
-            anchored: true,
-          );
+    final selection = switch ((capturedSelection, outlineTarget)) {
+      ((final range, _), _) => (selection: range, anchored: true),
+      (_, (_, final offset)) => (
+        selection: TextSelection.collapsed(offset: offset),
+        anchored: true,
+      ),
+      _ => _narrationSelection(buffer),
+    };
     final preferences = ref.read(appSettingsControllerProvider).speech;
-    final document = await ref
-        .read(workspaceServiceProvider)
-        .buildNarrationDocument(workspace, buffer);
-    if (!mounted || document == null) return;
-    final current = ref.read(workspaceControllerProvider).activeBuffer;
-    if (!identical(current?.opening, buffer.opening) ||
-        current?.revision != buffer.revision ||
-        current?.identity != buffer.identity) {
+    final document =
+        capturedSelection?.$2 ??
+        await ref
+            .read(workspaceServiceProvider)
+            .buildNarrationDocument(workspace, buffer);
+    if (document == null || !_narrationTargetIsCurrent(buffer, workspace))
       return;
-    }
-    final canSelect = selection.anchored && !selection.selection.isCollapsed;
+    final canSelect =
+        selection.anchored &&
+        !selection.selection.isCollapsed &&
+        _projectNarration(
+          document: document,
+          buffer: buffer,
+          selection: selection.selection,
+          scope: NarrationScope.selection,
+          rules: preferences.narration,
+          language: preferences.options.language,
+        ).passages.isNotEmpty;
     final scopes = [
       if (canSelect) NarrationScope.selection,
       if (selection.anchored) ...[NarrationScope.block, NarrationScope.section],
@@ -9850,21 +9934,16 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     final suggestedFilename = p.setExtension(outputName, '.wav');
     await showSpeechNarrationDialog(
       context,
-      options: preferences.options,
-      planForScope: (scope) => const NarrationProjection().project(
+      preferences: preferences,
+      onOpenSettings: () =>
+          openBusyMarkSettingsPage(context, SettingsPage.speech),
+      planForScope: (scope, options) => _projectNarration(
         document: document,
-        capturedSource: buffer.text,
-        documentId: buffer.id,
-        providerId: buffer.remoteNote?.accountId ?? 'filesystem',
-        revision: buffer.revision,
+        buffer: buffer,
         scope: scope,
-        anchor: selection.selection.extentOffset,
-        selectionStart: selection.selection.start,
-        selectionEnd: selection.selection.end,
+        selection: selection.selection,
         rules: preferences.narration,
-        language: preferences.options.language,
-        completedTask: l10n.speechTaskDone,
-        incompleteTask: l10n.speechTaskOpen,
+        language: options.language,
       ),
       initialScope: outlineTarget != null
           ? NarrationScope.section
@@ -10217,6 +10296,11 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                               document: wysiwygDocument,
                               documentId: activeBuffer.id,
                               contentRevision: activeBuffer.revision,
+                              prepareReadAloud: (selection) =>
+                                  _prepareSelectionNarration(
+                                    activeBuffer,
+                                    selection,
+                                  ),
                               spellingAnnotations: _spelling.annotations,
                               onCheckSpelling: () =>
                                   unawaited(_openSpellingReview()),
@@ -10301,6 +10385,8 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                                     path,
                                     offset,
                                   ),
+                              saveAudioPasteDocument: () =>
+                                  _saveAudioPasteDocument(activeBuffer),
                               onDocumentChanged: (document) =>
                                   _cacheWysiwygDocument(
                                     activeBuffer.id,
@@ -10389,6 +10475,12 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                               onChooseLink: () =>
                                   showReferenceLinkChooser(context),
                               key: _sourceEditorKey,
+                              prepareReadAloud: activeBuffer == null
+                                  ? null
+                                  : (selection) => _prepareSelectionNarration(
+                                      activeBuffer,
+                                      selection,
+                                    ),
                               readEditBase: () => _readEditorBase(
                                 activeBuffer?.id,
                                 source: true,
@@ -10462,6 +10554,9 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                                       path,
                                       offset,
                                     ),
+                              saveAudioPasteDocument: activeBuffer == null
+                                  ? null
+                                  : () => _saveAudioPasteDocument(activeBuffer),
                               onCheckSpelling: () =>
                                   unawaited(_openSpellingReview()),
                               readSpellingMenuItems: _prepareSourceSpellingMenu,
@@ -10727,6 +10822,9 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
           rootPath: _imageWorkspaceRoot(workspace),
           editAudio: activeBuffer?.readonly == false
               ? (audio) => unawaited(_editAudio(audio))
+              : null,
+          removeAudio: activeBuffer?.readonly == false
+              ? (audio) => unawaited(_editAudio(audio, remove: true))
               : null,
           child: _withProperties(editor),
         ),

@@ -4179,10 +4179,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get aiInstruction => 'Anweisung';
 
   @override
-  String get aiChangeTarget => 'Was geändert werden darf';
+  String get aiChangeTarget => 'Zu bearbeitender Inhalt';
 
   @override
-  String get aiSharedContext => 'Mit KI geteilter Kontext';
+  String get aiSharedContext => 'Geteilter Kontext';
 
   @override
   String get aiTargetSelection => 'Ausgewählter Inhalt';
@@ -4266,20 +4266,16 @@ class AppLocalizationsDe extends AppLocalizations {
   String get aiApiKey => 'API-Schlüssel';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Ein Schlüssel ist in der systemweiten Anmeldeinformationsverwaltung gespeichert';
-
-  @override
   String get aiApiKeyEnterHint => 'API-Schlüssel des Anbieters eingeben';
 
   @override
   String get aiReplaceApiKey => 'API-Schlüssel ersetzen';
 
   @override
-  String get aiSaveApiKey => 'API-Schlüssel sicher speichern';
+  String get aiSaveApiKey => 'API-Schlüssel hinzufügen';
 
   @override
-  String get aiRemoveApiKey => 'Gespeicherten API-Schlüssel entfernen';
+  String get aiRemoveApiKey => 'API-Schlüssel entfernen';
 
   @override
   String get aiCredentialSaved =>
@@ -9231,9 +9227,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Das ursprüngliche Dokument wurde geändert. Die Audiodatei wurde nicht eingefügt.';
 
   @override
-  String get audioProperties => 'Audioeigenschaften';
-
-  @override
   String get audioMarkup => 'HTML-Markup für Audio';
 
   @override
@@ -9265,23 +9258,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get speechRefresh => 'Sprachsysteme und Stimmen suchen';
-
-  @override
-  String get speechKey => 'API-Schlüssel des Anbieters';
-
-  @override
-  String get speechStoreKey => 'Schlüssel speichern';
-
-  @override
-  String get speechDeleteKey => 'Schlüssel löschen';
-
-  @override
-  String get speechKeyStored =>
-      'Der Schlüssel wurde im sicheren Speicher abgelegt.';
-
-  @override
-  String get speechKeyDeleted =>
-      'Der Schlüssel wurde aus dem sicheren Speicher entfernt.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9319,7 +9295,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'Mit dem ausgewählten Cloud-Anbieter erzeugen? Der angezeigte Text wird an den Anbieter gesendet. Kosten können auch beim Abbrechen einer Anfrage anfallen.';
+      'Der angezeigte Text wird an den gewählten Cloud-Anbieter gesendet. Kosten können auch beim Abbrechen anfallen.';
 
   @override
   String get speechSample => 'Stimmprobe erzeugen';
@@ -9521,4 +9497,110 @@ class AppLocalizationsDe extends AppLocalizations {
   String speechOutputTokens(int count) {
     return '$count Ausgabetoken';
   }
+
+  @override
+  String get audioOptions => 'Optionen';
+
+  @override
+  String get apiKeyChecking => 'API-Schlüssel wird geprüft …';
+
+  @override
+  String get apiKeyNotConfigured => 'Kein API-Schlüssel hinterlegt';
+
+  @override
+  String get apiKeyConfigured => 'API-Schlüssel hinterlegt';
+
+  @override
+  String get apiKeyUnavailable =>
+      'Zugriff auf gespeicherten API-Schlüssel nicht möglich';
+
+  @override
+  String get apiKeyShared =>
+      'KI und Sprachausgabe verwenden denselben API-Schlüssel.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark konnte den API-Schlüssel nicht sicher speichern.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark konnte den gespeicherten API-Schlüssel nicht entfernen.';
+
+  @override
+  String get aiOpenSettings => 'KI-Einstellungen öffnen';
+
+  @override
+  String get aiSharedContentPreview =>
+      'Inhalt zum Bearbeiten und Teilen mit der KI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Verwenden Sie höchstens $max Zeichen für die Anweisung.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Vorschau des Vorlesetexts';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Dieser Anbieter für Sprachausgabe ist nicht eingerichtet.';
+
+  @override
+  String get openSpeechSettings => 'Sprachausgabe-Einstellungen öffnen';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Modelle konnten nicht ermittelt werden: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Stimmen konnten nicht ermittelt werden: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Es wurden keine kompatiblen Sprachmodelle gefunden.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Es sind keine Stimmen verfügbar.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Der Anbieter hat eine ungültige Antwort auf die Abfrage zurückgegeben.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Der Anbieter hat ungültige Angaben zu weiteren Ergebnisseiten zurückgegeben.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Zeitlimit der Abfrage überschritten.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Der Anbieter hat den API-Schlüssel abgelehnt.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Das Anfragelimit oder Kontingent des Anbieters ist erreicht.';
+
+  @override
+  String get speechDiscoveryUnavailable =>
+      'Der Anbieter ist derzeit nicht verfügbar.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Die Antwort hat die zulässige Größe überschritten.';
+
+  @override
+  String get speechProviderChecking =>
+      'Anbieter für Sprachausgabe wird geprüft …';
+
+  @override
+  String get speechProviderUnverified =>
+      'Der Anbieter wurde noch nicht geprüft.';
+
+  @override
+  String get speechDiscoveryComplete =>
+      'Die Funktionen des Anbieters wurden ermittelt.';
 }

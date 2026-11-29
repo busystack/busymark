@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../core/linux_file_identity.dart';
 import 'asset_limits.dart';
 
 enum AudioAssetFormat {
@@ -58,13 +59,26 @@ enum AudioAssetFormat {
     return null;
   }
 
-  static Future<AudioAssetFormat?> inspect(File file) async {
+  /// Validate a managed asset before copying, retaining or uploading bytes.
+  static Future<AudioAssetFormat?> inspect(File file) =>
+      _inspect(file, maximumBytes: maximumManagedAssetBytes);
+
+  /// Validate a recording referenced in place. Only its signature is read.
+  static Future<AudioAssetFormat?> inspectReference(File file) =>
+      _inspect(file);
+
+  static Future<AudioAssetFormat?> _inspect(
+    File file, {
+    int? maximumBytes,
+  }) async {
     final stat = await file.stat();
     if (stat.type != FileSystemEntityType.file ||
         stat.size <= 0 ||
-        stat.size > maximumManagedAssetBytes) {
+        (maximumBytes != null && stat.size > maximumBytes)) {
       return null;
     }
+    final identity = LinuxFileIdentity.version(file.path, followLinks: true);
+    if (identity != null && identity.mode & 0xf000 != 0x8000) return null;
     final stream = await file.open();
     try {
       return identify(await stream.read(64));

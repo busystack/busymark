@@ -4138,10 +4138,10 @@ class AppLocalizationsVi extends AppLocalizations {
   String get aiInstruction => 'Hướng dẫn';
 
   @override
-  String get aiChangeTarget => 'Có thể thay đổi gì';
+  String get aiChangeTarget => 'Nội dung sẽ sửa';
 
   @override
-  String get aiSharedContext => 'Ngữ cảnh được chia sẻ với AI';
+  String get aiSharedContext => 'Ngữ cảnh được chia sẻ';
 
   @override
   String get aiTargetSelection => 'Nội dung đã chọn';
@@ -4225,20 +4225,16 @@ class AppLocalizationsVi extends AppLocalizations {
   String get aiApiKey => 'Khóa API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Khóa đã được lưu trong kho thông tin xác thực của hệ thống';
-
-  @override
   String get aiApiKeyEnterHint => 'Nhập khóa API của nhà cung cấp';
 
   @override
   String get aiReplaceApiKey => 'Thay thế khóa API';
 
   @override
-  String get aiSaveApiKey => 'Lưu an toàn khóa API';
+  String get aiSaveApiKey => 'Thêm khóa API';
 
   @override
-  String get aiRemoveApiKey => 'Xóa khóa API đã lưu';
+  String get aiRemoveApiKey => 'Xóa khóa API';
 
   @override
   String get aiCredentialSaved =>
@@ -9125,9 +9121,6 @@ class AppLocalizationsVi extends AppLocalizations {
       'Tài liệu gốc đã thay đổi nên âm thanh chưa được chèn.';
 
   @override
-  String get audioProperties => 'Thuộc tính âm thanh';
-
-  @override
   String get audioMarkup => 'Mã đánh dấu HTML cho âm thanh';
 
   @override
@@ -9159,21 +9152,6 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get speechRefresh => 'Tìm bộ tổng hợp và giọng đọc';
-
-  @override
-  String get speechKey => 'Khóa API của nhà cung cấp';
-
-  @override
-  String get speechStoreKey => 'Lưu khóa';
-
-  @override
-  String get speechDeleteKey => 'Xóa khóa';
-
-  @override
-  String get speechKeyStored => 'Đã lưu khóa trong kho lưu trữ bảo mật.';
-
-  @override
-  String get speechKeyDeleted => 'Đã xóa khóa khỏi kho lưu trữ bảo mật.';
 
   @override
   String get speechCredentialStoreUnavailable =>
@@ -9210,7 +9188,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get speechCloudConsent =>
-      'Tạo âm thanh bằng nhà cung cấp đám mây đã chọn? Văn bản hiển thị sẽ được gửi cho nhà cung cấp. Yêu cầu có thể phát sinh phí ngay cả khi bị hủy.';
+      'Văn bản hiển thị sẽ được gửi đến nhà cung cấp đám mây đã chọn. Có thể phát sinh phí ngay cả khi bạn hủy yêu cầu.';
 
   @override
   String get speechSample => 'Tạo mẫu giọng đọc';
@@ -9408,4 +9386,104 @@ class AppLocalizationsVi extends AppLocalizations {
   String speechOutputTokens(int count) {
     return '$count token đầu ra';
   }
+
+  @override
+  String get audioOptions => 'Tùy chọn';
+
+  @override
+  String get apiKeyChecking => 'Đang kiểm tra khóa API…';
+
+  @override
+  String get apiKeyNotConfigured => 'Chưa cấu hình khóa API';
+
+  @override
+  String get apiKeyConfigured => 'Đã cấu hình khóa API';
+
+  @override
+  String get apiKeyUnavailable => 'Không thể truy cập khóa API đã lưu';
+
+  @override
+  String get apiKeyShared => 'AI và dịch vụ giọng nói dùng chung khóa API này.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark không thể lưu khóa API một cách an toàn.';
+
+  @override
+  String get apiKeyRemoveFailed => 'BusyMark không thể xóa khóa API đã lưu.';
+
+  @override
+  String get aiOpenSettings => 'Mở cài đặt AI';
+
+  @override
+  String get aiSharedContentPreview => 'Nội dung sẽ sửa và chia sẻ với AI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Dùng tối đa $max ký tự cho chỉ dẫn.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Xem trước văn bản sẽ đọc';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Chưa cấu hình nhà cung cấp dịch vụ giọng nói này.';
+
+  @override
+  String get openSpeechSettings => 'Mở cài đặt giọng nói';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Không thể tìm mô hình: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Không thể tìm giọng nói: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Không tìm thấy mô hình tổng hợp giọng nói tương thích.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Không có giọng nói nào khả dụng.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Nhà cung cấp trả về phản hồi tra cứu không hợp lệ.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Nhà cung cấp trả về thông tin phân trang không hợp lệ.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Hết thời gian chờ tra cứu.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Nhà cung cấp từ chối khóa API.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Đã đạt giới hạn yêu cầu hoặc hạn mức sử dụng của nhà cung cấp.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'Nhà cung cấp hiện không khả dụng.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Phản hồi tra cứu vượt quá giới hạn kích thước.';
+
+  @override
+  String get speechProviderChecking =>
+      'Đang kiểm tra nhà cung cấp dịch vụ giọng nói…';
+
+  @override
+  String get speechProviderUnverified => 'Chưa xác minh nhà cung cấp.';
+
+  @override
+  String get speechDiscoveryComplete =>
+      'Đã tìm thấy các tính năng tổng hợp giọng nói.';
 }

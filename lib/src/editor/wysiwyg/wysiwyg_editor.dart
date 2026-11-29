@@ -133,6 +133,8 @@ class BusyMarkWysiwygEditor extends StatefulWidget {
     this.imagesDir = 'images',
     this.onAudioCommand,
     this.onInsertUnsavedAudioFile,
+    this.saveAudioPasteDocument,
+    this.prepareReadAloud,
     this.assetWorkspaceKind,
     this.assetIngestionService = const AssetIngestionService(),
     this.assetInputService,
@@ -229,6 +231,8 @@ class BusyMarkWysiwygEditor extends StatefulWidget {
   final BusyMarkDocumentLayoutSpec? documentLayout;
   final int visualizationRevision;
   final BusyMarkAiEditCallback? onAiEdit;
+  final BusyMarkReadAloudSelection? prepareReadAloud;
+  final Future<String?> Function()? saveAudioPasteDocument;
   final BusyMarkWysiwygMathDiagnosticCallback? onMathDiagnostic;
 
   @override
@@ -2004,6 +2008,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           onRefineWithAi: widget.onAiEdit == null
               ? null
               : () => unawaited(_runAiEdit(blockId: block.id)),
+          prepareReadAloud: (_) => _prepareReadAloudSelection(),
           onChanged: (value) =>
               _handleBlockTextChanged(documentFilePath, block.id, value),
           onTableCellChanged: (cellId, value) => _handleTableCellTextChanged(
@@ -2583,6 +2588,25 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     FocusNode node,
     KeyEvent event,
   ) {
+    final selection = _documentSelection;
+    if (selection != null && isBusyMarkContextMenuKeyEvent(event)) {
+      final box = _blockKeys[selection.extent.blockId]?.currentContext
+          ?.findRenderObject();
+      final viewport = context.findRenderObject();
+      final position = box is RenderBox && box.attached && box.hasSize
+          ? box.localToGlobal(Offset(0, box.size.height))
+          : viewport is RenderBox && viewport.attached && viewport.hasSize
+          ? viewport.localToGlobal(viewport.size.center(Offset.zero))
+          : Offset.zero;
+      unawaited(
+        _showDocumentSelectionContextMenu(
+          position,
+          selection,
+          focusFirst: true,
+        ),
+      );
+      return KeyEventResult.handled;
+    }
     // The selection node is also an ancestor of interactive block content.
     // Its editing keys belong to the selection input when that input owns focus.
     if (identical(node, _selectionFocusNode) && !node.hasPrimaryFocus) {
@@ -6481,12 +6505,20 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       }
       if (candidate is BusyMarkStructuredPasteCandidate) {
         final decoded = candidate.fragment;
-        final service = widget.assetIngestionService;
         if (decoded.audioReferences.isNotEmpty && !_supportsAudio) continue;
+        if (decoded.mediaPaths.isNotEmpty && !snapshot.mediaComplete) continue;
+        if (decoded.mediaPaths.keys.any(decoded.audioReferences.contains) &&
+            _audioPasteNeedsDocumentPath) {
+          final saved = await _saveAudioPasteTarget(target);
+          if (saved == null) {
+            return (result: ClipboardPasteResult.cancelled, capture: null);
+          }
+          target = saved;
+        }
+        final service = widget.assetIngestionService;
         var fragment = decoded.rebase(_documentController.document.filePath);
         var assets = const <IngestedAsset>[];
         if (decoded.mediaPaths.isNotEmpty) {
-          if (!snapshot.mediaComplete) continue;
           final prepared = await _prepareRetainedClipboardMedia(
             decoded,
             snapshot,
@@ -6672,7 +6704,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
     final path = files.first;
     try {
-      if (await AudioAssetFormat.inspect(File(path)) == null) return null;
+      if (await AudioAssetFormat.inspectReference(File(path)) == null)
+        return null;
     } on FileSystemException {
       return null;
     }
@@ -6711,6 +6744,11 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         }
         await service.rollback(asset);
         return ClipboardPasteResult.staleTarget;
+      }
+      if (_audioPasteNeedsDocumentPath) {
+        final saved = await _saveAudioPasteTarget(target);
+        if (saved == null) return ClipboardPasteResult.cancelled;
+        target = saved;
       }
       final saved = await saveClipboardAudioBytes(
         context,
@@ -7402,6 +7440,90 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   bool get _supportsAudio =>
       !_clipboardReadOnly && !_documentController.document.isWriterside;
 
+  bool get _audioPasteNeedsDocumentPath =>
+      DocumentMediaScope.of(context) == null &&
+      !p.isAbsolute(_documentController.document.filePath);
+
+  Future<_ClipboardTarget?> _saveAudioPasteTarget(
+    _ClipboardTarget captured,
+  ) async {
+    if (!_isClipboardTargetCurrent(captured)) return null;
+    final base = _editBase;
+    final previous = _documentController.document;
+    final session = _captureSessionState();
+    _reportLiveHistorySession();
+    final path = await widget.saveAudioPasteDocument?.call();
+    if (path == null || !mounted) return null;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return null;
+    final current = _documentController.document;
+    if (current.filePath != path ||
+        _documentId != captured.documentId ||
+        !base.sameDocumentVersion(_editBase) ||
+        _clipboardReadOnly) {
+      return null;
+    }
+    // First Save As reparses the document at the final path. The new parse
+    // assigns IDs to blocks that the untitled editor created in memory.
+    final rebound = _rebindAudioPasteSession(session, previous, current);
+    if (rebound == null) return null;
+    _scheduleSessionRestore(rebound, restoreSelectionImmediately: true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !base.sameDocumentVersion(_editBase)) return null;
+    final saved = _captureClipboardTarget();
+    return saved.document.filePath == path &&
+            saved.documentId == captured.documentId &&
+            saved.activeBlockId == rebound.activeBlockId &&
+            saved.activeCellId == rebound.activeCellId &&
+            (captured.selection != null
+                ? saved.selection?.anchor.blockId == rebound.anchorBlockId &&
+                      saved.selection?.anchor.offset == rebound.anchorOffset &&
+                      saved.selection?.extent.blockId ==
+                          rebound.extentBlockId &&
+                      saved.selection?.extent.offset == rebound.extentOffset
+                : saved.textSelection == captured.textSelection) &&
+            _isClipboardTargetCurrent(saved)
+        ? saved
+        : null;
+  }
+
+  WysiwygEditorSessionState? _rebindAudioPasteSession(
+    WysiwygEditorSessionState session,
+    BusyDocument previous,
+    BusyDocument current,
+  ) {
+    final ids = <String, String>{};
+    bool bind(List<BusyBlock> before, List<BusyBlock> after) {
+      if (before.length != after.length) return false;
+      for (var index = 0; index < before.length; index++) {
+        final old = before[index];
+        final next = after[index];
+        if (old.kind != next.kind ||
+            old.plainText != next.plainText ||
+            !bind(old.children, next.children)) {
+          return false;
+        }
+        ids[old.id] = next.id;
+      }
+      return true;
+    }
+
+    if (!bind(previous.blocks, current.blocks)) return null;
+    return WysiwygEditorSessionState(
+      activeBlockId: ids[session.activeBlockId],
+      activeCellId: ids[session.activeCellId],
+      anchorBlockId: ids[session.anchorBlockId],
+      anchorOffset: session.anchorOffset,
+      extentBlockId: ids[session.extentBlockId],
+      extentOffset: session.extentOffset,
+      viewportBlockId: ids[session.viewportBlockId],
+      viewportAlignment: session.viewportAlignment,
+      viewportOffset: session.viewportOffset,
+      viewportEditingOffset: session.viewportEditingOffset,
+      viewportLayoutSignature: session.viewportLayoutSignature,
+    );
+  }
+
   void _listenForDroppedAssets() {
     final input = widget.assetInputService ?? busyMarkAssetInputService;
     _assetDropSubscription = input.droppedFiles.listen((paths) {
@@ -7429,7 +7551,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       final captured = clipboardTarget ?? _captureClipboardTarget();
       final media = DocumentMediaScope.of(context);
       if (_supportsAudio &&
-          await AudioAssetFormat.inspect(File(sourcePath)) != null) {
+          await AudioAssetFormat.inspectReference(File(sourcePath)) != null) {
         if (!mounted || !_isClipboardTargetCurrent(captured)) {
           return (result: ClipboardPasteResult.staleTarget, bytes: null);
         }
@@ -7455,6 +7577,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           final reference = await access.referenceForFile(
             selectedPath: sourcePath,
             documentPath: document,
+            rootPath: widget.workspaceRoot,
+            remember: true,
+            isCurrent: () => _isClipboardTargetCurrent(captured),
           );
           if (!_isClipboardTargetCurrent(captured)) {
             return (result: ClipboardPasteResult.staleTarget, bytes: null);
@@ -8054,9 +8179,22 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }
 
   AiEditorSnapshot? narrationSelection() =>
-      _aiEditorSnapshot(_documentController.markdown);
+      _aiEditorSnapshot(_documentController.markdown, narration: true);
 
-  AiEditorSnapshot? _aiEditorSnapshot(String source) {
+  Future<VoidCallback?> _prepareReadAloudSelection() async {
+    final prepare = widget.prepareReadAloud;
+    if (prepare == null) return null;
+    final selection = narrationSelection();
+    if (selection == null || !selection.hasSelection) return null;
+    return prepare(
+      TextSelection(
+        baseOffset: selection.selectionStart,
+        extentOffset: selection.selectionEnd,
+      ),
+    );
+  }
+
+  AiEditorSnapshot? _aiEditorSnapshot(String source, {bool narration = false}) {
     final activeBlockId = _activeBlockId;
     if (activeBlockId == null) {
       return null;
@@ -8082,6 +8220,28 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       parsedBlocks: parsedBlocks,
       parsedRoots: parsedDocument.blocks,
     );
+    if (_activeCellId case final cellId? when narration) {
+      final table = _tableCellEntry(cellId)?.table;
+      final parsedTable = parsedMatches[table?.id]?.block;
+      if (table != null &&
+          parsedTable != null &&
+          parsedTable.attributes['sourceFormat'] != 'html') {
+        final cell =
+            busyMarkMarkdownTableCellRegions(source: source, table: parsedTable)
+                .where(
+                  (region) =>
+                      region.row < table.children.length &&
+                      region.column <
+                          table.children[region.row].children.length &&
+                      table.children[region.row].children[region.column].id ==
+                          cellId,
+                )
+                .singleOrNull;
+        if (cell != null) {
+          parsedMatches[cellId] = (block: cell.cell, span: cell.span);
+        }
+      }
+    }
     final firstMatch = parsedMatches[ranges.first.block.id];
     final lastMatch = parsedMatches[ranges.last.block.id];
     if (firstMatch == null || lastMatch == null) {
@@ -8600,14 +8760,17 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
   Future<void> _showDocumentSelectionContextMenu(
     Offset position,
-    _DocumentTextSelection snapshot,
-  ) async {
+    _DocumentTextSelection snapshot, {
+    bool focusFirst = false,
+  }) async {
     final target = _captureDialogTarget();
     _preserveSelectionFocusCallbacks = math.max(
       _preserveSelectionFocusCallbacks,
       4,
     );
+    final selectionSpeech = _prepareReadAloudSelection();
     final pasteAvailability = await _readContextMenuPasteAvailability();
+    final readAloud = await selectionSpeech;
     if (!mounted ||
         !_isDialogTargetCurrent(target) ||
         snapshot != _documentSelection) {
@@ -8631,9 +8794,10 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       );
     }
 
-    final action = await showBusyMarkContextMenu<_DocumentSelectionMenuAction>(
-      context,
-      position,
+    final action = await showBusyMarkMenu<_DocumentSelectionMenuAction>(
+      context: context,
+      anchorPoint: position,
+      focusFirst: focusFirst,
       width: BusyMarkSizes.editorContextMenuWidth,
       items: [
         item(
@@ -8674,6 +8838,12 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             BusyMarkCommandIds.editorRefineWithAi,
             BusyMarkGlyphs.ai,
           ),
+        if (readAloud != null)
+          item(
+            _DocumentSelectionMenuAction.readAloud,
+            BusyMarkCommandIds.readAloud,
+            BusyMarkGlyphs.speaker,
+          ),
         const PopupMenuDivider(height: BusyMarkSpacing.sm),
         item(
           _DocumentSelectionMenuAction.clipboardHistory,
@@ -8707,6 +8877,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         _selectWholeDocumentText();
       case _DocumentSelectionMenuAction.refineWithAi:
         unawaited(_runAiEdit());
+      case _DocumentSelectionMenuAction.readAloud:
+        readAloud?.call();
       case _DocumentSelectionMenuAction.clipboardHistory:
         unawaited(commands.execute(BusyMarkCommandIds.clipboardHistory));
       case _DocumentSelectionMenuAction.localHistory:
@@ -9554,10 +9726,6 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         ),
         assets: List<IngestedAsset>.unmodifiable(assets),
       );
-    } on AssetSaveRequiredException {
-      await service.rollbackAll(assets);
-      widget.onAssetSaveRequired?.call();
-      return null;
     } on AssetIngestionException catch (error) {
       await service.rollbackAll(assets);
       if (mounted) {
@@ -9726,7 +9894,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         final file = File(path);
         if (isAudio &&
             media == null &&
-            await AudioAssetFormat.inspect(file) == null) {
+            await AudioAssetFormat.inspectReference(file) == null) {
           complete = false;
           continue;
         }
@@ -10384,6 +10552,7 @@ enum _DocumentSelectionMenuAction {
   pastePlainText,
   selectAll,
   refineWithAi,
+  readAloud,
   clipboardHistory,
   localHistory,
 }

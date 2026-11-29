@@ -19,6 +19,7 @@ import '../editor/audio_playback.dart';
 import '../editor/document_audio_view.dart';
 import 'narration.dart';
 import 'speech.dart';
+import 'speech_preferences.dart';
 import 'speech_usage.dart';
 
 final _speechDialogs = <_SpeechNarrationDialogState>{};
@@ -50,6 +51,23 @@ String speechErrorLabel(BuildContext context, AiException error) {
   };
 }
 
+String? speechAvailabilityLabel(
+  BuildContext context,
+  SpeechAvailability? availability,
+) => switch (availability) {
+  null => context.l10n.speechProviderChecking,
+  SpeechAvailability.ready => null,
+  SpeechAvailability.unverified => context.l10n.speechProviderUnverified,
+  SpeechAvailability.notConfigured => context.l10n.speechProviderNotConfigured,
+  SpeechAvailability.credentialMissing =>
+    context.l10n.speechCredentialKeyRequired,
+  SpeechAvailability.credentialInvalid =>
+    context.l10n.speechCredentialKeyInvalid,
+  SpeechAvailability.credentialStoreUnavailable =>
+    context.l10n.speechCredentialStoreUnavailable,
+  SpeechAvailability.unavailable => context.l10n.speechUnavailable,
+};
+
 String _scopeLabel(BuildContext context, NarrationScope scope) =>
     switch (scope) {
       NarrationScope.selection => context.l10n.speechSelection,
@@ -60,8 +78,8 @@ String _scopeLabel(BuildContext context, NarrationScope scope) =>
 
 Future<void> showSpeechNarrationDialog(
   BuildContext context, {
-  required SpeechOptions options,
-  required NarrationPlan Function(NarrationScope) planForScope,
+  required SpeechPreferences preferences,
+  required NarrationPlan Function(NarrationScope, SpeechOptions) planForScope,
   required NarrationScope initialScope,
   required List<NarrationScope> scopes,
   required String suggestedFilename,
@@ -70,26 +88,31 @@ Future<void> showSpeechNarrationDialog(
   bool Function()? canInsert,
   Future<bool> Function(NarrationPlan, Uint8List, String? savedPath)? insert,
   SpeechService? service,
-}) => showBusyMarkModalDialog<void>(
-  context,
-  builder: (_) => SpeechNarrationDialog(
-    options: options,
-    planForScope: planForScope,
-    initialScope: initialScope,
-    scopes: scopes,
-    suggestedFilename: suggestedFilename,
-    sample: sample,
-    insertAsAttachment: insertAsAttachment,
-    canInsert: canInsert,
-    insert: insert,
-    service: service,
-  ),
-);
+  VoidCallback? onOpenSettings,
+}) async {
+  final openSettings = await showBusyMarkModalDialog<bool>(
+    context,
+    builder: (_) => SpeechNarrationDialog(
+      preferences: preferences,
+      planForScope: planForScope,
+      initialScope: initialScope,
+      scopes: scopes,
+      suggestedFilename: suggestedFilename,
+      sample: sample,
+      insertAsAttachment: insertAsAttachment,
+      canInsert: canInsert,
+      insert: insert,
+      service: service,
+      showSettingsAction: onOpenSettings != null,
+    ),
+  );
+  if (openSettings == true && context.mounted) onOpenSettings?.call();
+}
 
 class SpeechNarrationDialog extends StatefulWidget {
   const SpeechNarrationDialog({
     super.key,
-    required this.options,
+    required this.preferences,
     required this.planForScope,
     required this.initialScope,
     required this.scopes,
@@ -99,10 +122,12 @@ class SpeechNarrationDialog extends StatefulWidget {
     this.canInsert,
     this.insert,
     this.service,
+    this.showSettingsAction = false,
   });
 
-  final SpeechOptions options;
-  final NarrationPlan Function(NarrationScope scope) planForScope;
+  final SpeechPreferences preferences;
+  final NarrationPlan Function(NarrationScope scope, SpeechOptions options)
+  planForScope;
   final NarrationScope initialScope;
   final List<NarrationScope> scopes;
   final String suggestedFilename;
@@ -116,6 +141,7 @@ class SpeechNarrationDialog extends StatefulWidget {
   )?
   insert;
   final SpeechService? service;
+  final bool showSettingsAction;
 
   @override
   State<SpeechNarrationDialog> createState() => _SpeechNarrationDialogState();
@@ -125,7 +151,11 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   final _audio = AudioPlayback.shared;
   late final _service = widget.service ?? SpeechService();
   late var _scope = widget.initialScope;
-  late var _plan = widget.planForScope(_scope);
+  late var _backend = widget.preferences.backend;
+  late var _plan = widget.planForScope(_scope, _options);
+  AiCancellationToken? _availabilityCheck;
+  SpeechAvailability? _availability;
+  bool _configurationFailure = false;
   AiCancellationToken? _job;
   SpeechResult? _result;
   final _savedRecordings = <SaveDestination>[];
@@ -137,13 +167,17 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   bool _systemPaused = false;
   bool _systemCompleted = false;
   bool _resumeChunks = false;
-  bool _uncertainCloud = false;
+  final _uncertainCloud = <SpeechBackend>{};
+  Future<void>? _checkingProvider;
   Future<void>? _synthesis;
   Future<void>? _openingPlayback;
   Future<void>? _stoppingPlayback;
   Future<void>? _retirement;
 
-  bool get _system => widget.options.backend == SpeechBackend.system;
+  SpeechOptions get _options => widget.preferences.optionsFor(_backend);
+  bool get _system => _backend == SpeechBackend.system;
+  bool get _canChangeInputs =>
+      !_publishing && _retirement == null && _job == null && _result == null;
   bool get _insertable =>
       widget.insert != null && (widget.canInsert?.call() ?? true);
 
@@ -151,6 +185,7 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   void initState() {
     super.initState();
     _speechDialogs.add(this);
+    _refreshProvider();
   }
 
   @override
@@ -162,8 +197,10 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   Future<void> _retire() => _retirement ??= _finishWork();
 
   Future<void> _finishWork() async {
+    _availabilityCheck?.cancel();
     _job?.cancel();
     try {
+      await _checkingProvider;
       await _synthesis;
     } finally {
       try {
@@ -174,13 +211,13 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
     }
   }
 
-  Future<void> _dismiss() async {
+  Future<void> _dismiss({bool openSettings = false}) async {
     if (_publishing || _retirement != null) return;
     final retirement = _retire();
     setState(() {});
     await retirement;
     if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.pop(context);
+      Navigator.pop(context, openSettings);
     }
   }
 
@@ -206,6 +243,7 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
     if (_retirement != null ||
         _job != null ||
         _result != null ||
+        _availability?.canAttempt != true ||
         _plan.passages.isEmpty) {
       return;
     }
@@ -216,10 +254,12 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   Future<void> _generate() async {
     final job = AiCancellationToken();
     final plan = _plan;
+    final options = _options;
     SpeechResult? result;
     setState(() {
       _job = job;
       _error = null;
+      _configurationFailure = false;
       _finished = _total = 0;
       _systemPaused = _systemCompleted = false;
     });
@@ -228,7 +268,7 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
       if (_system) {
         await _service.readSystem(
           plan.segments,
-          widget.options,
+          options,
           cancellationToken: job,
           allowUnverifiedModule: true,
           onProgress: (finished, total) => _progress(job, finished, total),
@@ -240,7 +280,7 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
       }
       result = await _service.generate(
         plan.segments,
-        widget.options,
+        options,
         cancellationToken: job,
         resumeCompletedChunks: _resumeChunks,
         onProgress: (finished, total) => _progress(job, finished, total),
@@ -249,19 +289,27 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
       if (mounted) {
         setState(() {
           _resumeChunks = true;
-          _uncertainCloud =
-              _service.latestSynthesisWasSent &&
+          if (_service.latestSynthesisWasSent &&
               (job.isCancelled ||
                   error.code == AiFailureCode.timeout ||
                   error.code == AiFailureCode.connection ||
-                  error.code == AiFailureCode.malformedResponse);
-          if (!job.isCancelled) _error = speechErrorLabel(context, error);
+                  error.code == AiFailureCode.malformedResponse)) {
+            _uncertainCloud.add(options.backend);
+          }
+          if (!job.isCancelled) {
+            _error = speechErrorLabel(context, error);
+            _configurationFailure = error is AiCredentialException
+                ? error.issue != AiCredentialIssue.storeUnavailable
+                : error.code == AiFailureCode.invalidConfiguration;
+          }
         });
       }
     } on IOException {
       if (mounted) {
         setState(() {
-          _uncertainCloud = _service.latestSynthesisWasSent;
+          if (_service.latestSynthesisWasSent) {
+            _uncertainCloud.add(options.backend);
+          }
           _error = context.l10n.speechUnavailable;
         });
       }
@@ -278,18 +326,66 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   }
 
   void _selectScope(NarrationScope scope) {
-    if (!mounted ||
-        _retirement != null ||
-        _job != null ||
-        _result != null ||
-        scope == _scope) {
-      return;
-    }
+    if (!_canChangeInputs || scope == _scope) return;
     setState(() {
       _scope = scope;
-      _plan = widget.planForScope(scope);
+      _plan = widget.planForScope(scope, _options);
       _error = null;
+      _configurationFailure = false;
+      _systemCompleted = false;
+      _resumeChunks = false;
     });
+  }
+
+  void _selectProvider(SpeechBackend backend) {
+    if (!_canChangeInputs || backend == _backend) return;
+    setState(() {
+      _backend = backend;
+      _plan = widget.planForScope(_scope, _options);
+      _availability = null;
+      _error = null;
+      _configurationFailure = false;
+      _systemCompleted = false;
+      _resumeChunks = false;
+    });
+    _refreshProvider();
+  }
+
+  void _refreshProvider() {
+    _availabilityCheck?.cancel();
+    final token = AiCancellationToken();
+    _availabilityCheck = token;
+    late final Future<void> check;
+    check = _checkProvider(_options, token, _checkingProvider).whenComplete(() {
+      if (identical(_checkingProvider, check)) _checkingProvider = null;
+    });
+    _checkingProvider = check;
+    unawaited(check);
+  }
+
+  Future<void> _checkProvider(
+    SpeechOptions options,
+    AiCancellationToken token,
+    Future<void>? previous,
+  ) async {
+    try {
+      if (previous != null) await previous;
+      token.throwIfCancelled();
+      final availability = await _service.checkAvailability(
+        options,
+        cancellationToken: token,
+      );
+      if (mounted && !token.isCancelled) {
+        setState(() => _availability = availability);
+      }
+    } on AiException {
+      if (mounted && !token.isCancelled) {
+        setState(() => _availability = SpeechAvailability.unavailable);
+      }
+    } finally {
+      if (identical(_availabilityCheck, token)) _availabilityCheck = null;
+      await token.dispose();
+    }
   }
 
   void _progress(AiCancellationToken job, int finished, int total) {
@@ -527,7 +623,7 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
     final idle = !_publishing && _retirement == null;
     final title = widget.sample ? l10n.speechSample : l10n.readAloud;
     final insertionOffered =
-        !widget.sample && widget.options.backend.supportsFiles && _insertable;
+        !widget.sample && _backend.supportsFiles && _insertable;
     return BusyMarkDialogShell(
       title: title,
       maxWidth: BusyMarkSizes.dialogWide,
@@ -574,45 +670,97 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: BusyMarkSpacing.md,
         children: [
-          if (!widget.sample)
-            BusyMarkGroupedList(
-              filled: true,
-              children: [
+          BusyMarkGroupedList(
+            filled: true,
+            children: [
+              if (!widget.sample)
                 BusyMarkComboRow<NarrationScope>(
                   title: l10n.speechScope,
                   values: widget.scopes,
                   selected: _scope,
                   labelFor: (scope) => _scopeLabel(context, scope),
-                  enabled: idle && job == null && result == null,
+                  enabled: _canChangeInputs,
                   onSelected: _selectScope,
                 ),
-              ],
-            ),
-          Text(
-            speechBackendLabel(context, widget.options.backend),
-            style: busyMarkSectionHeaderStyle(context),
+              BusyMarkComboRow<SpeechBackend>(
+                title: l10n.speechProvider,
+                values: widget.sample ? [_backend] : SpeechBackend.values,
+                selected: _backend,
+                labelFor: (backend) => speechBackendLabel(context, backend),
+                subtitle: speechAvailabilityLabel(context, _availability),
+                enabled: !widget.sample && _canChangeInputs,
+                onSelected: _selectProvider,
+              ),
+            ],
           ),
-          if (widget.options.backend.isCloud && result == null) ...[
-            BusyMarkStatusBox(message: l10n.speechCloudConsent),
-            Text(l10n.speechInputCharacters(_plan.text.runes.length)),
-            if (speechPricingPage(widget.options.backend) case final uri?)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: BusyMarkPushButton.flat(
-                  context: context,
-                  onPressed: idle ? () => unawaited(launchUrl(uri)) : null,
-                  child: Text(l10n.speechProviderPricing),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: BusyMarkSpacing.xs,
+            children: [
+              Text(
+                l10n.speechNarrationPreview,
+                style: busyMarkSectionHeaderStyle(context),
+              ),
+              BusyMarkGroupedSurface(
+                child: Padding(
+                  padding: const EdgeInsets.all(BusyMarkSpacing.md),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 230),
+                    child: SingleChildScrollView(
+                      primary: false,
+                      child: SelectableText(
+                        _plan.text.isEmpty ? l10n.speechNoText : _plan.text,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            if (_uncertainCloud)
-              BusyMarkStatusBox(
-                message: l10n.speechBillingUncertain,
-                kind: BusyMarkStatusKind.warning,
-              ),
-          ],
-          if (result != null && widget.options.backend.isCloud)
+              if (_plan.omissions.isNotEmpty)
+                Text(
+                  '${l10n.speechOmissions} · ${_plan.omissions.map(_omission).join(' · ')}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
+          ),
+          if (_backend.isCloud && result == null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: BusyMarkSpacing.xs,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: BusyMarkSpacing.sm,
+                  children: [
+                    Text(
+                      l10n.speechInputCharacters(_plan.text.runes.length),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (speechPricingPage(_backend) case final uri?)
+                      BusyMarkPushButton.flat(
+                        context: context,
+                        onPressed: idle
+                            ? () => unawaited(launchUrl(uri))
+                            : null,
+                        child: Text(l10n.speechProviderPricing),
+                      ),
+                  ],
+                ),
+                Text(
+                  l10n.speechCloudConsent,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                if (_uncertainCloud.contains(_backend))
+                  BusyMarkStatusBox(
+                    message: l10n.speechBillingUncertain,
+                    kind: BusyMarkStatusKind.warning,
+                  ),
+              ],
+            ),
+          if (result != null && _backend.isCloud)
             Text(_usageLabel(result.usage)),
-          if (_system && job == null)
+          if (_service.systemMayUseNetwork(_options) && job == null)
             BusyMarkStatusBox(
               message: l10n.speechUnknownLocality,
               kind: BusyMarkStatusKind.warning,
@@ -632,35 +780,6 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
                 kind: BusyMarkStatusKind.error,
               ),
             ),
-          BusyMarkGroupedSurface(
-            child: Padding(
-              padding: const EdgeInsets.all(BusyMarkSpacing.md),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 230),
-                child: SingleChildScrollView(
-                  primary: false,
-                  child: SelectableText(
-                    _plan.text.isEmpty ? l10n.speechNoText : _plan.text,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (_plan.omissions.isNotEmpty)
-            BusyMarkGroupedList(
-              title: l10n.speechOmissions,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: BusyMarkSpacing.xs,
-                  ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(_plan.omissions.map(_omission).join(' · ')),
-                  ),
-                ),
-              ],
-            ),
         ],
       ),
       actions: [
@@ -668,6 +787,15 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
           label: l10n.close,
           onPressed: idle ? _dismiss : null,
         ),
+        if (widget.showSettingsAction &&
+            job == null &&
+            result == null &&
+            (_availability?.needsConfiguration == true ||
+                _configurationFailure))
+          BusyMarkDialogButton(
+            label: l10n.openSpeechSettings,
+            onPressed: idle ? () => _dismiss(openSettings: true) : null,
+          ),
         if (job != null) ...[
           if (_system && _total > 0)
             BusyMarkDialogButton(
@@ -684,11 +812,14 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
           BusyMarkDialogButton(
             label: widget.sample ? title : l10n.audioPlay,
             suggested: true,
-            onPressed: idle && _plan.passages.isNotEmpty
+            onPressed:
+                idle &&
+                    _availability?.canAttempt == true &&
+                    _plan.passages.isNotEmpty
                 ? _startGeneration
                 : null,
           )
-        else if (!widget.sample && widget.options.backend.supportsFiles) ...[
+        else if (!widget.sample && _backend.supportsFiles) ...[
           BusyMarkDialogButton(
             label: l10n.speechSaveAudio,
             suggested: !insertionOffered,

@@ -1,10 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:html/dom.dart' as dom;
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:html/parser.dart' as html;
 import '../assets/audio_asset_format.dart';
+import '../core/atomic_file_writer.dart';
+import '../core/linux_file_identity.dart';
 import '../markdown/audio_media.dart';
 import '../markdown/audio_syntax.dart';
 import '../markdown/raw_html_adapter.dart';
@@ -51,15 +56,13 @@ Future<String?> resolveDocumentAudioPath(
   final candidate = await documentAudioCandidate(reference, documentPath);
   if (candidate == null || rootPath.isEmpty) return null;
   final root = await Directory(rootPath).resolveSymbolicLinks();
-  final explicitlySelected = access?._files.contains(candidate) ?? false;
-  if (!p.isWithin(root, candidate) && !explicitlySelected) return null;
-  final path = await File(candidate).resolveSymbolicLinks();
-  if (await FileSystemEntity.type(path, followLinks: false) !=
-      FileSystemEntityType.file) {
-    return null;
+  if (!p.isWithin(root, candidate)) {
+    return await access?._permits(documentPath, candidate) == true
+        ? candidate
+        : null;
   }
-  return p.isWithin(root, path) ||
-          (explicitlySelected && p.equals(candidate, path))
+  final path = await File(candidate).resolveSymbolicLinks();
+  return p.isWithin(root, path) && _regularFileIdentity(path) != null
       ? path
       : null;
 }
@@ -85,28 +88,183 @@ Future<String?> documentAudioCandidate(
   return p.normalize(p.join(directory, relative));
 }
 
-/// The grant belongs to an open document and an exact canonical recording.
-/// Relative Markdown by itself never grants access outside the workspace.
+/// A grant belongs to one canonical document path and one exact recording.
+/// Only a picker/save result can create a grant that survives reopening.
 class AudioFileAccess {
-  final _files = <String>{};
+  AudioFileAccess({Directory? permissionsDirectory})
+    : _permissionsDirectory = permissionsDirectory;
 
-  Set<String> get selectedFiles => Set.unmodifiable(_files);
+  final Directory? _permissionsDirectory;
+  final _files = <(String, String), String>{};
+
+  Future<bool> _permits(String documentPath, String candidate) async {
+    try {
+      final document = await _canonicalDocument(documentPath);
+      if (document == null) return false;
+      var granted = _files[(document, candidate)];
+      if (granted == null) {
+        final grant = await _grant(document, candidate);
+        if (await _readGrant(grant) case (
+          final path,
+          final identity,
+        ) when p.equals(path, candidate)) {
+          granted = identity;
+        }
+      }
+      if (granted == null ||
+          !p.equals(candidate, await File(candidate).resolveSymbolicLinks())) {
+        return false;
+      }
+      return _regularFileIdentity(candidate) == granted;
+    } on IOException {
+      return false;
+    } on MissingPlatformDirectoryException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<Set<String>> selectedFilesFor(String documentPath) async {
+    final document = await _canonicalDocument(documentPath);
+    if (document == null) return const {};
+    final candidates = {
+      for (final (owner, path) in _files.keys)
+        if (owner == document) path,
+    };
+    try {
+      final folder = await _documentGrants(document);
+      if (await folder.exists()) {
+        await for (final entity in folder.list(followLinks: false)) {
+          if (entity is File) {
+            if (await _readGrant(entity) case (final path, _)) {
+              candidates.add(path);
+            }
+          }
+        }
+      }
+    } on IOException {
+      // An unavailable private store does not grant additional file access.
+    } on MissingPlatformDirectoryException {
+      // Keep the grants for this opening.
+    } on MissingPluginException {
+      // Keep the grants for this opening.
+    }
+    return {
+      for (final path in candidates)
+        if (await _permits(documentPath, path)) path,
+    };
+  }
 
   Future<String?> referenceForFile({
     required String selectedPath,
     required String documentPath,
     String? expectedPath,
+    String? rootPath,
+    bool remember = false,
+    bool Function()? isCurrent,
   }) async {
     if (!p.isAbsolute(documentPath) || !p.isAbsolute(selectedPath)) return null;
     final canonical = await File(selectedPath).resolveSymbolicLinks();
     if (expectedPath != null && !p.equals(expectedPath, canonical)) return null;
-    if (await AudioAssetFormat.inspect(File(canonical)) == null) return null;
+    if (await AudioAssetFormat.inspectReference(File(canonical)) == null) {
+      return null;
+    }
     final directory = await Directory(
       p.dirname(documentPath),
     ).resolveSymbolicLinks();
-    _files.add(canonical);
+    final document = await _canonicalDocument(documentPath);
+    final identity = _regularFileIdentity(canonical);
+    final root = rootPath == null
+        ? directory
+        : await Directory(rootPath).resolveSymbolicLinks();
+    if (document == null || identity == null || isCurrent?.call() == false) {
+      return null;
+    }
+    _files[(document, canonical)] = identity;
+    if (remember && !p.isWithin(root, canonical)) {
+      try {
+        final grant = await _grant(document, canonical);
+        await grant.parent.create(recursive: true);
+        await const AtomicFileWriter().writeBytes(
+          grant.path,
+          utf8.encode(jsonEncode([canonical, identity])),
+          overwrite: true,
+          beforePublish: () {
+            if (isCurrent?.call() == false) {
+              throw const FileSystemException(
+                'Audio selection target changed.',
+              );
+            }
+          },
+        );
+      } on IOException {
+        // If the private store is unavailable, this opening still has access.
+      } on MissingPlatformDirectoryException {
+        // If the private store is unavailable, this opening still has access.
+      } on MissingPluginException {
+        // If the private store is unavailable, this opening still has access.
+      }
+    }
     return p.relative(canonical, from: directory);
   }
+
+  Future<Directory> _documentGrants(String document) async {
+    final permissions =
+        _permissionsDirectory ??
+        Directory(
+          p.join(
+            (await getApplicationSupportDirectory()).path,
+            'recording-permissions',
+          ),
+        );
+    return Directory(p.join(permissions.path, _pathKey(document)));
+  }
+
+  Future<File> _grant(String document, String recording) async =>
+      File(p.join((await _documentGrants(document)).path, _pathKey(recording)));
+
+  static String _pathKey(String path) =>
+      sha256.convert(utf8.encode(path)).toString();
+
+  static Future<(String, String)?> _readGrant(File grant) async {
+    if (await FileSystemEntity.type(grant.path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return null;
+    }
+    try {
+      if (await grant.length() > 8192) return null;
+      return switch (jsonDecode(await grant.readAsString())) {
+        [final String path, final String identity] when p.isAbsolute(path) => (
+          path,
+          identity,
+        ),
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+}
+
+Future<String?> _canonicalDocument(String path) async {
+  if (!p.isAbsolute(path)) return null;
+  try {
+    final canonical = await File(path).resolveSymbolicLinks();
+    return _regularFileIdentity(canonical) == null ? null : canonical;
+  } on IOException {
+    return null;
+  }
+}
+
+String? _regularFileIdentity(String path) {
+  final version = LinuxFileIdentity.version(path);
+  if (version == null || version.mode & 0xf000 != 0x8000) return null;
+  // Filesystems without birth time can recycle inode numbers. Require the
+  // same modification and change stamps there, so reuse needs a new grant.
+  return version.identity == version.inodeIdentity
+      ? '${version.identity}/${version.modified}/${version.changed}'
+      : version.identity;
 }
 
 final _audioFileAccess = Expando<AudioFileAccess>();

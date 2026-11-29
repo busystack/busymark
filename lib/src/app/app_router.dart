@@ -47,7 +47,10 @@ String settingsLocationForUri(Uri currentUri) {
   return settingsLocation(settingsReturnTargetForUri(currentUri));
 }
 
-void openKeyboardShortcutsSettings(BuildContext context) {
+void openKeyboardShortcutsSettings(BuildContext context) =>
+    openBusyMarkSettingsPage(context, SettingsPage.keyboardShortcuts);
+
+void openBusyMarkSettingsPage(BuildContext context, SettingsPage page) {
   final router = GoRouter.of(context);
   final uri = router.routeInformationProvider.value.uri;
   if (uri.path == '/workspace') {
@@ -59,11 +62,12 @@ void openKeyboardShortcutsSettings(BuildContext context) {
       return;
     }
   }
-  final location = Uri.parse(settingsLocationForUri(uri))
+  final settingsUri = Uri.parse(settingsLocationForUri(uri));
+  final location = settingsUri
       .replace(
         queryParameters: {
-          ...Uri.parse(settingsLocationForUri(uri)).queryParameters,
-          'page': 'keyboardShortcuts',
+          ...settingsUri.queryParameters,
+          'page': settingsPageRouteValue(page),
         },
       )
       .toString();
