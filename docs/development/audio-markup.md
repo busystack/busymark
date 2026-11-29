@@ -34,6 +34,11 @@ reference that needs to remain usable outside that mount. The chooser runs
 under the application's normal filesystem permissions and strict Snap policy.
 [GTK FileChooserDialog](https://docs.gtk.org/gtk3/class.FileChooserDialog.html) · [Snap portal document mounts](https://snapcraft.io/docs/explanation/snap-development/xdg-desktop-portals/#file-chooser-portal-vs-home-interface)
 
+The shared native Open and Save window uses the parent monitor's work area.
+It also accounts for window-manager decorations outside the GTK client size.
+WAV output uses the standard localized Save action and retains its descriptive
+window title. [GDK monitor work area](https://docs.gtk.org/gdk3/method.Monitor.get_workarea.html) · [GTK window geometry hints](https://docs.gtk.org/gtk3/method.Window.set_geometry_hints.html)
+
 The managed audio limit is 100 MiB. HTML export uses its existing 16 MiB
 per-asset limit, 128 MiB total asset limit and total HTML byte bound. Export
 validation counts encoded data URI bytes at the publication boundary.

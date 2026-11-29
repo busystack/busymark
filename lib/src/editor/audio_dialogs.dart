@@ -89,6 +89,7 @@ Future<String?> saveClipboardAudioBytes(
     context,
     suggestedName: p.setExtension(p.basename(fileName), suffix),
     actionLabel: l10n.speechSaveAudio,
+    acceptLabel: l10n.save,
     filterLabel: l10n.audioChooseFile,
     patterns: ['*$suffix'],
     suffix: suffix,

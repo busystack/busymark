@@ -93,6 +93,8 @@ struct FileChooser {
   bool suffix_only_when_missing;
   bool allow_link;
   bool replied = false;
+  int max_width = 0;
+  int max_height = 0;
 
   ~FileChooser() {
     g_clear_pointer(&review, fl_value_unref);
@@ -262,6 +264,42 @@ void add_filter(GtkFileChooser* chooser, FlValue* args) {
   gtk_file_chooser_set_filter(chooser, filter);
 }
 
+void fit_chooser_to_monitor(GtkWindow* dialog, FileChooser* state) {
+  // The chooser's preferred size can exceed the current monitor work area.
+  GtkWindow* parent = gtk_window_get_transient_for(dialog);
+  if (parent == nullptr) return;
+  GdkWindow* parent_surface = gtk_widget_get_window(GTK_WIDGET(parent));
+  if (parent_surface == nullptr) return;
+  GdkDisplay* display = gdk_window_get_display(parent_surface);
+  GdkMonitor* monitor =
+      gdk_display_get_monitor_at_window(display, parent_surface);
+  if (monitor == nullptr) return;
+  GdkRectangle workarea;
+  gdk_monitor_get_workarea(monitor, &workarea);
+  if (GdkWindow* surface = gtk_widget_get_window(GTK_WIDGET(dialog))) {
+    // Server-side decorations appear outside the GTK client size on X11.
+    GdkRectangle frame;
+    gdk_window_get_frame_extents(surface, &frame);
+    workarea.width -= MAX(0, frame.width - gdk_window_get_width(surface));
+    workarea.height -= MAX(0, frame.height - gdk_window_get_height(surface));
+  }
+  if (workarea.width <= 0 || workarea.height <= 0 ||
+      (workarea.width == state->max_width && workarea.height == state->max_height)) {
+    return;
+  }
+  state->max_width = workarea.width;
+  state->max_height = workarea.height;
+  GdkGeometry hints = {};
+  hints.max_width = workarea.width;
+  hints.max_height = workarea.height;
+  gtk_window_set_geometry_hints(dialog, nullptr, &hints, GDK_HINT_MAX_SIZE);
+}
+
+gboolean chooser_configured(GtkWidget* widget, GdkEventConfigure*, gpointer data) {
+  fit_chooser_to_monitor(GTK_WINDOW(widget), static_cast<FileChooser*>(data));
+  return GDK_EVENT_PROPAGATE;
+}
+
 void method_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   const auto* method = fl_method_call_get_name(call);
   const bool saving = g_strcmp0(method, "save") == 0;
@@ -281,6 +319,7 @@ void method_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     return;
   }
   const gchar* action = string_arg(args, "actionLabel");
+  const gchar* accept = string_arg(args, "acceptLabel");
   const gchar* cancel = string_arg(args, "cancelLabel");
   const gchar* name = string_arg(args, "suggestedName");
   const gchar* suffix = string_arg(args, "suffix");
@@ -292,7 +331,8 @@ void method_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   GtkWidget* dialog = gtk_file_chooser_dialog_new(
       action, parent,
       saving ? GTK_FILE_CHOOSER_ACTION_SAVE : GTK_FILE_CHOOSER_ACTION_OPEN,
-      cancel, GTK_RESPONSE_CANCEL, action, GTK_RESPONSE_ACCEPT, nullptr);
+      cancel, GTK_RESPONSE_CANCEL, accept != nullptr ? accept : action,
+      GTK_RESPONSE_ACCEPT, nullptr);
   auto* state = new FileChooser{
       FL_METHOD_CALL(g_object_ref(call)), nullptr, {},
       suffix != nullptr ? suffix : "", bool_arg(args, "suffixOnlyWhenMissing"),
@@ -304,6 +344,7 @@ void method_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   g_object_set_data(G_OBJECT(parent), kActiveChooser, dialog);
   gtk_window_set_modal(GTK_WINDOW(dialog), TRUE);
   gtk_window_set_destroy_with_parent(GTK_WINDOW(dialog), TRUE);
+  fit_chooser_to_monitor(GTK_WINDOW(dialog), state);
   gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
   GtkFileChooser* chooser = GTK_FILE_CHOOSER(dialog);
   if (const gchar* folder = string_arg(args, "initialDirectory")) {
@@ -321,6 +362,8 @@ void method_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     g_signal_connect(dialog, "response", G_CALLBACK(open_response), state);
   }
   g_signal_connect(dialog, "destroy", G_CALLBACK(dialog_destroyed), state);
+  g_signal_connect(dialog, "configure-event", G_CALLBACK(chooser_configured),
+                   state);
   gtk_widget_show(dialog);
 }
 

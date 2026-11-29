@@ -360,6 +360,7 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
       context,
       suggestedName: widget.suggestedFilename,
       actionLabel: l10n.speechSaveAudio,
+      acceptLabel: l10n.save,
       filterLabel: l10n.speechWav,
       patterns: const ['*.wav'],
       suffix: '.wav',

@@ -593,6 +593,7 @@ void _mockSaveChooser(
   final messenger = tester.binding.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(chooser, (call) async {
     expect(call.method, 'save');
+    expect(call.arguments['acceptLabel'], 'Save');
     expect(call.arguments['suggestedName'], 'fixture.wav');
     expect(call.arguments['patterns'], ['*.wav']);
     return await review();
