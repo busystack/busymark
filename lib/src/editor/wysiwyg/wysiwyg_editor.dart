@@ -6715,8 +6715,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
     final path = files.first;
     try {
-      if (await AudioAssetFormat.inspectReference(File(path)) == null)
+      if (await AudioAssetFormat.inspectReference(File(path)) == null) {
         return null;
+      }
     } on FileSystemException {
       return null;
     }
@@ -6761,6 +6762,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         if (saved == null) return ClipboardPasteResult.cancelled;
         target = saved;
       }
+      if (!mounted) return ClipboardPasteResult.staleTarget;
       final saved = await saveClipboardAudioBytes(
         context,
         bytes: bytes,

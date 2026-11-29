@@ -45,3 +45,9 @@ controls and menus without Git-local action shortcuts. Ctrl+Shift+P remains the
 application Command Palette, including while a Git control has focus. Standard
 Linux Shift+F10 and Menu-key context menus remain available; Ctrl+Shift+F10
 opens Content view independently.
+
+In Source and Editor, select narratable text and press Shift+F10 or the Menu key
+to choose **Read Aloud**. Editor selections can span multiple blocks. Read Aloud
+opens with the Selection scope and previews the captured text. The Outline menu
+offers Read Aloud for a section, and the main menu offers it for the document
+and the scopes available at the editor caret.

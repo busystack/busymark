@@ -9,6 +9,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/native_menu_probe.dart';
+import '../support/widget_async.dart';
+
 const _file = '/documents/audio.md';
 const _atom = busyMarkInlineAudioPlaceholder;
 const _audio =
@@ -146,16 +149,15 @@ void main() {
     expect(caret.hasSelection, isFalse);
     expect(caret.anchorOffset, caret.documentSource.indexOf('edited after'));
 
-    await tester.runAsync(() async {
-      await tester.tap(find.byTooltip('Options'));
-      // The menu inspects the document-relative recording to determine
-      // whether a desktop handler can safely receive its local pathname.
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-    });
-    await tester.pumpAndSettle();
-    expect(find.text('Show in Folder'), findsNothing);
-    await tester.tap(find.text('Edit HTML…'));
-    await tester.pumpAndSettle();
+    final menus = NativeMenuProbe(tester);
+    await tester.tap(find.byTooltip('Options'));
+    await pumpUntil(
+      tester,
+      () => menus.isOpen,
+      operation: 'open Audio Options',
+    );
+    expect(menus.contains('Show in Folder'), isFalse);
+    await menus.choose('Edit HTML…');
     expect(properties?.rawSource, _audio);
     expect(properties?.sourceSpan?.startOffset, 'Edited before '.length);
     expect(properties?.sourceSpan?.endOffset, 'Edited before $_audio'.length);

@@ -9908,8 +9908,11 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         await ref
             .read(workspaceServiceProvider)
             .buildNarrationDocument(workspace, buffer);
-    if (document == null || !_narrationTargetIsCurrent(buffer, workspace))
+    if (!mounted ||
+        document == null ||
+        !_narrationTargetIsCurrent(buffer, workspace)) {
       return;
+    }
     final canSelect =
         selection.anchored &&
         !selection.selection.isCollapsed &&
