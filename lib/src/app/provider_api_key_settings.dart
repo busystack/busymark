@@ -200,6 +200,7 @@ class _BusyMarkProviderApiKeySettingsState
         : result.value ?? ApiKeyStatus.unavailable;
     final configured = status == ApiKeyStatus.configured;
     final editable = status == ApiKeyStatus.missing || configured;
+    final canSave = widget.enabled && _validEntry;
     final l10n = context.l10n;
     return BusyMarkGroupedList(
       title: widget.title,
@@ -235,15 +236,15 @@ class _BusyMarkProviderApiKeySettingsState
           BusyMarkActionRow(
             title: configured ? l10n.aiReplaceApiKey : l10n.aiSaveApiKey,
             leading: const Icon(BusyMarkGlyphs.check),
-            onTap: widget.enabled && _validEntry
-                ? () => unawaited(_update(remove: false))
-                : null,
+            enabled: canSave,
+            onTap: canSave ? () => unawaited(_update(remove: false)) : null,
           ),
           if (configured)
             BusyMarkActionRow(
               title: l10n.aiRemoveApiKey,
               leading: const Icon(BusyMarkGlyphs.delete),
               destructive: true,
+              enabled: widget.enabled,
               onTap: widget.enabled
                   ? () => unawaited(_update(remove: true))
                   : null,

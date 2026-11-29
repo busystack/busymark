@@ -153,6 +153,7 @@ void main() {
         expect(replace, findsNothing);
         expect(remove, findsNothing);
         expect(tester.widget<BusyMarkActionRow>(add).onTap, isNull);
+        expect(tester.widget<BusyMarkActionRow>(add).enabled, isFalse);
         expect(
           tester.widget<BusyMarkGroupedTextEntry>(field).obscureText,
           isTrue,
@@ -163,6 +164,7 @@ void main() {
         expect(tester.widget<BusyMarkActionRow>(add).onTap, isNull);
         await tester.enterText(field, '  fixture-key  ');
         await tester.pump();
+        expect(tester.widget<BusyMarkActionRow>(add).enabled, isTrue);
         await tester.tap(add);
         await tester.pumpAndSettle();
         expect(find.text('API key configured'), findsOneWidget);
@@ -184,6 +186,7 @@ void main() {
         }
 
         expect(tester.widget<BusyMarkActionRow>(replace).onTap, isNull);
+        expect(tester.widget<BusyMarkActionRow>(replace).enabled, isFalse);
         await tester.enterText(field, 'replacement-key');
         await tester.pump();
         await tester.tap(replace);
