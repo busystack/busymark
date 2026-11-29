@@ -426,6 +426,12 @@ class _AiEditConfigurationDialogState
     return BusyMarkDialogShell(
       title: l10n.aiRefineWithAi,
       maxWidth: BusyMarkSizes.dialogWide,
+      footer: resolvedTarget == null
+          ? null
+          : Text(
+              l10n.aiContextDisclosure(resolvedTarget.input.length),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
       actions: [
         BusyMarkDialogButton(
           label: l10n.cancel,
@@ -543,11 +549,6 @@ class _AiEditConfigurationDialogState
                 content: resolvedTarget.input,
               ),
           ],
-          const SizedBox(height: BusyMarkSpacing.md),
-          Text(
-            l10n.aiContextDisclosure(resolvedTarget.input.length),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
         ],
       ],
     );

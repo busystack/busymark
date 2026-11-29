@@ -428,6 +428,14 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpAndSettle();
     expect(generate.hitTestable(), findsOneWidget);
+    final disclosure = find.textContaining(
+      'will receive ${source.length} characters',
+    );
+    expect(
+      tester.getBottomLeft(disclosure).dy,
+      lessThan(tester.getTopLeft(generate).dy),
+    );
+    expect(tester.getBottomLeft(disclosure).dy, lessThan(390));
     expect(tester.takeException(), isNull);
   });
 
