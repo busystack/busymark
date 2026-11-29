@@ -2626,7 +2626,7 @@ void main() {
       );
       expect(
         BusyMarkDocumentTextGeometry.sourceSelectionHeightStyle,
-        BoxHeightStyle.includeLineSpacingTop,
+        BoxHeightStyle.includeLineSpacingMiddle,
       );
       expect(
         field.cursorHeight,
@@ -2661,7 +2661,11 @@ void main() {
       final selectionBottomPadding = selectionBox.bottom - glyphBox.bottom;
       expect(selectionTopPadding, greaterThan(1));
       expect(selectionBottomPadding, greaterThan(1));
-      expect(selectionBottomPadding, closeTo(selectionTopPadding, 1));
+      expect(selectionBottomPadding, greaterThan(selectionTopPadding));
+      expect(
+        selectionBottomPadding - selectionTopPadding,
+        lessThanOrEqualTo(fontSize * 0.35),
+      );
     },
   );
 
@@ -2728,7 +2732,11 @@ void main() {
     final bottomPadding = selectionBox.bottom - glyphBox.bottom;
     expect(topPadding, greaterThan(1));
     expect(bottomPadding, greaterThan(1));
-    expect(bottomPadding, closeTo(topPadding, 2));
+    expect(bottomPadding, greaterThan(topPadding));
+    expect(
+      bottomPadding - topPadding,
+      lessThanOrEqualTo(glyphBox.height * 0.35),
+    );
   });
 
   testWidgets('source heading caret advances after a typed space', (

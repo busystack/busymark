@@ -16,11 +16,11 @@ abstract final class BusyMarkDocumentTextGeometry {
   static const BoxHeightStyle selectionHeightStyle = BoxHeightStyle.strut;
 
   /// The Source paragraph mixes monospace body text with taller headings.
-  /// Include the paragraph's line spacing while keeping the selection bound to
-  /// each line's own font metrics. Source's even leading keeps room for
-  /// descenders without forcing headings into the ordinary text strut.
+  /// Share the available spacing at each line boundary. Source mixes text
+  /// metrics, so the highlight follows each rendered line and keeps its lower
+  /// spacing even when the first selected line contains an enlarged heading.
   static const BoxHeightStyle sourceSelectionHeightStyle =
-      BoxHeightStyle.includeLineSpacingTop;
+      BoxHeightStyle.includeLineSpacingMiddle;
   static const BoxWidthStyle selectionWidthStyle = BoxWidthStyle.tight;
   static const double fallbackSelectionAlpha = 0.40;
 }
