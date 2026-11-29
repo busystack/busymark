@@ -3035,9 +3035,17 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
             decoded.audioReferences.isNotEmpty) {
           continue;
         }
-        if (decoded.mediaPaths.isNotEmpty && !snapshot.mediaComplete) continue;
-        if (decoded.mediaPaths.keys.any(decoded.audioReferences.contains) &&
-            _audioPasteNeedsDocumentPath) {
+        final audioReferences = decoded.audioReferences;
+        final hasAudioMedia = decoded.mediaPaths.keys.any(
+          audioReferences.contains,
+        );
+        if (decoded.mediaPaths.isNotEmpty && !snapshot.mediaComplete) {
+          if (audioReferences.isNotEmpty) {
+            return (result: ClipboardPasteResult.unsupported, capture: null);
+          }
+          continue;
+        }
+        if (hasAudioMedia && _audioPasteNeedsDocumentPath) {
           final saved = await _saveAudioPasteTarget(target);
           if (saved == null) {
             return (result: ClipboardPasteResult.cancelled, capture: null);
@@ -3057,6 +3065,9 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
           if (prepared == null) {
             if (!_isClipboardTargetCurrent(target)) {
               return (result: ClipboardPasteResult.staleTarget, capture: null);
+            }
+            if (hasAudioMedia) {
+              return (result: ClipboardPasteResult.cancelled, capture: null);
             }
             continue;
           }
@@ -3637,6 +3648,10 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
         ),
         assets: List<IngestedAsset>.unmodifiable(assets),
       );
+    } on AssetSaveRequiredException {
+      await rollback();
+      if (mounted) widget.onAssetSaveRequired?.call();
+      return null;
     } on AssetIngestionException {
       await rollback();
       return null;

@@ -6505,10 +6505,18 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       }
       if (candidate is BusyMarkStructuredPasteCandidate) {
         final decoded = candidate.fragment;
-        if (decoded.audioReferences.isNotEmpty && !_supportsAudio) continue;
-        if (decoded.mediaPaths.isNotEmpty && !snapshot.mediaComplete) continue;
-        if (decoded.mediaPaths.keys.any(decoded.audioReferences.contains) &&
-            _audioPasteNeedsDocumentPath) {
+        final audioReferences = decoded.audioReferences;
+        final hasAudioMedia = decoded.mediaPaths.keys.any(
+          audioReferences.contains,
+        );
+        if (audioReferences.isNotEmpty && !_supportsAudio) continue;
+        if (decoded.mediaPaths.isNotEmpty && !snapshot.mediaComplete) {
+          if (audioReferences.isNotEmpty) {
+            return (result: ClipboardPasteResult.unsupported, capture: null);
+          }
+          continue;
+        }
+        if (hasAudioMedia && _audioPasteNeedsDocumentPath) {
           final saved = await _saveAudioPasteTarget(target);
           if (saved == null) {
             return (result: ClipboardPasteResult.cancelled, capture: null);
@@ -6528,6 +6536,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           if (prepared == null) {
             if (!_isClipboardTargetCurrent(target)) {
               return (result: ClipboardPasteResult.staleTarget, capture: null);
+            }
+            if (hasAudioMedia) {
+              return (result: ClipboardPasteResult.cancelled, capture: null);
             }
             continue;
           }
@@ -9726,6 +9737,10 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         ),
         assets: List<IngestedAsset>.unmodifiable(assets),
       );
+    } on AssetSaveRequiredException {
+      await service.rollbackAll(assets);
+      if (mounted) widget.onAssetSaveRequired?.call();
+      return null;
     } on AssetIngestionException catch (error) {
       await service.rollbackAll(assets);
       if (mounted) {
