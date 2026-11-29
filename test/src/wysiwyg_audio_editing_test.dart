@@ -137,6 +137,14 @@ void main() {
       ),
       'edited after',
     );
+    tester.widget<TextField>(field).controller!.selection =
+        TextSelection.collapsed(offset: after);
+    await tester.pump();
+    final caret = tester
+        .state<BusyMarkWysiwygEditorState>(find.byType(BusyMarkWysiwygEditor))
+        .narrationSelection()!;
+    expect(caret.hasSelection, isFalse);
+    expect(caret.anchorOffset, caret.documentSource.indexOf('edited after'));
 
     await tester.runAsync(() async {
       await tester.tap(find.byTooltip('Options'));

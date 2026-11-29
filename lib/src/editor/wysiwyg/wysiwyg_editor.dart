@@ -8223,7 +8223,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     );
     final parsedBlocks = _editableBlocks(parsedDocument.blocks);
     final ranges = _currentSelectionRanges();
-    if (ranges.isEmpty) {
+    if (ranges.isEmpty && !narration) {
       return null;
     }
     final parsedMatches = _matchAiSourceBlocks(
@@ -8252,6 +8252,29 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           parsedMatches[cellId] = (block: cell.cell, span: cell.span);
         }
       }
+    }
+    if (ranges.isEmpty) {
+      final field = _activeTextTarget();
+      final caret = field?.controller.selection;
+      final match = parsedMatches[field?.targetId];
+      if (caret == null || !caret.isValid || match == null) return null;
+      final anchor = _visibleOffsetToSource(
+        source,
+        match.block,
+        caret.extentOffset,
+        sourceSpan: match.span,
+        endBoundary: false,
+      );
+      if (anchor == null) return null;
+      return AiEditorSnapshot(
+        documentSource: source,
+        selectionStart: anchor,
+        selectionEnd: anchor,
+        anchorOffset: anchor,
+        sourceRevision: widget.visualizationRevision,
+        targetId: _documentId,
+        documentPath: _documentController.document.filePath,
+      );
     }
     final firstMatch = parsedMatches[ranges.first.block.id];
     final lastMatch = parsedMatches[ranges.last.block.id];
