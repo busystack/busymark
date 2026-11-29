@@ -288,6 +288,7 @@ class _FakeDevTools {
   final evaluatedPaths = <String>[];
   late final StreamSubscription<HttpRequest> subscription;
   var listRequests = 0;
+  var _retiring = false;
 
   Uri get browserEndpoint => Uri.parse(
     'ws://${server.address.address}:${server.port}/devtools/browser',
@@ -336,11 +337,15 @@ class _FakeDevTools {
     if (request.uri.path.startsWith('/devtools/page/')) {
       evaluatedPaths.add(request.uri.path);
       final socket = await WebSocketTransformer.upgrade(request);
+      if (_retiring) {
+        await socket.close();
+        return;
+      }
       sockets.add(socket);
       socket.listen((data) {
-        // A queued request can arrive after the readiness deadline has closed
-        // this connection. A server cannot reply to an already closed socket.
-        if (socket.readyState != WebSocket.open) return;
+        // Closing the sink can precede a change to readyState. A queued
+        // request cannot be answered once fixture teardown begins.
+        if (_retiring || socket.readyState != WebSocket.open) return;
         final message = jsonDecode(data as String) as Map<String, dynamic>;
         onEvaluate(socket, message);
       });
@@ -351,10 +356,11 @@ class _FakeDevTools {
   }
 
   Future<void> close() async {
+    _retiring = true;
+    await subscription.cancel();
     for (final socket in sockets) {
       await socket.close();
     }
-    await subscription.cancel();
     await server.close(force: true);
   }
 }
