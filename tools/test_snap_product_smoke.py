@@ -1,11 +1,15 @@
+import os
 from pathlib import Path
 import shutil
+import socket
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent))
 from snap_product_smoke import file_identity, verify_installation
+from speech_vault_desktop_smoke import vault_workspace
 
 
 class SnapInstallationIdentityTest(unittest.TestCase):
@@ -44,3 +48,34 @@ class SnapInstallationIdentityTest(unittest.TestCase):
         errors = []
         verify_installation(record, runner, runner, 'busymark', errors)
         self.assertEqual(len(errors), 3)
+
+
+class SpeechVaultWorkspaceTest(unittest.TestCase):
+    def test_keyring_control_socket_binds_outside_long_receipt_path(self):
+        with tempfile.TemporaryDirectory(dir='/tmp') as temporary:
+            runtime = Path(temporary) / 'runtime'
+            runtime.mkdir(mode=0o700)
+            receipt = Path(temporary) / ('receipt-' + 'x' * 100) / 'vault-wayland'
+            receipt.mkdir(parents=True)
+            previous_socket = receipt / 'vault-abcdefgh' / 'control' / 'control'
+            previous_socket.parent.mkdir(parents=True)
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as endpoint:
+                with self.assertRaises(OSError):
+                    endpoint.bind(str(previous_socket))
+            with patch.dict(os.environ, XDG_RUNTIME_DIR=str(runtime)), vault_workspace() as (root, control):
+                self.assertEqual(root.parent, runtime.resolve())
+                self.assertEqual(root.stat().st_mode & 0o777, 0o700)
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as endpoint:
+                    endpoint.bind(str(control / 'control'))
+                    self.assertTrue((control / 'control').is_socket())
+            self.assertFalse(root.exists())
+
+    def test_socket_limit_counts_bytes_and_cleans_failed_workspace(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime = Path(temporary) / ('é' * 48)
+            runtime.mkdir(mode=0o700)
+            with patch.dict(os.environ, XDG_RUNTIME_DIR=str(runtime)):
+                with self.assertRaisesRegex(RuntimeError, 'exceeds the Linux pathname limit'):
+                    with vault_workspace():
+                        self.fail('An overlong control socket workspace was accepted')
+            self.assertEqual(list(runtime.iterdir()), [])

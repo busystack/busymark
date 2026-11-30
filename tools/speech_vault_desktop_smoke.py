@@ -2,6 +2,7 @@
 """Verify a synthetic speech credential through strict Snap restarts and deletion."""
 
 import argparse
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
@@ -39,6 +40,20 @@ def verify_vault_link():
     if not any(line.split()[:3] == ['password-manager-service', 'busymark:password-manager-service',
                                      ':password-manager-service'] for line in links):
         raise RuntimeError('The installed Snap is missing its authorized password-manager connection')
+
+
+@contextmanager
+def vault_workspace():
+    # Linux pathname sockets leave at most 107 bytes before the NUL. A long
+    # report path can make GNOME Keyring fail to bind its control socket.
+    runtime = Path(os.environ['XDG_RUNTIME_DIR']).resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix='bm-vault-', dir=runtime) as temporary:
+        root = Path(temporary)
+        control = root / 'control'
+        if len(os.fsencode(control / 'control')) > 107:
+            raise RuntimeError('The disposable vault socket path exceeds the Linux pathname limit')
+        control.mkdir(mode=0o700)
+        yield root, control
 
 
 def pause_empty_fixture_service(paused):
@@ -97,10 +112,8 @@ def exercise(args, root, document, keyring_directory, report):
         raise RuntimeError('Refusing to replace an existing Secret Service')
     token = secrets.token_hex(24)
     replacement = secrets.token_hex(24)
-    with tempfile.TemporaryDirectory(prefix='vault-', dir=root) as temporary:
-        control = Path(temporary) / 'control'
-        control.mkdir(mode=0o700)
-        environment = dict(os.environ, GNOME_KEYRING_CONTROL=str(control), XDG_DATA_HOME=temporary)
+    with vault_workspace() as (temporary, control):
+        environment = dict(os.environ, GNOME_KEYRING_CONTROL=str(control), XDG_DATA_HOME=str(temporary))
         with (root / 'keyring.log').open('wb') as log:
             service = subprocess.Popen(
                 ['gnome-keyring-daemon', '--login', '--foreground', '--components=secrets',

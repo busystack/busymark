@@ -20,6 +20,16 @@ mkdir -m 700 -p "$(dirname -- "$output")"
 mkdir -m 700 -- "$output"
 output="$(realpath -- "$output")"
 
+# The strict session supplies a live portal display separately from the two
+# application displays here. Prove its backend can answer before starting cases.
+if ! gdbus call --session --timeout 10 --dest org.freedesktop.portal.Desktop \
+    --object-path /org/freedesktop/portal/desktop \
+    --method org.freedesktop.portal.Settings.Read org.freedesktop.appearance color-scheme \
+    >"$output/settings-portal-ready.txt" 2>&1; then
+  echo 'The disposable user session has no working desktop Settings portal.' >&2
+  exit 1
+fi
+
 snapshot="$(mktemp -d)"
 session_pids=()
 wayland_socket=""
