@@ -289,7 +289,7 @@ Future<int> runSpellingReleaseSmoke(String reportPath) async {
           spellingAnnotations: [sourceAnnotation],
         ),
       );
-      if (!_hasMountedSpellingPainter('_SourceSpellingPainter')) {
+      if (!_hasMountedSpellingPainter('_SourceTextPainter')) {
         throw StateError(
           'The real Source annotation did not mount its underline overlay.',
         );

@@ -395,6 +395,11 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
                 self.assertIn('snap run --shell busymark', step['run'])
                 self.assertIn('GDK_BACKEND=wayland', step['run'])
                 self.assertIn('"$SNAP/busymark"', step['run'])
+                self.assertRegex(
+                    step['run'],
+                    r'timeout --signal=TERM 300s \\\n\s+snap run --shell busymark',
+                )
+                self.assertNotIn('exec timeout', step['run'])
                 self.assertNotIn('strict-parallel', step['if'])
                 self.assertNotIn('busymark_close', step['run'])
 
