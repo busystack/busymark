@@ -255,11 +255,16 @@ run_vault() {
 
 run_audio() {
   local backend="$1" mode="$2"
+  local -a launcher=(snap run busymark)
   if ! wait_for_idle_profile "audio-$backend-$mode"; then return 0; fi
   seed_settings "$mode" espeak
+  if [[ "$backend" == wayland ]]; then
+    launcher=(snap run --shell busymark -c \
+      'export GDK_BACKEND=wayland; exec "$SNAP/busymark" "$@"' busymark)
+  fi
   /usr/bin/python3 "$script_dir/audio_desktop_smoke.py" \
     --output "$output/audio-$backend-$mode" --mode "$mode" --backend "$backend" \
-    --sink "$PULSE_SINK" --installed -- snap run busymark || failed=1
+    --sink "$PULSE_SINK" --installed -- "${launcher[@]}" || failed=1
 }
 run_speech() {
   local backend="$1" engine

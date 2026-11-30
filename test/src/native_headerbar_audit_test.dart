@@ -54,6 +54,32 @@ void main() {
       expect(native, contains('gtk_menu_popup_at_rect('));
     },
   );
+  test('GTK prefers reachable X11 with image surfaces before GTK starts', () {
+    final main = File('linux/runner/main.cc').readAsStringSync();
+    final cmake = File('linux/CMakeLists.txt').readAsStringSync();
+    final runnerCmake = File('linux/runner/CMakeLists.txt').readAsStringSync();
+
+    expect(main, contains('#include <xcb/xcb.h>'));
+    expect(main, contains('g_setenv("GDK_BACKEND", "x11,wayland", FALSE)'));
+    expect(main, contains('g_getenv("GDK_RENDERING") != nullptr'));
+    expect(main, contains('g_option_context_parse_strv(options, &arguments'));
+    expect(main, contains('xcb_connect(display, nullptr)'));
+    expect(main, contains('xcb_connection_has_error(connection) == 0'));
+    expect(main, contains('xcb_disconnect(connection)'));
+    expect(main, contains('g_setenv("GDK_RENDERING", "image", FALSE)'));
+    expect(
+      main.indexOf('ConfigureGtkStartup(argv)'),
+      lessThan(main.indexOf('my_application_new()')),
+    );
+    expect(
+      cmake,
+      contains('pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)'),
+    );
+    expect(
+      runnerCmake,
+      contains(r'target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::XCB)'),
+    );
+  });
   test('Linux desktop identity uses the standard Snap launcher mapping', () {
     final native = File('linux/runner/my_application.cc').readAsStringSync();
     final cmake = File('linux/CMakeLists.txt').readAsStringSync();
@@ -64,6 +90,7 @@ void main() {
     final localSnapBuilder = File(
       'tools/build_install_snap_local.sh',
     ).readAsStringSync();
+    final launcher = File('snap/local/busymark-launch').readAsStringSync();
 
     expect(native, contains('g_set_prgname(APPLICATION_ID)'));
     expect(native, contains('g_set_application_name(kApplicationDisplayName)'));
@@ -89,6 +116,16 @@ void main() {
       snapcraft,
       contains('desktop: share/applications/io.busystack.busymark.desktop'),
     );
+    expect(snapcraft, contains('command: bin/busymark-launch'));
+    expect(snapcraft, contains('GDK_BACKEND: x11,wayland'));
+    expect(launcher, contains('unset GDK_BACKEND'));
+    expect(launcher, contains(r'exec "$SNAP/busymark" "$@"'));
+    expect(
+      localSnapBuilder,
+      contains('install -Dm755 snap/local/busymark-launch'),
+    );
+    expect(localSnapBuilder, contains('cmp -s snap/local/busymark-launch'));
+    expect(localSnapBuilder, contains('configure_application_launcher'));
     expect(snapcraft, isNot(contains('desktop-file-ids:')));
     expect(
       localSnapBuilder,
@@ -736,6 +773,8 @@ void _verifyLocalFontRepack({required bool linkedScaffold}) {
     final scaffold = '${fixture.path}/scaffold';
     final root = '${fixture.path}/root';
     final tools = '$project/tools';
+    final projectLauncher = '$project/snap/local/busymark-launch';
+    final launcherDir = '$project/snap/local';
     final stubBin = '${fixture.path}/stub-bin';
     final versionMarker = '${fixture.path}/official-version-selected';
     final fontDir = '$scaffold/share/busymark/fonts';
@@ -745,6 +784,8 @@ void _verifyLocalFontRepack({required bool linkedScaffold}) {
     File(
       'tools/build_install_snap_local.sh',
     ).copySync('$tools/build_install_snap_local.sh');
+    Directory(launcherDir).createSync(recursive: true);
+    File('snap/local/busymark-launch').copySync(projectLauncher);
     _writeFixtureFile(
       '$project/pubspec.yaml',
       'name: busymark\nversion: 0.5.1\nenvironment:\n  flutter: 3.50.1\n',
@@ -764,7 +805,11 @@ void _verifyLocalFontRepack({required bool linkedScaffold}) {
     );
     _writeFixtureFile(
       '$scaffold/meta/snap.yaml',
-      'name: busymark\nbase: core26\nversion: 0.5.0\napps:\n  busymark:\n    command: busymark\n',
+      'name: busymark\nbase: core26\nversion: 0.5.0\napps:\n'
+          '  busymark:\n    command: busymark\n'
+          '    command-chain:\n      - snap/command-chain/desktop-launch\n'
+          '    environment:\n      GDK_BACKEND: wayland,x11\n'
+          '      XDG_CACHE_HOME: \$SNAP_USER_DATA/.cache\n',
     );
     _writeFixtureFile(stagedFont, 'scaffold font bytes');
     if (linkedScaffold) {
@@ -795,13 +840,26 @@ exit 1
     _writeFixtureExecutable('$stubBin/snap', r'''#!/bin/sh
 set -eu
 test "$1" = pack
+test -x "$STUB_SNAP_ROOT/bin/busymark-launch"
+cmp -s "$STUB_PROJECT/snap/local/busymark-launch" "$STUB_SNAP_ROOT/bin/busymark-launch"
+grep -F '    command: bin/busymark-launch' "$STUB_SNAP_ROOT/meta/snap.yaml"
+grep -F '      GDK_BACKEND: x11,wayland' "$STUB_SNAP_ROOT/meta/snap.yaml"
+grep -F '      - snap/command-chain/desktop-launch' "$STUB_SNAP_ROOT/meta/snap.yaml"
+grep -F '      XDG_CACHE_HOME: $SNAP_USER_DATA/.cache' "$STUB_SNAP_ROOT/meta/snap.yaml"
 touch "${3#--filename=}"
 ''');
     _writeFixtureExecutable('$stubBin/unsquashfs', r'''#!/bin/sh
 set -eu
 case "$1" in
   -cat) cat "$STUB_SNAP_ROOT/meta/snap.yaml" ;;
-  -ll) printf 'squashfs-root/busymark\nsquashfs-root/meta/gui/busymark.desktop\n' ;;
+  -ll)
+    if [ "${3:-}" = bin/busymark-launch ]; then
+      stat -c '%A 1 root root %s Nov 30 00:00 squashfs-root/bin/busymark-launch' "$STUB_SNAP_ROOT/bin/busymark-launch"
+    else
+      printf '%s\n' 'squashfs-root/busymark' 'squashfs-root/meta/gui/busymark.desktop'
+      stat -c '%A 1 root root %s Nov 30 00:00 squashfs-root/bin/busymark-launch' "$STUB_SNAP_ROOT/bin/busymark-launch"
+    fi
+    ;;
 esac
 ''');
     _writeFixtureExecutable('$stubBin/sudo', r'''#!/bin/sh
@@ -842,6 +900,15 @@ exit 1
     );
     expect(File(versionMarker).existsSync(), isTrue);
     expect(File('${fixture.path}/local.snap').existsSync(), isTrue);
+    expect(
+      File('$root/bin/busymark-launch').readAsStringSync(),
+      File(projectLauncher).readAsStringSync(),
+    );
+    final stagedMetadata = File('$root/meta/snap.yaml').readAsStringSync();
+    expect(stagedMetadata, contains('command: bin/busymark-launch'));
+    expect(stagedMetadata, contains('GDK_BACKEND: x11,wayland'));
+    expect(stagedMetadata, contains('command-chain:'));
+    expect(stagedMetadata, contains(r'XDG_CACHE_HOME: $SNAP_USER_DATA/.cache'));
     expect(Link('$root/share/busymark/fonts').existsSync(), isFalse);
     expect(
       File(

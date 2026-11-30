@@ -35,6 +35,7 @@ add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 # Add dependency libraries. Add any application-specific dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
+target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::XCB)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::HANDY)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::LIBSECRET)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::WEBKIT)

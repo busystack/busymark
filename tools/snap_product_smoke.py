@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import time
 
@@ -84,12 +85,21 @@ def main():
     errors = []
     record = {'instance': args.instance, 'revision': revision.name,
               'kind': args.kind, 'backend': args.backend}
-    env = dict(os.environ, BUSYMARK_RELEASE_SMOKE='1', GDK_BACKEND=args.backend,
-               LIBGL_ALWAYS_SOFTWARE='1')
+    env = dict(os.environ, BUSYMARK_RELEASE_SMOKE='1', LIBGL_ALWAYS_SOFTWARE='1')
+    smoke_argument = f'--{args.kind}-release-smoke={report_path}'
     if args.backend == 'wayland':
         env.pop('DISPLAY', None)
-    command = ['snap', 'run', args.instance,
-               f'--{args.kind}-release-smoke={report_path}']
+        env.pop('XAUTHORITY', None)
+        env.pop('GDK_BACKEND', None)
+        confined_command = (
+            'set -eu; export GDK_BACKEND=wayland BUSYMARK_RELEASE_SMOKE=1 '
+            'LIBGL_ALWAYS_SOFTWARE=1; exec "$SNAP/busymark" '
+            + shlex.quote(smoke_argument)
+        )
+        command = ['snap', 'run', '--shell', args.instance, '-c', confined_command]
+    else:
+        env['GDK_BACKEND'] = 'x11'
+        command = ['snap', 'run', args.instance, smoke_argument]
     with (output / 'application.log').open('x') as log:
         app = subprocess.Popen(command, env=env, stdout=log,
                                stderr=subprocess.STDOUT, start_new_session=True)

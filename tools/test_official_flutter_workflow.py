@@ -64,8 +64,9 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
             subprocess.run(['bash', '-euc', script], check=True, env={**os.environ, 'CRAFT_STAGE': str(stage), 'CRAFT_PART_INSTALL': str(output)})
             self.assertEqual((output / 'lib/libflutter_linux_gtk.so').read_bytes(), library.read_bytes())
 
-    def test_core26_inspection_rejects_wrong_base_provider_or_playback_plug(self):
-        for defect in (None, 'base', 'provider', 'playback', 'version'):
+    def test_core26_inspection_checks_launcher_and_rejects_recipe_drift(self):
+        for defect in (None, 'base', 'provider', 'playback', 'version', 'backend',
+                       'missing-wrapper', 'wrapper'):
             with self.subTest(defect=defect), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 expected = {
@@ -74,8 +75,9 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
                     'confinement': 'strict',
                     'version': self.recipe['version'],
                     'apps': {'busymark': {
-                        'command': 'busymark',
+                        'command': 'bin/busymark-launch',
                         'plugs': ['gsettings', 'audio-playback'],
+                        'environment': {'GDK_BACKEND': 'x11,wayland'},
                         'command-chain': [
                             'snap/command-chain/gpu-2604-wrapper',
                             'snap/command-chain/desktop-launch',
@@ -100,6 +102,10 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
                 }
                 source = root / 'expanded.yaml'
                 source.write_text(yaml.safe_dump(expanded))
+                package_listing = root / 'package-listing.txt'
+                package_listing.write_text(
+                    '-rwxr-xr-x 1 root root 128 Nov 30 00:00 squashfs-root/bin/busymark-launch\n'
+                )
                 if defect == 'base':
                     expected['base'] = 'core24'
                 if defect == 'provider':
@@ -108,10 +114,19 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
                     expected['apps']['busymark']['plugs'].remove('audio-playback')
                 if defect == 'version':
                     expected['version'] = 'v0.7.4'
+                if defect == 'backend':
+                    expected['apps']['busymark']['environment']['GDK_BACKEND'] = 'wayland,x11'
+                if defect == 'wrapper':
+                    package_listing.write_text(
+                        '-rw-r--r-- 1 root root 128 Nov 30 00:00 squashfs-root/bin/busymark-launch\n'
+                    )
+                if defect == 'missing-wrapper':
+                    package_listing.write_text('')
                 metadata = root / 'meta.yaml'
                 metadata.write_text(yaml.safe_dump(expected))
                 result = subprocess.run(
-                    [sys.executable, ROOT / 'tools/verify_core26_recipe.py', source, metadata],
+                    [sys.executable, ROOT / 'tools/verify_core26_recipe.py',
+                     source, metadata, package_listing],
                     capture_output=True, text=True, check=False)
                 self.assertEqual(result.returncode == 0, defect is None, result.stderr)
 
@@ -377,7 +392,9 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
                 self.assertIn('build/linux/x64/release/bundle/busymark', step['run'])
                 self.assertIn('tools/visualization_smoke.py', step['run'])
             else:
-                self.assertIn('snap run busymark', step['run'])
+                self.assertIn('snap run --shell busymark', step['run'])
+                self.assertIn('GDK_BACKEND=wayland', step['run'])
+                self.assertIn('"$SNAP/busymark"', step['run'])
                 self.assertNotIn('strict-parallel', step['if'])
                 self.assertNotIn('busymark_close', step['run'])
 
@@ -456,6 +473,9 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
 
             def product(match):
                 tokens = shlex.split(match['body'].replace('\\\n', ''), comments=True)
+                for index, token in enumerate(tokens[:-1]):
+                    if token == '-c':
+                        tokens.extend(shlex.split(tokens[index + 1], comments=True))
                 if any(token.startswith('--spelling-release-smoke=') for token in tokens):
                     return 'spelling'
                 if 'tools/visualization_smoke.py' in tokens:
@@ -486,6 +506,24 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
                     self.assertEqual(result.returncode, int(failed is not None),
                                      result.stdout + result.stderr)
                     self.assertEqual(calls.read_text().splitlines(), expected)
+
+    def test_installed_wayland_probes_override_the_snap_wrapper_inside_confinement(self):
+        product = (ROOT / 'tools/snap_product_smoke.py').read_text()
+        audio = (ROOT / 'tools/audio_desktop_smoke.py').read_text()
+        media = (ROOT / 'tools/run_installed_media_acceptance.sh').read_text()
+        focus = (ROOT / 'tools/focus_restoration_native.py').read_text()
+
+        self.assertIn("env.pop('GDK_BACKEND', None)", product)
+        self.assertIn("['snap', 'run', '--shell', args.instance, '-c', confined_command]", product)
+        self.assertIn('export GDK_BACKEND=wayland BUSYMARK_RELEASE_SMOKE=1', product)
+        self.assertIn('exec "$SNAP/busymark"', product)
+        self.assertIn("command[:3] == ['snap', 'run', 'busymark']", audio)
+        self.assertIn('snap run --shell busymark -c', media)
+        self.assertIn('export GDK_BACKEND=wayland; exec "$SNAP/busymark" "$@"', media)
+        self.assertIn('env["GDK_BACKEND"] = backend', focus)
+        self.assertIn('env.pop("DISPLAY", None)', focus)
+        self.assertIn('launch([str(Path(binary).resolve()), str(fixture), str(probe), mode]', focus)
+        self.assertNotIn('snap run busymark', focus)
 
     def test_automatic_product_checks_use_a_prepared_release_and_desktop(self):
         steps = self.workflow['jobs']['verify']['steps']

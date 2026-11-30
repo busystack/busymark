@@ -416,7 +416,9 @@ jobs:
           snapcraft expand-extensions > "$evidence/expanded.yaml"
           unsquashfs -cat "$SNAP_PATH" meta/snap.yaml > "$evidence/meta.yaml"
           unsquashfs -cat "$SNAP_PATH" snap/manifest.yaml > "$evidence/manifest.yaml"
-          /usr/bin/python3 tools/verify_core26_recipe.py "$evidence/expanded.yaml" "$evidence/meta.yaml"
+          unsquashfs -ll "$SNAP_PATH" > "$evidence/package-listing.txt"
+          /usr/bin/python3 tools/verify_core26_recipe.py \
+            "$evidence/expanded.yaml" "$evidence/meta.yaml" "$evidence/package-listing.txt"
           unsquashfs -cat "$SNAP_PATH" lib/libflutter_linux_gtk.so > "$evidence/engine.so"
           expected_hash="$(PYTHONPATH=tools /usr/bin/python3 -c 'from native_shutdown import RELEASE_ENGINE_SHA256; print(RELEASE_ENGINE_SHA256)')"
           printf '%s  %s\n' "$expected_hash" "$evidence/engine.so" | sha256sum --check
@@ -737,19 +739,23 @@ jobs:
           bash -euo pipefail <<'SPELLING' || checks_failed=1
           spelling_report="$HOME/snap/busymark/common/spelling-release-wayland.json"
           XDG_RUNTIME_DIR="$runtime_dir" WAYLAND_DISPLAY=wayland-99 \
-            GDK_BACKEND=wayland BUSYMARK_RELEASE_SMOKE=1 \
-            LIBGL_ALWAYS_SOFTWARE=1 \
-            timeout --signal=TERM 300s snap run busymark \
-            --spelling-release-smoke="$spelling_report"
+            snap run --shell busymark -c '
+            set -eu
+            export GDK_BACKEND=wayland BUSYMARK_RELEASE_SMOKE=1 LIBGL_ALWAYS_SOFTWARE=1
+            exec timeout --signal=TERM 300s "$SNAP/busymark" \
+              --spelling-release-smoke="$SNAP_USER_COMMON/spelling-release-wayland.json"
+          '
           python3 -c 'import json,sys; report=json.load(open(sys.argv[1], encoding="utf-8")); assert report["ok"], report; assert report["checks"]["sourceEditorTransaction"], report; assert report["checks"]["formattedRichEditorTransaction"], report; assert report["checks"]["tableCellEditorTransaction"], report' "$spelling_report"
           SPELLING
           bash -euo pipefail <<'COMPILED' || checks_failed=1
           report="$HOME/snap/busymark/common/visualization-release-wayland.json"
           XDG_RUNTIME_DIR="$runtime_dir" WAYLAND_DISPLAY=wayland-99 \
-            GDK_BACKEND=wayland BUSYMARK_RELEASE_SMOKE=1 \
-            LIBGL_ALWAYS_SOFTWARE=1 \
-            timeout --signal=TERM 300s snap run busymark \
-            --visualization-release-smoke="$report"
+            snap run --shell busymark -c '
+            set -eu
+            export GDK_BACKEND=wayland BUSYMARK_RELEASE_SMOKE=1 LIBGL_ALWAYS_SOFTWARE=1
+            exec timeout --signal=TERM 300s "$SNAP/busymark" \
+              --visualization-release-smoke="$SNAP_USER_COMMON/visualization-release-wayland.json"
+          '
           python3 -c 'import json,sys; report=json.load(open(sys.argv[1], encoding="utf-8")); assert report["ok"], report' "$report"
           test -s "$HOME/snap/busymark/common/visualization-smoke.pdf"
           COMPILED

@@ -74,6 +74,13 @@ class DesktopApp:
 
     def __init__(self, command, root, sink, backend, installed, report, environment=None,
                  desktop_service=None):
+        if (installed and backend == 'wayland'
+                and command[:3] == ['snap', 'run', 'busymark']):
+            command = [
+                'snap', 'run', '--shell', 'busymark', '-c',
+                'export GDK_BACKEND=wayland; exec "$SNAP/busymark" "$@"',
+                'busymark',
+            ]
         self.command, self.root = command, root
         self.sink, self.backend, self.installed = sink, backend, installed
         self.report = report

@@ -15,6 +15,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("expanded", type=Path)
     parser.add_argument("metadata", type=Path)
+    parser.add_argument("package_listing", type=Path)
     args = parser.parse_args()
     expanded, metadata = [
         yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -25,7 +26,10 @@ def main():
         require(document["base"] == "core26", "Expected the core26 base")
         require(document["confinement"] == "strict", "Expected strict confinement")
         app = document["apps"]["busymark"]
-        require(app["command"] == "busymark", "Expected the shipping executable")
+        require(app["command"] == "bin/busymark-launch",
+                "Expected the BusyMark launcher")
+        require(app["environment"]["GDK_BACKEND"] == "x11,wayland",
+                "Expected X11 before Wayland in the GTK backend preference")
         require({"audio-playback", "gsettings"}.issubset(app["plugs"]),
                 "Missing playback or GSettings interface")
         require(app["command-chain"] == [
@@ -36,6 +40,15 @@ def main():
             require(configuration["interface"] == "content"
                     and configuration["default-provider"] == provider,
                     f"Unexpected provider of the {plug} content plug")
+    wrapper_entries = [
+        line.split() for line in args.package_listing.read_text(encoding="utf-8").splitlines()
+        if line.split() and line.split()[-1] == "squashfs-root/bin/busymark-launch"
+    ]
+    require(len(wrapper_entries) == 1
+            and len(wrapper_entries[0][0]) == 10
+            and wrapper_entries[0][0][0] == "-"
+            and "x" in wrapper_entries[0][0][1:],
+            "The packed bin/busymark-launch wrapper is missing or not executable")
     require(expanded["version"] == metadata["version"], "Snap version differs from recipe")
     require(expanded["platforms"] == {"amd64": {"build-on": ["amd64"], "build-for": ["amd64"]}},
             "Unexpected build platform")

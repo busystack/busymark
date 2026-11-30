@@ -8,6 +8,29 @@ The Flutter pin selects the bundled Dart toolchain. The minimum Dart constraint
 in `pubspec.yaml` preserves BusyMark's Dart 3.12 language version.
 BusyMark does not build or select a custom engine or GTK runtime.
 
+Linux startup defaults `GDK_BACKEND` to `x11,wayland` when the caller has not
+set it. GTK uses X11 or XWayland first and falls back to native Wayland when
+the X server cannot be reached. Before GTK initializes, BusyMark checks the
+display selected by GTK's `--display` option or `DISPLAY`. A reachable X11
+display sets `GDK_RENDERING=image` unless the caller already set
+`GDK_RENDERING`. A Wayland-first launch keeps GTK's normal rendering mode.
+
+The Snap desktop command runs `bin/busymark-launch` after the GNOME command
+chain. This launcher clears the chain's `GDK_BACKEND` so the Snap app default
+`x11,wayland` reaches BusyMark's startup check. The runner controls the default
+`GDK_RENDERING` choice. To test native Wayland explicitly, set the override
+inside the confined shell and run the installed executable directly:
+
+```sh
+snap run --shell busymark -c '
+  export GDK_BACKEND=wayland
+  exec "$SNAP/busymark" "$@"
+' busymark /path/to/document.md
+```
+
+This applies to installed-Snap probes too. An environment assignment before
+`snap run busymark` is reset by the normal desktop launcher.
+
 ```sh
 flutter pub get --enforce-lockfile
 flutter run -d linux

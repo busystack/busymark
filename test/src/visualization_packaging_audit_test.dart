@@ -40,6 +40,9 @@ void main() {
       contains(RegExp(r'^confinement: strict$', multiLine: true)),
     );
     expect(snapcraft, contains('extensions: [gnome]'));
+    expect(snapcraft, contains('command: bin/busymark-launch'));
+    expect(snapcraft, contains('GDK_BACKEND: x11,wayland'));
+    expect(snapcraft, isNot(contains('GDK_RENDERING:')));
     expect(snapcraft, contains('XDG_CONFIG_HOME:'));
     expect(snapcraft, contains('XDG_CACHE_HOME:'));
     expect(snapcraft, contains('XDG_DATA_HOME:'));
@@ -234,6 +237,8 @@ void main() {
     expect(workflow, contains('sudo snap install --dangerous'));
     expect(workflow, isNot(contains('--dangerous --classic')));
     expect(workflow, contains('snap run busymark'));
+    expect(nativeWorkflow, contains('snap run --shell busymark'));
+    expect(nativeWorkflow, contains(r'"$SNAP/busymark"'));
     expect(applicationWorkflow, contains('--visualization-release-smoke='));
     expect(applicationWorkflow, contains('BUSYMARK_RELEASE_SMOKE=1'));
     expect(applicationWorkflow, contains('visualization-smoke.pdf'));

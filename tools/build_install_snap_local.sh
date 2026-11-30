@@ -386,6 +386,11 @@ if [[ -d "$BUNDLE_DIR/share/busymark/fonts" ]]; then
   rm -rf -- "$SNAP_ROOT/share/busymark/fonts"
 fi
 cp -a "$BUNDLE_DIR/." "$SNAP_ROOT/"
+install -Dm755 snap/local/busymark-launch "$SNAP_ROOT/bin/busymark-launch"
+cmp -s snap/local/busymark-launch "$SNAP_ROOT/bin/busymark-launch" || \
+  fail "staged launcher differs from snap/local/busymark-launch"
+test -x "$SNAP_ROOT/bin/busymark-launch" || \
+  fail "staged launcher is not executable: $SNAP_ROOT/bin/busymark-launch"
 
 test -f "$SNAP_ROOT/$BINARY_NAME" || fail "missing staged binary: $SNAP_ROOT/$BINARY_NAME"
 
@@ -616,6 +621,66 @@ def remove_top_level_plug(target: str, plug: str) -> str:
     return "".join(lines)
 
 
+def configure_application_launcher(target: str, app: str) -> str:
+    lines = target.splitlines(keepends=True)
+    app_start = next(
+        (i for i, line in enumerate(lines) if line.rstrip() == f"  {app}:"),
+        None,
+    )
+    if app_start is None:
+        raise SystemExit(f"app {app!r} not found in meta/snap.yaml")
+
+    def app_end() -> int:
+        for i in range(app_start + 1, len(lines)):
+            if re.match(r"^  \S.*:\s*$", lines[i]) or re.match(r"^\S", lines[i]):
+                return i
+        return len(lines)
+
+    end = app_end()
+    command = "    command: bin/busymark-launch\n"
+    command_line = next(
+        (i for i in range(app_start + 1, end)
+         if re.match(r"^    command:\s*", lines[i])),
+        None,
+    )
+    if command_line is None:
+        lines.insert(app_start + 1, command)
+    else:
+        lines[command_line] = command
+
+    end = app_end()
+    environment_line = next(
+        (i for i in range(app_start + 1, end)
+         if lines[i].rstrip() == "    environment:"),
+        None,
+    )
+    if environment_line is None:
+        command_line = next(
+            i for i in range(app_start + 1, end)
+            if lines[i].rstrip() == command.rstrip()
+        )
+        lines[command_line + 1:command_line + 1] = [
+            "    environment:\n", "      GDK_BACKEND: x11,wayland\n",
+        ]
+        return "".join(lines)
+
+    environment_end = end
+    for i in range(environment_line + 1, end):
+        if re.match(r"^    [A-Za-z0-9_-][^:]*:", lines[i]):
+            environment_end = i
+            break
+    backend_line = next(
+        (i for i in range(environment_line + 1, environment_end)
+         if re.match(r"^      GDK_BACKEND:\s*", lines[i])),
+        None,
+    )
+    if backend_line is None:
+        lines.insert(environment_line + 1, "      GDK_BACKEND: x11,wayland\n")
+    else:
+        lines[backend_line] = "      GDK_BACKEND: x11,wayland\n"
+    return "".join(lines)
+
+
 if source_path.exists():
     source = source_path.read_text()
     text = ensure_app_list_items(
@@ -629,11 +694,14 @@ if source_path.exists():
 # standard desktop plug is implicit from the app's plug list; retaining the
 # old top-level desktop-file-ids claim would force Store manual review.
 text = remove_top_level_plug(text, "desktop")
+text = configure_application_launcher(text, app_name)
 
 meta_path.write_text(text)
 PY
 
 grep '^version:' "$SNAP_ROOT/meta/snap.yaml"
+grep -A3 "^  ${SNAP_NAME}:" "$SNAP_ROOT/meta/snap.yaml" | grep -F 'command: bin/busymark-launch'
+grep -A30 "^  ${SNAP_NAME}:" "$SNAP_ROOT/meta/snap.yaml" | grep -F 'GDK_BACKEND: x11,wayland'
 grep -A80 "^  ${SNAP_NAME}:" "$SNAP_ROOT/meta/snap.yaml" | sed -n '/plugs:/,/^[[:space:]]*[[:alpha:]_-].*:/p'
 ! grep -q '^  desktop:$' "$SNAP_ROOT/meta/snap.yaml"
 
@@ -650,6 +718,10 @@ snap pack "$SNAP_ROOT" --filename="$OUT"
 echo "== Verify packed snap =="
 unsquashfs -cat "$OUT" meta/snap.yaml | grep '^version:'
 unsquashfs -ll "$OUT" "$BINARY_NAME"
+wrapper_listing="$(unsquashfs -ll "$OUT" bin/busymark-launch)"
+grep -F 'squashfs-root/bin/busymark-launch' <<<"$wrapper_listing"
+grep -Eq '^-[rwx-]{2}x[rwx-]{2}x[rwx-]{2}x[[:space:]]' <<<"$wrapper_listing" || \
+  fail "packed launcher is not executable"
 PACKED_DESKTOP_MANIFEST="$(
   unsquashfs -ll "$OUT" |
     sed -nE 's#^.*squashfs-root/meta/gui/([^/]+\.desktop)$#\1#p' |

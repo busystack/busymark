@@ -51,7 +51,7 @@ plugs:
 
 apps:
   busymark:
-    command: busymark
+    command: bin/busymark-launch
     desktop: share/applications/io.busystack.busymark.desktop
     common-id: io.busystack.busymark
     extensions: [gnome]
@@ -71,7 +71,7 @@ apps:
       - gpg-keys
       - password-manager-service
     environment:
-      GDK_BACKEND: wayland,x11
+      GDK_BACKEND: x11,wayland
       TYPST_FONT_PATHS: $SNAP/usr/share/fonts
       XDG_CACHE_HOME: $SNAP_USER_DATA/.cache
       XDG_CONFIG_HOME: $SNAP_USER_DATA/.config
@@ -178,6 +178,8 @@ parts:
       flutter build linux --release --no-pub --verbose \
         --target lib/main.dart
       cp -r build/linux/*/release/bundle/* "$CRAFT_PART_INSTALL/"
+      install -Dm755 "$CRAFT_PROJECT_DIR/snap/local/busymark-launch" \
+        "$CRAFT_PART_INSTALL/bin/busymark-launch"
       test -x "$CRAFT_PART_INSTALL/libexec/git-runtime/bin/git"
       "$CRAFT_PART_INSTALL/libexec/git-runtime/bin/git" --version
       test -x "$CRAFT_PART_INSTALL/libexec/git-runtime/libexec/git-core/git-credential-libsecret"
