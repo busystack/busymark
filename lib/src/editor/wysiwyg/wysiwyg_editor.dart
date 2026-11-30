@@ -7579,6 +7579,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             }
             captured = saved;
           }
+          if (!mounted) {
+            return (result: ClipboardPasteResult.staleTarget, bytes: null);
+          }
           final access =
               DocumentAudioScope.fileAccessOf(context) ?? AudioFileAccess();
           final reference = await access.referenceForFile(

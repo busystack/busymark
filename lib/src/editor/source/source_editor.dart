@@ -3297,6 +3297,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
       if (saved == null) return ClipboardPasteResult.cancelled;
       target = saved;
     }
+    if (!mounted) return ClipboardPasteResult.staleTarget;
     final access =
         DocumentAudioScope.fileAccessOf(context) ?? AudioFileAccess();
     final relative = await access.referenceForFile(
