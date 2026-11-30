@@ -1335,7 +1335,7 @@ void main() {
           (widget) =>
               widget is CustomPaint &&
               widget.foregroundPainter.runtimeType.toString() ==
-                  '_SourceSpellingPainter',
+                  '_SourceTextPainter',
         );
         expect(painterFinder, findsOneWidget);
         final render = tester.renderObject<RenderCustomPaint>(painterFinder);
@@ -2737,6 +2737,102 @@ void main() {
       bottomPadding - topPadding,
       lessThanOrEqualTo(glyphBox.height * 0.35),
     );
+  });
+
+  testWidgets('source selection is painted with the visible paragraph', (
+    tester,
+  ) async {
+    const source =
+        'Grace brings a yellow jug down the ridge.\n\n'
+        '# Descenders Agjpqy\n'
+        '## Bold **Agjpqy**\n'
+        '### Third\n#### Fourth\n##### Fifth\n###### Sixth\n\n'
+        'A long paragraph with descenders wraps through this narrow viewport '
+        'and remains selected across several visual lines.\n\n'
+        '```text\nAgjpqy\n```\n';
+    const selectionColor = Color(0x704971cf);
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: busyMarkLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: buildBusyMarkTheme(
+            brightness: brightness,
+            accentColor: BusyMarkLinuxPalette.blueAccent,
+          ),
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.45)),
+              child: DefaultSelectionStyle(
+                selectionColor: selectionColor,
+                child: SizedBox(
+                  width: 470,
+                  child: BusyMarkSourceEditor(
+                    text: source,
+                    language: SourceSyntaxLanguage.markdown,
+                    filePath: '/project/topic.md',
+                    diagnostics: const [],
+                    editorFontSize: 14,
+                    wordWrap: true,
+                    searchActive: false,
+                    searchOptions: const SourceSearchOptions(),
+                    onChanged: (_, _) {},
+                    onOpenSearch: () {},
+                    onCloseSearch: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final field = find.byType(TextField);
+      await tester.showKeyboard(field);
+      final input = tester.widget<EditableText>(find.byType(EditableText));
+      expect(input.selectionColor, BusyMarkLinuxPalette.transparent);
+
+      final text = find.byWidgetPredicate(
+        (widget) => widget is RichText && widget.text.toPlainText() == source,
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      final surface = find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.child is RichText &&
+            (widget.child! as RichText).text.toPlainText() == source,
+      );
+      final caret = _findRenderEditable(
+        tester.renderObject<RenderObject>(find.byType(EditableText)),
+      )!.getLocalRectForCaret(const TextPosition(offset: 5));
+
+      for (final selection in [
+        const TextSelection(baseOffset: 0, extentOffset: 41),
+        TextSelection(baseOffset: source.length, extentOffset: 0),
+      ]) {
+        input.controller.selection = selection;
+        await tester.pump();
+        final painter = tester.widget<CustomPaint>(surface).foregroundPainter!;
+        final boxes = paragraph.getBoxesForSelection(
+          selection,
+          boxHeightStyle: BoxHeightStyle.max,
+        );
+        expect(boxes, isNotEmpty);
+        final painted = paints;
+        for (final box in boxes) {
+          painted.rect(rect: box.toRect(), color: selectionColor);
+        }
+        expect(
+          (Canvas canvas) => painter.paint(canvas, paragraph.size),
+          painted,
+        );
+        expect(
+          _findRenderEditable(
+            tester.renderObject<RenderObject>(find.byType(EditableText)),
+          )!.getLocalRectForCaret(const TextPosition(offset: 5)),
+          caret,
+        );
+      }
+    }
   });
 
   testWidgets('source heading caret advances after a typed space', (

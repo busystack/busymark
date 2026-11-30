@@ -15,12 +15,15 @@ abstract final class BusyMarkDocumentTextGeometry {
   /// above capitals and below descenders in rich Editor fields.
   static const BoxHeightStyle selectionHeightStyle = BoxHeightStyle.strut;
 
-  /// The Source paragraph mixes monospace body text with taller headings.
-  /// Share the available spacing at each line boundary. Source mixes text
-  /// metrics, so the highlight follows each rendered line and keeps its lower
-  /// spacing even when the first selected line contains an enlarged heading.
+  /// Keep Source's editable selection and navigation geometry independent of
+  /// the highlight painted with the visible text.
   static const BoxHeightStyle sourceSelectionHeightStyle =
       BoxHeightStyle.includeLineSpacingMiddle;
+
+  /// Use the visible line's own metrics, including enlarged headings and runs
+  /// that use different fallback fonts.
+  static const BoxHeightStyle sourceSelectionPaintHeightStyle =
+      BoxHeightStyle.max;
   static const BoxWidthStyle selectionWidthStyle = BoxWidthStyle.tight;
   static const double fallbackSelectionAlpha = 0.40;
 }

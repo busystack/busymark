@@ -962,6 +962,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
           Positioned.fill(
             child: _SourceEditorFrame(
               controller: _controller,
+              focusNode: _focusNode,
               scrollController: _scrollController,
               horizontalScrollController: _horizontalScrollController,
               wordWrap: widget.wordWrap,
@@ -3965,6 +3966,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
 class _SourceEditorFrame extends StatelessWidget {
   const _SourceEditorFrame({
     required this.controller,
+    required this.focusNode,
     required this.scrollController,
     required this.horizontalScrollController,
     required this.wordWrap,
@@ -3990,6 +3992,7 @@ class _SourceEditorFrame extends StatelessWidget {
   static const double _gutterWidth = BusyMarkSizes.sourceGutterWidth;
 
   final BusyMarkSourceEditingController controller;
+  final FocusNode focusNode;
   final ScrollController scrollController;
   final ScrollController horizontalScrollController;
   final bool wordWrap;
@@ -4120,16 +4123,6 @@ class _SourceEditorFrame extends StatelessWidget {
                         height: constraints.maxHeight,
                         child: Stack(
                           children: [
-                            Positioned.fill(
-                              child: _SourceRenderedTextLayer(
-                                controller: controller,
-                                scrollController: scrollController,
-                                textStyle: textStyle,
-                                strutStyle: strutStyle,
-                                textWidth: textWidth,
-                                spellingAnnotations: spellingAnnotations,
-                              ),
-                            ),
                             if (collapsedRegionKeys.isNotEmpty)
                               Positioned.fill(
                                 child: _CollapsedSourceLineOverlay(
@@ -4147,6 +4140,17 @@ class _SourceEditorFrame extends StatelessWidget {
                                 ),
                               ),
                             Positioned.fill(
+                              child: _SourceRenderedTextLayer(
+                                controller: controller,
+                                focusNode: focusNode,
+                                scrollController: scrollController,
+                                textStyle: textStyle,
+                                strutStyle: strutStyle,
+                                textWidth: textWidth,
+                                spellingAnnotations: spellingAnnotations,
+                              ),
+                            ),
+                            Positioned.fill(
                               child: NotificationListener<ScrollNotification>(
                                 onNotification: (notification) {
                                   if (notification.metrics.axis ==
@@ -4157,7 +4161,11 @@ class _SourceEditorFrame extends StatelessWidget {
                                   }
                                   return false;
                                 },
-                                child: child,
+                                child: DefaultSelectionStyle.merge(
+                                  selectionColor:
+                                      BusyMarkLinuxPalette.transparent,
+                                  child: child,
+                                ),
                               ),
                             ),
                           ],
@@ -4189,6 +4197,7 @@ RenderEditable? _findSourceRenderEditable(RenderObject root) {
 class _SourceRenderedTextLayer extends StatefulWidget {
   const _SourceRenderedTextLayer({
     required this.controller,
+    required this.focusNode,
     required this.scrollController,
     required this.textStyle,
     required this.strutStyle,
@@ -4197,6 +4206,7 @@ class _SourceRenderedTextLayer extends StatefulWidget {
   });
 
   final BusyMarkSourceEditingController controller;
+  final FocusNode focusNode;
   final ScrollController scrollController;
   final TextStyle textStyle;
   final StrutStyle? strutStyle;
@@ -4244,9 +4254,16 @@ class _SourceRenderedTextLayerState extends State<_SourceRenderedTextLayer> {
                   left: _SourceEditorFrame.editorPaddingLeft,
                   width: widget.textWidth,
                   child: CustomPaint(
-                    foregroundPainter: _SourceSpellingPainter(
+                    foregroundPainter: _SourceTextPainter(
                       paragraphKey: _paragraphKey,
                       controller: widget.controller,
+                      focusNode: widget.focusNode,
+                      selectionColor:
+                          DefaultSelectionStyle.of(context).selectionColor ??
+                          Theme.of(context).colorScheme.primary.withValues(
+                            alpha: BusyMarkDocumentTextGeometry
+                                .fallbackSelectionAlpha,
+                          ),
                       document: widget.controller.document,
                       annotations: widget.spellingAnnotations,
                       color: busyMarkStatusColor(
@@ -4364,17 +4381,21 @@ class _CollapsedSourceLineOverlay extends StatelessWidget {
   }
 }
 
-class _SourceSpellingPainter extends CustomPainter {
-  const _SourceSpellingPainter({
+class _SourceTextPainter extends CustomPainter {
+  _SourceTextPainter({
     required this.paragraphKey,
     required this.controller,
+    required this.focusNode,
+    required this.selectionColor,
     required this.document,
     required this.annotations,
     required this.color,
-  }) : super(repaint: controller);
+  }) : super(repaint: Listenable.merge([controller, focusNode]));
 
   final GlobalKey paragraphKey;
   final BusyMarkSourceEditingController controller;
+  final FocusNode focusNode;
+  final Color selectionColor;
   final SourceDocument document;
   final List<SpellingAnnotation> annotations;
   final Color color;
@@ -4413,13 +4434,31 @@ class _SourceSpellingPainter extends CustomPainter {
         _paintSpellingWave(canvas, box.toRect(), paint);
       }
     }
+    final selection = controller.selection;
+    if (!focusNode.hasFocus || !selection.isValid || selection.isCollapsed) {
+      return;
+    }
+    // The transparent editable can have a different origin when a real
+    // fallback font overhangs the first line. Paint with the text that is
+    // actually displayed, while the editable still owns caret and selection.
+    final highlight = Paint()..color = selectionColor;
+    for (final box in paragraph.getBoxesForSelection(
+      selection,
+      boxHeightStyle:
+          BusyMarkDocumentTextGeometry.sourceSelectionPaintHeightStyle,
+      boxWidthStyle: BusyMarkDocumentTextGeometry.selectionWidthStyle,
+    )) {
+      canvas.drawRect(box.toRect(), highlight);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _SourceSpellingPainter oldDelegate) =>
+  bool shouldRepaint(covariant _SourceTextPainter oldDelegate) =>
       oldDelegate.document != document ||
       oldDelegate.annotations != annotations ||
       oldDelegate.controller != controller ||
+      oldDelegate.focusNode != focusNode ||
+      oldDelegate.selectionColor != selectionColor ||
       oldDelegate.color != color;
 }
 
