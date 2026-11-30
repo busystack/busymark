@@ -57,6 +57,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html;
 import 'package:markdown/markdown.dart' as md;
 import 'package:yaru/yaru.dart';
 import '../support/desktop_focus.dart';
@@ -862,10 +863,16 @@ void main() {
         )
         .busyDocument;
     expect(document.blocks.first.kind, BusyBlockKind.heading);
-    expect(
-      document.blocks.where((block) => block.kind == BusyBlockKind.table),
-      hasLength(1),
-    );
+    final table = html.parseFragment(controller.text).querySelector('table')!;
+    expect(table.querySelectorAll('th'), isEmpty);
+    expect(table.querySelectorAll('td').map((cell) => cell.text), [
+      'Reference',
+      'Example-42',
+      'Location',
+      'Example City',
+      'Schedule',
+      'Full time',
+    ]);
     expect(
       document.blocks.where(
         (block) => block.kind == BusyBlockKind.unorderedListItem,
@@ -874,7 +881,7 @@ void main() {
     );
     expect(
       document.blocks.last.plainText,
-      'Send questions to team@example.test.',
+      'Send questions to\u00a0team@example.test.',
     );
     expect(
       controller.text,

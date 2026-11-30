@@ -76,6 +76,115 @@ Future<String> _export(String source) async {
 
 void main() {
   test(
+    'attributed inline edits retain typed references and semantic scopes',
+    () {
+      const authored =
+          'Say <span lang="fr" title="Greeting">bonjour</span>, '
+          '<em title="Emphasis">please</em>. '
+          '<a href="https://example.test/a?q=1#note" title="Guide" '
+          'rel="external" target="_blank" aria-label="Read the guide">'
+          '<strong>Read</strong> now</a>.';
+      final document = _parse(authored);
+      final paragraph = document.blocks.single;
+      final controller = BusyMarkWysiwygDocumentController(document: document);
+      addTearDown(controller.dispose);
+      controller.updateBlockText(
+        paragraph.id,
+        paragraph.plainText.replaceFirst('bonjour', 'salut'),
+      );
+      final source = controller.markdown;
+      final reparsed = _parse(source).blocks.single;
+      expect(reparsed.kind, BusyBlockKind.paragraph);
+      expect(reparsed.preserveRaw, isFalse);
+      expect(reparsed.plainText, 'Say salut, please. Read now.');
+      final link = reparsed.inlines.singleWhere(
+        (inline) => inline.kind == BusyInlineKind.link,
+      );
+      expect(link.destination, 'https://example.test/a?q=1#note');
+      expect(link.children.first.kind, BusyInlineKind.strong);
+      final native = WysiwygClipboardFragment.decode(
+        _capture([reparsed]).encode(),
+      )!;
+      for (final output in [source, _codec.encode(native)]) {
+        final fragment = html.parseFragment(output);
+        expect(
+          fragment.querySelector('span[lang=fr][title=Greeting]')?.text,
+          'salut',
+        );
+        expect(fragment.querySelector('em[title=Emphasis]')?.text, 'please');
+        final anchor = fragment.querySelector('a')!;
+        expect(anchor.attributes['href'], 'https://example.test/a?q=1#note');
+        expect(anchor.attributes['title'], 'Guide');
+        expect(anchor.attributes['rel'], 'external');
+        expect(anchor.attributes['target'], '_blank');
+        expect(anchor.attributes['aria-label'], 'Read the guide');
+        expect(anchor.querySelector('strong')?.text, 'Read');
+      }
+    },
+  );
+
+  test('localized markup stays inline at source edges and in table cells', () {
+    final inlines = const RawHtmlAdapter().parseRawHtmlInlineFragment(
+      '<img src="https://example.test/diagram.svg?v=1#wire" alt="" '
+      'width="160" title="A | B">',
+    )!;
+    final source = _serializer.serializeInlineFragment(
+      inlines,
+      atBlockStart: true,
+    );
+    for (final (value, kind) in [
+      (source, BusyBlockKind.image),
+      ('$source after', BusyBlockKind.paragraph),
+      ('Before $source', BusyBlockKind.paragraph),
+    ]) {
+      final block = _parse(value).blocks.single;
+      expect(block.kind, kind);
+      expect(block.preserveRaw, isFalse);
+      final image = block.inlines.singleWhere(
+        (inline) => inline.kind == BusyInlineKind.image,
+      );
+      expect(image.destination, 'https://example.test/diagram.svg?v=1#wire');
+      expect(image.text, isEmpty);
+      expect(image.attributes['width'], '160');
+      expect(image.attributes['title'], 'A | B');
+    }
+    final abbreviation = _parse(
+      '<abbr title="Hypertext">HTML</abbr>',
+    ).blocks.single;
+    expect(abbreviation.kind, BusyBlockKind.paragraph);
+    expect(abbreviation.preserveRaw, isFalse);
+    expect(abbreviation.inlines.single.attributes['title'], 'Hypertext');
+    final cell = _serializer.serializeInlineFragment(inlines, tableCell: true);
+    final table = _parse(
+      '| Diagram | Other |\n| --- | --- |\n| $cell | X |',
+    ).blocks.single;
+    final image = table.children.last.children.first.inlines.single;
+    expect(image.kind, BusyInlineKind.image);
+    expect(image.attributes['title'], 'A | B');
+    expect(table.children.last.children.last.plainText, 'X');
+  });
+
+  test(
+    'HTML publication retains link metadata and queries in page links',
+    () async {
+      const anchor =
+          '<a href="source.md?view=full#start" title="Guide" rel="external" '
+          'target="_blank" aria-label="Read the guide">Open</a>';
+      final output = html.parse(
+        await _export('# Start\n\nSee $anchor.\n\n<div>Other $anchor.</div>\n'),
+      );
+      final links = output.querySelectorAll('a[aria-label="Read the guide"]');
+      expect(links, hasLength(2));
+      for (final link in links) {
+        expect(link.attributes['href'], '?view=full#start');
+        expect(link.attributes['rel'], 'external');
+        expect(link.attributes['target'], '_blank');
+        expect(link.attributes['title'], 'Guide');
+      }
+    },
+  );
+
+  test(
     'Markdown regeneration retains an image destination and title',
     () async {
       const source = 'Before ![Alt](<image).png> "Image title") After\n';

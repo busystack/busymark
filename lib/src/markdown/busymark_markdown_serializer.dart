@@ -14,6 +14,8 @@ import 'markdown_list_source.dart';
 import 'raw_html_policy.dart';
 import 'semantic_html_inline.dart';
 
+final _htmlSourceAttributeSpecial = RegExp(r'[|\t\r\n]');
+
 class BusyMarkSerializedInlineFragment {
   const BusyMarkSerializedInlineFragment({
     required this.source,
@@ -977,7 +979,8 @@ class BusyMarkMarkdownSerializer {
     final inlineAttributes = <String, String>{};
     void collect(BusyInline inline) {
       if (inline.kind == BusyInlineKind.image &&
-          inline.attributes['busymark-writerside-attributes'] == 'true') {
+          (inline.attributes['busymark-writerside-attributes'] == 'true' ||
+              semanticHtmlInlineElement(inline) != null)) {
         inlineAttributes.addAll(inline.attributes);
       }
       for (final child in inline.children) {
@@ -1330,8 +1333,9 @@ class BusyMarkMarkdownSerializer {
     dom.Element root,
     Set<int> offsets,
     List<int> path,
-    int textBase,
-  ) {
+    int textBase, {
+    required bool atBlockStart,
+  }) {
     final output = StringBuffer();
     final sourceOffsets = <int, int>{};
     final breaks = <int, int>{};
@@ -1345,33 +1349,26 @@ class BusyMarkMarkdownSerializer {
         sourceOffsets[++consumed] = output.length;
         return;
       }
-      final tag = switch (value.kind) {
-        BusyInlineKind.strong || BusyInlineKind.writersideControl => 'strong',
-        BusyInlineKind.emphasis => 'em',
-        BusyInlineKind.underline => 'u',
-        BusyInlineKind.strikethrough => 'del',
-        BusyInlineKind.code => 'code',
-        BusyInlineKind.image => 'img',
-        BusyInlineKind.link => 'a',
-        BusyInlineKind.hardBreak => 'br',
-        _ => null,
-      };
-      final element =
-          wrapper ??
-          semanticHtmlInlineElement(value) ??
-          (tag == null ? null : dom.Element.tag(tag));
-      if (element != null && wrapper == null && tag != null) {
-        final attributes = <String, String>{
-          ...value.attributes,
-          if (tag == 'a' && value.destination != null)
-            'href': value.destination!,
-          if (tag == 'img') 'alt': value.text,
-          if (tag == 'img' && value.destination != null)
-            'src': value.destination!,
+      final tag = busyMarkInlineHtmlTag(value);
+      final element = wrapper ?? (tag == null ? null : dom.Element.tag(tag));
+      if (element != null && tag != null) {
+        if (wrapper == null) {
+          element.attributes.addAll(busyMarkInlineHtmlAttributes(value, tag));
+        }
+        final reference = switch (value.kind) {
+          BusyInlineKind.link => 'href',
+          BusyInlineKind.image => 'src',
+          _ => null,
         };
-        element.attributes.addAll(
-          sanitizeHtmlAttributes(tag, attributes) ?? const {},
-        );
+        if (value.kind == BusyInlineKind.image) {
+          element.attributes['alt'] = value.text;
+        }
+        final destination = value.destination;
+        if (reference != null &&
+            destination != null &&
+            isSafeHtmlUrlAttribute(tag, reference, destination)) {
+          element.attributes[reference] = destination;
+        }
       }
       final closing =
           element == null || voidHtmlTags.contains(element.localName)
@@ -1380,7 +1377,14 @@ class BusyMarkMarkdownSerializer {
       final start = output.length;
       if (element != null) {
         final shell = element.outerHtml;
-        output.write(shell.substring(0, shell.length - closing.length));
+        output.write(
+          shell
+              .substring(0, shell.length - closing.length)
+              .replaceAllMapped(
+                _htmlSourceAttributeSpecial,
+                (match) => '&#${match[0]!.codeUnitAt(0)};',
+              ),
+        );
       }
       if (element != null && closing.isEmpty) {
         if (value.kind == BusyInlineKind.hardBreak) {
@@ -1397,7 +1401,9 @@ class BusyMarkMarkdownSerializer {
           final start = output.length;
           // Raw HTML spans are still scanned for Markdown inline delimiters.
           // Encode those delimiters (including table pipes) at the text leaf.
-          final encoded = '&<>"*_~`[]!|\\\$'.contains(char) ? '&#$rune;' : char;
+          final encoded = '&<>"*_~`[]!|\\\$\t\r\n'.contains(char)
+              ? '&#$rune;'
+              : char;
           output.write(encoded);
           if (offsets.contains(consumed)) sourceOffsets[consumed] = start;
           if (offsets.contains(consumed + char.length)) {
@@ -1420,7 +1426,12 @@ class BusyMarkMarkdownSerializer {
       output.write(closing);
     }
 
+    // A single void tag on its own line starts a CommonMark HTML block.
+    // A transparent span keeps the same inline node in paragraph grammar.
+    final guard = atBlockStart && voidHtmlTags.contains(root.localName);
+    if (guard) output.write('<span>');
     emit(inline, path, root);
+    if (guard) output.write('</span>');
     final length = inline.plainText.length;
     return _InlineSerialization(
       source: output.toString(),
@@ -1467,13 +1478,18 @@ class BusyMarkMarkdownSerializer {
         },
       );
     }
-    if (semanticHtmlInlineElement(inline) case final element?) {
+    final writersideReference =
+        inline.attributes['busymark-writerside-attributes'] == 'true' ||
+        {'a', 'img'}.contains(inline.attributes['xml-name']?.split(':').last);
+    if ((writersideReference ? null : semanticHtmlInlineElement(inline))
+        case final element?) {
       return _semanticHtmlInline(
         inline,
         element,
         textOffsets,
         inlinePath,
         textBase,
+        atBlockStart: atBlockStart && !tableCell,
       );
     }
     final bareUrl = _canEmitBareUrl(inline) && !forceExplicitBareUrl;

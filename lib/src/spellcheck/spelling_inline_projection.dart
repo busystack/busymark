@@ -115,7 +115,7 @@ List<SpellingInlineProjection> projectSpellingInlineRuns({
       }
       return;
     }
-    final value = logicalText ?? fieldValue;
+    final value = logicalText ?? spellingProseSpaces(fieldValue);
     if (value.isEmpty) return;
     tokenizationContextStart ??= tokenizationContext.length;
     final logicalStart = text.length;

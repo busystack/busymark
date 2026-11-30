@@ -24,7 +24,7 @@ class WysiwygClipboardHtml {
   String encode(WysiwygClipboardFragment fragment) {
     final writer = _HtmlWriter(fragment.sourcePath, fragment.mediaPaths);
     final body = dom.Element.tag('div')
-      ..nodes.addAll(writer.blocks(fragment.documentBlocks));
+      ..nodes.addAll(writer.blocks(fragment.prepareForPaste().documentBlocks));
     return '<html><head><meta charset="utf-8"></head><body>'
         '<!--StartFragment-->${body.innerHtml}<!--EndFragment-->'
         '</body></html>';
@@ -40,19 +40,22 @@ class WysiwygClipboardHtml {
       return null;
     }
     try {
-      final selected = _clipboardFragmentNodes(source, _clipboardNodes(source));
+      final (nodes, base) = _clipboardNodes(source, external: external);
+      final selected = _clipboardFragmentNodes(source, nodes);
       if (selected == null) return null;
-      final normalizer = _HtmlNormalizer(external: external);
+      final normalizer = _HtmlNormalizer(external: external, base: base);
       final clean = dom.Element.tag('div')
         ..nodes.addAll(normalizer.nodes(selected, 0, const {}));
       if (external) {
+        _normalizeClipboardFlow(clean);
+        _normalizeClipboardReferences(clean, base);
         _normalizeClipboardSemantics(clean);
         _normalizeBrowserParagraphs(clean);
       }
       var id = 0;
       final parsed = RawHtmlAdapter(
         preserveInlineWhitespace: true,
-        importClipboardLists: external,
+        externalClipboard: external,
       ).parseRawHtmlBlock(clean.outerHtml, () => 'clipboard-html-${id++}');
       if (parsed == null || !parsed.safe || parsed.blocks.isEmpty) return null;
       BusyBlock task(BusyBlock block) {
@@ -99,6 +102,7 @@ class WysiwygClipboardHtml {
 
       return WysiwygClipboardFragment(
         mode: mode,
+        externalHtml: external,
         blocks: [
           for (final value in parsed.blocks.map(task))
             BusyWysiwygStyledBlock(
@@ -118,41 +122,70 @@ class WysiwygClipboardHtml {
   }
 }
 
-List<dom.Node> _clipboardNodes(String source) {
-  if (_documentWrapper.hasMatch(source)) {
-    final document = html.parse(source);
-    final documentElement = document.documentElement;
-    final htmlDirection = busyMarkHtmlDirection(
-      documentElement?.attributes['dir'],
-    );
-    final bodyDirection = busyMarkHtmlDirection(
-      document.body?.attributes['dir'],
-    );
-    if (document.body case final body?
-        when htmlDirection != null || bodyDirection != null) {
-      // The original document scope can derive its direction from the title,
-      // even though the body supplies all of the pasteable content.
-      final directions = [
-        if (bodyDirection != null)
-          (bodyDirection, _resolvedAutoDirection(body)),
-        if (htmlDirection != null)
-          (htmlDirection, _resolvedAutoDirection(documentElement!)),
-      ];
-      var nodes = body.nodes.toList();
-      for (final (direction, autoDirection) in directions) {
-        nodes = [
-          _element('div', nodes, {'dir': direction})
-            .._preserveClipboardAutoDirection(autoDirection),
-        ];
-      }
-      return nodes;
-    }
+(List<dom.Node>, Uri?) _clipboardNodes(
+  String source, {
+  required bool external,
+}) {
+  final hasDocument = _documentWrapper.hasMatch(source);
+  final document = hasDocument || external && _baseElement.hasMatch(source)
+      ? html.parse(source)
+      : null;
+  final base = external
+      ? _clipboardWebBase(
+          document?.querySelector('base[href]')?.attributes['href'],
+        )
+      : null;
+  if (!hasDocument || document?.body == null) {
+    // Fragment parsing retains leading spaces without an explicit body.
+    return (html.parseFragment(source).nodes, base);
   }
-  // Fragment parsing retains leading text even without an explicit body.
-  return html.parseFragment(source).nodes;
+
+  final body = document!.body!;
+  final owners = [body, if (document.documentElement case final root?) root];
+  final directions = owners.map(_resolvedAutoDirection).toList();
+  var nodes = body.nodes.toList();
+  for (final (index, owner) in owners.indexed) {
+    final attributes = {
+      for (final key in ['dir', 'lang', 'title', 'style'])
+        if (owner.attributes[key] case final value?) key: value,
+    };
+    if (attributes.isEmpty) continue;
+    // The original document scope can derive its direction from the title,
+    // even though the body supplies all of the pasteable content.
+    nodes = [
+      _element('div', nodes, attributes)
+        .._preserveClipboardAutoDirection(directions[index]),
+    ];
+  }
+  return (nodes, base);
 }
 
-final _documentWrapper = RegExp(r'<(?:html|body)\s', caseSensitive: false);
+final _documentWrapper = RegExp(r'<(?:html|body)\b', caseSensitive: false);
+final _baseElement = RegExp(r'<base\b', caseSensitive: false);
+final _invalidWebReference = RegExp(r'[\x00-\x1f\x7f\\]');
+
+Uri? _clipboardWebBase(String? value) {
+  if (value == null) return null;
+  final trimmed = trimHtmlCollapsibleWhitespace(value);
+  if (_invalidWebReference.hasMatch(trimmed)) return null;
+  final uri = Uri.tryParse(trimmed);
+  return uri != null &&
+          (uri.scheme == 'http' || uri.scheme == 'https') &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty
+      ? uri
+      : null;
+}
+
+String _resolveClipboardUrl(String value, Uri? base) {
+  if (base == null) return value;
+  final trimmed = trimHtmlCollapsibleWhitespace(value);
+  if (trimmed.isEmpty || _invalidWebReference.hasMatch(trimmed)) return value;
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null || uri.hasScheme) return value;
+  final resolved = base.resolveUri(uri);
+  return resolved.userInfo.isEmpty ? resolved.toString() : value;
+}
 
 String? _resolvedAutoDirection(dom.Element element) {
   final direction = busyMarkHtmlDirection(element.attributes['dir']);
@@ -199,6 +232,7 @@ List<dom.Node>? _clipboardFragmentNodes(String source, List<dom.Node> nodes) {
         final children = visit(node.nodes, depth + 1);
         if (children.isNotEmpty || inside && !ended) {
           final clone = node.clone(false)..nodes.addAll(children);
+          if (!inside) clone.attributes.remove('id');
           if (!inside || ended) {
             clone._preserveClipboardAutoDirection(_resolvedAutoDirection(node));
           }
@@ -252,6 +286,12 @@ class _HtmlWriter {
         : value;
   }
 
+  Map<String, String> blockAttributes(String tag, BusyBlock block) {
+    final attributes = sanitizeHtmlAttributes(tag, block.attributes) ?? {};
+    if (block.attributes['generatedId'] == 'true') attributes.remove('id');
+    return attributes;
+  }
+
   List<dom.Node> blocks(List<BusyBlock> values, [int depth = 0]) {
     final out = <dom.Node>[];
     for (var i = 0; i < values.length; i++) {
@@ -275,7 +315,7 @@ class _HtmlWriter {
                 !ordered ||
                 !busyMarkStartsSeparateOrderedList(values[i - 1], values[i]))) {
           final item = values[i++];
-          final li = dom.Element.tag('li');
+          final li = _element('li', [], blockAttributes('li', item));
           if (item.kind == BusyBlockKind.taskListItem) {
             li.nodes.add(
               dom.Text(item.attributes['task'] == 'true' ? '☑ ' : '☐ '),
@@ -296,10 +336,11 @@ class _HtmlWriter {
             1,
             6,
           );
-          out.add(_element('h$level', content()));
+          final tag = 'h$level';
+          out.add(_element(tag, content(), blockAttributes(tag, b)));
           out.addAll(blocks(b.children, depth + 1));
         case BusyBlockKind.paragraph:
-          out.add(_element('p', content()));
+          out.add(_element('p', content(), blockAttributes('p', b)));
           out.addAll(blocks(b.children, depth + 1));
         case BusyBlockKind.codeBlock:
           out.add(
@@ -317,26 +358,23 @@ class _HtmlWriter {
         case BusyBlockKind.thematicBreak:
           out.add(dom.Element.tag('hr'));
         case BusyBlockKind.table:
-          final table = dom.Element.tag('table')..attributes['border'] = '1';
+          final table = _element('table', [], {
+            'border': '1',
+            ...blockAttributes('table', b),
+          });
           for (final row in b.children) {
-            final tr = dom.Element.tag('tr');
+            final tr = _element('tr', [], blockAttributes('tr', row));
             for (final cell in row.children) {
               final header =
                   cell.attributes['header'] == 'true' ||
                   cell.attributes['cell'] == 'th' ||
                   row.attributes['header'] == 'true';
+              final tag = header ? 'th' : 'td';
               tr.nodes.add(
-                _element(
-                  header ? 'th' : 'td',
-                  [
-                    ...inlines(cell.inlines, depth + 1),
-                    ...blocks(cell.children, depth + 1),
-                  ],
-                  {
-                    for (final key in ['rowspan', 'colspan', 'align'])
-                      if (cell.attributes[key] case final value?) key: value,
-                  },
-                ),
+                _element(tag, [
+                  ...inlines(cell.inlines, depth + 1),
+                  ...blocks(cell.children, depth + 1),
+                ], blockAttributes(tag, cell)),
               );
             }
             table.nodes.add(tr);
@@ -348,7 +386,7 @@ class _HtmlWriter {
             _element('blockquote', [
               ...content(),
               ...blocks(b.children, depth + 1),
-            ]),
+            ], blockAttributes('blockquote', b)),
           );
         case BusyBlockKind.image:
           if (b.inlines.isNotEmpty) {
@@ -448,43 +486,41 @@ class _HtmlWriter {
       List<dom.Node> children() => value.children.isEmpty
           ? <dom.Node>[dom.Text(value.text)]
           : inlines(value.children, depth + 1);
-      if (semanticHtmlInlineElement(value) case final element?) {
-        if (element.attributes.remove('cite') case final cite?) {
-          final resolved = url(cite, element.localName!, 'cite');
-          if (resolved != null) element.attributes['cite'] = resolved;
+      if (busyMarkInlineHtmlTag(value) case final tag?) {
+        final attributes = busyMarkInlineHtmlAttributes(value, tag);
+        final reference = switch (value.kind) {
+          BusyInlineKind.link => 'href',
+          BusyInlineKind.image => 'src',
+          _ => null,
+        };
+        if (reference != null) {
+          final destination = url(value.destination, tag, reference);
+          if (destination != null) {
+            attributes[reference] = destination;
+          } else if (tag == 'img' && attributes.isEmpty) {
+            out.add(dom.Text(value.text));
+            continue;
+          }
         }
-        out.add(element..nodes.addAll(children()));
+        if (tag == 'img') attributes['alt'] = value.text;
+        if (attributes.remove('cite') case final cite?) {
+          final resolved = url(cite, tag, 'cite');
+          if (resolved != null) attributes['cite'] = resolved;
+        }
+        out.add(
+          _element(
+            tag,
+            voidHtmlTags.contains(tag) ? [] : children(),
+            attributes,
+          ),
+        );
         continue;
       }
       switch (value.kind) {
-        case BusyInlineKind.strong:
-          out.add(_element('strong', children()));
-        case BusyInlineKind.emphasis:
-          out.add(_element('em', children()));
-        case BusyInlineKind.underline:
-          out.add(_element('u', children()));
-        case BusyInlineKind.strikethrough:
-          out.add(_element('del', children()));
-        case BusyInlineKind.code:
-          out.add(_element('code', [dom.Text(value.text)]));
-        case BusyInlineKind.hardBreak:
-          out.add(dom.Element.tag('br'));
         case BusyInlineKind.softBreak:
           out.add(dom.Text('\n'));
         case BusyInlineKind.audio:
           out.addAll(audio(value.audio, depth + 1));
-        case BusyInlineKind.image:
-          out.add(
-            image(value.destination, value.text, value.attributes['title']),
-          );
-        case BusyInlineKind.link:
-          final href = url(value.destination, 'a', 'href');
-          out.add(
-            _element('a', children(), {
-              if (href != null) 'href': href,
-              if (value.attributes['title'] case final title?) 'title': title,
-            }),
-          );
         default:
           out.addAll(children());
       }
@@ -494,9 +530,10 @@ class _HtmlWriter {
 }
 
 class _HtmlNormalizer {
-  _HtmlNormalizer({required this.external});
+  _HtmlNormalizer({required this.external, this.base});
 
   final bool external;
+  final Uri? base;
   var count = 0;
   static const _formattingTags = ['strong', 'em', 'u', 'del'];
   static const _discard = {
@@ -519,6 +556,7 @@ class _HtmlNormalizer {
     int depth,
     Set<String> styles, {
     bool preformatted = false,
+    String? inheritedCssDirection,
   }) {
     if (depth > maxRawHtmlDepth) {
       throw const FormatException('Clipboard HTML nesting limit');
@@ -532,7 +570,11 @@ class _HtmlNormalizer {
       }
       if (node is dom.Text) {
         if (preformatted) {
-          out.add(dom.Text(node.data));
+          out.add(_styled(dom.Text(node.data), styles));
+          continue;
+        }
+        if (external) {
+          out.add(_styled(dom.Text(node.data), styles));
           continue;
         }
         bool structural(dom.Node? sibling) =>
@@ -588,7 +630,10 @@ class _HtmlNormalizer {
       // Semantic tags and CSS contribute to the same set. Wrapping both
       // produces duplicate emphasis (e.g. ******title******) after paste.
       final inherited = {...styles, if (_formattingTags.contains(tag)) tag};
-      var hidden = false;
+      String? display;
+      var inlinePre = false;
+      String? cssDirection;
+      var cssIsolate = false;
       for (final declaration in (node.attributes['style'] ?? '').split(';')) {
         final colon = declaration.indexOf(':');
         if (colon < 0) continue;
@@ -599,7 +644,13 @@ class _HtmlNormalizer {
             .trim()
             .toLowerCase();
         if (name == 'display') {
-          hidden = value == 'none';
+          display = value;
+        } else if (name == 'white-space') {
+          inlinePre = external && value == 'pre';
+        } else if (name == 'direction' && external) {
+          cssDirection = const {'ltr', 'rtl'}.contains(value) ? value : null;
+        } else if (name == 'unicode-bidi' && external) {
+          cssIsolate = value == 'isolate';
         } else if (name == 'font-weight') {
           if (value == 'bold' || (int.tryParse(value) ?? 0) >= 600) {
             inherited.add('strong');
@@ -623,18 +674,62 @@ class _HtmlNormalizer {
           }
         }
       }
-      if (external && hidden) continue;
+      if (external && display == 'none') continue;
+      if (external && display == 'block' && tag == 'span') {
+        tag = 'div';
+      } else if (external &&
+          display == 'inline' &&
+          tag == 'div' &&
+          !node.children.any((child) => isSafeBlockHtmlTag(child.localName!))) {
+        tag = 'span';
+      }
+      final blockPre = inlinePre && isSafeBlockHtmlTag(tag) && tag != 'pre';
+      inlinePre =
+          inlinePre &&
+          isSafeInlineHtmlTag(tag) &&
+          !const {'code', 'audio', 'source'}.contains(tag) &&
+          !voidHtmlTags.contains(tag);
       final autoDirection = _resolvedAutoDirection(node);
-      if (!isSafeHtmlTag(tag)) {
+      final authoredDirection = busyMarkHtmlDirection(node.attributes['dir']);
+      final inheritedScope =
+          cssDirection ?? authoredDirection ?? inheritedCssDirection;
+      final transparent = !isSafeHtmlTag(tag);
+      if (transparent && (!external || isUnsafeHtmlTag(tag))) {
         out.addAll(
-          nodes(node.nodes, depth + 1, inherited, preformatted: preformatted),
+          nodes(
+            node.nodes,
+            depth + 1,
+            inherited,
+            preformatted: preformatted,
+            inheritedCssDirection: inheritedScope,
+          ),
         );
         continue;
       }
+      if (transparent) {
+        tag = node.children.any((child) => isSafeBlockHtmlTag(child.localName!))
+            ? 'div'
+            : 'span';
+      }
+      final inlineIsolation =
+          inheritedScope != null &&
+          cssIsolate &&
+          authoredDirection == null &&
+          isSafeInlineHtmlTag(tag) &&
+          !voidHtmlTags.contains(tag) &&
+          !const {'bdi', 'bdo'}.contains(tag);
       final attrs = <String, String>{};
       for (final entry in node.attributes.entries) {
         final name = entry.key.toString().toLowerCase();
-        if (name == 'style' || name.startsWith('on')) continue;
+        if (name == 'style') {
+          if (!external &&
+              tag == 'span' &&
+              sanitizeHtmlAttributes(tag, {'style': entry.value}) != null) {
+            attrs[name] = htmlInlinePreStyle;
+          }
+          continue;
+        }
+        if (name.startsWith('on')) continue;
         if (external && name.startsWith('data-')) continue;
         if (external && name == 'class') {
           if (tag == 'pre' || tag == 'code') {
@@ -656,9 +751,21 @@ class _HtmlNormalizer {
           }
           continue;
         }
-        if (isSafeHtmlUrlAttribute(tag, name, entry.value)) {
-          attrs[name] = entry.value;
+        var value = entry.value;
+        if (htmlUrlAttributes.contains(name) &&
+            (name == 'src' ||
+                !trimHtmlCollapsibleWhitespace(value).startsWith('#'))) {
+          value = _resolveClipboardUrl(value, base);
         }
+        if (isSafeHtmlUrlAttribute(tag, name, value)) {
+          attrs[name] = value;
+        }
+      }
+      if (inheritedScope != null && cssIsolate && !inlineIsolation) {
+        attrs['dir'] = inheritedScope;
+      } else if (cssDirection != null &&
+          (isSafeBlockHtmlTag(tag) || authoredDirection != null)) {
+        attrs['dir'] = cssDirection;
       }
       final attributes = sanitizeHtmlAttributes(tag, attrs) ?? {};
       if (_formattingTags.contains(tag)) {
@@ -670,16 +777,35 @@ class _HtmlNormalizer {
           inherited.remove(tag);
         }
       }
+      if (inlinePre && tag == 'span') attributes['style'] = htmlInlinePreStyle;
       final inlineCode = tag == 'code' && !preformatted;
-      final children = nodes(
+      var children = nodes(
         node.nodes,
         depth + 1,
         inlineCode ? const {} : inherited,
         preformatted:
-            preformatted || (external && (tag == 'pre' || tag == 'code')),
+            preformatted ||
+            blockPre ||
+            inlinePre ||
+            attributes['style'] == htmlInlinePreStyle ||
+            (external && (tag == 'pre' || tag == 'code')),
+        inheritedCssDirection: inheritedScope,
       );
+      if (inlinePre && tag != 'span') {
+        children = [
+          _element('span', children, {'style': htmlInlinePreStyle}),
+        ];
+      }
       final normalized = _element(tag, children, attributes)
-        .._preserveClipboardAutoDirection(autoDirection);
+        .._preserveClipboardAutoDirection(
+          cssDirection == null ? autoDirection : null,
+        );
+      if (external &&
+          (blockPre || preformatted) &&
+          tag != 'pre' &&
+          isSafeBlockHtmlTag(tag)) {
+        _wrapClipboardInlineRuns(normalized, {'style': htmlInlinePreStyle});
+      }
       if (external &&
           tag == 'a' &&
           !_hasImportedAnchorContent(normalized) &&
@@ -700,7 +826,9 @@ class _HtmlNormalizer {
           !_hasImportedAnchorContent(normalized)) {
         // Keep its spacing and any breaks for the paragraph boundary pass.
         out.addAll(normalized.nodes.toList());
-      } else if (tag == 'span' && normalized.attributes.isEmpty) {
+      } else if (tag == 'span' &&
+          normalized.attributes.isEmpty &&
+          !inlineIsolation) {
         out.addAll(normalized.nodes.toList());
       } else if (external &&
           tag == 'table' &&
@@ -713,7 +841,14 @@ class _HtmlNormalizer {
       } else {
         // The model reads code as a single text leaf. External styles belong
         // around that leaf, and its whitespace belongs inside it.
-        out.add(inlineCode ? _styled(normalized, inherited) : normalized);
+        final content = inlineCode
+            ? _styled(normalized, inherited)
+            : normalized;
+        out.add(
+          inlineIsolation
+              ? _element('bdi', [content], {'dir': inheritedScope})
+              : content,
+        );
       }
     }
     return _mergeAdjacentFormatting(out);
@@ -826,52 +961,189 @@ class _HtmlNormalizer {
   }
 }
 
+/// Collapse interior whitespace across inline wrappers. Horizontal whitespace
+/// at the selection edges can be intentional even when a browser would hide it.
+void _normalizeClipboardFlow(dom.Element container) {
+  final textRuns = <dom.Text, StringBuffer>{};
+  StringBuffer? spaceOwner;
+  var spaceLength = 0;
+  var layoutSpace = false;
+  var hasContent = false;
+  var followsBoundary = false;
+
+  void flushSpaces({required bool beforeContent, bool structural = false}) {
+    if (spaceOwner case final owner?) {
+      if (hasContent && beforeContent) {
+        owner.write(' ');
+      } else if (!layoutSpace &&
+          !structural &&
+          (!followsBoundary || hasContent)) {
+        owner.write(' ' * spaceLength);
+      }
+    }
+    spaceOwner = null;
+    spaceLength = 0;
+    layoutSpace = false;
+  }
+
+  void visit(dom.Node node) {
+    if (node is dom.Text) {
+      final text = node.data;
+      final output = textRuns[node] = StringBuffer();
+      var offset = 0;
+      void contentThrough(int end) {
+        if (end == offset) return;
+        flushSpaces(beforeContent: true);
+        output.write(text.substring(offset, end));
+        hasContent = true;
+      }
+
+      for (final match in htmlCollapsibleWhitespace.allMatches(text)) {
+        contentThrough(match.start);
+        spaceOwner ??= output;
+        spaceLength += match.end - match.start;
+        layoutSpace |= match[0]!.codeUnits.any((unit) => unit != 0x20);
+        offset = match.end;
+      }
+      contentThrough(text.length);
+    } else if (node is dom.Element) {
+      final tag = node.localName!;
+      if (isSafeBlockHtmlTag(tag) || tag == 'br') {
+        flushSpaces(beforeContent: false, structural: true);
+        if (tag != 'pre' && tag != 'br') _normalizeClipboardFlow(node);
+        followsBoundary = true;
+        hasContent = false;
+      } else if (const {'img', 'audio', 'code'}.contains(tag) ||
+          node.attributes['style'] == htmlInlinePreStyle) {
+        flushSpaces(beforeContent: true);
+        hasContent = true;
+      } else {
+        node.nodes.forEach(visit);
+      }
+    }
+  }
+
+  container.nodes.forEach(visit);
+  flushSpaces(beforeContent: false);
+  for (final entry in textRuns.entries) {
+    entry.key.data = entry.value.toString();
+  }
+}
+
+void _normalizeClipboardReferences(dom.Element root, Uri? base) {
+  final elements = root.querySelectorAll('*');
+  final targets = <String, dom.Element>{};
+  for (final element in elements) {
+    if (element.id.isNotEmpty &&
+        !htmlCollapsibleWhitespace.hasMatch(element.id)) {
+      targets.putIfAbsent(element.id, () => element);
+    }
+  }
+  final referenced = <String>{};
+  final ownerReferences = <String>{};
+  for (final element in elements) {
+    final attrs = element.attributes;
+    for (final name in htmlUrlAttributes) {
+      if (name == 'src') continue; // Media references use the resource base.
+      final value = attrs[name];
+      final id = htmlFragmentTarget(value);
+      if (id == null) continue;
+      if (targets.containsKey(id)) {
+        referenced.add(id);
+        attrs[name] = '#${Uri.encodeComponent(id)}';
+      } else {
+        attrs[name] = _resolveClipboardUrl(value!, base);
+      }
+    }
+    for (final name in htmlIdReferenceAttributes) {
+      if (attrs[name] case final value?) {
+        final ids = value
+            .split(htmlCollapsibleWhitespace)
+            .where(targets.containsKey)
+            .toList();
+        if (ids.isEmpty) {
+          attrs.remove(name);
+        } else {
+          attrs[name] = ids.join(' ');
+          referenced.addAll(ids);
+          ownerReferences.addAll(ids);
+        }
+      }
+    }
+  }
+  for (final element in elements) {
+    if (element.attributes['id'] case final id?) {
+      if (!referenced.contains(id) || !identical(targets[id], element)) {
+        element.attributes.remove('id');
+      } else if (!ownerReferences.contains(id) &&
+          element.attributes.length == 1 &&
+          const {
+            'p',
+            'li',
+            'h1',
+            'h2',
+            'h3',
+            'h4',
+            'h5',
+            'h6',
+          }.contains(element.localName)) {
+        element.attributes.remove('id');
+        element.nodes.insert(0, _element('span', [], {'id': id}));
+      }
+    }
+  }
+}
+
 void _normalizeClipboardSemantics(dom.Element root) {
-  final referencedIds = <String>{};
-  for (final anchor in root.querySelectorAll('a[href]')) {
-    final href = anchor.attributes['href']!;
-    if (href.startsWith('#')) {
-      final target = Uri.tryParse(href)?.fragment;
-      if (target != null && target.isNotEmpty) referencedIds.add(target);
-    }
-  }
-
-  for (final attribute in const [
-    'aria-labelledby',
-    'aria-describedby',
-    'aria-details',
-  ]) {
-    for (final element in root.querySelectorAll('[$attribute]')) {
-      referencedIds.addAll(
-        element.attributes[attribute]!.split(RegExp(r'\s+')),
-      );
-    }
-  }
-
   void visit(
     dom.Element element,
     String? inheritedDirection,
     bool inheritedAuto, {
     bool ltrInlineFlow = false,
+    Map<String, String> inheritedScope = const {},
   }) {
     final tag = element.localName!;
     final attrs = element.attributes;
     final block = isSafeBlockHtmlTag(tag);
     final direction = busyMarkHtmlDirection(attrs['dir']);
-    if (direction == null ||
-        (!inheritedAuto &&
-            inheritedDirection != 'rtl' &&
-            (direction == 'ltr' || direction == 'auto') &&
-            (block ? _hasOnlyLtrFlow(element) : ltrInlineFlow))) {
+    final independentLtrBlocks =
+        block && !inheritedAuto && inheritedDirection != 'rtl';
+    final localizeAuto =
+        direction == 'auto' && independentLtrBlocks && _hasOnlyLtrFlow(element);
+    final redundantDirection =
+        !inheritedAuto &&
+        inheritedDirection != 'rtl' &&
+        direction == 'ltr' &&
+        (block ? _hasOnlyLtrFlow(element) : ltrInlineFlow);
+    final scope = {...inheritedScope};
+    if (direction != null && !redundantDirection) {
+      scope
+        ..remove(clipboardLtrScopeAttribute)
+        ..remove('dir');
+    }
+    if (direction == null || redundantDirection || localizeAuto) {
       attrs.remove('dir');
+      if (localizeAuto) {
+        // Every flow already derives its own LTR block direction. Keep its
+        // automatic scope on the text so its native container stays editable.
+        scope['dir'] = 'auto';
+      }
+      if (redundantDirection) {
+        if (block) {
+          scope[clipboardLtrScopeAttribute] = direction!;
+        } else {
+          attrs[clipboardLtrScopeAttribute] = direction!;
+        }
+      }
     } else {
       attrs['dir'] = direction;
     }
 
-    // Preserve destinations referenced within the selection. Other site IDs
-    // can collide with the destination document's anchors.
-    if (tag != 'a' && !referencedIds.contains(attrs['id'])) {
-      attrs.remove('id');
+    if (const {'div', 'article', 'section', 'main', 'aside'}.contains(tag) &&
+        attrs.keys.every((key) => key == 'lang' || key == 'title')) {
+      for (final name in ['lang', 'title']) {
+        if (attrs.remove(name) case final value?) scope[name] = value;
+      }
     }
     if (tag == 'a' && attrs['aria-label']?.trim() == element.text.trim()) {
       attrs.remove('aria-label');
@@ -919,7 +1191,7 @@ void _normalizeClipboardSemantics(dom.Element root) {
         attrs.cast<String, String>(),
       );
       element.replaceWith(heading);
-      visit(heading, inheritedDirection, inheritedAuto);
+      visit(heading, inheritedDirection, inheritedAuto, inheritedScope: scope);
       return;
     } else if (role != null &&
         role ==
@@ -940,7 +1212,7 @@ void _normalizeClipboardSemantics(dom.Element root) {
     if (headingLevel != null) _unwrapWholeLabel(element, 'strong');
     final effectiveDirection = busyMarkResolvedHtmlDirection(element);
     final automaticScope =
-        attrs['dir'] == 'auto' ||
+        direction == 'auto' ||
         tag == 'bdi' && attrs['dir'] == null ||
         effectiveDirection == null && inheritedAuto;
     final flowDirection = effectiveDirection ?? inheritedDirection;
@@ -955,11 +1227,50 @@ void _normalizeClipboardSemantics(dom.Element root) {
                   _hasOnlyLtrFlow(element, inlineOnly: true)
             : ltrInlineFlow);
     for (final child in element.children.toList()) {
-      visit(child, flowDirection, automaticScope, ltrInlineFlow: sharedLtrFlow);
+      visit(
+        child,
+        flowDirection,
+        automaticScope,
+        ltrInlineFlow: sharedLtrFlow,
+        inheritedScope: scope,
+      );
+    }
+    if (block && tag != 'pre' && scope.isNotEmpty) {
+      _wrapClipboardInlineRuns(element, scope);
     }
   }
 
   visit(root, null, false);
+}
+
+void _wrapClipboardInlineRuns(dom.Element owner, Map<String, String> scope) {
+  final result = <dom.Node>[];
+  final run = <dom.Node>[];
+  void flush() {
+    if (run.isEmpty) return;
+    if (run.any(_hasImportedAnchorContent)) {
+      result.add(_element('span', run.toList(), scope));
+    } else {
+      result.addAll(run);
+    }
+    run.clear();
+  }
+
+  for (final node in owner.nodes.toList()) {
+    if (node is dom.Element &&
+        (isSafeBlockHtmlTag(node.localName!) ||
+            node.localName == 'a' &&
+                node.querySelector(safeBlockHtmlTags.join(',')) != null)) {
+      flush();
+      result.add(node);
+    } else {
+      run.add(node);
+    }
+  }
+  flush();
+  owner.nodes
+    ..clear()
+    ..addAll(result);
 }
 
 // Markdown resolves each visible block from its own first strong character.
@@ -1109,7 +1420,8 @@ void _normalizeBrowserParagraphs(dom.Element container) {
     if (node is! dom.Element ||
         node.localName == 'br' ||
         isSafeBlockHtmlTag(node.localName ?? '') ||
-        const {'img', 'video', 'audio', 'code'}.contains(node.localName)) {
+        const {'img', 'video', 'audio', 'code'}.contains(node.localName) ||
+        node.attributes['style'] == htmlInlinePreStyle) {
       tokens.add(node);
       return;
     }
@@ -1147,7 +1459,8 @@ void _normalizeBrowserParagraphs(dom.Element container) {
     if (node is dom.Element && node.localName == 'br') {
       run.add(node);
       breaks++;
-    } else if (node is dom.Text && node.data.trim().isEmpty) {
+    } else if (node is dom.Text &&
+        trimHtmlCollapsibleWhitespace(node.data).isEmpty) {
       if (run.isNotEmpty) run.add(node);
     } else {
       finishRun();
@@ -1181,6 +1494,7 @@ void _normalizeBrowserParagraphs(dom.Element container) {
     if (node is dom.Element &&
         !isSafeBlockHtmlTag(node.localName ?? '') &&
         node.nodes.isNotEmpty &&
+        node.attributes['style'] != htmlInlinePreStyle &&
         !const {'code', 'kbd', 'samp'}.contains(node.localName)) {
       for (final child in node.nodes) {
         copy(child, [...wrappers, node]);
@@ -1228,7 +1542,9 @@ void _normalizeBrowserParagraphs(dom.Element container) {
 }
 
 bool _hasImportedAnchorContent(dom.Node node) {
-  if (node is dom.Text) return node.data.trim().isNotEmpty;
+  if (node is dom.Text) {
+    return trimHtmlCollapsibleWhitespace(node.data).isNotEmpty;
+  }
   if (node is! dom.Element) return false;
   return const {'img', 'video', 'audio', 'source'}.contains(node.localName) ||
       node.nodes.any(_hasImportedAnchorContent);

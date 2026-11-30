@@ -1483,7 +1483,7 @@ class MarkdownAstAdapter {
   ) {
     final firstInline = inlines.firstOrNull;
     if (firstInline != null &&
-        firstInline.kind == BusyInlineKind.link &&
+        firstInline.plainText == imageInline.plainText &&
         _imageInlines([firstInline]).length == 1) {
       return firstInline;
     }

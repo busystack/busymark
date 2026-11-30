@@ -1876,8 +1876,18 @@ void main() {
           .busyDocument;
       expect(document.blocks.first.kind, BusyBlockKind.heading);
       expect(
-        document.blocks.where((block) => block.kind == BusyBlockKind.table),
-        hasLength(1),
+        html
+            .parseFragment(result)
+            .querySelectorAll('table td')
+            .map((e) => e.text),
+        [
+          'Reference',
+          'Example-42',
+          'Location',
+          'Example City',
+          'Schedule',
+          'Full time',
+        ],
       );
       expect(
         document.blocks.where(
@@ -1887,7 +1897,7 @@ void main() {
       );
       expect(
         document.blocks.last.plainText,
-        'Send questions to team@example.test.',
+        'Send questions to\u00a0team@example.test.',
       );
       expect(result, contains('Closing invitation with [application details]'));
       await key(tester, LogicalKeyboardKey.keyZ);
@@ -2122,6 +2132,302 @@ void main() {
         }
       },
     );
+
+    testWidgets('attributed external inlines survive typing, Cut and Undo', (
+      tester,
+    ) async {
+      const original = 'Before after.\n';
+      systemData = {
+        'html':
+            '<span lang="fr" title="Translation">'
+            '<abbr title="United Nations">ONU</abbr> '
+            '<a href="guide.md?view=full#start" rel="next" target="_blank" '
+            'aria-label="Read the guide"><em title="Label">guide</em></a>'
+            '</span> ',
+        'text': 'ONU guide ',
+      };
+      var result = original;
+      final path = Directory.systemTemp.createTempSync('busymark-inline-edit-');
+      addTearDown(() => path.delete(recursive: true));
+      final file = File(p.join(path.path, 'page.md'))
+        ..writeAsStringSync(original);
+      await mount(
+        tester,
+        'attributed-external-inline',
+        original,
+        (value) => result = value,
+        filePath: file.path,
+        mode: MarkdownMode.gfm,
+      );
+      TextEditingController field() =>
+          tester.widget<TextField>(find.byType(TextField)).controller!;
+      field().selection = const TextSelection.collapsed(offset: 7);
+      await key(tester, LogicalKeyboardKey.keyV);
+      await tester.pumpAndSettle();
+      expect(field().text, 'Before ONU guide after.');
+      expect(field().selection, const TextSelection.collapsed(offset: 17));
+      expect(
+        _parser
+            .parse(filePath: file.path, source: result)
+            .busyDocument
+            .blocks
+            .single
+            .kind,
+        BusyBlockKind.paragraph,
+      );
+
+      Future<void> replace(int start, int end, String value) async {
+        final f = field();
+        f.selection = TextSelection(baseOffset: start, extentOffset: end);
+        await tester.pump();
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: f.text.replaceRange(start, end, value),
+            selection: TextSelection.collapsed(offset: start + value.length),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await replace(17, 17, '!');
+      await replace(8, 10, 'x');
+      await replace(11, 13, 'X');
+      expect(field().text, 'Before Ox gXde !after.');
+      final edited = result;
+      final markup = html.parseFragment(edited);
+      expect(
+        markup.querySelector('span[lang="fr"]')?.attributes['title'],
+        'Translation',
+      );
+      expect(markup.querySelector('abbr[title="United Nations"]')?.text, 'Ox');
+      final link = markup.querySelector('a')!;
+      expect(link.attributes, containsPair('href', 'guide.md?view=full#start'));
+      expect(link.attributes, containsPair('rel', 'next'));
+      expect(link.attributes, containsPair('target', '_blank'));
+      expect(link.attributes, containsPair('aria-label', 'Read the guide'));
+      expect(link.querySelector('em[title="Label"]')?.text, 'gXde');
+
+      field().selection = const TextSelection(baseOffset: 13, extentOffset: 11);
+      await key(tester, LogicalKeyboardKey.keyC);
+      expect(systemData['text'], 'Xd');
+      final copied = html.parseFragment(systemData['html'] as String);
+      expect(
+        copied.querySelector('span[lang="fr"] em[title="Label"]')?.text,
+        'Xd',
+      );
+      expect(
+        copied.querySelector('a')?.attributes['aria-label'],
+        'Read the guide',
+      );
+      await key(tester, LogicalKeyboardKey.keyX);
+      expect(field().text, 'Before Ox ge !after.');
+      await key(tester, LogicalKeyboardKey.keyZ);
+      expect(result, edited);
+      await tester.runAsync(() async {
+        final writer = await DocumentHistoryHarness.create(path: file.path);
+        try {
+          writer.controller.updateActiveText(result);
+          expect(await writer.controller.saveActive(), isTrue);
+        } finally {
+          writer.dispose();
+        }
+        final reopened = await DocumentHistoryHarness.create(path: file.path);
+        try {
+          expect(reopened.buffer.text, edited);
+        } finally {
+          reopened.dispose();
+        }
+      });
+    });
+
+    testWidgets(
+      'RTL Editor paste retains the code scope and authored offsets',
+      (tester) async {
+        const original = 'שלום סוף\n';
+        var result = original;
+        systemData = {'html': '<code dir="ltr">ab-12</code>', 'text': 'ab-12'};
+        await mount(
+          tester,
+          'rtl-clipboard',
+          original,
+          (value) => result = value,
+          mode: MarkdownMode.gfm,
+        );
+        final field = find.byType(TextField);
+        tester.widget<TextField>(field).controller!.selection =
+            const TextSelection.collapsed(offset: 5);
+        await key(tester, LogicalKeyboardKey.keyV);
+        await tester.pumpAndSettle();
+        final editor = tester.widget<TextField>(field).controller!;
+        expect(editor.text, 'שלום \u2066ab-12\u2069סוף');
+        expect(editor.selection, const TextSelection.collapsed(offset: 12));
+        expect(result, contains('שלום <code dir="ltr">ab-12</code>סוף'));
+        final render = tester
+            .state<EditableTextState>(find.byType(EditableText))
+            .renderEditable;
+        final first = render.getLocalRectForCaret(
+          const TextPosition(offset: 6),
+        );
+        final last = render.getLocalRectForCaret(
+          const TextPosition(offset: 10),
+        );
+        expect(first.left, lessThan(last.left));
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'שלום \u2066ab-12\u2069!סוף',
+            selection: TextSelection.collapsed(offset: 13),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(result, contains('שלום <code dir="ltr">ab-12</code>!סוף'));
+        expect(result, isNot(contains(RegExp(r'[\u2066-\u2069]'))));
+        await key(tester, LogicalKeyboardKey.keyA);
+        await key(tester, LogicalKeyboardKey.keyC);
+        expect(systemData['text'], 'שלום ab-12!סוף');
+        expect(
+          html
+              .parseFragment(systemData['html'] as String)
+              .querySelector('code[dir="ltr"]')
+              ?.text,
+          'ab-12',
+        );
+      },
+    );
+
+    testWidgets(
+      'an implicit bdi changes direction after a script-changing edit',
+      (tester) async {
+        var source = 'Target\n';
+        systemData = {
+          'html': '<p>A <bdi>Latin</bdi> B</p>',
+          'text': 'A Latin B',
+        };
+        await mount(
+          tester,
+          'automatic-direction',
+          source,
+          (value) => source = value,
+          mode: MarkdownMode.gfm,
+        );
+        await key(tester, LogicalKeyboardKey.keyA);
+        await key(tester, LogicalKeyboardKey.keyV);
+        await tester.pumpAndSettle();
+        final field = tester
+            .widget<TextField>(find.byType(TextField))
+            .controller!;
+        expect(field.text, 'A \u2068Latin\u2069 B');
+        field.selection = const TextSelection(baseOffset: 3, extentOffset: 8);
+        await tester.pump();
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'A \u2068שלום\u2069 B',
+            selection: TextSelection.collapsed(offset: 7),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(source.trimRight(), 'A <bdi>שלום</bdi> B');
+        final render = tester
+            .state<EditableTextState>(find.byType(EditableText))
+            .renderEditable;
+        double left(int i) => render
+            .getBoxesForSelection(
+              TextSelection(baseOffset: i, extentOffset: i + 1),
+            )
+            .single
+            .left;
+        expect(left(3), greaterThan(left(6)));
+        await key(tester, LogicalKeyboardKey.keyA);
+        await key(tester, LogicalKeyboardKey.keyC);
+        expect(systemData['text'], 'A שלום B');
+        expect(
+          html
+              .parseFragment(systemData['html'] as String)
+              .querySelector('bdi')
+              ?.attributes,
+          isNot(contains('dir')),
+        );
+      },
+    );
+
+    testWidgets('external History binds referenced IDs anew for each paste', (
+      tester,
+    ) async {
+      const original =
+          'Existing <span id="note">Original</span>.\n\nOne\n\nTwo\n';
+      const incoming =
+          '<p><span id="note">Target</span> <q cite="#note">Quote</q> '
+          '<a href="#note" aria-describedby="note">Back</a></p>';
+      final registry = BusyMarkClipboardInsertionRegistry();
+      addTearDown(registry.dispose);
+      final payload = BusyMarkClipboardPayload(
+        id: 'external-reference-history',
+        acquiredAt: DateTime.utc(2026),
+        kind: BusyMarkClipboardContentKind.richText,
+        html: incoming,
+        text: 'Target Quote Back',
+        external: true,
+      );
+      var result = original;
+      await mount(
+        tester,
+        'history-references',
+        original,
+        (value) => result = value,
+        registry: registry,
+        mode: MarkdownMode.gfm,
+      );
+      for (final name in ['One', 'Two']) {
+        final field = find.byWidgetPredicate(
+          (widget) => widget is TextField && widget.controller?.text == name,
+        );
+        await tester.tap(field);
+        final f = tester.widget<TextField>(field);
+        f.controller!.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: name.length,
+        );
+        await tester.pump();
+        expect(registry.canPaste(payload), isTrue);
+        expect(registry.canPaste(payload), isTrue);
+        expect(await registry.paste(payload), ClipboardPasteResult.inserted);
+        await tester.pumpAndSettle();
+        expect(
+          _parser
+              .parse(filePath: '/page.md', source: result)
+              .busyDocument
+              .blocks
+              .first
+              .plainText,
+          'Existing Original.',
+          reason: result,
+        );
+      }
+      final output = html.parseFragment(result);
+      expect(payload.html, incoming);
+      expect(output.querySelectorAll('[id]').map((e) => e.id), [
+        'note',
+        'note-2',
+        'note-3',
+      ], reason: result);
+      expect(output.querySelectorAll('q').map((e) => e.attributes['cite']), [
+        '#note-2',
+        '#note-3',
+      ]);
+      expect(output.querySelectorAll('a').map((e) => e.attributes['href']), [
+        '#note-2',
+        '#note-3',
+      ]);
+      expect(
+        output
+            .querySelectorAll('a')
+            .map((e) => e.attributes['aria-describedby']),
+        ['note-2', 'note-3'],
+      );
+      await key(tester, LogicalKeyboardKey.keyZ);
+      expect(result, contains('Two'));
+      expect(result, isNot(contains('note-3')));
+      expect(result, contains('note-2'));
+    });
 
     testWidgets(
       'history rich paste keeps the committed caret and typing position',

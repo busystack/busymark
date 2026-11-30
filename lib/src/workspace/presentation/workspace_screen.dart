@@ -9991,17 +9991,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       }
     });
     ref.listen(outlineNavigationTargetProvider, (previous, next) {
-      if (next == null) {
-        return;
-      }
-      final workspace = widget.state.workspace;
-      if (workspace == null ||
-          next.workspaceId != workspace.id ||
-          next.bufferId != widget.state.activeBufferId ||
-          next.filePath != workspace.activeFilePath) {
-        return;
-      }
-      _scrollToOutlineTarget(next);
+      if (next != null) _scrollToOutlineTarget(next);
     });
     ref.listen(notesMatchNavigationProvider, (previous, next) {
       final currentDocument = ref.read(workspaceControllerProvider);
@@ -13067,7 +13057,14 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
 
   void _scrollToOutlineTarget(OutlineNavigationTarget target) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!mounted || ref.read(outlineNavigationTargetProvider) != target) {
+        return;
+      }
+      final workspace = widget.state.workspace;
+      if (workspace == null ||
+          target.workspaceId != workspace.id ||
+          target.bufferId != widget.state.activeBufferId ||
+          target.filePath != workspace.activeFilePath) {
         return;
       }
       setState(() {
@@ -13142,7 +13139,8 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
   void _scrollPreviewToHeading(String headingId) {
     final blocks = widget.state.preview?.blocks ?? const <PreviewBlock>[];
     bool contains(PreviewBlock block) =>
-        block.attributes['id'] == headingId || block.children.any(contains);
+        block.localAnchorIds.contains(headingId) ||
+        block.children.any(contains);
     final index = blocks.indexWhere(contains);
     if (index < 0 || !_previewScrollController.isAttached) return;
     unawaited(() async {
@@ -14268,12 +14266,13 @@ class _PreviewBlockView extends ConsumerWidget {
         ),
       ),
     };
-    final anchored = displayBlock.attributes['id'] == null
-        ? child
-        : KeyedSubtree(
-            key: ValueKey("writerside-anchor-${displayBlock.attributes['id']}"),
-            child: child,
-          );
+    var anchored = child;
+    for (final id in displayBlock.localAnchorIds.toSet()) {
+      anchored = KeyedSubtree(
+        key: ValueKey('writerside-anchor-$id'),
+        child: anchored,
+      );
+    }
     return blockDirection == inheritedDirection
         ? anchored
         : Directionality(textDirection: blockDirection, child: anchored);
@@ -15301,7 +15300,7 @@ InlineSpan _previewInlineSpan(
     );
   }
 
-  return switch (inline.kind) {
+  final rendered = switch (inline.kind) {
     PreviewInlineKind.text =>
       busyMarkRenderedHtmlInline(
             context,
@@ -15432,6 +15431,9 @@ InlineSpan _previewInlineSpan(
       ),
     ),
   };
+  return inline.attributes.containsKey('htmlTag')
+      ? rendered
+      : busyMarkScopeInlineDirection(rendered, inline.attributes);
 }
 
 SourceSpan? _previewMathSourceSpan(Workspace? workspace, PreviewBlock block) {
@@ -15678,11 +15680,10 @@ Future<void> _openPreviewLink(
     return;
   }
 
-  final parts = target.split('#');
-  final targetPath = _decodePreviewLinkPart(parts.first);
-  final anchor = parts.length > 1
-      ? _decodePreviewLinkPart(parts.sublist(1).join('#'))
-      : null;
+  final local = Uri.tryParse(target);
+  if (local == null || local.hasAuthority) return;
+  final targetPath = _decodePreviewLinkPart(local.path);
+  final anchor = local.hasFragment ? local.fragment : null;
   if (targetPath.isEmpty) {
     _navigatePreviewAnchor(context, ref, activeFilePath, anchor);
     return;
@@ -15800,28 +15801,36 @@ void _navigatePreviewAnchor(
       ? anchor.substring(1)
       : anchor;
   final decodedAnchor = _decodePreviewAnchor(normalizedAnchor);
-  final slug = slugForHeading(decodedAnchor);
-  final heading = state.preview?.outline
-      .where(
-        (heading) =>
-            heading.id == normalizedAnchor ||
-            heading.id == decodedAnchor ||
-            heading.id == slug ||
-            slugForHeading(heading.text) == slug,
-      )
-      .firstOrNull;
-  PreviewBlock? findAnchor(Iterable<PreviewBlock> blocks) {
+  final ids = {normalizedAnchor, decodedAnchor};
+  ({PreviewBlock block, String id})? findAnchor(
+    Iterable<PreviewBlock> blocks,
+    PreviewBlock? sourceOwner,
+  ) {
     for (final block in blocks) {
-      if ({normalizedAnchor, decodedAnchor}.contains(block.attributes['id'])) {
-        return block;
+      final owner = block.sourceStartLine != null ? block : sourceOwner;
+      if (block.localAnchorIds.where(ids.contains).firstOrNull case final id?) {
+        return (block: owner ?? block, id: id);
       }
-      final nested = findAnchor(block.children);
+      final nested = findAnchor(block.children, owner);
       if (nested != null) return nested;
     }
     return null;
   }
 
-  final element = findAnchor(state.preview?.blocks ?? const []);
+  final outline = state.preview?.outline ?? const <DocumentOutlineHeading>[];
+  final element = findAnchor(state.preview?.blocks ?? const [], null);
+  final slug = slugForHeading(decodedAnchor);
+  final heading =
+      outline.where((heading) => ids.contains(heading.id)).firstOrNull ??
+      (element == null
+          ? outline
+                .where(
+                  (heading) =>
+                      heading.id == slug ||
+                      slugForHeading(heading.text) == slug,
+                )
+                .firstOrNull
+          : null);
   if (heading == null && element == null) {
     _showPreviewLinkMessage(context, context.l10n.anchorNotFound(anchor));
     return;
@@ -15833,10 +15842,11 @@ void _navigatePreviewAnchor(
           workspaceId: workspace.id,
           bufferId: state.activeBufferId ?? '',
           filePath: workspace.activeFilePath,
-          headingId: heading?.id ?? element!.attributes['id']!,
-          line: heading?.sourceStartLine ?? element?.sourceStartLine,
+          headingId: heading?.id ?? element!.id,
+          line: heading?.sourceStartLine ?? element?.block.sourceStartLine,
           editorBlockId:
-              heading?.editorBlockId ?? element?.attributes['editorBlockId'],
+              heading?.editorBlockId ??
+              element?.block.attributes['editorBlockId'],
         ),
       );
 }

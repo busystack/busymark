@@ -100,6 +100,21 @@ class PreviewInline {
   final Map<String, String> attributes;
 }
 
+extension PreviewBlockAnchors on PreviewBlock {
+  Iterable<String> get localAnchorIds sync* {
+    if (attributes['id'] case final id?) yield id;
+
+    Iterable<String> inlineIds(List<PreviewInline> values) sync* {
+      for (final value in values) {
+        if (value.attributes['id'] case final id?) yield id;
+        yield* inlineIds(value.children);
+      }
+    }
+
+    yield* inlineIds(inlines);
+  }
+}
+
 class PreviewDocument {
   const PreviewDocument({
     required this.title,
@@ -352,7 +367,15 @@ class BusyMarkPreviewBuilder {
         text: '',
       ),
     };
-    return _withSourceSpan(preview, block.sourceSpan);
+    return _withSourceSpan(
+      preview.localAnchorIds.isEmpty
+          ? preview
+          : _withPreviewAttributes(preview, {
+              ...preview.attributes,
+              'editorBlockId': preview.attributes['editorBlockId'] ?? block.id,
+            }),
+      block.sourceSpan,
+    );
   }
 
   List<PreviewBlock> _groupWritersideCollapsibleChapters(

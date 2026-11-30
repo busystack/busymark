@@ -10,6 +10,7 @@ import 'package:busymark/src/markdown/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html;
 
 Iterable<BusyBlock> _tables(List<BusyBlock> blocks) sync* {
   for (final block in blocks) {
@@ -66,7 +67,7 @@ void main() {
     expect(_tables(decoded.documentBlocks), hasLength(1));
     expect(
       decoded.documentBlocks.last.plainText,
-      'Send questions to team@example.test.',
+      'Send questions to\u00a0team@example.test.',
     );
   });
 
@@ -167,7 +168,7 @@ void main() {
       var previous = -1;
       for (final text in [
         '## Example Developer',
-        '| Reference | Example-42 |',
+        '<td>Reference</td><td>Example-42</td>',
         'Job Description',
         '**About the team**',
         'We build helpful tools for our community.',
@@ -191,6 +192,13 @@ void main() {
           .busyDocument;
       expect(reparsed.blocks.first.kind, BusyBlockKind.heading);
       expect(_tables(reparsed.blocks), hasLength(1));
+      final markup = html.parseFragment(output);
+      expect(markup.querySelectorAll('th'), isEmpty);
+      expect(markup.querySelectorAll('tr'), hasLength(3));
+      expect(
+        markup.querySelectorAll('tr').first.nodes.map((cell) => cell.text),
+        ['Reference', 'Example-42'],
+      );
       expect(
         reparsed.blocks.where(
           (block) => block.kind == BusyBlockKind.unorderedListItem,

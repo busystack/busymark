@@ -501,8 +501,7 @@ Map<int, String> _inlineDirectionControls(List<BusyInline> inlines) {
     ifAbsent: () => text,
   );
   void visit(BusyInline inline) {
-    final controls =
-        inline.kind == BusyInlineKind.html && inline.plainText.isNotEmpty
+    final controls = inline.plainText.isNotEmpty
         ? busyMarkInlineDirectionControls(inline.attributes)
         : null;
     if (controls != null) add(controls.open);

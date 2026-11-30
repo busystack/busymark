@@ -3726,19 +3726,41 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       if (!mounted) {
         return;
       }
-      var heading = editorBlockId == null
+      var block = editorBlockId == null
           ? null
           : _documentController.blockById(editorBlockId);
-      if (heading?.kind != BusyBlockKind.heading) {
-        heading = headingId == null ? null : _headingBlockForId(headingId);
+      if (block == null && headingId != null) {
+        block =
+            _headingBlockForId(headingId) ??
+            _clipboardAnchorBlock(
+              _documentController.document.blocks,
+              headingId,
+            );
       }
-      if (heading == null) {
+      if (block == null) {
         return;
       }
-      _revealBlockThen(heading.id, () {
-        _jumpToBlockAndAlign(heading!.id, alignment: 0);
+      final blockId = block.id;
+      _revealBlockThen(blockId, () {
+        _jumpToBlockAndAlign(blockId, alignment: 0);
       });
     });
+  }
+
+  BusyBlock? _clipboardAnchorBlock(Iterable<BusyBlock> blocks, String id) {
+    bool contains(BusyInline inline) =>
+        inline.attributes['id'] == id || inline.children.any(contains);
+    for (final block in blocks) {
+      if (block.attributes['id'] == id || block.inlines.any(contains)) {
+        return block;
+      }
+      if (_clipboardAnchorBlock(block.children, id) case final nested?) {
+        return block.preserveRaw || block.kind == BusyBlockKind.table
+            ? block
+            : nested;
+      }
+    }
+    return null;
   }
 
   void _revealBlockThen(String blockId, VoidCallback action) {
@@ -6423,7 +6445,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     var normal = normalPlan.candidates.any(
       (candidate) =>
           candidate is! BusyMarkNativeImagePasteCandidate &&
-          _canPrepareSystemPasteCandidate(snapshot, candidate),
+          _canPrepareSystemPasteCandidate(snapshot, candidate, target),
     );
     if (!normal &&
         normalPlan.candidates.any(
@@ -6455,6 +6477,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   bool _canPrepareSystemPasteCandidate(
     BusyMarkClipboardSnapshot snapshot,
     BusyMarkPasteCandidate candidate,
+    _ClipboardTarget target,
   ) {
     if (candidate is BusyMarkImagePasteCandidate) {
       return widget.assetIngestionService.canIngestMediaBytes(
@@ -6462,10 +6485,15 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         suggestedFileName: candidate.displayName ?? 'clipboard-image.png',
       );
     }
-    if (candidate is! BusyMarkStructuredPasteCandidate ||
-        candidate.fragment.mediaPaths.isEmpty) {
+    if (candidate is! BusyMarkStructuredPasteCandidate) {
       return true;
     }
+    if (candidate.fragment.externalHtml) {
+      return hasUsableClipboardHtmlContent(
+        _prepareExternalPaste(candidate.fragment, target),
+      );
+    }
+    if (candidate.fragment.mediaPaths.isEmpty) return true;
     final audio = candidate.fragment.audioReferences;
     if (audio.isNotEmpty && !_supportsAudio) return false;
     final canReuseAudio =
@@ -6552,6 +6580,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           await service.rollbackAll(assets);
           return (result: ClipboardPasteResult.staleTarget, capture: null);
         }
+        fragment = _prepareExternalPaste(fragment, target);
         final inserted = _pasteStyledClipboardIntoActiveBlock(
           fragment.blocks,
           snapshot.text ??
@@ -6876,6 +6905,57 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (!_emitMarkdown()) return false;
     _focusBlockAfterFrame(result.blockId, offset: result.offset);
     return true;
+  }
+
+  WysiwygClipboardFragment _prepareExternalPaste(
+    WysiwygClipboardFragment fragment,
+    _ClipboardTarget target,
+  ) {
+    if (!fragment.externalHtml) return fragment;
+    final blocks = _documentController.document.blocks;
+
+    List<BusyBlock>? pathTo(Iterable<BusyBlock> values, String id) {
+      for (final block in values) {
+        if (block.id == id) return [block];
+        if (pathTo(block.children, id) case final nested?) {
+          return [block, ...nested];
+        }
+      }
+      return null;
+    }
+
+    bool keepScope(BusyBlock block, int start, int end) {
+      final text = block.plainText;
+      final left = start.clamp(0, text.length);
+      final right = end.clamp(left, text.length);
+      return busyMarkClipboardKeepLtrScopes(
+        pathTo(blocks, block.id) ?? [block],
+        text.replaceRange(left, right, ''),
+      );
+    }
+
+    var keepLtrScopes = false;
+    if (target.selection != null) {
+      final ranges = _selectedTextRanges(includeEmptyRanges: true);
+      keepLtrScopes = [
+        ranges.firstOrNull,
+        ranges.lastOrNull,
+      ].nonNulls.any((range) => keepScope(range.block, range.start, range.end));
+    } else if (_documentController.blockById(
+          target.activeCellId ?? target.activeBlockId ?? '',
+        )
+        case final block?) {
+      final selected = target.textSelection;
+      keepLtrScopes = keepScope(
+        block,
+        selected?.start ?? block.plainText.length,
+        selected?.end ?? block.plainText.length,
+      );
+    }
+    return fragment.prepareForPaste(
+      destination: blocks,
+      keepLtrScopes: keepLtrScopes,
+    );
   }
 
   Future<bool> _pastePlainTextIntoActiveBlock(
@@ -10618,6 +10698,7 @@ class _WysiwygClipboardInsertionTarget
     required BusyMarkPasteMode mode,
   }) {
     if (!editable) return false;
+    final target = state._captureClipboardTarget();
     final snapshot = BusyMarkClipboardSnapshot.fromPayload(payload);
     final plan = const BusyMarkClipboardPasteResolver().resolve(
       snapshot: snapshot,
@@ -10626,7 +10707,8 @@ class _WysiwygClipboardInsertionTarget
       markdownMode: state._documentController.document.mode,
     );
     return plan.candidates.any(
-      (candidate) => state._canPrepareSystemPasteCandidate(snapshot, candidate),
+      (candidate) =>
+          state._canPrepareSystemPasteCandidate(snapshot, candidate, target),
     );
   }
 

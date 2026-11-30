@@ -174,7 +174,7 @@ class HtmlExportLinks {
       return null;
     }
     var fragment = Uri.decodeComponent(uri.fragment);
-    final path = uri.path;
+    final path = Uri.decodeComponent(uri.path);
     HtmlPage? target;
     if (path.isEmpty) {
       target = page;
@@ -183,9 +183,7 @@ class HtmlExportLinks {
       }
     } else {
       final absolute = p.normalize(
-        p.isAbsolute(path)
-            ? path
-            : p.join(p.dirname(origin), Uri.decodeComponent(path)),
+        p.isAbsolute(path) ? path : p.join(p.dirname(origin), path),
       );
       target = plan.pageForSource(absolute);
       if (target == null && page.module != null) {
@@ -198,7 +196,7 @@ class HtmlExportLinks {
                 )
                 .firstOrNull ??
             page.module!;
-        final topic = module.topicByReference(Uri.decodeComponent(path));
+        final topic = module.topicByReference(path);
         if (topic != null) target = plan.pageForSource(topic.filePath);
       }
     }
@@ -211,7 +209,9 @@ class HtmlExportLinks {
         return null;
       }
       return HtmlResolvedLink(
-        '${target == page ? (fragment.isEmpty ? Uri.encodeComponent(target.filename) : '') : Uri.encodeComponent(target.filename)}${fragment.isEmpty ? '' : '#${Uri.encodeComponent(fragment)}'}',
+        '${target == page && fragment.isNotEmpty ? '' : Uri.encodeComponent(target.filename)}'
+        '${uri.hasQuery ? '?${uri.query}' : ''}'
+        '${fragment.isEmpty ? '' : '#${Uri.encodeComponent(fragment)}'}',
       );
     }
     if (attributes['nullable'] == 'true') return null;

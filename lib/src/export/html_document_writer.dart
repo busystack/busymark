@@ -351,6 +351,26 @@ class HtmlDocumentWriter {
         when RegExp(r'^[a-zA-Z0-9-]+$').hasMatch(lang)) {
       element.attributes['lang'] = lang;
     }
+    final tag = element.localName!;
+    if (tag == 'span' && attributes['style'] == htmlInlinePreStyle) {
+      _style(element, '$htmlInlinePreStyle;');
+    }
+    final semantic = sanitizeHtmlAttributes(tag, {
+      for (final entry in attributes.entries)
+        if (entry.key.startsWith('aria-') ||
+            const {
+                  'role',
+                  'target',
+                  'rel',
+                  'headers',
+                  'loading',
+                  'value',
+                  'datetime',
+                }.contains(entry.key) &&
+                !(tag == 'li' && entry.key == 'value'))
+          entry.key: entry.value,
+    });
+    if (semantic != null) element.attributes.addAll(semantic);
   }
 
   bool _isList(BusyBlock b) => {
@@ -1000,8 +1020,7 @@ class HtmlDocumentWriter {
             attrs: {if (description != null) 'title': description},
           );
         case BusyInlineKind.strikethrough:
-          node = (semanticHtmlInlineElement(value) ?? dom.Element.tag('del'))
-            ..nodes.addAll(nodes);
+          node = _el('del', children: nodes);
         case BusyInlineKind.writersideControl:
           node = _el('strong', children: nodes);
         case BusyInlineKind.writersidePath:
@@ -1057,12 +1076,12 @@ class HtmlDocumentWriter {
         case BusyInlineKind.math:
           node = await _math(value.text, false, block);
         case BusyInlineKind.html:
-          final element = semanticHtmlInlineElement(value);
-          if (element == null) {
+          final tag = semanticHtmlInlineTag(value.attributes);
+          if (tag == null) {
             out.addAll(await _raw(value.text, block, inherited: a));
             continue;
           }
-          node = element..nodes.addAll(nodes);
+          node = _el(tag, children: voidHtmlTags.contains(tag) ? [] : nodes);
         case BusyInlineKind.writersideVariable:
         case BusyInlineKind.unknown:
           _warn(
@@ -1074,7 +1093,7 @@ class HtmlDocumentWriter {
       }
       if (node is dom.Element && value.kind != BusyInlineKind.link) {
         _attributes(node, value.attributes);
-        if (node.attributes.remove('cite') case final cite?) {
+        if (value.attributes['cite'] case final cite?) {
           await _setCitation(node, cite, block, a);
         }
       }
@@ -1217,7 +1236,9 @@ class HtmlDocumentWriter {
         if (attrs.keys.any(
           (name) =>
               name.startsWith('on') ||
-              {'style', 'srcdoc', 'srcset'}.contains(name),
+              {'srcdoc', 'srcset'}.contains(name) ||
+              name == 'style' &&
+                  !(tag == 'span' && attrs[name] == htmlInlinePreStyle),
         )) {
           _warn(
             'html.attributes',
@@ -1240,14 +1261,14 @@ class HtmlDocumentWriter {
           continue;
         }
         if (tag == 'img') {
-          out.add(
-            await _image(
-              attrs['src'] ?? '',
-              attrs['alt'] ?? '',
-              referenceAttributes,
-              block,
-            ),
+          final image = await _image(
+            attrs['src'] ?? '',
+            attrs['alt'] ?? '',
+            referenceAttributes,
+            block,
           );
+          if (image is dom.Element) _attributes(image, attrs);
+          out.add(image);
           continue;
         }
         final element = _el(tag, children: await nodes(value.nodes, depth + 1));

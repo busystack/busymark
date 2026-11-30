@@ -7091,6 +7091,15 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     WysiwygEditorSessionState? previousWysiwygState,
     WysiwygEditorSessionState? wysiwygState,
   }) {
+    final outline = document.outline;
+    // New editor blocks have stable IDs before they have authored positions.
+    // Read their positions from the emitted source for the live Outline without
+    // changing the editor's source-preserving model.
+    final positionedOutline =
+        !document.isXmlTopic &&
+            outline.any((heading) => heading.sourceStartOffset == null)
+        ? _service.markdownParser.rebindSourceMetadata(document, text).outline
+        : outline;
     _updateActiveText(
       text,
       sourceBufferId: sourceBufferId,
@@ -7098,7 +7107,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       expectedRevision: expectedRevision,
       sourceFilePath: sourceFilePath,
       rebuildPreview: false,
-      liveOutline: document.outline,
+      liveOutline: positionedOutline,
       preserveFinalNewline: true,
       undoGroup: undoGroup,
       previousWysiwygState: previousWysiwygState,

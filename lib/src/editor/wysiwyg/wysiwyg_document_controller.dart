@@ -1181,11 +1181,10 @@ class BusyMarkWysiwygDocumentController extends ChangeNotifier {
       text: name,
       attributes: {'reference': name},
     );
-    final before = busyMarkWysiwygClipboardInlineSlice(block.inlines, 0, start);
-    final after = busyMarkWysiwygClipboardInlineSlice(
+    final (:before, :after) = _partitionInlinesForReplacement(
       block.inlines,
+      start,
       end,
-      block.plainText.length,
     );
     _replaceBlock(
       blockId,
@@ -1431,15 +1430,10 @@ class BusyMarkWysiwygDocumentController extends ChangeNotifier {
       if (value.trim().isEmpty) {
         return false;
       }
-      final before = busyMarkWysiwygClipboardInlineSlice(
+      final (:before, :after) = _partitionInlinesForReplacement(
         block.inlines,
-        0,
         range.start,
-      );
-      final after = busyMarkWysiwygClipboardInlineSlice(
-        block.inlines,
         range.end,
-        block.plainText.length,
       );
       final inlines = [
         ...before,
@@ -5483,12 +5477,37 @@ List<BusyInline> busyMarkWysiwygClipboardInlineSlice(
   int start,
   int end,
 ) {
-  final afterStart = _partitionInlinesForReplacement(inlines, 0, start).after;
-  return _partitionInlinesForReplacement(
-    afterStart,
-    end - start,
-    end - start,
-  ).before;
+  final result = <BusyInline>[];
+  var offset = 0;
+  for (final inline in inlines) {
+    if (offset >= end) break;
+    final length = inline.plainText.length;
+    final inlineEnd = offset + length;
+    if (offset >= start && inlineEnd <= end) {
+      result.add(inline);
+    } else if (length > 0 && inlineEnd > start) {
+      final localStart = (start - offset).clamp(0, length);
+      final localEnd = (end - offset).clamp(localStart, length);
+      final children = busyMarkWysiwygClipboardInlineSlice(
+        inline.children,
+        localStart,
+        localEnd,
+      );
+      result.addAll(
+        _refreshBareUrlLinks([
+          inline.copyWith(
+            text: inline.plainText.substring(localStart, localEnd),
+            children: children,
+            attributes: localStart != 0 && inline.attributes.containsKey('id')
+                ? ({...inline.attributes}..remove('id'))
+                : inline.attributes,
+          ),
+        ]),
+      );
+    }
+    offset = inlineEnd;
+  }
+  return result;
 }
 
 bool busyMarkClipboardRequiresCompleteBlockInsertion(
@@ -5853,6 +5872,11 @@ _partitionInlinesForReplacement(
           : inline.copyWith(
               text: partition.after.map((child) => child.plainText).join(),
               children: partition.after,
+              attributes:
+                  partition.before.isNotEmpty &&
+                      inline.attributes.containsKey('id')
+                  ? ({...inline.attributes}..remove('id'))
+                  : inline.attributes,
             ),
     );
   }
@@ -5862,7 +5886,12 @@ _partitionInlinesForReplacement(
         : inline.copyWith(text: inline.text.substring(0, start)),
     after: end == length
         ? null
-        : inline.copyWith(text: inline.text.substring(end)),
+        : inline.copyWith(
+            text: inline.text.substring(end),
+            attributes: start > 0 && inline.attributes.containsKey('id')
+                ? ({...inline.attributes}..remove('id'))
+                : inline.attributes,
+          ),
   );
 }
 
@@ -6628,8 +6657,7 @@ BusyInline _refreshBareUrlChildren(BusyInline inline) {
 
 bool _hasModeledHtmlInlines(List<BusyInline> inlines) => inlines.any(
   (inline) =>
-      inline.kind == BusyInlineKind.html &&
-          semanticHtmlInlineTag(inline.attributes) != null ||
+      busyMarkHasModeledInlineHtml(inline) ||
       _hasModeledHtmlInlines(inline.children),
 );
 
@@ -6645,10 +6673,23 @@ List<BusyInline> _editModeledInlineTree(
     final localStart = start - offset;
     final localEnd = end - offset;
     if (inline.audio == null &&
-        inline.children.isNotEmpty &&
         localStart >= 0 &&
         localEnd <= length &&
         (localStart < localEnd || localStart > 0 && localEnd < length)) {
+      if (inline.kind == BusyInlineKind.code &&
+          busyMarkHasModeledInlineHtml(inline)) {
+        final text = inline.text.replaceRange(
+          localStart,
+          localEnd,
+          inserted.map((child) => child.plainText).join(),
+        );
+        return [
+          ...original.take(index),
+          if (text.isNotEmpty) inline.copyWith(text: text),
+          ...original.skip(index + 1),
+        ];
+      }
+      if (inline.children.isEmpty) break;
       final edited = _editModeledInlineTree(
         inline.children,
         localStart,
@@ -6685,28 +6726,10 @@ BusyBlock _blockWithEditedText(
   ({int start, int end})? replacedRange,
 }) {
   final oldText = block.plainText;
-  final oldRanges = busyInlineStyleRanges(block.inlines);
-  final nextRanges = _remapRangesForTextEdit(
-    oldText: oldText,
-    newText: nextText,
-    ranges: oldRanges,
-  );
-  if (oldText.isEmpty && nextText.isNotEmpty) {
-    for (final kind in _typingInlineKinds(activeInlineKinds)) {
-      nextRanges.add(
-        BusyInlineStyleRange(start: 0, end: nextText.length, kind: kind),
-      );
-    }
-  }
-  final rebuiltInlines = _inlinesFromStyleRangesWithHardBreaks(
-    nextText,
-    nextRanges,
-  );
   final audio = busyMarkWysiwygInlineAudio(block.inlines);
   // Adjacent players use the same placeholder. The actual editing range
   // distinguishes removing the first one from removing the second one.
   final knownRange =
-      audio.isNotEmpty &&
       replacedRange != null &&
       replacedRange.start >= 0 &&
       replacedRange.end >= replacedRange.start &&
@@ -6722,6 +6745,24 @@ BusyBlock _blockWithEditedText(
       ? oldText.length - replacedRange.end
       : _commonSuffixLength(oldText, nextText, prefix);
   final newEditEnd = nextText.length - suffix;
+  final nextRanges = _remapRangesForTextEdit(
+    oldText: oldText,
+    newText: nextText,
+    prefix: prefix,
+    suffix: suffix,
+    ranges: busyInlineStyleRanges(block.inlines),
+  );
+  if (oldText.isEmpty && nextText.isNotEmpty) {
+    for (final kind in _typingInlineKinds(activeInlineKinds)) {
+      nextRanges.add(
+        BusyInlineStyleRange(start: 0, end: nextText.length, kind: kind),
+      );
+    }
+  }
+  final rebuiltInlines = _inlinesFromStyleRangesWithHardBreaks(
+    nextText,
+    nextRanges,
+  );
   var inlines = audio.isNotEmpty
       ? _editInlineAudioText(
           block.inlines,
@@ -7214,13 +7255,13 @@ BusyBlock _blockWithInlineCommand(
 List<BusyInlineStyleRange> _remapRangesForTextEdit({
   required String oldText,
   required String newText,
+  required int prefix,
+  required int suffix,
   required List<BusyInlineStyleRange> ranges,
 }) {
   if (oldText == newText) {
     return ranges;
   }
-  final prefix = _commonPrefixLength(oldText, newText);
-  final suffix = _commonSuffixLength(oldText, newText, prefix);
   final oldEditStart = prefix;
   final oldEditEnd = oldText.length - suffix;
   final newEditEnd = newText.length - suffix;
@@ -7248,7 +7289,10 @@ List<BusyInlineStyleRange> _remapRangesForTextEdit({
     final insertionTouchesRange =
         oldEditStart == oldEditEnd &&
         range.start <= oldEditStart &&
-        range.end >= oldEditStart;
+        range.end >= oldEditStart &&
+        (!(range.start == oldEditStart || range.end == oldEditStart) ||
+            !range.attributes.containsKey('dir') &&
+                !range.attributes.containsKey('id'));
     final overlapsReplacedText =
         oldEditStart < oldEditEnd &&
         range.start < oldEditEnd &&

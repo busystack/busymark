@@ -31,8 +31,8 @@ void main() {
           ),
         );
         final delimiter = kind == BusyInlineKind.strong ? '**' : '*';
-        final expected =
-            '${delimiter}hello [world](guide.md "Guide")$delimiter ';
+        const anchorStart = '<a title="Guide" target="_blank" href="guide.md">';
+        final expected = '${delimiter}hello ${anchorStart}world</a>$delimiter ';
         for (var offset = 0; offset <= block.plainText.length; offset++) {
           final result = serializer.serializeInlineFragmentWithOffsets(
             block.inlines,
@@ -46,7 +46,7 @@ void main() {
               : offset == 6
               ? delimiter.length + 6
               : offset < 11
-              ? delimiter.length + offset + 1
+              ? delimiter.length + offset + anchorStart.length
               : offset == 11
               ? expected.length - 1
               : expected.length;
@@ -71,6 +71,18 @@ void main() {
         ).singleWhere((range) => range.kind == BusyInlineKind.link);
         expect((link.start, link.end, link.destination), (6, 11, 'guide.md'));
         expect(link.attributes, {'title': 'Guide', 'target': '_blank'});
+        final reparsed = const MarkdownParser().parseInlineFragment(
+          source: expected,
+          mode: MarkdownMode.gfm,
+        );
+        final restored = busyInlineStyleRanges(
+          reparsed,
+        ).singleWhere((range) => range.kind == BusyInlineKind.link);
+        expect(
+          (restored.start, restored.end, restored.destination),
+          (6, 11, 'guide.md'),
+        );
+        expect(restored.attributes, link.attributes);
       }
     },
   );

@@ -1413,19 +1413,25 @@ class _RenderedHtmlInlineText extends StatelessWidget {
       return const TextSpan(text: ' ');
     }
     if (inline.children.isNotEmpty) {
-      return TextSpan(
-        style: childBaseStyle,
-        children: [
-          for (final child in inline.children)
-            _spanForInline(context, child, childBaseStyle),
-        ],
+      return busyMarkScopeInlineDirection(
+        TextSpan(
+          style: childBaseStyle,
+          children: [
+            for (final child in inline.children)
+              _spanForInline(context, child, childBaseStyle),
+          ],
+        ),
+        inline.attributes,
       );
     }
-    return TextSpan(
-      text: inline.text,
-      style: inline.kind == BusyInlineKind.link
-          ? childBaseStyle?.copyWith(color: scheme.primary)
-          : childBaseStyle,
+    return busyMarkScopeInlineDirection(
+      TextSpan(
+        text: inline.text,
+        style: inline.kind == BusyInlineKind.link
+            ? childBaseStyle?.copyWith(color: scheme.primary)
+            : childBaseStyle,
+      ),
+      inline.attributes,
     );
   }
 

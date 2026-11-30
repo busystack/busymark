@@ -8,6 +8,49 @@ import '../core/uri_utils.dart';
 const maxRawHtmlDepth = 100;
 const maxRawHtmlNodes = 5000;
 
+final htmlCollapsibleWhitespace = RegExp(r'[\t\n\f\r ]+');
+final _htmlWhitespaceEdges = RegExp(r'^[\t\n\f\r ]+|[\t\n\f\r ]+$');
+const htmlInlinePreStyle = 'white-space:pre';
+// Passed through the sanitizer's DOM round trip. Only external import writes
+// or reads this attribute, and it never becomes authored markup.
+const clipboardLtrScopeAttribute = 'data-busymark-clipboard-ltr-scope';
+const clipboardLtrScope = 'busymark-clipboard-ltr-scope';
+const htmlUrlAttributes = ['href', 'src', 'cite'];
+const htmlIdReferenceAttributes = [
+  'aria-activedescendant',
+  'aria-controls',
+  'aria-describedby',
+  'aria-details',
+  'aria-errormessage',
+  'aria-flowto',
+  'aria-labelledby',
+  'aria-owns',
+  'headers',
+];
+final _htmlInlinePreDeclaration = RegExp(
+  r'^\s*white-space\s*:\s*pre\s*;?\s*$',
+  caseSensitive: false,
+);
+
+String trimHtmlCollapsibleWhitespace(String value) =>
+    value.replaceAll(_htmlWhitespaceEdges, '');
+
+String? htmlFragmentTarget(String? value) {
+  final reference = value?.trim();
+  if (reference == null ||
+      !reference.startsWith('#') ||
+      reference.length == 1) {
+    return null;
+  }
+  try {
+    return Uri.decodeComponent(reference.substring(1));
+  } on FormatException {
+    return null;
+  } on ArgumentError {
+    return null;
+  }
+}
+
 const safeBlockHtmlTags = {
   'article',
   'aside',
@@ -159,9 +202,10 @@ const perTagAllowedAttributes = <String, Set<String>>{
   },
   'source': {'src', 'type'},
   'table': {'summary'},
-  'th': {'colspan', 'rowspan', 'scope', 'align'},
-  'td': {'colspan', 'rowspan', 'align'},
+  'th': {'colspan', 'rowspan', 'scope', 'align', 'headers'},
+  'td': {'colspan', 'rowspan', 'align', 'headers'},
   'col': {'span'},
+  'details': {'open'},
   'blockquote': {'cite'},
   'q': {'cite'},
   'ins': {'cite', 'datetime'},
@@ -249,6 +293,12 @@ Map<String, String>? sanitizeHtmlAttributes(
     if (name.isEmpty) {
       continue;
     }
+    if (name == 'style' &&
+        normalizedTag == 'span' &&
+        _htmlInlinePreDeclaration.hasMatch(value)) {
+      sanitized[name] = htmlInlinePreStyle;
+      continue;
+    }
     if (name == 'style' || name.startsWith('on')) {
       return null;
     }
@@ -261,9 +311,30 @@ Map<String, String>? sanitizeHtmlAttributes(
     if (normalizedTag == 'audio' && !isValidAudioAttribute(name, value)) {
       continue;
     }
+    if (normalizedTag == 'a' && name == 'rel') {
+      final tokens = value.trim().split(RegExp(r'\s+'));
+      final safe = tokens
+          .where((token) => token.isNotEmpty && token.toLowerCase() != 'opener')
+          .join(' ');
+      if (safe.isNotEmpty) sanitized[name] = safe;
+      continue;
+    }
+    if (normalizedTag == 'a' && name == 'target' && !_safeLinkTarget(value)) {
+      continue;
+    }
     sanitized[name] = value;
   }
   return sanitized;
+}
+
+bool _safeLinkTarget(String value) {
+  return const {
+        '_blank',
+        '_self',
+        '_parent',
+        '_top',
+      }.contains(value.toLowerCase()) ||
+      RegExp(r'^[^_\s\x00-\x1f\x7f][^\s\x00-\x1f\x7f]*$').hasMatch(value);
 }
 
 bool isValidAudioAttribute(String name, String value) => switch (name) {

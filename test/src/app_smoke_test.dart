@@ -99,6 +99,7 @@ import 'package:busymark/src/writerside/writerside_topic_creator.dart';
 import 'package:busymark/src/writerside/writerside_topic_file_editor.dart';
 import 'package:busymark/src/writerside/writerside_topic_removal_service.dart';
 import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/workspace/outline_navigation.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
@@ -107,6 +108,8 @@ import 'package:busymark/src/workspace/workspace_message.dart';
 import 'package:busymark/src/workspace/workspace_model.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:busymark/src/workspace/text_format_metadata.dart';
+
+import '../support/clipboard_fixtures.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -19521,99 +19524,122 @@ Draft paragraph.
     );
   });
 
-  testWidgets('Reading opens an unindexed sibling document link', (
-    tester,
-  ) async {
-    final binding = TestWidgetsFlutterBinding.ensureInitialized();
-    binding.platformDispatcher.defaultRouteNameTestValue = '/workspace';
-    addTearDown(() {
-      binding.platformDispatcher.defaultRouteNameTestValue = '/';
-    });
-    final directory = Directory.systemTemp.createTempSync(
-      'busymark_reading_sibling_link_',
-    );
-    addTearDown(() {
-      directory.deleteSync(recursive: true);
-    });
-    final readme = File(p.join(directory.path, 'README.md'))
-      ..writeAsStringSync('[Open guide](guide.md)\n');
-    final guide = File(p.join(directory.path, 'guide.md'))
-      ..writeAsStringSync('# Sibling guide\n');
-    final settingsStore = _MemorySettingsStore()
-      ..value = AppSettings.defaults()
-          .copyWith(documentViewMode: DocumentViewModePreference.preview)
-          .toJson();
-    final container = ProviderContainer(
-      overrides: [
-        ..._smokeAccentOverrides,
-        localSettingsStoreProvider.overrideWithValue(settingsStore),
-      ],
-    );
-    addTearDown(container.dispose);
-    await tester.runAsync(() async {
-      await container
-          .read(appSettingsControllerProvider.notifier)
-          .waitUntilLoaded();
-      await container
-          .read(workspaceControllerProvider.notifier)
-          .openPath(readme.path);
-    });
+  testWidgets(
+    'Reading opens an unindexed sibling with a query and inline anchor',
+    (tester) async {
+      final binding = TestWidgetsFlutterBinding.ensureInitialized();
+      binding.platformDispatcher.defaultRouteNameTestValue = '/workspace';
+      addTearDown(() {
+        binding.platformDispatcher.defaultRouteNameTestValue = '/';
+      });
+      final directory = Directory.systemTemp.createTempSync(
+        'busymark_reading_sibling_link_',
+      );
+      addTearDown(() {
+        directory.deleteSync(recursive: true);
+      });
+      final readme = File(p.join(directory.path, 'README.md'))
+        ..writeAsStringSync('[Open guide](guide%20page.md?view=full#note)\n');
+      final lastParagraph = const WysiwygClipboardHtml()
+          .decode(
+            '<p>See <span id="note" title="Details">Target</span> here. '
+            '<a href="#note">Reference</a></p>',
+            mode: MarkdownMode.gfm,
+          )!
+          .markdown;
+      final preamble =
+          '# Sibling guide\n\n${List.generate(50, (i) => 'Paragraph $i\n\n').join()}';
+      final guideSource = '$preamble$lastParagraph';
+      final guide = File(p.join(directory.path, 'guide page.md'))
+        ..writeAsStringSync(guideSource);
+      final settingsStore = _MemorySettingsStore()
+        ..value = AppSettings.defaults()
+            .copyWith(documentViewMode: DocumentViewModePreference.preview)
+            .toJson();
+      final container = ProviderContainer(
+        overrides: [
+          ..._smokeAccentOverrides,
+          localSettingsStoreProvider.overrideWithValue(settingsStore),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.runAsync(() async {
+        await container
+            .read(appSettingsControllerProvider.notifier)
+            .waitUntilLoaded();
+        await container
+            .read(workspaceControllerProvider.notifier)
+            .openPath(readme.path);
+      });
 
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const BusyMarkApp(),
-      ),
-    );
-    for (var index = 0; index < 30; index += 1) {
-      await tester.pump(const Duration(milliseconds: 100));
-      if (find.text('Open guide').evaluate().isNotEmpty) {
-        break;
-      }
-    }
-
-    final initialWorkspace = container
-        .read(workspaceControllerProvider)
-        .workspace!;
-    expect(initialWorkspace.kind, WorkspaceKind.singleMarkdown);
-    expect(initialWorkspace.files.map((file) => file.absolutePath), [
-      readme.path,
-    ]);
-    expect(
-      find.byKey(const ValueKey('preview-document-scroll')),
-      findsOneWidget,
-    );
-
-    final linkText = tester.widget<Text>(find.text('Open guide'));
-    final linkRecognizer = _firstTapRecognizer(linkText.textSpan!);
-    expect(linkRecognizer?.onTap, isNotNull);
-    await tester.runAsync(() async {
-      linkRecognizer!.onTap!();
-      for (var index = 0; index < 100; index += 1) {
-        if (container
-                .read(workspaceControllerProvider)
-                .workspace
-                ?.activeFilePath ==
-            guide.path) {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const BusyMarkApp(),
+        ),
+      );
+      for (var index = 0; index < 30; index += 1) {
+        await tester.pump(const Duration(milliseconds: 100));
+        if (find.text('Open guide').evaluate().isNotEmpty) {
           break;
         }
-        await Future<void>.delayed(const Duration(milliseconds: 10));
       }
-    });
-    await tester.pump();
 
-    expect(find.text(l10n.linkTargetNotFound('guide.md')), findsNothing);
-    expect(find.text(l10n.cannotOpenFileTypeInEditor), findsNothing);
-    expect(container.read(workspaceControllerProvider).message, isNull);
-    expect(
-      container.read(workspaceControllerProvider).workspace?.activeFilePath,
-      guide.path,
-    );
-    expect(
-      container.read(workspaceControllerProvider).activeText,
-      '# Sibling guide\n',
-    );
-  });
+      final initialWorkspace = container
+          .read(workspaceControllerProvider)
+          .workspace!;
+      expect(initialWorkspace.kind, WorkspaceKind.singleMarkdown);
+      expect(initialWorkspace.files.map((file) => file.absolutePath), [
+        readme.path,
+      ]);
+      expect(
+        find.byKey(const ValueKey('preview-document-scroll')),
+        findsOneWidget,
+      );
+
+      final linkText = tester.widget<Text>(find.text('Open guide'));
+      final linkRecognizer = _firstTapRecognizer(linkText.textSpan!);
+      expect(linkRecognizer?.onTap, isNotNull);
+      await tester.runAsync(() async {
+        linkRecognizer!.onTap!();
+        for (var index = 0; index < 100; index += 1) {
+          if (container
+                  .read(workspaceControllerProvider)
+                  .workspace
+                  ?.activeFilePath ==
+              guide.path) {
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pump();
+
+      expect(find.text(l10n.linkTargetNotFound('guide page.md')), findsNothing);
+      expect(find.text(l10n.cannotOpenFileTypeInEditor), findsNothing);
+      expect(container.read(workspaceControllerProvider).message, isNull);
+      expect(
+        container.read(workspaceControllerProvider).workspace?.activeFilePath,
+        guide.path,
+      );
+      expect(
+        container.read(workspaceControllerProvider).activeText,
+        guideSource,
+      );
+      final navigation = container.read(outlineNavigationTargetProvider);
+      expect(navigation?.headingId, 'note');
+      expect(navigation?.line, '\n'.allMatches(preamble).length + 1);
+      expect(navigation?.editorBlockId, isNotEmpty);
+      await pumpUntil(
+        tester,
+        () => find
+            .byKey(const ValueKey('writerside-anchor-note'))
+            .evaluate()
+            .isNotEmpty,
+        operation: 'reveal the containing paragraph for the inline target',
+      );
+    },
+  );
 
   for (final remote in [false, true]) {
     testWidgets('Reading linked block and inline images (remote: $remote)', (
@@ -23828,6 +23854,145 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
     expect(find.text('A'), findsOneWidget);
     expect(find.textContaining('<table>'), findsNothing);
   });
+
+  for (final mode in [
+    DocumentViewModePreference.source,
+    DocumentViewModePreference.editor,
+  ]) {
+    testWidgets(
+      '${mode.name} shortcut pastes the reconstructed ChatGPT selection',
+      (tester) async {
+        const channel = MethodChannel(richClipboardChannelName);
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        var markup = reconstructedChatCodeHtml;
+        var generation = 18;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method != 'read') return null;
+          return {
+            'text': 'Interoperable plain text',
+            'html': markup,
+            'generation': generation,
+          };
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final settings = _MemorySettingsStore()
+          ..value = AppSettings.defaults()
+              .copyWith(
+                documentViewMode: mode,
+                autoSave: false,
+                validateOnEdit: false,
+              )
+              .toJson();
+        final container = ProviderContainer(
+          overrides: [
+            ..._smokeAccentOverrides,
+            localSettingsStoreProvider.overrideWithValue(settings),
+            localHistoryStoreProvider.overrideWithValue(
+              MemoryLocalHistoryStore(),
+            ),
+            documentSessionStoreProvider.overrideWithValue(
+              MemoryDocumentSessionStore(),
+            ),
+            documentRecoveryStoreProvider.overrideWithValue(
+              MemoryDocumentRecoveryStore(),
+            ),
+            workspaceServiceProvider.overrideWithValue(
+              _SearchWorkspaceService('Target\n'),
+            ),
+            startupPathProvider.overrideWithValue(
+              '/tmp/clipboard-reconstruction.md',
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const BusyMarkApp(),
+          ),
+        );
+        final surface = find.byType(
+          mode == DocumentViewModePreference.source
+              ? BusyMarkSourceEditor
+              : BusyMarkWysiwygEditor,
+        );
+        final fields = find.descendant(
+          of: surface,
+          matching: find.byType(TextField),
+        );
+        await pumpUntil(
+          tester,
+          () => fields.evaluate().isNotEmpty,
+          operation: 'open the clipboard target editor',
+        );
+        await tester.tap(fields.first);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        final inserted = container.read(workspaceControllerProvider).activeText;
+        expect(inserted.trimRight(), reconstructedChatCodeMarkdown);
+        final blocks = const MarkdownParser()
+            .parse(
+              filePath: '/tmp/clipboard-reconstruction.md',
+              source: inserted,
+            )
+            .busyDocument
+            .blocks;
+        expect(
+          blocks.map((block) => block.kind),
+          List.filled(3, BusyBlockKind.paragraph),
+        );
+        if (mode == DocumentViewModePreference.editor) {
+          expect(fields, findsNWidgets(3));
+        }
+
+        markup = '<h2>About <abbr title="Hypertext">HTML</abbr></h2>';
+        generation++;
+        await tester.tap(fields.first);
+        tester.widget<TextField>(fields.first).controller!.selection =
+            const TextSelection.collapsed(offset: 0);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        final workspace = container.read(workspaceControllerProvider);
+        expect(
+          workspace.activeText,
+          startsWith('## About <abbr title="Hypertext">HTML</abbr>\n'),
+        );
+        final heading = workspace.liveOutline!.headings.single;
+        expect(
+          (heading.text, heading.level, heading.sourceStartOffset),
+          ('About HTML', 2, 0),
+        );
+        await _executeViewCommand(tester, BusyMarkCommandIds.sidebarOutline);
+        final outline = find.byKey(
+          const ValueKey('workspace-sidebar-outline-tree'),
+        );
+        await tester.tap(
+          find.descendant(of: outline, matching: find.text('About HTML')),
+        );
+        await tester.pumpAndSettle();
+        final target = container.read(outlineNavigationTargetProvider);
+        expect(target?.headingId, heading.id);
+        expect(target?.editorBlockId, heading.editorBlockId);
+        if (mode == DocumentViewModePreference.source) {
+          expect(
+            tester.widget<TextField>(fields.first).controller!.selection.start,
+            0,
+          );
+        } else {
+          expect(
+            tester.widget<TextField>(fields.first).controller!.text,
+            'About HTML',
+          );
+        }
+      },
+    );
+  }
 
   testWidgets('reopened Preview renders normalized clipboard code and bold', (
     tester,

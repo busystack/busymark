@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:html/parser.dart' as html;
+import 'package:intl/intl.dart' show Bidi;
 
 import 'package:path/path.dart' as p;
 
@@ -30,16 +32,139 @@ class WysiwygClipboardFragment {
     required this.mode,
     this.sourcePath = '',
     this.mediaPaths = const {},
+    this.externalHtml = false,
   });
 
   final List<BusyWysiwygStyledBlock> blocks;
   final MarkdownMode mode;
   final String sourcePath;
   final Map<String, String> mediaPaths;
+  final bool externalHtml;
 
   List<BusyBlock> get documentBlocks => [
     for (final block in blocks) busyMarkWysiwygClipboardBlock(block),
   ];
+
+  /// Finalizes external scopes and local reference bindings for one captured
+  /// insertion. The original fragment and retained clipboard entry stay reusable.
+  WysiwygClipboardFragment prepareForPaste({
+    Iterable<BusyBlock> destination = const [],
+    bool keepLtrScopes = false,
+  }) {
+    if (!externalHtml) return this;
+    final incoming = documentBlocks;
+    final occupied = _clipboardIds(destination);
+    final targets = _clipboardIds(incoming, includeGenerated: false);
+    final reserved = {...occupied, ...targets};
+    final renamed = <String, String>{};
+    for (final id in targets.where(occupied.contains)) {
+      var suffix = 2;
+      while (!reserved.add('$id-$suffix')) {
+        suffix++;
+      }
+      renamed[id] = '$id-$suffix';
+    }
+
+    String reference(String value) {
+      final id = renamed[htmlFragmentTarget(value)];
+      return id == null ? value : '#${Uri.encodeComponent(id)}';
+    }
+
+    Map<String, String> attributes(Map<String, String> input) {
+      if (renamed.isEmpty) return {...input};
+      return {
+        for (final entry in input.entries)
+          entry.key: switch (entry.key) {
+            'id' => renamed[entry.value] ?? entry.value,
+            'href' || 'cite' => reference(entry.value),
+            final key when htmlIdReferenceAttributes.contains(key) =>
+              entry.value
+                  .split(htmlCollapsibleWhitespace)
+                  .map((id) => renamed[id] ?? id)
+                  .join(' '),
+            _ => entry.value,
+          },
+      };
+    }
+
+    String? rewriteHtml(String? source) {
+      if (source == null || renamed.isEmpty) return source;
+      final dom = const RawHtmlAdapter().parseSafeRawHtml(source);
+      if (dom == null) return source;
+      var changed = false;
+      for (final element in dom.querySelectorAll('*')) {
+        final prior = element.attributes.cast<String, String>();
+        final current = attributes(prior);
+        if (!mapEquals(prior, current)) {
+          changed = true;
+          element.attributes.addAll(current);
+        }
+      }
+      return changed ? dom.outerHtml : source;
+    }
+
+    BusyAudio? audio(BusyAudio? value) {
+      if (value == null) return null;
+      final source = rewriteHtml(value.rawSource)!;
+      return source == value.rawSource
+          ? value
+          : BusyAudio.fromHtml(html.parseFragment(source).children.single);
+    }
+
+    List<BusyInline> inlines(List<BusyInline> values, bool keepDirection) {
+      final result = <BusyInline>[];
+      for (final value in values) {
+        final attrs = attributes(value.attributes);
+        if (attrs.remove(clipboardLtrScope) != null && !keepDirection) {
+          attrs.remove('dir');
+          if (value.kind == BusyInlineKind.html &&
+              attrs['htmlTag'] == 'span' &&
+              attrs.length == 1) {
+            result.addAll(inlines(value.children, keepDirection));
+            continue;
+          }
+        }
+        result.add(
+          value.copyWith(
+            attributes: attrs,
+            children: inlines(value.children, keepDirection),
+            destination:
+                value.kind == BusyInlineKind.link && value.destination != null
+                ? reference(value.destination!)
+                : value.destination,
+            audio: audio(value.audio),
+          ),
+        );
+      }
+      return result;
+    }
+
+    BusyBlock block(BusyBlock value, bool keepDirection) {
+      final keep = keepDirection && !value.preserveRaw;
+      return value.copyWith(
+        attributes: attributes(value.attributes),
+        rawSource: rewriteHtml(value.rawSource),
+        audio: audio(value.audio),
+        inlines: inlines(value.inlines, keep),
+        children: [for (final child in value.children) block(child, keep)],
+      );
+    }
+
+    return WysiwygClipboardFragment(
+      mode: mode,
+      sourcePath: sourcePath,
+      mediaPaths: mediaPaths,
+      blocks: [
+        for (var index = 0; index < incoming.length; index++)
+          _clipboardStyledBlock(
+            block(
+              incoming[index],
+              keepLtrScopes && (index == 0 || index == incoming.length - 1),
+            ),
+          ),
+      ],
+    );
+  }
 
   Set<String> get audioReferences {
     final references = <String>{};
@@ -64,23 +189,34 @@ class WysiwygClipboardFragment {
     return references;
   }
 
-  String get markdown => const BusyMarkMarkdownSerializer().serialize(
-    BusyDocument(filePath: sourcePath, mode: mode, blocks: documentBlocks),
-  );
+  String get markdown => externalHtml
+      ? prepareForPaste().markdown
+      : const BusyMarkMarkdownSerializer().serialize(
+          BusyDocument(
+            filePath: sourcePath,
+            mode: mode,
+            blocks: documentBlocks,
+          ),
+        );
 
   String serializeFor({
     required MarkdownMode destinationMode,
     required String destinationFilePath,
-  }) => const BusyMarkMarkdownSerializer().serialize(
-    BusyDocument(
-      filePath: destinationFilePath,
-      mode: destinationMode,
-      blocks: [
-        for (final block in documentBlocks)
-          _destinationSerializationBlock(block),
-      ],
-    ),
-  );
+  }) => externalHtml
+      ? prepareForPaste().serializeFor(
+          destinationMode: destinationMode,
+          destinationFilePath: destinationFilePath,
+        )
+      : const BusyMarkMarkdownSerializer().serialize(
+          BusyDocument(
+            filePath: destinationFilePath,
+            mode: destinationMode,
+            blocks: [
+              for (final block in documentBlocks)
+                _destinationSerializationBlock(block),
+            ],
+          ),
+        );
 
   bool get isInlineSourceFragment {
     final values = documentBlocks;
@@ -108,9 +244,12 @@ class WysiwygClipboardFragment {
   }
 
   /// Returns the exact semantic inline sequence used for Source insertion.
-  /// Table destinations receive the same flattened, newline-free model as
-  /// Editor table-cell insertion.
+  /// Table destinations use the Editor's cell rules. Block boundaries flatten
+  /// to spaces and explicitly preformatted runs retain their text.
   List<BusyInline> sourceInsertionInlinesFor({required bool tableCell}) {
+    if (externalHtml) {
+      return prepareForPaste().sourceInsertionInlinesFor(tableCell: tableCell);
+    }
     final values = sourceInsertionBlocks;
     if (tableCell) {
       return busyMarkTableCellInlinesFromBlocks(values);
@@ -124,7 +263,7 @@ class WysiwygClipboardFragment {
   ]);
 
   /// Flattens structured blocks with the same semantics as an Editor table
-  /// cell: block and line boundaries become spaces and inline styles survive.
+  /// cell. The serializer escapes literal newlines inside preformatted runs.
   String serializeTableCellFor({
     required MarkdownMode destinationMode,
     required String destinationFilePath,
@@ -139,32 +278,36 @@ class WysiwygClipboardFragment {
     );
   }
 
-  String encode() => jsonEncode({
-    'version': 1,
-    'mode': mode.name,
-    'sourcePath': sourcePath,
-    'mediaPaths': mediaPaths,
-    'blocks': [
-      for (final block in blocks)
-        {
-          'kind': block.kind.name,
-          'text': block.text,
-          'attributes': block.attributes,
-          'ranges': [
-            for (final range in block.ranges)
+  String encode() => externalHtml
+      ? prepareForPaste().encode()
+      : jsonEncode({
+          'version': 1,
+          'mode': mode.name,
+          'sourcePath': sourcePath,
+          'mediaPaths': mediaPaths,
+          'blocks': [
+            for (final block in blocks)
               {
-                'start': range.start,
-                'end': range.end,
-                'kind': range.kind.name,
-                if (range.destination != null) 'destination': range.destination,
-                if (range.attributes.isNotEmpty) 'attributes': range.attributes,
+                'kind': block.kind.name,
+                'text': block.text,
+                'attributes': block.attributes,
+                'ranges': [
+                  for (final range in block.ranges)
+                    {
+                      'start': range.start,
+                      'end': range.end,
+                      'kind': range.kind.name,
+                      if (range.destination != null)
+                        'destination': range.destination,
+                      if (range.attributes.isNotEmpty)
+                        'attributes': range.attributes,
+                    },
+                ],
+                if (block.completeBlock != null)
+                  'completeBlock': _encodeBlock(block.completeBlock!),
               },
           ],
-          if (block.completeBlock != null)
-            'completeBlock': _encodeBlock(block.completeBlock!),
-        },
-    ],
-  });
+        });
 
   static WysiwygClipboardFragment? decode(String source) {
     if (source.length > maxRichClipboardBytes ||
@@ -493,6 +636,7 @@ class WysiwygClipboardFragment {
 
     return WysiwygClipboardFragment(
       mode: mode,
+      externalHtml: externalHtml,
       sourcePath: targetPath.isEmpty ? sourcePath : targetPath,
       mediaPaths: mediaPaths,
       blocks: [
@@ -521,6 +665,59 @@ class WysiwygClipboardFragment {
       ],
     );
   }
+}
+
+BusyWysiwygStyledBlock _clipboardStyledBlock(BusyBlock block) =>
+    BusyWysiwygStyledBlock(
+      kind: block.kind,
+      text: block.plainText,
+      ranges: busyInlineStyleRanges(block.inlines),
+      attributes: block.attributes,
+      completeBlock: block,
+    );
+
+Set<String> _clipboardIds(
+  Iterable<BusyBlock> blocks, {
+  bool includeGenerated = true,
+}) {
+  final ids = <String>{};
+  void collect(Map<String, String> attributes) {
+    if (attributes['id'] case final id? when id.isNotEmpty) ids.add(id);
+  }
+
+  void inline(BusyInline value) {
+    collect(value.attributes);
+    value.children.forEach(inline);
+  }
+
+  void block(BusyBlock value) {
+    if (includeGenerated || value.attributes['generatedId'] != 'true') {
+      collect(value.attributes);
+    }
+    if ((value.preserveRaw ? value.rawSource : null) case final source?) {
+      final dom = const RawHtmlAdapter().parseSafeRawHtml(source);
+      if (dom != null) {
+        ids.addAll(dom.querySelectorAll('[id]').map((element) => element.id));
+      }
+    }
+    value.inlines.forEach(inline);
+    value.children.forEach(block);
+  }
+
+  blocks.forEach(block);
+  return ids;
+}
+
+/// True when placing an inline run could change the isolation established by
+/// the clipboard source. The text supplied here excludes the replaced range.
+bool busyMarkClipboardKeepLtrScopes(Iterable<BusyBlock> scopes, String text) {
+  bool rtlInline(BusyInline inline) =>
+      inline.attributes['dir'] == 'rtl' || inline.children.any(rtlInline);
+  return Bidi.hasAnyRtl(text) ||
+      scopes.any(
+        (block) =>
+            block.attributes['dir'] == 'rtl' || block.inlines.any(rtlInline),
+      );
 }
 
 Map<String, Object?> _encodeInline(BusyInline inline) => {
