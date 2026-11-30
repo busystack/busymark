@@ -3075,14 +3075,20 @@ void main() {
           '<source src=alternate.wav>\n'
           '<a href=alternate.wav#download>Recording</a>\n'
           '<a href="transcript.md?lang=fr#part">Transcript</a></audio>\n';
+      const originalMarkdown = 'Before\n\n$source\nAfter\n';
+      const destinationMarkdown = 'Destination\n';
+      final originFile = File(p.join(input.path, 'origin.md'))
+        ..writeAsStringSync(originalMarkdown);
+      final destinationFile = File(p.join(output.path, 'destination.md'))
+        ..writeAsStringSync(destinationMarkdown);
       final clipboard = RichClipboardService();
       final captured = <BusyMarkClipboardCapture>[];
       await mount(
         tester,
         'local-audio-origin',
-        'Before\n\n$source\nAfter\n',
+        originalMarkdown,
         (_) {},
-        filePath: p.join(input.path, 'origin.md'),
+        filePath: originFile.path,
         workspaceRoot: root.path,
         mode: MarkdownMode.commonMark,
         clipboardService: clipboard,
@@ -3102,9 +3108,9 @@ void main() {
       await mount(
         tester,
         'local-audio-destination',
-        'Destination\n',
+        destinationMarkdown,
         (value) => pasted = value,
-        filePath: p.join(output.path, 'destination.md'),
+        filePath: destinationFile.path,
         workspaceRoot: root.path,
         mode: MarkdownMode.commonMark,
         clipboardService: clipboard,
@@ -3127,8 +3133,17 @@ void main() {
             .listSync(recursive: true)
             .whereType<File>()
             .map((file) => file.path),
-        unorderedEquals([recording.path, alternate.path]),
+        unorderedEquals([
+          recording.path,
+          alternate.path,
+          originFile.path,
+          destinationFile.path,
+        ]),
       );
+      expect(recording.readAsBytesSync(), wave);
+      expect(alternate.readAsBytesSync(), wave);
+      expect(originFile.readAsStringSync(), originalMarkdown);
+      expect(destinationFile.readAsStringSync(), destinationMarkdown);
     });
 
     testWidgets(
