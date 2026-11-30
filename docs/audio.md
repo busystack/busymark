@@ -8,10 +8,11 @@ an existing audio file or enter an HTTPS URL.
 For a local document, BusyMark adds a relative reference to the selected file
 at its existing location. Source and Editor also accept recordings from the
 clipboard and through drag and drop. BusyMark opens the regular document save
-dialog when an untitled document needs a location for the reference. A
-structured paste resumes at the original selection after you save the
-document. When the clipboard contains recording bytes alone, choose a filename
-and destination before BusyMark inserts the reference.
+dialog when an untitled document needs a location for the reference. File and
+structured paste resume at the captured caret or replace the captured
+selection after you save the document. When the clipboard contains recording
+bytes alone, choose a filename and destination before BusyMark inserts the
+reference.
 
 Nextcloud Notes attaches a selected local recording to the note. Remote HTTPS
 URLs remain external references. Cached attachments play offline in BusyMark.

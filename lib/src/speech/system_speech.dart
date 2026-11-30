@@ -43,18 +43,34 @@ class SystemSpeech {
     _ => SpeechLocality.unknown,
   };
 
-  static Future<SystemSpeech> connect() async {
+  static Future<SystemSpeech> connect(
+    AiCancellationToken cancellationToken,
+  ) async {
     if (!Platform.isLinux) throw _unavailable;
     for (final path in _socketPaths(Platform.environment)) {
       if (!p.isAbsolute(path)) continue;
+      cancellationToken.throwIfCancelled();
       try {
-        return SystemSpeech._(
-          await Socket.connect(
-            InternetAddress(path, type: InternetAddressType.unix),
-            0,
-            timeout: const Duration(seconds: 2),
-          ),
+        final task = await Socket.startConnect(
+          InternetAddress(path, type: InternetAddressType.unix),
+          0,
         );
+        try {
+          final socket = await AiDeadline(const Duration(seconds: 2)).wait(
+            task.socket,
+            cancellationToken,
+            timeoutMessage: _unavailable.message,
+          );
+          return SystemSpeech._(socket);
+        } on AiException catch (error) {
+          task.cancel();
+          // Handle a successful connection that raced the timeout or cancel.
+          await task.socket.then<void>(
+            (socket) => socket.destroy(),
+            onError: (Object _) {},
+          );
+          if (error.code != AiFailureCode.timeout) rethrow;
+        }
       } on SocketException {
         // A connected interface or running service can be absent.
       }
@@ -95,8 +111,14 @@ class SystemSpeech {
   ) async {
     cancellationToken.throwIfCancelled();
     SystemSpeech? client;
+    StreamSubscription<void>? cancellation;
     try {
-      client = await connect();
+      final connection = await connect(cancellationToken);
+      client = connection;
+      cancellationToken.throwIfCancelled();
+      cancellation = cancellationToken.onCancel.listen(
+        (_) => connection._disconnected(),
+      );
       final modules = await client.modules();
       final voices = <SpeechChoice>[];
       for (final model in modules) {
@@ -128,9 +150,11 @@ class SystemSpeech {
             : null,
       );
     } on AiException catch (error) {
+      cancellationToken.throwIfCancelled();
       if (error.code == AiFailureCode.cancelled) rethrow;
       return SpeechCatalog(unavailableReason: error.message);
     } finally {
+      await cancellation?.cancel();
       await client?.close();
     }
   }

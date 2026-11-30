@@ -760,6 +760,11 @@ cat sample.wav
           usageLedger: ledger,
           credentials: const _FixtureCredentials(),
           client: () => MockClient((request) async {
+            if (request.url.host == '127.0.0.1') {
+              expect(request.url.path, '/api/version');
+              expect(request.headers['xi-api-key'], isNull);
+              return http.Response('', 503);
+            }
             expect(request.headers['xi-api-key'], 'catalog-fixture-account');
             requests.add(request.url.path);
             switch (request.url.path) {
@@ -879,6 +884,7 @@ cat sample.wav
       await tester.tap(find.text('Begin document narration'));
       await tester.pumpAndSettle();
       expect(synthesis, isEmpty);
+      expect(requests, ['/v1/models', '/v2/voices']);
       await tester.runAsync(() => tester.tap(_dialogAction(l10n.audioPlay)));
       await _waitFor(
         tester,
@@ -1011,7 +1017,7 @@ class _FixtureCredentials extends SpeechCredentials {
 
   @override
   Future<String?> read(SpeechBackend backend) async =>
-      'catalog-fixture-account';
+      backend == SpeechBackend.elevenLabs ? 'catalog-fixture-account' : null;
 }
 
 class _SettingsDiscoveryService extends SpeechService {

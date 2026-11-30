@@ -399,12 +399,23 @@ void main() {
     },
   );
 
-  for (final view in [
-    DocumentViewModePreference.source,
-    DocumentViewModePreference.editor,
+  for (final (view, fileSelection) in [
+    for (final view in [
+      DocumentViewModePreference.source,
+      DocumentViewModePreference.editor,
+    ]) ...[
+      (view, null),
+      (view, const TextSelection(baseOffset: 13, extentOffset: 7)),
+      (view, const TextSelection.collapsed(offset: 7)),
+    ],
   ]) {
+    final pasteDescription = switch (fileSelection) {
+      null => 'structured audio paste',
+      TextSelection(isCollapsed: true) => 'audio file paste at the caret',
+      _ => 'audio file paste over a selection',
+    };
     testWidgets(
-      'structured audio paste resumes after first save in ${view.name}',
+      '$pasteDescription resumes at its captured target after first save in ${view.name}',
       (tester) async {
         final root = Directory.systemTemp.createTempSync(
           'busymark-audio-paste-',
@@ -412,44 +423,15 @@ void main() {
         addTearDown(() => root.deleteSync(recursive: true));
         final origin = Directory(p.join(root.path, 'original'))..createSync();
         final target = Directory(p.join(root.path, 'dest'))..createSync();
+        final wave = encodeSpeechWave(
+          SpeechPcm(Uint8List(4800), sampleRate: 24000),
+        );
         final recording = File(p.join(origin.path, 'recording.wav'))
-          ..writeAsBytesSync(
-            encodeSpeechWave(SpeechPcm(Uint8List(4800), sampleRate: 24000)),
-          );
-        final stamp = File(
-          'test/fixtures/writerside/basic_project/images/logo.png',
-        ).copySync(p.join(origin.path, 'stamp.png'));
+          ..writeAsBytesSync(wave);
         final sourcePath = p.join(origin.path, 'source.md');
         File(sourcePath).writeAsStringSync('# Existing workspace\n');
         final saved = File(p.join(target.path, 'new.md'));
         final staleDestination = File(p.join(target.path, 'stale.md'));
-        const copied =
-            'Captured <audio controls src="recording.wav#t=1"></audio> '
-            '![Stamp](stamp.png) text.';
-        final parsed = const MarkdownParser()
-            .parse(
-              filePath: sourcePath,
-              source: copied,
-              validateLocalReferences: false,
-            )
-            .busyDocument;
-        final fragment = WysiwygClipboardFragment(
-          mode: parsed.mode,
-          sourcePath: sourcePath,
-          mediaPaths: {
-            'recording.wav#t=1': recording.path,
-            'stamp.png': stamp.path,
-          },
-          blocks: [
-            for (final block in parsed.blocks)
-              BusyWysiwygStyledBlock(
-                kind: block.kind,
-                text: block.plainText,
-                ranges: const [],
-                completeBlock: block,
-              ),
-          ],
-        );
         final settings = _MemorySettingsStore()
           ..value = AppSettings.defaults()
               .copyWith(autoSave: false, documentViewMode: view)
@@ -477,7 +459,24 @@ void main() {
         final messenger = tester.binding.defaultBinaryMessenger;
         const picker = MethodChannel('busymark/save_chooser');
         const clipboard = MethodChannel(richClipboardChannelName);
-        var clipboardData = <String, Object?>{};
+        var clipboardData = <String, Object?>{
+          if (fileSelection != null) ...{
+            'text': recording.uri.toString(),
+            'generation': 1,
+          },
+        };
+        var fileReads = 0;
+        if (fileSelection != null) {
+          const assetInput = MethodChannel('com.busymark.app/asset_input');
+          messenger.setMockMethodCallHandler(assetInput, (call) async {
+            expect(call.method, 'readClipboardImageFiles');
+            fileReads++;
+            return clipboardData['generation'] == 1 ? [recording.path] : [];
+          });
+          addTearDown(
+            () => messenger.setMockMethodCallHandler(assetInput, null),
+          );
+        }
         var reads = 0;
         messenger.setMockMethodCallHandler(clipboard, (call) async {
           if (call.method == 'write') {
@@ -498,6 +497,7 @@ void main() {
           if (saves == 2) return staleSave.future;
           clipboardData = {
             'text': 'New clipboard contents after Save As opened',
+            'generation': 2,
           };
           return SaveDestination.inspect(saved.path).chooserReview;
         });
@@ -525,25 +525,63 @@ void main() {
         controller.updateActiveEditorMode(view);
         await tester.pumpAndSettle();
         final field = find.byType(TextField).last;
-        await tester.enterText(field, 'Before After');
+        final inputText = fileSelection?.isCollapsed == false
+            ? 'Before DELETE After'
+            : 'Before After';
+        final selection =
+            fileSelection ?? const TextSelection.collapsed(offset: 7);
+        await tester.enterText(field, inputText);
         await _waitForSearchCondition(
           tester,
-          () => active()?.text.trim() == 'Before After',
+          () => active()?.text.trim() == inputText,
         );
-        tester.widget<TextField>(field).controller!.selection =
-            const TextSelection.collapsed(offset: 7);
+        tester.widget<TextField>(field).controller!.selection = selection;
         await tester.pumpAndSettle();
         final original = active()!;
-        expect(
-          await busyMarkRichClipboardService.write(
-            RichClipboardData(
-              text: copied,
-              richFragment: fragment.encode(),
-              mediaBytes: {'stamp.png': stamp.readAsBytesSync()},
+        final stamp = fileSelection == null
+            ? File(
+                'test/fixtures/writerside/basic_project/images/logo.png',
+              ).copySync(p.join(origin.path, 'stamp.png'))
+            : null;
+        if (stamp != null) {
+          const copied =
+              'Captured <audio controls src="recording.wav#t=1"></audio> '
+              '![Stamp](stamp.png) text.';
+          final parsed = const MarkdownParser()
+              .parse(
+                filePath: sourcePath,
+                source: copied,
+                validateLocalReferences: false,
+              )
+              .busyDocument;
+          final fragment = WysiwygClipboardFragment(
+            mode: parsed.mode,
+            sourcePath: sourcePath,
+            mediaPaths: {
+              'recording.wav#t=1': recording.path,
+              'stamp.png': stamp.path,
+            },
+            blocks: [
+              for (final block in parsed.blocks)
+                BusyWysiwygStyledBlock(
+                  kind: block.kind,
+                  text: block.plainText,
+                  ranges: const [],
+                  completeBlock: block,
+                ),
+            ],
+          );
+          expect(
+            await busyMarkRichClipboardService.write(
+              RichClipboardData(
+                text: copied,
+                richFragment: fragment.encode(),
+                mediaBytes: {'stamp.png': stamp.readAsBytesSync()},
+              ),
             ),
-          ),
-          isTrue,
-        );
+            isTrue,
+          );
+        }
 
         Future<void> paste() async {
           await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -580,23 +618,38 @@ void main() {
         await tester.pumpAndSettle();
         expect(active()?.text, original.text);
         await tester.showKeyboard(field);
-        tester.widget<TextField>(field).controller!.selection =
-            const TextSelection.collapsed(offset: 7);
+        tester.widget<TextField>(field).controller!.selection = selection;
         await tester.pumpAndSettle();
 
         await paste();
+        final reference = fileSelection == null
+            ? '../original/recording.wav#t=1'
+            : '../original/recording.wav';
         await _waitForSearchCondition(
           tester,
-          () =>
-              active()?.text.contains('../original/recording.wav#t=1') == true,
+          () => active()?.text.contains(reference) == true,
           debugState: () =>
               'saves=$saves reads=$reads path=${active()?.filePath} text=${active()?.text}',
         );
         expect(saves, 3);
-        expect(reads, 3);
+        expect(reads, fileSelection == null ? 3 : 6);
+        expect(fileReads, fileSelection == null ? 0 : 3);
+        expect(active()?.filePath, saved.path);
         expect(active()?.opening, same(original.opening));
-        expect(active()?.text, contains('Before Captured'));
-        expect(active()?.text, contains('text.After'));
+        if (fileSelection == null) {
+          expect(active()?.text, contains('Before Captured'));
+          expect(active()?.text, contains('text.After'));
+        } else {
+          expect(
+            active()?.text,
+            matches(
+              RegExp(
+                r'^Before\s+<audio controls preload="none" '
+                r'src="\.\./original/recording\.wav"></audio>\s*After\s*$',
+              ),
+            ),
+          );
+        }
         expect(active()?.text, isNot(contains('New clipboard contents')));
         expect(saved.readAsStringSync(), original.text);
         final published = target
@@ -610,14 +663,17 @@ void main() {
                     ['.md', '.wav', '.png'].contains(p.extension(file.path)),
               )
               .map((file) => p.basename(file.path)),
-          unorderedEquals(['new.md', 'stamp.png']),
+          unorderedEquals(['new.md', if (stamp != null) 'stamp.png']),
         );
-        expect(
-          published
-              .singleWhere((file) => p.basename(file.path) == 'stamp.png')
-              .readAsBytesSync(),
-          stamp.readAsBytesSync(),
-        );
+        if (stamp != null) {
+          expect(
+            published
+                .singleWhere((file) => p.basename(file.path) == 'stamp.png')
+                .readAsBytesSync(),
+            stamp.readAsBytesSync(),
+          );
+        }
+        expect(recording.readAsBytesSync(), wave);
         expect(controller.undoActiveBuffer(), isTrue);
         expect(active()?.text, original.text);
       },
@@ -712,6 +768,150 @@ void main() {
       }
     });
   }
+
+  testWidgets('Read Aloud keeps selected prose across atomic Editor blocks', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final harness = await _pumpSearchRegression(tester, {
+      'a.md':
+          'First selected paragraph.\n\n---\n\n'
+          '<audio controls src="sample.wav"></audio>\n\n'
+          '![Image description](missing.png)\n\n'
+          '| Name | Value |\n| --- | --- |\n| Sample | Forty-two |\n\n'
+          'Last selected paragraph.\n\nOutside the selection.\n',
+    }, mode: DocumentViewModePreference.editor);
+    harness.container
+        .read(searchSessionProvider.notifier)
+        .close(restoreFocus: false);
+    await tester.pumpAndSettle();
+    final menus = NativeMenuProbe(tester);
+    final first = find.widgetWithText(TextField, 'First selected paragraph.');
+    final last = find.widgetWithText(TextField, 'Last selected paragraph.');
+    final editor = tester.state<BusyMarkWysiwygEditorState>(
+      find.byType(BusyMarkWysiwygEditor),
+    );
+
+    Future<String> preview() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await _waitForSearchCondition(tester, () => menus.isOpen);
+      expect(menus.contains(l10n.readAloud), isTrue);
+      expect(menus.contains(l10n.insertAudio), isFalse);
+      await menus.choose(l10n.readAloud, settle: false);
+      await _waitForSearchCondition(
+        tester,
+        () => find.text(l10n.speechNarrationPreview).evaluate().isNotEmpty,
+      );
+      final text = tester
+          .widget<SelectableText>(
+            find.descendant(
+              of: find.byType(BusyMarkDialogShell),
+              matching: find.byType(SelectableText),
+            ),
+          )
+          .data!;
+      await tester.tap(find.widgetWithText(BusyMarkDialogButton, l10n.close));
+      await tester.pumpAndSettle();
+      return text;
+    }
+
+    final drag = await tester.startGesture(
+      tester.getTopLeft(last) + const Offset(67, 6),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveTo(tester.getTopLeft(first) + const Offset(49, 6));
+    await drag.up();
+    await tester.pump();
+    final partial = editor.narrationSelection()!;
+    expect(
+      partial.documentSource.substring(
+        partial.selectionStart,
+        partial.selectionEnd,
+      ),
+      allOf(isNot(startsWith('First')), isNot(endsWith('paragraph.'))),
+    );
+    final selected = await preview();
+    expect(selected, contains('Image description'));
+    expect(selected, contains('Forty-two'));
+    expect(selected, isNot(contains('sample.wav')));
+    expect(selected, isNot(contains('Outside the selection.')));
+
+    await tester.tap(first);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final whole = await preview();
+    expect(whole, startsWith('First selected paragraph.'));
+    expect(whole, endsWith('Outside the selection.'));
+  });
+
+  testWidgets('Read Aloud requires another scope for an unmapped selection', (
+    tester,
+  ) async {
+    final harness = await _pumpSearchRegression(tester, {
+      'a.md': 'Outside the selection.\n',
+    });
+    harness.container
+        .read(searchSessionProvider.notifier)
+        .close(restoreFocus: false);
+    await tester.pumpAndSettle();
+    final menus = NativeMenuProbe(tester);
+    await tester.tap(find.byTooltip(l10n.mainMenu));
+    await _waitForSearchCondition(tester, () => menus.isOpen);
+    // Simulate a captured range from an earlier, longer buffer while the
+    // native menu owns focus. It cannot address the current source.
+    final controller = harness.container.read(
+      workspaceControllerProvider.notifier,
+    );
+    final buffer = harness.container
+        .read(workspaceControllerProvider)
+        .activeBuffer!;
+    controller.updateActiveEditorState(
+      buffer.editorState.copyWith(
+        selection: TextSelection(
+          baseOffset: 1,
+          extentOffset: buffer.text.length + 8,
+        ),
+      ),
+    );
+    await menus.choose(l10n.readAloud, settle: false);
+    await _waitForSearchCondition(
+      tester,
+      () => find.text(l10n.speechNarrationPreview).evaluate().isNotEmpty,
+    );
+    expect(find.textContaining(l10n.speechSelectionUnmapped), findsOneWidget);
+    expect(
+      find.widgetWithText(SelectableText, l10n.speechNoText),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<BusyMarkDialogButton>(
+            find.widgetWithText(BusyMarkDialogButton, l10n.audioPlay),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.text(l10n.speechScope));
+    await _waitForSearchCondition(tester, () => menus.isOpen);
+    await menus.choose(l10n.speechDocument, settle: false);
+    await tester.pumpAndSettle();
+    expect(
+      find.widgetWithText(SelectableText, l10n.speechNoText),
+      findsNothing,
+    );
+    expect(find.textContaining(l10n.speechSelectionUnmapped), findsNothing);
+    await tester.tap(find.widgetWithText(BusyMarkDialogButton, l10n.close));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets(
     'workspace selectors reveal the sidebar and follow configured bindings',

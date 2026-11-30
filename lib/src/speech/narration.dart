@@ -128,6 +128,7 @@ class NarrationProjection {
     required int anchor,
     required int selectionStart,
     required int selectionEnd,
+    bool selectionUnmapped = false,
     required NarrationRules rules,
     String language = '',
     String completedTask = '',
@@ -149,7 +150,12 @@ class NarrationProjection {
         (scope == NarrationScope.block || scope == NarrationScope.section);
     if (scope == NarrationScope.selection) {
       start = selectionStart.clamp(0, capturedSource.length);
-      end = selectionEnd.clamp(start, capturedSource.length);
+      if (selectionUnmapped) {
+        end = start;
+        run.omissions.add(NarrationOmission.unmappedSelection);
+      } else {
+        end = selectionEnd.clamp(start, capturedSource.length);
+      }
     } else if (xmlScope) {
       end = run.visitXmlScope(anchor, section: scope == NarrationScope.section);
     } else if (scope == NarrationScope.block ||

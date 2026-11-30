@@ -362,7 +362,7 @@ class SpeechService {
     SystemSpeech? system;
     try {
       final planned = planSpeechChunks(segments, 5000);
-      system = await SystemSpeech.connect();
+      system = await SystemSpeech.connect(cancellationToken);
       cancellationToken.throwIfCancelled();
       await system.configure(
         options,

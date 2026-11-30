@@ -228,6 +228,20 @@ void main() {
       tester.widget<TextField>(audioCell).controller!.text,
       'Before $_atom after',
     );
+    await tester.tap(proseCell);
+    tester.widget<TextField>(proseCell).controller!.selection =
+        const TextSelection(baseOffset: 6, extentOffset: 1);
+    await tester.pump();
+    final selection = tester
+        .state<BusyMarkWysiwygEditorState>(find.byType(BusyMarkWysiwygEditor))
+        .narrationSelection()!;
+    expect(
+      selection.documentSource.substring(
+        selection.selectionStart,
+        selection.selectionEnd,
+      ),
+      'rigin',
+    );
     await _replace(tester, proseCell, 0, 'Original'.length, 'Edited');
     await _replace(tester, audioCell, 0, 'Before'.length, 'Changed');
     expect(markdown, contains('| Changed $_audio after | Edited |'));

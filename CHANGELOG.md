@@ -15,5 +15,8 @@
   results. AI and Speech share the same API key controls and secure storage.
 - Refine with AI gives the instruction the first field, keeps modification and
   context scopes independent, and combines previews for identical content.
+- Preserve narration selections across tables and media, map text beside links
+  to its authored position, and keep the replacement range when audio file
+  paste needs a first save. Read Aloud lists configured provider alternatives.
 - Move the primary Linux build and CI baseline to Ubuntu 26.04 and the shipping
   Snap recipe to core26.

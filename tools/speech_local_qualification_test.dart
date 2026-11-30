@@ -52,8 +52,8 @@ void main() {
             expectedSocket,
             reason: 'Playback qualification requires the owned fixture socket.',
           );
-          final first = await SystemSpeech.connect();
-          final second = await SystemSpeech.connect();
+          final first = await SystemSpeech.connect(token);
+          final second = await SystemSpeech.connect(token);
           addTearDown(first.close);
           addTearDown(second.close);
           const options = SpeechOptions(backend: SpeechBackend.system);

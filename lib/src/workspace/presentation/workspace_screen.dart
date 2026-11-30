@@ -9484,14 +9484,16 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         !current.readonly;
   }
 
-  ({TextSelection selection, bool anchored}) _narrationSelection(
-    DocumentBuffer buffer,
-  ) {
+  ({TextSelection selection, bool anchored, bool selectionUnmapped})
+  _narrationSelection(DocumentBuffer buffer) {
     if (widget.viewMode == DocumentViewModePreference.editor) {
-      final snapshot = _wysiwygEditorKey.currentState?.narrationSelection();
+      final editor = _wysiwygEditorKey.currentState;
+      final hasSelection = editor?.hasNarrationSelection ?? false;
+      final snapshot = editor?.narrationSelection();
       if (snapshot != null &&
           snapshot.targetId == buffer.id &&
-          snapshot.documentSource == buffer.text) {
+          snapshot.documentSource == buffer.text &&
+          (!hasSelection || snapshot.hasSelection)) {
         return (
           selection: snapshot.hasSelection
               ? TextSelection(
@@ -9500,11 +9502,13 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                 )
               : TextSelection.collapsed(offset: snapshot.anchorOffset),
           anchored: true,
+          selectionUnmapped: false,
         );
       }
       return (
         selection: TextSelection.collapsed(offset: buffer.text.length),
         anchored: false,
+        selectionUnmapped: hasSelection,
       );
     }
     final extent = buffer.editorState.selection;
@@ -9514,7 +9518,13 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
           : TextSelection.collapsed(offset: buffer.text.length),
       anchored:
           extent.isValid &&
+          extent.end <= buffer.text.length &&
           widget.viewMode != DocumentViewModePreference.preview,
+      selectionUnmapped:
+          widget.viewMode != DocumentViewModePreference.preview &&
+          extent.isValid &&
+          !extent.isCollapsed &&
+          extent.end > buffer.text.length,
     );
   }
 
@@ -9683,28 +9693,6 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     }
   }
 
-  Future<bool> _insertUnsavedAudioFile(
-    DocumentBuffer buffer,
-    String path,
-    int offset,
-  ) async {
-    final workspace = ref.read(workspaceControllerProvider).workspace;
-    if (workspace == null) return false;
-    try {
-      return await _insertLocalAudioReference(
-        workspace,
-        buffer,
-        path,
-        offset: offset,
-      );
-    } on AssetPublicationUiException catch (error) {
-      _audioToast(error.message);
-    } on IOException {
-      if (mounted) _audioToast(context.l10n.audioCannotResolve);
-    }
-    return false;
-  }
-
   Future<void> _insertAudio() async {
     final state = ref.read(workspaceControllerProvider);
     final workspace = state.workspace;
@@ -9811,6 +9799,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     required NarrationScope scope,
     required NarrationRules rules,
     required String language,
+    bool selectionUnmapped = false,
   }) => const NarrationProjection().project(
     document: document,
     capturedSource: buffer.text,
@@ -9821,6 +9810,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     anchor: selection.extentOffset,
     selectionStart: selection.start,
     selectionEnd: selection.end,
+    selectionUnmapped: selectionUnmapped,
     rules: rules,
     language: language,
     completedTask: context.l10n.speechTaskDone,
@@ -9895,10 +9885,15 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       return;
     }
     final selection = switch ((capturedSelection, outlineTarget)) {
-      ((final range, _), _) => (selection: range, anchored: true),
+      ((final range, _), _) => (
+        selection: range,
+        anchored: true,
+        selectionUnmapped: false,
+      ),
       (_, (_, final offset)) => (
         selection: TextSelection.collapsed(offset: offset),
         anchored: true,
+        selectionUnmapped: false,
       ),
       _ => _narrationSelection(buffer),
     };
@@ -9913,19 +9908,11 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         !_narrationTargetIsCurrent(buffer, workspace)) {
       return;
     }
-    final canSelect =
-        selection.anchored &&
-        !selection.selection.isCollapsed &&
-        _projectNarration(
-          document: document,
-          buffer: buffer,
-          selection: selection.selection,
-          scope: NarrationScope.selection,
-          rules: preferences.narration,
-          language: preferences.options.language,
-        ).passages.isNotEmpty;
+    final hasSelection =
+        selection.selectionUnmapped ||
+        (selection.anchored && !selection.selection.isCollapsed);
     final scopes = [
-      if (canSelect) NarrationScope.selection,
+      if (hasSelection) NarrationScope.selection,
       if (selection.anchored) ...[NarrationScope.block, NarrationScope.section],
       NarrationScope.document,
     ];
@@ -9945,12 +9932,13 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         buffer: buffer,
         scope: scope,
         selection: selection.selection,
+        selectionUnmapped: selection.selectionUnmapped,
         rules: preferences.narration,
         language: options.language,
       ),
       initialScope: outlineTarget != null
           ? NarrationScope.section
-          : canSelect
+          : hasSelection
           ? NarrationScope.selection
           : NarrationScope.document,
       scopes: scopes,
@@ -10382,12 +10370,6 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                                   )
                                   ? () => unawaited(_insertAudio())
                                   : null,
-                              onInsertUnsavedAudioFile: (path, offset) =>
-                                  _insertUnsavedAudioFile(
-                                    activeBuffer,
-                                    path,
-                                    offset,
-                                  ),
                               saveAudioPasteDocument: () =>
                                   _saveAudioPasteDocument(activeBuffer),
                               onDocumentChanged: (document) =>
@@ -10550,13 +10532,6 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                                 saveActiveToNewLocation(context, ref),
                               ),
                               spellingAnnotations: _spelling.annotations,
-                              onInsertUnsavedAudioFile: activeBuffer == null
-                                  ? null
-                                  : (path, offset) => _insertUnsavedAudioFile(
-                                      activeBuffer,
-                                      path,
-                                      offset,
-                                    ),
                               saveAudioPasteDocument: activeBuffer == null
                                   ? null
                                   : () => _saveAudioPasteDocument(activeBuffer),

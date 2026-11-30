@@ -48,6 +48,7 @@ import '../../markdown/busymark_markdown_serializer.dart';
 import '../../markdown/document_outline.dart';
 import '../../markdown/markdown_model.dart';
 import '../../markdown/markdown_parser.dart';
+import '../../markdown/markdown_source_map.dart';
 import '../../markdown/markdown_source_structure.dart';
 import '../../platform/rich_clipboard_service.dart';
 import '../../spellcheck/spelling_projection.dart';
@@ -132,7 +133,6 @@ class BusyMarkWysiwygEditor extends StatefulWidget {
     this.writersideRoot,
     this.imagesDir = 'images',
     this.onAudioCommand,
-    this.onInsertUnsavedAudioFile,
     this.saveAudioPasteDocument,
     this.prepareReadAloud,
     this.assetWorkspaceKind,
@@ -200,8 +200,6 @@ class BusyMarkWysiwygEditor extends StatefulWidget {
   final String? writersideRoot;
   final String imagesDir;
   final VoidCallback? onAudioCommand;
-  final Future<bool> Function(String path, int offset)?
-  onInsertUnsavedAudioFile;
   final AssetWorkspaceKind? assetWorkspaceKind;
   final AssetIngestionService assetIngestionService;
   final AssetInputService? assetInputService;
@@ -3977,6 +3975,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (text.isEmpty) {
       return (start: 0, end: 0);
     }
+    final linkSyntax = _positionedLinkSyntax(source, block, span);
+    if (linkSyntax == null) return null;
     int? first;
     var last = 0;
     for (var index = 0; index < text.length; index++) {
@@ -3987,6 +3987,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         sourceSpan: span,
         endBoundary: false,
         visibleText: text,
+        linkSyntax: linkSyntax,
       );
       final charEnd = _visibleOffsetToSource(
         source,
@@ -3995,6 +3996,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         sourceSpan: span,
         endBoundary: true,
         visibleText: text,
+        linkSyntax: linkSyntax,
       );
       if (charStart == null || charEnd == null) {
         continue;
@@ -4021,6 +4023,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
                     sourceSpan: span,
                     endBoundary: false,
                     visibleText: text,
+                    linkSyntax: linkSyntax,
                   ) ??
                   span.startOffset,
             ),
@@ -7561,7 +7564,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     _ClipboardTarget? clipboardTarget,
   }) async {
     try {
-      final captured = clipboardTarget ?? _captureClipboardTarget();
+      var captured = clipboardTarget ?? _captureClipboardTarget();
       final media = DocumentMediaScope.of(context);
       if (_supportsAudio &&
           await AudioAssetFormat.inspectReference(File(sourcePath)) != null) {
@@ -7569,27 +7572,18 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           return (result: ClipboardPasteResult.staleTarget, bytes: null);
         }
         if (media == null) {
-          final document = _documentController.document.filePath;
-          if (document.isEmpty) {
-            final offset = narrationSelection()?.selectionEnd ?? 0;
-            final inserted =
-                await widget.onInsertUnsavedAudioFile?.call(
-                  sourcePath,
-                  offset,
-                ) ??
-                false;
-            return (
-              result: inserted
-                  ? ClipboardPasteResult.inserted
-                  : ClipboardPasteResult.cancelled,
-              bytes: null,
-            );
+          if (_audioPasteNeedsDocumentPath) {
+            final saved = await _saveAudioPasteTarget(captured);
+            if (saved == null) {
+              return (result: ClipboardPasteResult.cancelled, bytes: null);
+            }
+            captured = saved;
           }
           final access =
               DocumentAudioScope.fileAccessOf(context) ?? AudioFileAccess();
           final reference = await access.referenceForFile(
             selectedPath: sourcePath,
-            documentPath: document,
+            documentPath: captured.document.filePath,
             rootPath: widget.workspaceRoot,
             remember: true,
             isCurrent: () => _isClipboardTargetCurrent(captured),
@@ -8194,6 +8188,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   AiEditorSnapshot? narrationSelection() =>
       _aiEditorSnapshot(_documentController.markdown, narration: true);
 
+  bool get hasNarrationSelection =>
+      _hasBlockSelection || _activeTextSelectionRange() != null;
+
   Future<VoidCallback?> _prepareReadAloudSelection() async {
     final prepare = widget.prepareReadAloud;
     if (prepare == null) return null;
@@ -8289,33 +8286,30 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       }
     }
 
-    late final int selectionStart;
-    late final int selectionEnd;
-    if (ranges.every((range) => range.coversWholeBlock)) {
-      selectionStart = firstMatch.span.startOffset;
-      selectionEnd = lastMatch.span.endOffset;
-    } else {
-      final mappedStart = _visibleOffsetToSource(
-        source,
-        firstMatch.block,
-        ranges.first.start,
-        sourceSpan: firstMatch.span,
-        endBoundary: false,
-        visibleText: ranges.first.block.plainText,
-      );
-      final mappedEnd = _visibleOffsetToSource(
-        source,
-        lastMatch.block,
-        ranges.last.end,
-        sourceSpan: lastMatch.span,
-        endBoundary: true,
-        visibleText: ranges.last.block.plainText,
-      );
-      if (mappedStart == null || mappedEnd == null || mappedEnd < mappedStart) {
-        return null;
-      }
-      selectionStart = mappedStart;
-      selectionEnd = mappedEnd;
+    final selectionStart = ranges.first.coversWholeBlock
+        ? firstMatch.span.startOffset
+        : _visibleOffsetToSource(
+            source,
+            firstMatch.block,
+            ranges.first.start,
+            sourceSpan: firstMatch.span,
+            endBoundary: false,
+            visibleText: ranges.first.block.plainText,
+          );
+    final selectionEnd = ranges.last.coversWholeBlock
+        ? lastMatch.span.endOffset
+        : _visibleOffsetToSource(
+            source,
+            lastMatch.block,
+            ranges.last.end,
+            sourceSpan: lastMatch.span,
+            endBoundary: true,
+            visibleText: ranges.last.block.plainText,
+          );
+    if (selectionStart == null ||
+        selectionEnd == null ||
+        selectionEnd <= selectionStart) {
+      return null;
     }
 
     final activeLiveBlock = liveBlocks
@@ -8356,7 +8350,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     final matches = <String, ({BusyBlock block, SourceSpan span})>{};
     var parsedIndex = 0;
     for (final liveBlock in liveBlocks) {
-      if (liveBlock.plainText.isEmpty) {
+      if (liveBlock.plainText.isEmpty && !liveBlock.isAtomicSelectionBlock) {
         continue;
       }
       var candidateIndex = parsedIndex;
@@ -8402,6 +8396,65 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     return null;
   }
 
+  /// The display uses a link's label. The source mapping also covers the
+  /// destination, title and closing syntax, which must supply no characters
+  /// to either endpoint of a visible selection.
+  List<({int start, int end})>? _positionedLinkSyntax(
+    String source,
+    BusyBlock block,
+    SourceSpan span,
+  ) {
+    Iterable<BusyInline> links(List<BusyInline> inlines) sync* {
+      for (final inline in inlines) {
+        if (inline.kind == BusyInlineKind.link) yield inline;
+        yield* links(inline.children);
+      }
+    }
+
+    final expected = links(block.inlines).length;
+    if (expected == 0 || _documentController.document.isXmlTopic) {
+      return const [];
+    }
+    if (span.startOffset < 0 || span.endOffset > source.length) return null;
+    final context = const MarkdownSourceMapper().createInlineParserContext(
+      documentSource: source,
+      mode: _documentController.document.mode,
+      mapWritersideReferences: true,
+    );
+    final parts = context.parsePositionedBlocks(
+      source.substring(span.startOffset, span.endOffset),
+      requireUnambiguousPositions: true,
+    );
+    final syntax = <({int start, int end})>[];
+    var found = 0;
+    for (final part in parts) {
+      if (!part.positionRecordsComplete) return null;
+      for (final link in links(part.inlines)) {
+        found++;
+        final occurrence = part.ranges[link];
+        // Raw HTML links have their destination in the opening tag, which
+        // the text mapper already skips. Bare URLs have no hidden destination.
+        if (occurrence == null || occurrence.labelStart == null) continue;
+        final labelStart = occurrence.labelStart!;
+        final labelEnd = occurrence.labelEnd;
+        if (labelEnd == null ||
+            labelStart < occurrence.start ||
+            labelEnd < labelStart ||
+            labelEnd > occurrence.end) {
+          return null;
+        }
+        if (occurrence.start < labelStart) {
+          syntax.add((start: occurrence.start, end: labelStart));
+        }
+        if (labelEnd < occurrence.end) {
+          syntax.add((start: labelEnd, end: occurrence.end));
+        }
+      }
+    }
+    if (found != expected) return null;
+    return syntax..sort((a, b) => a.start.compareTo(b.start));
+  }
+
   int? _visibleOffsetToSource(
     String source,
     BusyBlock block,
@@ -8409,6 +8462,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     SourceSpan? sourceSpan,
     required bool endBoundary,
     String? visibleText,
+    List<({int start, int end})>? linkSyntax,
   }) {
     if (_documentController.document.isXmlTopic) {
       return const WritersideEditingAdapter().xmlTextSourceOffset(
@@ -8433,6 +8487,18 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         ? safeOffset
         : math.min(plainText.length, safeOffset + 1);
     final raw = source.substring(span.startOffset, span.endOffset);
+    final syntax = linkSyntax ?? _positionedLinkSyntax(source, block, span);
+    if (syntax == null) return null;
+    var syntaxIndex = 0;
+    int skipHiddenLinkSyntax(int offset) {
+      while (syntaxIndex < syntax.length &&
+          syntax[syntaxIndex].start <= offset) {
+        offset = math.max(offset, syntax[syntaxIndex].end);
+        syntaxIndex++;
+      }
+      return offset;
+    }
+
     final inlineAudio = busyMarkWysiwygInlineAudio(block.inlines);
     final sourceStarts = <int>[];
     final sourceEnds = <int>[];
@@ -8463,6 +8529,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         int? rawRunStart;
         int? rawRunEnd;
         while (rawOffset < raw.length) {
+          rawOffset = skipHiddenLinkSyntax(rawOffset);
+          if (rawOffset >= raw.length) break;
           final breakEnd = _aiBreakTagEnd(raw, rawOffset);
           if (breakEnd != null) {
             rawRunStart = rawOffset;
@@ -8500,6 +8568,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
       var matched = false;
       while (rawOffset < raw.length) {
+        rawOffset = skipHiddenLinkSyntax(rawOffset);
+        if (rawOffset >= raw.length) break;
         final tagEnd = _aiMarkupTagEnd(raw, rawOffset);
         if (tagEnd != null) {
           rawOffset = tagEnd;

@@ -37,11 +37,13 @@ when adding a voice. [Piper licensing](https://github.com/OHF-Voice/piper1-gpl/b
 ## Configuration and discovery
 
 The saved speech backend is the default for new Read Aloud operations. Speech
-Settings edits one provider’s saved options at a time. The dialog can select
-another provider for the captured operation and builds the narration plan
-again with that provider’s language. A completed recording retains its
-provider and options until the dialog closes. Opening the dialog checks local
-runtime availability or stored cloud configuration without sending text.
+Settings edits one provider’s saved options at a time. Read Aloud offers local
+engines that pass availability checks and cloud providers that have the
+required stored configuration. Cloud accounts remain unverified. The saved
+default retains its availability status even when another provider is chosen.
+The dialog builds the plan again with the chosen provider’s language. A
+completed recording retains its provider and options until the dialog closes.
+Availability checks send no narration text.
 The shared API key editor reads credential status through the vault and
 invalidates discovery when a key changes.
 

@@ -10019,7 +10019,7 @@ void main() {
     );
     expect(recording.readAsBytesSync(), wave);
 
-    (String, int)? saveTarget;
+    var saveRequests = 0;
     final unsaved = await _pumpClipboardSourceEditor(
       tester,
       source: 'Unsaved',
@@ -10027,9 +10027,9 @@ void main() {
       filePath: '',
       clipboard: clipboard,
       assetInputService: input,
-      onInsertUnsavedAudioFile: (path, offset) async {
-        saveTarget = (path, offset);
-        return false;
+      saveAudioPasteDocument: () async {
+        saveRequests++;
+        return null;
       },
     );
     unsaved.selection = const TextSelection.collapsed(offset: 4);
@@ -10038,11 +10038,12 @@ void main() {
     );
     await _pumpUntilRealIo(
       tester,
-      () => saveTarget != null,
-      operation: 'Source unsaved file paste delegated to document Save As',
+      () => saveRequests == 1,
+      operation: 'Source unsaved file paste requested document Save As',
     );
-    expect(saveTarget, (recording.path, 4));
+    await tester.pumpAndSettle();
     expect(unsaved.text, 'Unsaved');
+    expect(unsaved.selection, const TextSelection.collapsed(offset: 4));
   });
 
   testWidgets(
@@ -10726,7 +10727,7 @@ Future<TextEditingController> _pumpClipboardSourceEditor(
   AssetInputService? assetInputService,
   AssetIngestionService assetIngestionService = const AssetIngestionService(),
   VoidCallback? onAssetSaveRequired,
-  Future<bool> Function(String path, int offset)? onInsertUnsavedAudioFile,
+  Future<String?> Function()? saveAudioPasteDocument,
   bool readOnly = false,
   Key? editorKey,
   Future<LinkDestination?> Function()? onChooseLink,
@@ -10773,7 +10774,7 @@ Future<TextEditingController> _pumpClipboardSourceEditor(
               clipboardInsertionRegistry: registry,
               onClipboardCaptured: onCaptured,
               onAssetSaveRequired: onAssetSaveRequired,
-              onInsertUnsavedAudioFile: onInsertUnsavedAudioFile,
+              saveAudioPasteDocument: saveAudioPasteDocument,
             ),
           ),
         ),

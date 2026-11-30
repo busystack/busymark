@@ -63,7 +63,7 @@ void main() {
       vaultAvailable = available;
       await _mount(
         tester,
-        service: SpeechService(
+        service: _CloudConfigurationSpeechService(
           client: () => MockClient((_) async {
             requests++;
             throw StateError('No request is allowed without a credential');
@@ -83,10 +83,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        _action(l10n.openSpeechSettings),
-        available ? findsOneWidget : findsNothing,
-      );
+      expect(_action(l10n.openSpeechSettings), findsOneWidget);
       await tester.tap(_action(l10n.close));
       await tester.pumpAndSettle();
     }
@@ -95,6 +92,69 @@ void main() {
       find.text('BusyMark could not access the secure credential service.'),
       findsNothing,
     );
+  });
+
+  testWidgets('Read Aloud filters provider choices as availability settles', (
+    tester,
+  ) async {
+    final gemini = Completer<SpeechAvailability>();
+    final service = _ControlledSpeechService(
+      availability: {
+        SpeechBackend.system: SpeechAvailability.unavailable,
+        SpeechBackend.espeak: SpeechAvailability.ready,
+        SpeechBackend.piper: SpeechAvailability.unavailable,
+        SpeechBackend.gemini: gemini.future,
+        SpeechBackend.openai: SpeechAvailability.credentialMissing,
+        SpeechBackend.elevenLabs: SpeechAvailability.notConfigured,
+        SpeechBackend.ollama: SpeechAvailability.unavailable,
+      },
+    );
+    const preferences = SpeechPreferences(backend: SpeechBackend.piper);
+    var settingsOpened = false;
+    await _mount(
+      tester,
+      service: service,
+      preferences: preferences,
+      onOpenSettings: () => settingsOpened = true,
+    );
+    final l10n = _l10n(tester);
+    final provider = find.byType(BusyMarkComboRow<SpeechBackend>);
+    BusyMarkComboRow<SpeechBackend> row() => tester.widget(provider);
+    expect(row().selected, SpeechBackend.piper);
+    expect(row().subtitle, l10n.speechUnavailable);
+    expect(row().values, [SpeechBackend.espeak, SpeechBackend.piper]);
+    expect(_isEnabled(tester, l10n.audioPlay), isFalse);
+
+    gemini.complete(SpeechAvailability.unverified);
+    await tester.pumpAndSettle();
+    expect(row().values, [
+      SpeechBackend.espeak,
+      SpeechBackend.piper,
+      SpeechBackend.gemini,
+    ]);
+    await tester.tap(provider);
+    await tester.pumpAndSettle();
+    for (final label in [l10n.speechSystem, 'OpenAI', 'ElevenLabs', 'Ollama']) {
+      expect(find.text(label), findsNothing);
+    }
+    await tester.tap(find.text('Gemini').last);
+    await tester.pumpAndSettle();
+    expect(row().selected, SpeechBackend.gemini);
+    expect(row().subtitle, l10n.speechProviderUnverified);
+    expect(_isEnabled(tester, l10n.audioPlay), isTrue);
+    expect(_action(l10n.openSpeechSettings), findsOneWidget);
+    await tester.tap(provider);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Piper · ${l10n.speechUnavailable}'));
+    await tester.pumpAndSettle();
+    expect(row().selected, SpeechBackend.piper);
+    expect(row().subtitle, l10n.speechUnavailable);
+    expect(_isEnabled(tester, l10n.audioPlay), isFalse);
+    expect(service.requests, 0);
+    expect(preferences.backend, SpeechBackend.piper);
+    await tester.tap(_action(l10n.openSpeechSettings));
+    await tester.pumpAndSettle();
+    expect(settingsOpened, isTrue);
   });
 
   testWidgets(
@@ -909,7 +969,22 @@ SpeechResult _result() => SpeechResult(
   segmentOffsets: const [Duration.zero],
 );
 
+class _CloudConfigurationSpeechService extends SpeechService {
+  _CloudConfigurationSpeechService({required super.client});
+
+  @override
+  Future<SpeechAvailability> checkAvailability(
+    SpeechOptions options, {
+    required AiCancellationToken cancellationToken,
+  }) async => options.backend.isCloud
+      ? super.checkAvailability(options, cancellationToken: cancellationToken)
+      : SpeechAvailability.unavailable;
+}
+
 class _ControlledSpeechService extends SpeechService {
+  _ControlledSpeechService({this.availability = const {}});
+
+  final Map<SpeechBackend, FutureOr<SpeechAvailability>> availability;
   late final completion = Completer<SpeechResult>();
   final requestStarted = Completer<void>.sync();
   List<SpeechSegment> segments = const [];
@@ -922,9 +997,11 @@ class _ControlledSpeechService extends SpeechService {
   Future<SpeechAvailability> checkAvailability(
     SpeechOptions options, {
     required AiCancellationToken cancellationToken,
-  }) async => options.backend.isCloud
-      ? SpeechAvailability.unverified
-      : SpeechAvailability.ready;
+  }) async =>
+      availability[options.backend] ??
+      (options.backend.isCloud
+          ? SpeechAvailability.unverified
+          : SpeechAvailability.ready);
 
   @override
   Future<SpeechResult> generate(

@@ -153,9 +153,8 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   late var _scope = widget.initialScope;
   late var _backend = widget.preferences.backend;
   late var _plan = widget.planForScope(_scope, _options);
+  final _providerAvailability = <SpeechBackend, SpeechAvailability>{};
   AiCancellationToken? _availabilityCheck;
-  SpeechAvailability? _availability;
-  bool _configurationFailure = false;
   AiCancellationToken? _job;
   SpeechResult? _result;
   final _savedRecordings = <SaveDestination>[];
@@ -168,13 +167,14 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   bool _systemCompleted = false;
   bool _resumeChunks = false;
   final _uncertainCloud = <SpeechBackend>{};
-  Future<void>? _checkingProvider;
+  Future<void>? _checkingProviders;
   Future<void>? _synthesis;
   Future<void>? _openingPlayback;
   Future<void>? _stoppingPlayback;
   Future<void>? _retirement;
 
   SpeechOptions get _options => widget.preferences.optionsFor(_backend);
+  SpeechAvailability? get _availability => _providerAvailability[_backend];
   bool get _system => _backend == SpeechBackend.system;
   bool get _canChangeInputs =>
       !_publishing && _retirement == null && _job == null && _result == null;
@@ -185,7 +185,13 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
   void initState() {
     super.initState();
     _speechDialogs.add(this);
-    _refreshProvider();
+    final token = AiCancellationToken();
+    _availabilityCheck = token;
+    final check = _checkProviders(token).whenComplete(() {
+      _checkingProviders = null;
+    });
+    _checkingProviders = check;
+    unawaited(check);
   }
 
   @override
@@ -200,7 +206,7 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
     _availabilityCheck?.cancel();
     _job?.cancel();
     try {
-      await _checkingProvider;
+      await _checkingProviders;
       await _synthesis;
     } finally {
       try {
@@ -259,7 +265,6 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
     setState(() {
       _job = job;
       _error = null;
-      _configurationFailure = false;
       _finished = _total = 0;
       _systemPaused = _systemCompleted = false;
     });
@@ -298,9 +303,6 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
           }
           if (!job.isCancelled) {
             _error = speechErrorLabel(context, error);
-            _configurationFailure = error is AiCredentialException
-                ? error.issue != AiCredentialIssue.storeUnavailable
-                : error.code == AiFailureCode.invalidConfiguration;
           }
         });
       }
@@ -331,60 +333,54 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
       _scope = scope;
       _plan = widget.planForScope(scope, _options);
       _error = null;
-      _configurationFailure = false;
       _systemCompleted = false;
       _resumeChunks = false;
     });
   }
 
   void _selectProvider(SpeechBackend backend) {
-    if (!_canChangeInputs || backend == _backend) return;
+    if (!_canChangeInputs ||
+        backend == _backend ||
+        (backend != widget.preferences.backend &&
+            _providerAvailability[backend]?.canAttempt != true)) {
+      return;
+    }
     setState(() {
       _backend = backend;
       _plan = widget.planForScope(_scope, _options);
-      _availability = null;
       _error = null;
-      _configurationFailure = false;
       _systemCompleted = false;
       _resumeChunks = false;
     });
-    _refreshProvider();
   }
 
-  void _refreshProvider() {
-    _availabilityCheck?.cancel();
-    final token = AiCancellationToken();
-    _availabilityCheck = token;
-    late final Future<void> check;
-    check = _checkProvider(_options, token, _checkingProvider).whenComplete(() {
-      if (identical(_checkingProvider, check)) _checkingProvider = null;
-    });
-    _checkingProvider = check;
-    unawaited(check);
+  Future<void> _checkProviders(AiCancellationToken token) async {
+    final providers = widget.sample ? [_backend] : SpeechBackend.values;
+    try {
+      await Future.wait([
+        for (final backend in providers) _checkProvider(backend, token),
+      ]);
+    } finally {
+      _availabilityCheck = null;
+      await token.dispose();
+    }
   }
 
   Future<void> _checkProvider(
-    SpeechOptions options,
+    SpeechBackend backend,
     AiCancellationToken token,
-    Future<void>? previous,
   ) async {
+    SpeechAvailability availability;
     try {
-      if (previous != null) await previous;
-      token.throwIfCancelled();
-      final availability = await _service.checkAvailability(
-        options,
+      availability = await _service.checkAvailability(
+        widget.preferences.optionsFor(backend),
         cancellationToken: token,
       );
-      if (mounted && !token.isCancelled) {
-        setState(() => _availability = availability);
-      }
     } on AiException {
-      if (mounted && !token.isCancelled) {
-        setState(() => _availability = SpeechAvailability.unavailable);
-      }
-    } finally {
-      if (identical(_availabilityCheck, token)) _availabilityCheck = null;
-      await token.dispose();
+      availability = SpeechAvailability.unavailable;
+    }
+    if (mounted && !token.isCancelled) {
+      setState(() => _providerAvailability[backend] = availability);
     }
   }
 
@@ -684,9 +680,23 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
                 ),
               BusyMarkComboRow<SpeechBackend>(
                 title: l10n.speechProvider,
-                values: widget.sample ? [_backend] : SpeechBackend.values,
+                values: [
+                  for (final backend in SpeechBackend.values)
+                    if (backend == widget.preferences.backend ||
+                        (!widget.sample &&
+                            _providerAvailability[backend]?.canAttempt == true))
+                      backend,
+                ],
                 selected: _backend,
-                labelFor: (backend) => speechBackendLabel(context, backend),
+                labelFor: (backend) {
+                  final label = speechBackendLabel(context, backend);
+                  final availability = _providerAvailability[backend];
+                  final status =
+                      backend != _backend && availability?.canAttempt != true
+                      ? speechAvailabilityLabel(context, availability)
+                      : null;
+                  return status == null ? label : '$label · $status';
+                },
                 subtitle: speechAvailabilityLabel(context, _availability),
                 enabled: !widget.sample && _canChangeInputs,
                 onSelected: _selectProvider,
@@ -787,11 +797,7 @@ class _SpeechNarrationDialogState extends State<SpeechNarrationDialog> {
           label: l10n.close,
           onPressed: idle ? _dismiss : null,
         ),
-        if (widget.showSettingsAction &&
-            job == null &&
-            result == null &&
-            (_availability?.needsConfiguration == true ||
-                _configurationFailure))
+        if (widget.showSettingsAction && job == null && result == null)
           BusyMarkDialogButton(
             label: l10n.openSpeechSettings,
             onPressed: idle ? () => _dismiss(openSettings: true) : null,

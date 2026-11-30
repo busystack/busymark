@@ -134,7 +134,6 @@ class BusyMarkSourceEditor extends StatefulWidget {
     this.documentFormat,
     this.markdownMode,
     this.onAssetSaveRequired,
-    this.onInsertUnsavedAudioFile,
     this.saveAudioPasteDocument,
     this.prepareReadAloud,
     this.onChooseLink,
@@ -191,8 +190,6 @@ class BusyMarkSourceEditor extends StatefulWidget {
   final SourceDocumentFormat? documentFormat;
   final MarkdownMode? markdownMode;
   final VoidCallback? onAssetSaveRequired;
-  final Future<bool> Function(String path, int offset)?
-  onInsertUnsavedAudioFile;
   final Future<LinkDestination?> Function()? onChooseLink;
   final List<SpellingAnnotation> spellingAnnotations;
   final VoidCallback? onCheckSpelling;
@@ -3295,22 +3292,16 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
         ),
       );
     }
-    final document = target.filePath;
-    if (document == null || !p.isAbsolute(document)) {
-      final insertAfterSave = widget.onInsertUnsavedAudioFile;
-      if (insertAfterSave == null) throw const AssetSaveRequiredException();
-      final offset = target.selection.isValid
-          ? target.selection.end
-          : target.text.length;
-      return await insertAfterSave(path, offset)
-          ? ClipboardPasteResult.inserted
-          : ClipboardPasteResult.cancelled;
+    if (_audioPasteNeedsDocumentPath) {
+      final saved = await _saveAudioPasteTarget(target);
+      if (saved == null) return ClipboardPasteResult.cancelled;
+      target = saved;
     }
     final access =
         DocumentAudioScope.fileAccessOf(context) ?? AudioFileAccess();
     final relative = await access.referenceForFile(
       selectedPath: path,
-      documentPath: document,
+      documentPath: target.filePath!,
       rootPath: widget.workspaceRoot,
       remember: true,
       isCurrent: () => _isClipboardTargetCurrent(target),

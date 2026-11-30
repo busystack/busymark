@@ -40,10 +40,6 @@ enum SpeechAvailability {
   unavailable;
 
   bool get canAttempt => this == ready || this == unverified;
-  bool get needsConfiguration =>
-      this == notConfigured ||
-      this == credentialMissing ||
-      this == credentialInvalid;
 }
 
 class SpeechSpeedRange {

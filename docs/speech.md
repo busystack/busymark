@@ -5,13 +5,19 @@ context menu when text is selected. The outline can open it for a section.
 Source and Editor use the current buffer, including unsaved edits and
 selections that span multiple blocks. Choose the current selection, block,
 section, or document and review the narration preview before selecting **Play**.
+If BusyMark cannot map a selection, the preview explains the problem. Choose
+another scope explicitly to continue.
 A section ends at the next heading of the same or higher level. Read-only
 documents support narration and independent audio saving when the selected
 engine produces a recording.
 
 Change **Speech provider** in the dialog to use another configured provider for
 this operation. Each provider uses its saved voice, model and applicable
-language. The next Read Aloud operation starts with the default again.
+language. The menu offers available local engines and configured cloud
+providers. A cloud key allows an attempt and leaves the account unverified.
+The dialog keeps the saved default visible with its status and offers a
+separate shortcut to Speech Settings.
+The next Read Aloud operation starts with the default again.
 The dialog shows the text that will be spoken and the omitted content. The
 default projection reads heading titles, visible text and descriptive link
 labels, inline code, quotations, tables with column labels, task states and
