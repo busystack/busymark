@@ -295,7 +295,7 @@ Future<Process> _startSpeechProcess(
   try {
     final process = await Process.start(executable, arguments);
     if (token.isCancelled) {
-      await _waitForSpeechProcess(process..kill());
+      await _waitForSpeechProcess(process..kill(), cancellationToken: token);
       token.throwIfCancelled();
     }
     return process;
@@ -307,13 +307,36 @@ Future<Process> _startSpeechProcess(
   }
 }
 
-Future<int> _waitForSpeechProcess(Process process) async {
+Future<int?> _waitForSpeechProcess(
+  Process process, {
+  AiCancellationToken? cancellationToken,
+}) async {
+  Future<int?> exitOrCancellation() {
+    final token = cancellationToken;
+    if (token == null) return process.exitCode;
+    if (token.isCancelled) return Future<int?>.value();
+    return Future.any<int?>([
+      process.exitCode,
+      token.whenCancelled.then<int?>((_) => null),
+    ]);
+  }
+
   try {
-    return await process.exitCode.timeout(const Duration(seconds: 2));
+    final status = await exitOrCancellation().timeout(
+      const Duration(seconds: 2),
+    );
+    if (status != null) return status;
   } on TimeoutException {
     process.kill(ProcessSignal.sigkill);
-    return process.exitCode.timeout(const Duration(seconds: 2));
   }
+  process.kill(ProcessSignal.sigkill);
+  if (cancellationToken?.isCancelled ?? false) {
+    // Cancellation must not hold a widget-test fake timer while the OS reaps
+    // a process that has already received SIGKILL.
+    unawaited(process.exitCode.catchError((Object _) => -1));
+    return null;
+  }
+  return exitOrCancellation().timeout(const Duration(seconds: 2));
 }
 
 Future<Uint8List> _runSpeechProcess(
@@ -383,6 +406,6 @@ Future<Uint8List> _runSpeechProcess(
     );
   } finally {
     process.kill();
-    await _waitForSpeechProcess(process);
+    await _waitForSpeechProcess(process, cancellationToken: token);
   }
 }

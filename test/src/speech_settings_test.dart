@@ -43,6 +43,49 @@ void main() {
     messenger.setMockStreamHandler(windowEvents, null);
   });
 
+  test(
+    'cancelling local speech discovery does not wait for process cleanup',
+    () async {
+      final directory = Directory.systemTemp.createTempSync(
+        'cancelled-espeak-discovery-',
+      );
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final program = File('${directory.path}/espeak-ng');
+      final started = File('${program.path}.started');
+      await program.writeAsString('''#!/bin/sh
+touch "\$0.started"
+trap '' TERM
+while :; do sleep 1; done
+''');
+      final chmod = await Process.run('chmod', ['700', program.path]);
+      expect(chmod.exitCode, 0);
+
+      final token = AiCancellationToken();
+      final discovery = EspeakSpeechProvider(
+        const SpeechOptions(backend: SpeechBackend.espeak),
+        executable: program.path,
+      ).discover(token);
+      for (var attempt = 0; attempt < 100 && !started.existsSync(); attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(started.existsSync(), isTrue);
+
+      final elapsed = Stopwatch()..start();
+      token.cancel();
+      await expectLater(
+        discovery,
+        throwsA(
+          isA<AiException>().having(
+            (error) => error.code,
+            'code',
+            AiFailureCode.cancelled,
+          ),
+        ),
+      );
+      expect(elapsed.elapsed, lessThan(const Duration(seconds: 1)));
+    },
+  );
+
   testWidgets('untouched Speech Settings generate the default eSpeak sample', (
     tester,
   ) async {
