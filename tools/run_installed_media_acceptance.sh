@@ -19,6 +19,7 @@ case "$output" in "$HOME"/*) ;; *) echo 'Results must be in the disposable userâ
 mkdir -m 700 -p "$(dirname -- "$output")"
 mkdir -m 700 -- "$output"
 output="$(realpath -- "$output")"
+vault_fixture_state="$output/vault-fixture-state.json"
 
 # The strict session supplies a live portal display separately from the two
 # application displays here. Prove its backend can answer before starting cases.
@@ -63,6 +64,11 @@ restore_connection() {
 cleanup() {
   local result=$? cleanup_failed=0 index pid
   trap - EXIT
+  if [[ -e "$vault_fixture_state" || -L "$vault_fixture_state" ]]; then
+    /usr/bin/python3 "$script_dir/speech_vault_desktop_smoke.py" \
+      --restore-fixture-state "$vault_fixture_state" \
+      >"$output/vault-fixture-restored.json" || cleanup_failed=1
+  fi
   if [[ -n "$pulse_module" ]]; then
     pactl unload-module "$pulse_module" || cleanup_failed=1
     if [[ -n "$pulse_default" && "$(pactl get-default-sink)" != "$pulse_default" ]]; then
@@ -249,7 +255,8 @@ run_vault() {
   seed_settings editor elevenLabs
   /usr/bin/python3 "$script_dir/speech_vault_desktop_smoke.py" \
     --output "$output/vault-$backend" --backend "$backend" \
-    --sink "$PULSE_SINK" --profile "$profile" || failed=1
+    --sink "$PULSE_SINK" --profile "$profile" \
+    --fixture-state "$vault_fixture_state" || failed=1
   restore_connection password-manager-service "$password_manager"
 }
 

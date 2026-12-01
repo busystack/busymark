@@ -3,12 +3,14 @@
 
 import argparse
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import re
 import secrets
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
 
@@ -19,6 +21,8 @@ from speech_desktop_smoke import assert_offline
 
 CREDENTIAL = 'busymark.speech.provider-key.elevenlabs'
 OFFLINE = 'Model discovery failed: The provider is currently unavailable.'
+_FIXTURE_STATE_VERSION = 1
+_FIXTURE_UNITS = ('gnome-keyring-daemon.socket', 'gnome-keyring-daemon.service')
 
 
 def service_owner():
@@ -71,6 +75,117 @@ def pause_empty_fixture_service(paused):
             paused.append(unit)
     run('systemctl', '--user', 'stop', socket, daemon)
     until(lambda: service_owner() is None, 5, 'The disposable desktop service did not release its bus name')
+
+
+def _validated_fixture_units(units):
+    if not isinstance(units, list) or len(units) > len(_FIXTURE_UNITS):
+        raise RuntimeError('The held Secret Service fixture state is malformed')
+    if any(not isinstance(unit, str) for unit in units) or len(set(units)) != len(units):
+        raise RuntimeError('The held Secret Service fixture state is malformed')
+    if any(unit not in _FIXTURE_UNITS for unit in units):
+        raise RuntimeError('The held Secret Service fixture state is malformed')
+    return units
+
+
+def _fixture_state_parent(path):
+    parent = path.parent
+    try:
+        metadata = parent.stat()
+    except FileNotFoundError as error:
+        raise RuntimeError('The held Secret Service fixture state directory is unavailable') from error
+    if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077:
+        raise RuntimeError('The held Secret Service fixture state directory is not private')
+    return parent
+
+
+def _read_fixture_state(path):
+    _fixture_state_parent(path)
+    try:
+        metadata = path.lstat()
+    except FileNotFoundError:
+        raise
+    if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077:
+        raise RuntimeError('The held Secret Service fixture state is not a private regular file')
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+    descriptor = os.open(path, flags)
+    try:
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode) or opened.st_uid != os.geteuid() or opened.st_mode & 0o077:
+            raise RuntimeError('The held Secret Service fixture state is not a private regular file')
+        with os.fdopen(descriptor, 'rb', closefd=False) as stream:
+            payload = stream.read(4097)
+    finally:
+        os.close(descriptor)
+    if len(payload) > 4096:
+        raise RuntimeError('The held Secret Service fixture state is malformed')
+    try:
+        record = json.loads(payload)
+    except (TypeError, ValueError) as error:
+        raise RuntimeError('The held Secret Service fixture state is malformed') from error
+    if not isinstance(record, dict) or set(record) != {'version', 'pausedUnits'}:
+        raise RuntimeError('The held Secret Service fixture state is malformed')
+    if record['version'] != _FIXTURE_STATE_VERSION:
+        raise RuntimeError('The held Secret Service fixture state has an unsupported version')
+    return _validated_fixture_units(record['pausedUnits'])
+
+
+def _write_fixture_state(path, paused):
+    _fixture_state_parent(path)
+    units = _validated_fixture_units(list(paused))
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        descriptor = os.open(path, flags, 0o600)
+    except FileExistsError as error:
+        raise RuntimeError('The held Secret Service fixture state already exists') from error
+    try:
+        with os.fdopen(descriptor, 'w', encoding='utf-8', closefd=False) as stream:
+            json.dump({'version': _FIXTURE_STATE_VERSION, 'pausedUnits': units}, stream)
+            stream.write('\n')
+            stream.flush()
+    finally:
+        os.close(descriptor)
+
+
+def _restore_paused_fixture_service(paused):
+    if not paused:
+        return
+    restored = run('systemctl', '--user', 'start', *paused, check=False)
+    if restored.returncode != 0:
+        raise RuntimeError('The disposable desktop Secret Service could not be restored')
+
+
+def acquire_fixture_state(path):
+    """Keep one verified empty desktop service paused across two vault probes.
+
+    The ordinary desktop test invocation restores the service in its own
+    finally block.  The X11 and Wayland probes need to share that one paused
+    interval so their isolated Secret Services cannot inherit a newly-created
+    user collection from one another.
+    """
+    try:
+        _read_fixture_state(path)
+    except FileNotFoundError:
+        paused = []
+        pause_empty_fixture_service(paused)
+        try:
+            _write_fixture_state(path, paused)
+        except Exception:
+            _restore_paused_fixture_service(paused)
+            raise
+        return True
+    if service_owner() is not None:
+        raise RuntimeError('The held disposable Secret Service unexpectedly reacquired its bus name')
+    return False
+
+
+def restore_fixture_state(path):
+    """Restore the one service held by :func:`acquire_fixture_state`."""
+    paused = _read_fixture_state(path)
+    if service_owner() is not None:
+        raise RuntimeError('Refusing to replace a Secret Service during fixture restoration')
+    _restore_paused_fixture_service(paused)
+    path.unlink()
+    return paused
 
 
 def open_speech(app, document):
@@ -197,13 +312,36 @@ def exercise(args, root, document, keyring_directory, report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--profile', required=True, type=Path)
-    parser.add_argument('--sink', required=True)
-    parser.add_argument('--backend', required=True, choices=['x11', 'wayland'])
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--profile', type=Path)
+    parser.add_argument('--sink')
+    parser.add_argument('--backend', choices=['x11', 'wayland'])
+    parser.add_argument('--fixture-state', type=Path,
+                        help='Hold the verified empty desktop fixture for a paired probe')
+    parser.add_argument('--restore-fixture-state', type=Path,
+                        help='Restore a fixture held by --fixture-state')
     args = parser.parse_args()
-    args.output.mkdir()
+
+    if args.restore_fixture_state is not None:
+        if any(value is not None for value in (args.output, args.profile, args.sink, args.backend,
+                                               args.fixture_state)):
+            parser.error('--restore-fixture-state cannot be combined with a vault probe')
+        try:
+            restored = restore_fixture_state(args.restore_fixture_state)
+        except Exception as error:
+            print(json.dumps({'ok': False, 'error': repr(error)}), flush=True)
+            return 1
+        print(json.dumps({'ok': True, 'restoredUnits': restored}), flush=True)
+        return 0
+
+    for option in ('output', 'profile', 'sink', 'backend'):
+        if getattr(args, option) is None:
+            parser.error(f'--{option.replace("_", "-")} is required for a vault probe')
+    args.output.mkdir(mode=0o700)
     root = args.output.resolve()
+    fixture_state = args.fixture_state.absolute() if args.fixture_state is not None else None
+    if fixture_state is not None and fixture_state.parent.resolve() != root:
+        parser.error('--fixture-state must be directly inside the vault acceptance output directory')
     document = root / 'probe.md'
     document.write_text('# Isolated credential qualification\n', encoding='utf-8')
     report = {'backend': args.backend}
@@ -220,17 +358,26 @@ def main():
         keyring_directory = args.profile.parent / 'keyrings'
         if keyring_directory.exists() or keyring_directory.is_symlink():
             raise RuntimeError('Refusing to overwrite an existing application keyring')
-        pause_empty_fixture_service(paused)
+        if fixture_state is None:
+            pause_empty_fixture_service(paused)
+        else:
+            report['fixtureStateCreated'] = acquire_fixture_state(fixture_state)
+            report['testSessionServiceHeld'] = True
         exercise(args, root, document, keyring_directory, report)
     except Exception as error:
         report['error'] = repr(error)
     finally:
         if paused:
-            restored = run('systemctl', '--user', 'start', *paused, check=False)
-            report['testSessionServiceRestored'] = restored.returncode == 0
+            try:
+                _restore_paused_fixture_service(paused)
+                report['testSessionServiceRestored'] = True
+            except Exception as error:
+                report['serviceRestoreError'] = repr(error)
+                report['testSessionServiceRestored'] = False
     launches = report.get('launches', [])
     report['ok'] = (not report.get('error') and not report.get('keyringForcedCleanup') and len(launches) == 2
-                    and report.get('testSessionServiceRestored', True)
+                    and (report.get('testSessionServiceHeld') is True
+                         or report.get('testSessionServiceRestored', True))
                     and all(launch['ok'] for launch in launches)
                     and all(report.get(check) is True for check in ('replaced', 'readAfterRestart', 'deleted', 'noPlaintext',
                                                                    'ownedKeyringExited', 'privateVaultFilesRemoved')))

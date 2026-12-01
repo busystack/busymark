@@ -46,6 +46,13 @@ class WindowManagerNativeWindowController implements NativeWindowController {
 
   @override
   Future<void> close() {
+    // The Linux platform handler releases the GtkApplication/window ownership
+    // before ending its main loop. Going back through window_manager here
+    // dispatches a second GTK close event after the close guard has already
+    // authorized shutdown.
+    if (defaultTargetPlatform == TargetPlatform.linux) {
+      return SystemNavigator.pop();
+    }
     return _ignoreMissingPlugin(windowManager.close);
   }
 

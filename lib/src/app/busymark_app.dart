@@ -48,6 +48,7 @@ import 'busymark_search_field.dart';
 import 'busymark_glyphs.dart';
 import 'busymark_toast.dart';
 import 'system_accent.dart';
+import 'native_close_frame_drain.dart';
 import 'window_control_service.dart';
 import 'git_dismissal.dart';
 import 'document_view_availability.dart';
@@ -781,6 +782,7 @@ class _BusyMarkWindowLifecycleState
   late final AppLifecycleListener _notesLifecycle;
   late final GoRouter _notesRouter;
   late final VoidCallback _unregisterMessageGuard;
+  late final NativeCloseFrameDrain _closeFrameDrain;
   bool _closing = false;
 
   @override
@@ -792,6 +794,9 @@ class _BusyMarkWindowLifecycleState
         .register(_mayDismissMessageDrafts);
     _notesRouter = ref.read(appRouterProvider);
     _notesRouter.routeInformationProvider.addListener(_notesRouteChanged);
+    _closeFrameDrain = NativeCloseFrameDrain(
+      source: FlutterNativeCloseFrameSource(),
+    )..start();
     _notesLifecycle = AppLifecycleListener(
       onStateChange: (state) {
         final controller = ref.read(workspaceControllerProvider.notifier);
@@ -817,6 +822,7 @@ class _BusyMarkWindowLifecycleState
   void dispose() {
     _notesRouter.routeInformationProvider.removeListener(_notesRouteChanged);
     _notesLifecycle.dispose();
+    _closeFrameDrain.dispose();
     _windowControlService.unregisterCloseHandler();
     _unregisterMessageGuard();
     super.dispose();
@@ -824,9 +830,12 @@ class _BusyMarkWindowLifecycleState
 
   @override
   Widget build(BuildContext context) {
-    return AbsorbPointer(
-      absorbing: _closing,
-      child: ExcludeFocus(excluding: _closing, child: widget.child),
+    return TickerMode(
+      enabled: !_closing,
+      child: AbsorbPointer(
+        absorbing: _closing,
+        child: ExcludeFocus(excluding: _closing, child: widget.child),
+      ),
     );
   }
 
@@ -917,8 +926,15 @@ class _BusyMarkWindowLifecycleState
           !controller.isWindowCloseAuthorizationCurrent(reviewedDocuments)) {
         return false;
       }
-      setState(() => _closing = true);
-      await WidgetsBinding.instance.endOfFrame;
+      // The pinned Linux engine can race process teardown with an Impeller
+      // raster task. Only mute when tickers actually have work pending: a
+      // rebuild of an already quiet tree would manufacture the very raster
+      // task that the close needs to avoid. The bounded drain then confirms
+      // every produced frame before native teardown. A timeout can never turn
+      // a native close request into an unclosable window.
+      final mutedTickers = _closeFrameDrain.shouldMuteTickers;
+      if (mutedTickers) setState(() => _closing = true);
+      await _closeFrameDrain.drainAfterMuting(tickersWereMuted: mutedTickers);
       return mounted &&
           context.mounted &&
           messagesAreCurrent() &&

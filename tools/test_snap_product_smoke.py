@@ -4,12 +4,13 @@ import shutil
 import socket
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent))
 from snap_product_smoke import file_identity, verify_installation
-from speech_vault_desktop_smoke import vault_workspace
+from speech_vault_desktop_smoke import acquire_fixture_state, restore_fixture_state, vault_workspace
 
 
 class SnapInstallationIdentityTest(unittest.TestCase):
@@ -79,3 +80,52 @@ class SpeechVaultWorkspaceTest(unittest.TestCase):
                     with vault_workspace():
                         self.fail('An overlong control socket workspace was accepted')
             self.assertEqual(list(runtime.iterdir()), [])
+
+
+class SpeechVaultFixtureStateTest(unittest.TestCase):
+    def test_one_empty_service_is_held_across_the_x11_and_wayland_probes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary) / 'vault-fixture-state.json'
+
+            def pause(paused):
+                paused.extend(['gnome-keyring-daemon.socket', 'gnome-keyring-daemon.service'])
+
+            with patch('speech_vault_desktop_smoke.pause_empty_fixture_service', side_effect=pause) as held, \
+                    patch('speech_vault_desktop_smoke.service_owner', return_value=None):
+                self.assertTrue(acquire_fixture_state(state))
+                self.assertFalse(acquire_fixture_state(state))
+
+            self.assertEqual(held.call_count, 1)
+            self.assertEqual(state.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(state.read_text(),
+                             '{"version": 1, "pausedUnits": ["gnome-keyring-daemon.socket", '
+                             '"gnome-keyring-daemon.service"]}\n')
+
+            with patch('speech_vault_desktop_smoke.service_owner', return_value=None), \
+                    patch('speech_vault_desktop_smoke.run', return_value=SimpleNamespace(returncode=0)) as run:
+                self.assertEqual(restore_fixture_state(state),
+                                 ['gnome-keyring-daemon.socket', 'gnome-keyring-daemon.service'])
+
+            run.assert_called_once_with('systemctl', '--user', 'start',
+                                        'gnome-keyring-daemon.socket', 'gnome-keyring-daemon.service',
+                                        check=False)
+            self.assertFalse(state.exists())
+
+    def test_resurrected_service_and_symlinked_state_are_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            state = root / 'vault-fixture-state.json'
+            with patch('speech_vault_desktop_smoke.pause_empty_fixture_service'), \
+                    patch('speech_vault_desktop_smoke.service_owner', return_value=None):
+                acquire_fixture_state(state)
+            with patch('speech_vault_desktop_smoke.service_owner', return_value=4321):
+                with self.assertRaisesRegex(RuntimeError, 'unexpectedly reacquired'):
+                    acquire_fixture_state(state)
+            self.assertTrue(state.exists())
+
+            state.unlink()
+            target = root / 'state-target.json'
+            target.write_text('{"version": 1, "pausedUnits": []}\n')
+            state.symlink_to(target)
+            with self.assertRaisesRegex(RuntimeError, 'private regular file'):
+                acquire_fixture_state(state)

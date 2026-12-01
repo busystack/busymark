@@ -1,10 +1,33 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:busymark/src/app/window_control_service.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:window_manager/window_manager.dart';
 
 void main() {
+  test('Linux final close uses the platform exit handler once', () async {
+    if (!Platform.isLinux) return;
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final methods = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      methods.add(call.method);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await const WindowManagerNativeWindowController().close();
+
+    expect(methods, ['SystemNavigator.pop']);
+  });
+
   test(
     'button and native close requests share one pending confirmation',
     () async {
