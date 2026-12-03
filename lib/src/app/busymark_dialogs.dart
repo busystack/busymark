@@ -178,6 +178,7 @@ Future<T?> showBusyMarkModalDialog<T>(
   required WidgetBuilder builder,
   Color? barrierColor,
   bool barrierDismissible = true,
+  ValueChanged<Future<void>>? captureDismissal,
 }) async {
   final previousFocus = FocusManager.instance.primaryFocus;
   if (!context.mounted) return null;
@@ -187,6 +188,7 @@ Future<T?> showBusyMarkModalDialog<T>(
     barrierColor: barrierColor,
     barrierDismissible: barrierDismissible,
   );
+  captureDismissal?.call(surface.route.completed);
   try {
     return await surface.result;
   } finally {

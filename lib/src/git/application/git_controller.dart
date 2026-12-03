@@ -248,6 +248,8 @@ class GitController extends Notifier<GitState> {
   @override
   GitState build() {
     _gateway = ref.read(gitRepositoryGatewayProvider);
+    if (_gateway is UnavailableGitRepositoryGateway) return const GitState();
+
     ref.listen(appSettingsControllerProvider, (previous, next) {
       if (!_gateway.requiresWorkspaceTrust || _isUpdatingWorkspaceTrust) {
         return;
@@ -291,7 +293,11 @@ class GitController extends Notifier<GitState> {
       }
     });
     ref.onDispose(() {
+      _refreshEpoch++;
+      _attachmentEpoch++;
+      _workspaceEpoch++;
       _debounce?.cancel();
+      _debounce = null;
       _stopRepositoryWatch();
       unawaited(files.cancel());
     });
@@ -337,6 +343,7 @@ class GitController extends Notifier<GitState> {
   }
 
   Future<void> refresh() async {
+    if (!ref.mounted) return;
     final source = _sharedStatusSource;
     if (source != null &&
         source.workspaceId == state.attachedWorkspace?.id &&
@@ -436,6 +443,7 @@ class GitController extends Notifier<GitState> {
         return;
       }
       _applyStatus(status, workspace);
+      if (!_isCurrentRefresh(workspaceId, refreshEpoch)) return;
       // The shared watcher covers linked-worktree metadata outside the opened
       // directory too. The session takes ownership when a Git view opens.
       _repositoryWatch ??= _gateway
@@ -587,12 +595,17 @@ class GitController extends Notifier<GitState> {
       sha256.convert(utf8.encode(patch)).toString();
 
   void _scheduleRefresh({bool immediate = false}) {
+    if (!ref.mounted) return;
     _debounce?.cancel();
+    _debounce = null;
     if (immediate) {
       unawaited(refresh());
       return;
     }
-    _debounce = Timer(_refreshDebounce, () => unawaited(refresh()));
+    _debounce = Timer(_refreshDebounce, () {
+      _debounce = null;
+      unawaited(refresh());
+    });
   }
 
   void _setWorkspaceTrustRequiredState() {

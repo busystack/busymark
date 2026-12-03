@@ -881,7 +881,11 @@ class _BusyMarkWindowLifecycleState
     final controller = ref.read(workspaceControllerProvider.notifier);
     await controller.waitForWorkspaceOpening();
     if (!mounted || !context.mounted) return;
-    if (!await confirmNotesSettingsDeparture(context) ||
+    final dialogDismissals = <Future<void>>[];
+    if (!await confirmNotesSettingsDeparture(
+          context,
+          captureDismissal: dialogDismissals.add,
+        ) ||
         !mounted ||
         !context.mounted) {
       return;
@@ -917,6 +921,9 @@ class _BusyMarkWindowLifecycleState
     }
 
     Future<bool> beginClose() async {
+      // Navigator.pop delivers consent before the route's exit animation.
+      // Wait for the close dialogs to leave before muting their tickers.
+      await Future.wait(dialogDismissals);
       // Metadata can await I/O after consent. Veto newly unsaved message
       // revisions as well as changes to the reviewed document openings.
       await drafts.flush();
@@ -945,7 +952,8 @@ class _BusyMarkWindowLifecycleState
       await _windowControlService.handleCloseRequest(
         hasUnsavedChanges: workspace.hasUnsavedChanges,
         confirmCloseWithUnsavedChanges: settings.confirmCloseWithUnsavedChanges,
-        showCloseDialog: () => _showWindowCloseDialog(context),
+        showCloseDialog: () =>
+            _showWindowCloseDialog(context, dialogDismissals.add),
         saveChanges: () async {
           if (!mounted ||
               !controller.isWindowCloseAuthorizationCurrent(
@@ -1032,11 +1040,15 @@ class _BusyMarkWindowLifecycleState
         : null;
   }
 
-  Future<WindowCloseAction?> _showWindowCloseDialog(BuildContext context) {
+  Future<WindowCloseAction?> _showWindowCloseDialog(
+    BuildContext context,
+    ValueChanged<Future<void>> captureDismissal,
+  ) {
     final l10n = AppLocalizations.of(context);
     final dirtyBuffers = ref.read(workspaceControllerProvider).dirtyBuffers;
     return showBusyMarkModalDialog<WindowCloseAction>(
       context,
+      captureDismissal: captureDismissal,
       builder: (context) => BusyMarkDialogShell(
         title: l10n.closeUnsavedChangesTitle,
         maxWidth: BusyMarkSizes.dialog,

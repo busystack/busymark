@@ -18409,7 +18409,12 @@ After break.
             '# Pending title\n',
           );
           await tester.tap(find.text(l10n.closeUnsavedChangesSave));
-          await tester.pumpAndSettle();
+          await pumpUntil(
+            tester,
+            () => native.closeCount != 0,
+            operation: 'close after saving the pending property edit',
+            frameStep: const Duration(milliseconds: 100),
+          );
           expect(native.closeCount, 1);
         } else {
           sessions.arm = true;
@@ -18475,8 +18480,12 @@ After break.
     await tester.pump();
 
     nativeWindow.listeners.single.onWindowClose();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await pumpUntil(
+      tester,
+      () => nativeWindow.closeCount != 0,
+      operation: 'close after flushing autosave',
+      frameStep: const Duration(milliseconds: 100),
+    );
 
     expect(service.saveCount, 1);
     expect(service.savedPath, 'test/fixtures/markdown/basic.md');
