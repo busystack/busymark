@@ -903,6 +903,7 @@ class _BusyMarkWindowLifecycleState
     }
     var reviewedDocuments = controller.captureWindowCloseAuthorization();
     var settling = false;
+    var workspaceFrozen = false;
 
     bool messagesAreCurrent() {
       for (final session in drafts.liveSessions()) {
@@ -942,10 +943,12 @@ class _BusyMarkWindowLifecycleState
       final mutedTickers = _closeFrameDrain.shouldMuteTickers;
       if (mutedTickers) setState(() => _closing = true);
       await _closeFrameDrain.drainAfterMuting(tickersWereMuted: mutedTickers);
-      return mounted &&
+      workspaceFrozen =
+          mounted &&
           context.mounted &&
           messagesAreCurrent() &&
           controller.freezeWindowClose(reviewedDocuments);
+      return workspaceFrozen;
     }
 
     try {
@@ -971,7 +974,7 @@ class _BusyMarkWindowLifecycleState
         },
         beforeClose: () async {
           settling = true;
-          await controller.markCleanShutdown();
+          await controller.markCleanShutdown(beginClose: beginClose);
         },
         discardChanges: () {
           settling = true;
@@ -981,12 +984,15 @@ class _BusyMarkWindowLifecycleState
           );
         },
         finalCloseGuard: () async {
-          if (!_closing && !await beginClose()) return false;
+          if (!workspaceFrozen) return false;
           await Future.wait([
             settleDocumentAudioForWindowClose(),
             settleSpeechDialogsForWindowClose(),
           ]);
-          return true;
+          return mounted &&
+              context.mounted &&
+              messagesAreCurrent() &&
+              controller.isWindowCloseAuthorizationCurrent(reviewedDocuments);
         },
       );
     } finally {

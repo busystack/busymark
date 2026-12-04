@@ -517,9 +517,8 @@ def run_case(command, folder, profile, scenario, timeout, plain=False, video=Non
             raise RuntimeError('Initialization finished before native shutdown; pending-initialization boundary was not exercised')
         if plain:
             record['normalShutdownRequested'] = close_sent
-            clean, checkpoint = recovery_state(recovery)
-            record['durableCleanShutdown'] = clean is True and checkpoint != initial_recovery
-        if not plain:
+            reported_recovery = recovery
+        else:
             status = json.loads(report.read_text()) if report.exists() else {}
             record["application"] = status
             if status.get("phase") != "close-requested":
@@ -540,8 +539,10 @@ def run_case(command, folder, profile, scenario, timeout, plain=False, video=Non
                 fixture_checks(status, record, scenario, document, expected_document_sha256)
                 if reported_recovery.resolve() != recovery.resolve():
                     raise RuntimeError('Recovery checkpoint is outside the isolated profile')
-            clean, checkpoint = recovery_state(reported_recovery)
-            record['durableCleanShutdown'] = clean is True and checkpoint != initial_recovery
+        clean, checkpoint = recovery_state(reported_recovery)
+        record['recoveryCleanShutdown'] = clean
+        record['recoveryCheckpointChanged'] = checkpoint is not None and checkpoint != initial_recovery
+        record['durableCleanShutdown'] = clean is True and record['recoveryCheckpointChanged']
         if record['durableCleanShutdown'] is not True:
             raise RuntimeError('Durable clean-shutdown checkpoint missing')
         record['functionalChecksPassed'] = True

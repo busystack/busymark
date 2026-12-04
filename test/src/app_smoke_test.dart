@@ -11523,7 +11523,7 @@ code
           );
         });
         Future<void>? finalWriting;
-        workspaceController.onCleanShutdown = () {
+        workspaceController.onBeforeCloseFreeze = () {
           finalWriteDirectory = Completer<Directory>();
           if (hiddenState == 'collapsed') {
             session.setDraft('late unsaved D during document metadata');
@@ -11579,7 +11579,7 @@ code
           );
           expect(session.draft, 'late unsaved D during document metadata');
           expect(session.hasUnpersistedMessageDrafts, isTrue);
-          workspaceController.onCleanShutdown = null;
+          workspaceController.onBeforeCloseFreeze = null;
           final renewed = window.requestClose();
           await pumpUntil(
             tester,
@@ -18338,7 +18338,7 @@ After break.
     testWidgets('native window close protects $scenario', (tester) async {
       final native = _FakeNativeWindowController();
       final sessions = _WindowDiscardSessionGate();
-      final recovery = MemoryDocumentRecoveryStore();
+      final recovery = _WindowCloseRecoveryStore();
       final history = MemoryLocalHistoryStore();
       final container = ProviderContainer(
         overrides: [
@@ -18408,6 +18408,7 @@ After break.
             container.read(workspaceControllerProvider).activeText,
             '# Pending title\n',
           );
+          recovery.afterCheckpoint = controller.flushPersistence;
           await tester.tap(find.text(l10n.closeUnsavedChangesSave));
           await pumpUntil(
             tester,
@@ -18416,6 +18417,7 @@ After break.
             frameStep: const Duration(milliseconds: 100),
           );
           expect(native.closeCount, 1);
+          expect(recovery.value.cleanShutdown, isTrue);
         } else {
           sessions.arm = true;
           await tester.tap(find.text(l10n.closeUnsavedChangesDiscard));
@@ -26608,13 +26610,28 @@ class _GatedRecoveryAdoptionStore extends MemoryDocumentRecoveryStore {
   }
 }
 
-class _DraftDuringShutdownController extends WorkspaceController {
-  VoidCallback? onCleanShutdown;
+class _WindowCloseRecoveryStore extends MemoryDocumentRecoveryStore {
+  Future<void> Function()? afterCheckpoint;
+
   @override
   Future<void> markCleanShutdown() async {
     await super.markCleanShutdown();
-    onCleanShutdown?.call();
+    await afterCheckpoint?.call();
   }
+}
+
+class _DraftDuringShutdownController extends WorkspaceController {
+  VoidCallback? onBeforeCloseFreeze;
+  @override
+  Future<void> markCleanShutdown({Future<bool> Function()? beginClose}) =>
+      super.markCleanShutdown(
+        beginClose: beginClose == null
+            ? null
+            : () {
+                onBeforeCloseFreeze?.call();
+                return beginClose();
+              },
+      );
 }
 
 class _ComparisonTabReadFixture extends _SearchableGitReadFixture {

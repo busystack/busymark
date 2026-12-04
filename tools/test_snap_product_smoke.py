@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).parent))
 from snap_product_smoke import file_identity, verify_installation
 from speech_vault_desktop_smoke import acquire_fixture_state, restore_fixture_state, vault_workspace
+from speech_vault_desktop_smoke import main as vault_main
 
 
 class SnapInstallationIdentityTest(unittest.TestCase):
@@ -83,6 +84,36 @@ class SpeechVaultWorkspaceTest(unittest.TestCase):
 
 
 class SpeechVaultFixtureStateTest(unittest.TestCase):
+    def test_cli_accepts_shared_state_for_the_two_backend_output_directories(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture_home = Path(temporary)
+            profile = fixture_home / 'snap/busymark/current/.local/share/io.busystack.busymark'
+            profile.mkdir(parents=True)
+            output = fixture_home / 'native-media-acceptance'
+            output.mkdir(mode=0o700)
+            state = output / 'vault-fixture-state.json'
+            with (patch.object(Path, 'home', return_value=fixture_home),
+                  patch('speech_vault_desktop_smoke.validate_desktop'),
+                  patch('speech_vault_desktop_smoke.assert_offline'),
+                  patch('speech_vault_desktop_smoke.verify_vault_link'),
+                  patch('speech_vault_desktop_smoke.service_owner', return_value=None),
+                  patch('speech_vault_desktop_smoke.pause_empty_fixture_service') as pause,
+                  patch('speech_vault_desktop_smoke.exercise') as exercise,
+                  patch('speech_vault_desktop_smoke.write_report', return_value=0)):
+                for backend in ('x11', 'wayland'):
+                    backend_output = output / f'vault-{backend}'
+                    argv = ['vault', '--output', str(backend_output), '--backend', backend,
+                            '--sink', 'fixture', '--profile', str(profile), '--fixture-state', str(state)]
+                    with patch.object(sys, 'argv', argv):
+                        self.assertEqual(vault_main(), 0)
+                    report = exercise.call_args.args[-1]
+                    self.assertTrue(report['testSessionServiceHeld'])
+                    self.assertEqual(report['fixtureStateCreated'], backend == 'x11')
+                self.assertEqual(restore_fixture_state(state), [])
+            pause.assert_called_once()
+            self.assertEqual(exercise.call_count, 2)
+            self.assertFalse(state.exists())
+
     def test_one_empty_service_is_held_across_the_x11_and_wayland_probes(self):
         with tempfile.TemporaryDirectory() as temporary:
             state = Path(temporary) / 'vault-fixture-state.json'

@@ -340,8 +340,8 @@ def main():
     args.output.mkdir(mode=0o700)
     root = args.output.resolve()
     fixture_state = args.fixture_state.absolute() if args.fixture_state is not None else None
-    if fixture_state is not None and fixture_state.parent.resolve() != root:
-        parser.error('--fixture-state must be directly inside the vault acceptance output directory')
+    if fixture_state is not None and fixture_state.parent.resolve() not in (root, root.parent):
+        parser.error('--fixture-state must be in the vault output directory or its shared parent')
     document = root / 'probe.md'
     document.write_text('# Isolated credential qualification\n', encoding='utf-8')
     report = {'backend': args.backend}

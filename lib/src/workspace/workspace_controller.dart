@@ -3024,11 +3024,17 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     );
   }
 
-  Future<void> markCleanShutdown() async {
+  Future<void> markCleanShutdown({Future<bool> Function()? beginClose}) async {
     await _settleWritesForShutdown();
     if (!ref.mounted) return;
     final historySettled = await _localHistory.flushAll(state.documentBuffers);
     await flushPersistence();
+    if (beginClose != null) {
+      if (!await beginClose() || !_windowCloseFrozen) return;
+      // A write admitted during the dialog transition or frame drain can
+      // still publish recovery. Drain it before writing the clean checkpoint.
+      await _persistenceWrites;
+    }
     if (!ref.mounted ||
         !historySettled ||
         state.documentBuffers.any(
