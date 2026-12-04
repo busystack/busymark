@@ -19,7 +19,6 @@ case "$output" in "$HOME"/*) ;; *) echo 'Results must be in the disposable userâ
 mkdir -m 700 -p "$(dirname -- "$output")"
 mkdir -m 700 -- "$output"
 output="$(realpath -- "$output")"
-vault_fixture_state="$output/vault-fixture-state.json"
 
 # The strict session supplies a live portal display separately from the two
 # application displays here. Prove its backend can answer before starting cases.
@@ -64,11 +63,6 @@ restore_connection() {
 cleanup() {
   local result=$? cleanup_failed=0 index pid
   trap - EXIT
-  if [[ -e "$vault_fixture_state" || -L "$vault_fixture_state" ]]; then
-    /usr/bin/python3 "$script_dir/speech_vault_desktop_smoke.py" \
-      --restore-fixture-state "$vault_fixture_state" \
-      >"$output/vault-fixture-restored.json" || cleanup_failed=1
-  fi
   if [[ -n "$pulse_module" ]]; then
     pactl unload-module "$pulse_module" || cleanup_failed=1
     if [[ -n "$pulse_default" && "$(pactl get-default-sink)" != "$pulse_default" ]]; then
@@ -249,14 +243,11 @@ wait_for_idle_profile() {
   return 1
 }
 run_vault() {
-  local backend="$1"
-  if ! wait_for_idle_profile "vault-$backend"; then return 0; fi
+  if ! wait_for_idle_profile vault; then return 0; fi
   if [[ "$password_manager" == '-' ]]; then sudo -n snap connect busymark:password-manager-service; fi
   seed_settings editor elevenLabs
   /usr/bin/python3 "$script_dir/speech_vault_desktop_smoke.py" \
-    --output "$output/vault-$backend" --backend "$backend" \
-    --sink "$PULSE_SINK" --profile "$profile" \
-    --fixture-state "$vault_fixture_state" || failed=1
+    --output "$output" --backend both --sink "$PULSE_SINK" --profile "$profile" || failed=1
   restore_connection password-manager-service "$password_manager"
 }
 
@@ -287,11 +278,6 @@ run_speech() {
   /usr/bin/python3 "$script_dir/speech_desktop_smoke.py" --output "$output/speech-$backend-cancel" \
     --sink "$PULSE_SINK" --backend "$backend" --engine piper --cancel-synthesis || failed=1
 }
-run_vault x11
-run_audio x11 editor
-run_audio x11 preview
-run_speech x11
-
 export WAYLAND_DISPLAY="wayland-$BASHPID"
 socket="$runtime/$WAYLAND_DISPLAY"
 if [[ -e "$socket" || -L "$socket" || -e "$socket.lock" || -L "$socket.lock" ]]; then
@@ -331,10 +317,17 @@ if ! [[ "$BUSYMARK_INPUT_WINDOW" =~ ^[0-9]+$ ]] \
   exit 1
 fi
 export BUSYMARK_INPUT_WINDOW
+printf '%s\n' "$WAYLAND_DISPLAY" >"$output/wayland-session-ready.txt"
+run_vault
+media_wayland_display="$WAYLAND_DISPLAY"
+unset WAYLAND_DISPLAY
+run_audio x11 editor
+run_audio x11 preview
+run_speech x11
+
+export WAYLAND_DISPLAY="$media_wayland_display"
 export GDK_BACKEND=wayland
 unset DISPLAY XAUTHORITY
-printf '%s\n' "$WAYLAND_DISPLAY" >"$output/wayland-session-ready.txt"
-run_vault wayland
 run_audio wayland editor
 run_audio wayland preview
 run_speech wayland

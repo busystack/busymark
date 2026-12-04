@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import shutil
@@ -10,7 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent))
 from snap_product_smoke import file_identity, verify_installation
-from speech_vault_desktop_smoke import acquire_fixture_state, restore_fixture_state, vault_workspace
+from speech_vault_desktop_smoke import pause_empty_fixture_service, vault_workspace
 from speech_vault_desktop_smoke import main as vault_main
 
 
@@ -83,126 +85,79 @@ class SpeechVaultWorkspaceTest(unittest.TestCase):
             self.assertEqual(list(runtime.iterdir()), [])
 
 
-class SpeechVaultFixtureStateTest(unittest.TestCase):
-    def test_cli_accepts_shared_state_for_the_two_backend_output_directories(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            fixture_home = Path(temporary)
-            profile = fixture_home / 'snap/busymark/current/.local/share/io.busystack.busymark'
-            profile.mkdir(parents=True)
-            output = fixture_home / 'native-media-acceptance'
-            output.mkdir(mode=0o700)
-            state = output / 'vault-fixture-state.json'
-            with (patch.object(Path, 'home', return_value=fixture_home),
-                  patch('speech_vault_desktop_smoke.validate_desktop'),
-                  patch('speech_vault_desktop_smoke.assert_offline'),
-                  patch('speech_vault_desktop_smoke.verify_vault_link'),
-                  patch('speech_vault_desktop_smoke.service_owner', return_value=None),
-                  patch('speech_vault_desktop_smoke.pause_empty_fixture_service') as pause,
-                  patch('speech_vault_desktop_smoke.exercise') as exercise,
-                  patch('speech_vault_desktop_smoke.write_report', return_value=0)):
+class SpeechVaultFixtureTest(unittest.TestCase):
+    def test_both_probes_share_one_service_and_keep_independent_results(self):
+        for x11_failed in (False, True):
+            with self.subTest(x11_failed=x11_failed), tempfile.TemporaryDirectory() as temporary:
+                home = Path(temporary)
+                profile = home / 'snap/busymark/current/.local/share/io.busystack.busymark'
+                profile.mkdir(parents=True)
+                output = home / 'native-media-acceptance'
+                output.mkdir(mode=0o700)
+                events = []
+                private_service = SimpleNamespace(pid=1234)
+
+                @contextmanager
+                def owned_vault(root, cleanup):
+                    self.assertEqual(root, output)
+                    events.append('start')
+                    try:
+                        yield private_service, {}
+                    finally:
+                        events.append('restore')
+                        cleanup.update(ownedKeyringExited=True, testSessionServiceRestored=True)
+
+                def probe(args, root, keyring_directory, report, service, environment):
+                    events.append(args.backend)
+                    self.assertIs(service, private_service)
+                    self.assertEqual(os.environ['GDK_BACKEND'], args.backend)
+                    if args.backend == 'x11':
+                        self.assertNotIn('WAYLAND_DISPLAY', os.environ)
+                        self.assertEqual(os.environ['DISPLAY'], ':43')
+                        if x11_failed:
+                            raise RuntimeError('failed to write credential')
+                    else:
+                        self.assertNotIn('DISPLAY', os.environ)
+                        self.assertNotIn('XAUTHORITY', os.environ)
+                        self.assertEqual(os.environ['WAYLAND_DISPLAY'], 'wayland-1')
+                    report.update(launches=[{'ok': True}, {'ok': True}], replaced=True,
+                                  readAfterRestart=True, deleted=True, noPlaintext=True,
+                                  privateVaultFilesRemoved=True)
+
+                argv = ['vault', '--output', str(output), '--backend', 'both',
+                        '--sink', 'fixture', '--profile', str(profile)]
+                with (patch.object(Path, 'home', return_value=home),
+                      patch('speech_vault_desktop_smoke.assert_offline'),
+                      patch('speech_vault_desktop_smoke.verify_vault_link'),
+                      patch('speech_vault_desktop_smoke.owned_vault', side_effect=owned_vault),
+                      patch('speech_vault_desktop_smoke.run_probe', side_effect=probe),
+                      patch('builtins.print'),
+                      patch.object(sys, 'argv', argv),
+                      patch.dict(os.environ, DISPLAY=':43', WAYLAND_DISPLAY='wayland-1',
+                                 XAUTHORITY='/fixture', GDK_BACKEND='x11')):
+                    self.assertEqual(vault_main(), int(x11_failed))
+                    self.assertEqual(os.environ['DISPLAY'], ':43')
+                    self.assertEqual(os.environ['WAYLAND_DISPLAY'], 'wayland-1')
+
+                self.assertEqual(events, ['start', 'x11', 'wayland', 'restore'])
                 for backend in ('x11', 'wayland'):
-                    backend_output = output / f'vault-{backend}'
-                    argv = ['vault', '--output', str(backend_output), '--backend', backend,
-                            '--sink', 'fixture', '--profile', str(profile), '--fixture-state', str(state)]
-                    with patch.object(sys, 'argv', argv):
-                        self.assertEqual(vault_main(), 0)
-                    report = exercise.call_args.args[-1]
-                    self.assertTrue(report['testSessionServiceHeld'])
-                    self.assertEqual(report['fixtureStateCreated'], backend == 'x11')
-                self.assertEqual(restore_fixture_state(state), [])
-            pause.assert_called_once()
-            self.assertEqual(exercise.call_count, 2)
-            self.assertFalse(state.exists())
+                    report = json.loads((output / f'vault-{backend}' / 'report.json').read_bytes())
+                    self.assertEqual(report['ok'], backend == 'wayland' or not x11_failed)
+                    self.assertTrue(report['testSessionServiceRestored'])
 
-    def test_one_empty_service_is_held_across_the_x11_and_wayland_probes(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            state = Path(temporary) / 'vault-fixture-state.json'
-
-            def pause(paused):
-                paused.extend(['gnome-keyring-daemon.socket', 'gnome-keyring-daemon.service'])
-
-            with patch('speech_vault_desktop_smoke.pause_empty_fixture_service', side_effect=pause) as held, \
-                    patch('speech_vault_desktop_smoke.service_owner', return_value=None):
-                self.assertTrue(acquire_fixture_state(state))
-                self.assertFalse(acquire_fixture_state(state))
-
-            self.assertEqual(held.call_count, 1)
-            self.assertEqual(state.stat().st_mode & 0o777, 0o600)
-            self.assertEqual(state.read_text(),
-                             '{"version": 1, "pausedUnits": ["gnome-keyring-daemon.socket", '
-                             '"gnome-keyring-daemon.service"]}\n')
-
-            with patch('speech_vault_desktop_smoke.service_owner', return_value=None), \
-                    patch('speech_vault_desktop_smoke.run', return_value=SimpleNamespace(returncode=0)) as run:
-                self.assertEqual(restore_fixture_state(state),
-                                 ['gnome-keyring-daemon.socket', 'gnome-keyring-daemon.service'])
-
-            run.assert_called_once_with('systemctl', '--user', 'start',
-                                        'gnome-keyring-daemon.socket', 'gnome-keyring-daemon.service',
-                                        check=False)
-            self.assertFalse(state.exists())
-
-    def test_reactivated_empty_service_is_paused_and_only_original_units_are_restored(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            state = root / 'vault-fixture-state.json'
-            socket_unit = 'gnome-keyring-daemon.socket'
-            daemon_unit = 'gnome-keyring-daemon.service'
-            owner = None
-            active = {socket_unit}
-
-            def systemctl(*args, **kwargs):
-                nonlocal owner
-                action, *options = args[2:]
-                if action == 'show':
-                    return SimpleNamespace(stdout=str(owner).encode())
-                if action == 'is-active':
-                    return SimpleNamespace(returncode=int(options[-1] not in active))
-                if action == 'stop':
-                    active.difference_update(options)
-                    owner = None
-                elif action == 'start':
-                    active.update(options)
-                else:
-                    self.fail(f'Unexpected systemctl invocation: {args}')
-                return SimpleNamespace(returncode=0)
-
-            with (patch.object(Path, 'home', return_value=root),
-                  patch('speech_vault_desktop_smoke.service_owner', side_effect=lambda: owner),
-                  patch('speech_vault_desktop_smoke.run', side_effect=systemctl)):
-                self.assertTrue(acquire_fixture_state(state))
-                owner = 1234
-                active.update([socket_unit, daemon_unit])
-                self.assertFalse(acquire_fixture_state(state))
-                self.assertIsNone(owner)
-                self.assertEqual(active, set())
-
-                owner = 2345
-                active.add(daemon_unit)
-                self.assertEqual(restore_fixture_state(state), [socket_unit])
-                self.assertIsNone(owner)
-                self.assertEqual(active, {socket_unit})
-            self.assertFalse(state.exists())
-
-    def test_foreign_service_and_symlinked_state_are_rejected(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            state = root / 'vault-fixture-state.json'
-            with patch('speech_vault_desktop_smoke.pause_empty_fixture_service'), \
-                    patch('speech_vault_desktop_smoke.service_owner', return_value=None):
-                acquire_fixture_state(state)
-            with (patch('speech_vault_desktop_smoke.service_owner', return_value=4321),
-                  patch('speech_vault_desktop_smoke.run', return_value=SimpleNamespace(stdout=b'1234')) as run):
-                with self.assertRaisesRegex(RuntimeError, 'not an empty disposable GNOME fixture'):
-                    acquire_fixture_state(state)
-                with self.assertRaisesRegex(RuntimeError, 'not an empty disposable GNOME fixture'):
-                    restore_fixture_state(state)
-                self.assertTrue(all(call.args[2] == 'show' for call in run.call_args_list))
-            self.assertTrue(state.exists())
-
-            state.unlink()
-            target = root / 'state-target.json'
-            target.write_text('{"version": 1, "pausedUnits": []}\n')
-            state.symlink_to(target)
-            with self.assertRaisesRegex(RuntimeError, 'private regular file'):
-                acquire_fixture_state(state)
+    def test_refuses_to_stop_a_foreign_service_or_nonempty_keyring(self):
+        for owner, existing_keyring in ((4321, False), (1234, True)):
+            with self.subTest(owner=owner), tempfile.TemporaryDirectory() as temporary:
+                data_home = Path(temporary)
+                if existing_keyring:
+                    keyrings = data_home / 'keyrings'
+                    keyrings.mkdir()
+                    (keyrings / 'existing.keyring').touch()
+                paused = []
+                with (patch.dict(os.environ, XDG_DATA_HOME=str(data_home)),
+                      patch('speech_vault_desktop_smoke.service_owner', return_value=owner),
+                      patch('speech_vault_desktop_smoke.run', return_value=SimpleNamespace(stdout=b'1234')) as run):
+                    with self.assertRaisesRegex(RuntimeError, 'not an empty disposable GNOME fixture'):
+                        pause_empty_fixture_service(paused)
+                    self.assertTrue(all(call.args[2] == 'show' for call in run.call_args_list))
+                    self.assertEqual(paused, [])
