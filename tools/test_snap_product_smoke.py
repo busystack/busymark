@@ -142,16 +142,62 @@ class SpeechVaultFixtureStateTest(unittest.TestCase):
                                         check=False)
             self.assertFalse(state.exists())
 
-    def test_resurrected_service_and_symlinked_state_are_rejected(self):
+    def test_reactivated_empty_service_is_paused_and_only_original_units_are_restored(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            state = root / 'vault-fixture-state.json'
+            socket_unit = 'gnome-keyring-daemon.socket'
+            daemon_unit = 'gnome-keyring-daemon.service'
+            owner = None
+            active = {socket_unit}
+
+            def systemctl(*args, **kwargs):
+                nonlocal owner
+                action, *options = args[2:]
+                if action == 'show':
+                    return SimpleNamespace(stdout=str(owner).encode())
+                if action == 'is-active':
+                    return SimpleNamespace(returncode=int(options[-1] not in active))
+                if action == 'stop':
+                    active.difference_update(options)
+                    owner = None
+                elif action == 'start':
+                    active.update(options)
+                else:
+                    self.fail(f'Unexpected systemctl invocation: {args}')
+                return SimpleNamespace(returncode=0)
+
+            with (patch.object(Path, 'home', return_value=root),
+                  patch('speech_vault_desktop_smoke.service_owner', side_effect=lambda: owner),
+                  patch('speech_vault_desktop_smoke.run', side_effect=systemctl)):
+                self.assertTrue(acquire_fixture_state(state))
+                owner = 1234
+                active.update([socket_unit, daemon_unit])
+                self.assertFalse(acquire_fixture_state(state))
+                self.assertIsNone(owner)
+                self.assertEqual(active, set())
+
+                owner = 2345
+                active.add(daemon_unit)
+                self.assertEqual(restore_fixture_state(state), [socket_unit])
+                self.assertIsNone(owner)
+                self.assertEqual(active, {socket_unit})
+            self.assertFalse(state.exists())
+
+    def test_foreign_service_and_symlinked_state_are_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             state = root / 'vault-fixture-state.json'
             with patch('speech_vault_desktop_smoke.pause_empty_fixture_service'), \
                     patch('speech_vault_desktop_smoke.service_owner', return_value=None):
                 acquire_fixture_state(state)
-            with patch('speech_vault_desktop_smoke.service_owner', return_value=4321):
-                with self.assertRaisesRegex(RuntimeError, 'unexpectedly reacquired'):
+            with (patch('speech_vault_desktop_smoke.service_owner', return_value=4321),
+                  patch('speech_vault_desktop_smoke.run', return_value=SimpleNamespace(stdout=b'1234')) as run):
+                with self.assertRaisesRegex(RuntimeError, 'not an empty disposable GNOME fixture'):
                     acquire_fixture_state(state)
+                with self.assertRaisesRegex(RuntimeError, 'not an empty disposable GNOME fixture'):
+                    restore_fixture_state(state)
+                self.assertTrue(all(call.args[2] == 'show' for call in run.call_args_list))
             self.assertTrue(state.exists())
 
             state.unlink()

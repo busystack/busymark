@@ -62,17 +62,18 @@ def vault_workspace():
 
 def pause_empty_fixture_service(paused):
     owner = service_owner()
-    if owner is None:
-        return
     daemon = 'gnome-keyring-daemon.service'
     socket = 'gnome-keyring-daemon.socket'
-    observed = run('systemctl', '--user', 'show', '--property=MainPID', '--value', daemon).stdout
-    keyrings = Path(os.environ.get('XDG_DATA_HOME', Path.home() / '.local/share')) / 'keyrings'
-    if observed.strip() != str(owner).encode() or (keyrings.exists() and any(keyrings.iterdir())):
-        raise RuntimeError('The existing Secret Service is not an empty disposable GNOME fixture')
+    if owner is not None:
+        observed = run('systemctl', '--user', 'show', '--property=MainPID', '--value', daemon).stdout
+        keyrings = Path(os.environ.get('XDG_DATA_HOME', Path.home() / '.local/share')) / 'keyrings'
+        if observed.strip() != str(owner).encode() or (keyrings.exists() and any(keyrings.iterdir())):
+            raise RuntimeError('The existing Secret Service is not an empty disposable GNOME fixture')
     for unit in (socket, daemon):
         if run('systemctl', '--user', 'is-active', '--quiet', unit, check=False).returncode == 0:
             paused.append(unit)
+    if owner is None:
+        return
     run('systemctl', '--user', 'stop', socket, daemon)
     until(lambda: service_owner() is None, 5, 'The disposable desktop service did not release its bus name')
 
@@ -155,12 +156,11 @@ def _restore_paused_fixture_service(paused):
 
 
 def acquire_fixture_state(path):
-    """Keep one verified empty desktop service paused across two vault probes.
+    """Remember the original desktop service state for the two vault probes.
 
     The ordinary desktop test invocation restores the service in its own
-    finally block.  The X11 and Wayland probes need to share that one paused
-    interval so their isolated Secret Services cannot inherit a newly-created
-    user collection from one another.
+    finally block. The paired probes restore only the original units even if
+    other media launches reactivate the empty service between probes.
     """
     try:
         _read_fixture_state(path)
@@ -174,7 +174,7 @@ def acquire_fixture_state(path):
             raise
         return True
     if service_owner() is not None:
-        raise RuntimeError('The held disposable Secret Service unexpectedly reacquired its bus name')
+        pause_empty_fixture_service([])
     return False
 
 
@@ -182,7 +182,7 @@ def restore_fixture_state(path):
     """Restore the one service held by :func:`acquire_fixture_state`."""
     paused = _read_fixture_state(path)
     if service_owner() is not None:
-        raise RuntimeError('Refusing to replace a Secret Service during fixture restoration')
+        pause_empty_fixture_service([])
     _restore_paused_fixture_service(paused)
     path.unlink()
     return paused
