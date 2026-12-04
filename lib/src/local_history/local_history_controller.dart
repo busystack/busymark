@@ -529,6 +529,10 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
           .map((entry) => entry.value)
           .firstOrNull;
 
+  LocalHistoryCaptureReason? pendingProtectionReasonForBuffer(
+    String bufferId,
+  ) => _protections[bufferId]?.reason;
+
   bool canDiscardPristineDraft(DocumentBuffer buffer) =>
       buffer.isUntitled &&
       buffer.text.isEmpty &&

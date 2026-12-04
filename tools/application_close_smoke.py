@@ -472,16 +472,27 @@ def run_case(command, folder, profile, scenario, timeout, plain=False, video=Non
                 if status.get('phase') == 'awaiting-discard-lock':
                     if discard_lock is None:
                         lock_path = Path(status['applicationSupport']) / 'recovery.json.lock'
-                        discard_lock = lock_path.open('ab')
-                        fcntl.lockf(discard_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                        Path(f'{report}.locked').touch()
-                    for fd in Path(f'/proc/{process.pid}/fd').iterdir():
+                        candidate_lock = lock_path.open('ab')
                         try:
-                            if fd.readlink() == lock_path:
-                                Path(f'{report}.settling').touch()
-                                break
-                        except FileNotFoundError:
-                            continue
+                            fcntl.lockf(candidate_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        except BlockingIOError:
+                            # The fixture has not clicked Discard yet. Try again
+                            # on the next poll when the admitted writer settles.
+                            candidate_lock.close()
+                        except BaseException:
+                            candidate_lock.close()
+                            raise
+                        else:
+                            discard_lock = candidate_lock
+                            Path(f'{report}.locked').touch()
+                    if discard_lock is not None:
+                        for fd in Path(f'/proc/{process.pid}/fd').iterdir():
+                            try:
+                                if fd.readlink() == lock_path:
+                                    Path(f'{report}.settling').touch()
+                                    break
+                            except FileNotFoundError:
+                                continue
                 if status.get('phase') == 'release-discard-lock' and discard_lock is not None:
                     discard_lock.close()
                     discard_lock = None
