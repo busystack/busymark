@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:ui' show FrameTiming, PlatformDispatcher;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
 /// The frame information needed to settle graphics work before a native exit.
@@ -15,7 +17,7 @@ abstract interface class NativeCloseFrameSource {
 
   int get transientCallbackCount;
 
-  Future<void> get endOfFrame;
+  VoidCallback suspendFrameSubmission();
 
   void addRasterizedFramesListener(void Function(Iterable<int>) listener);
 
@@ -38,7 +40,19 @@ class FlutterNativeCloseFrameSource implements NativeCloseFrameSource {
       SchedulerBinding.instance.transientCallbackCount;
 
   @override
-  Future<void> get endOfFrame => SchedulerBinding.instance.endOfFrame;
+  VoidCallback suspendFrameSubmission() {
+    final binding = RendererBinding.instance;
+    final views = binding.renderViews.toList(growable: false);
+    for (final view in views) {
+      binding.removeRenderView(view);
+    }
+    return () {
+      for (final view in views) {
+        binding.addRenderView(view);
+      }
+      if (views.isNotEmpty) binding.scheduleFrame();
+    };
+  }
 
   @override
   void addRasterizedFramesListener(void Function(Iterable<int>) listener) {
@@ -99,46 +113,38 @@ class NativeCloseFrameDrain {
     _source.addRasterizedFramesListener(_onRasterizedFrames);
   }
 
-  /// Waits for all frames produced before the native window is destroyed.
-  ///
-  /// [tickersWereMuted] is true only when the caller rebuilt to turn off
-  /// tickers.  A quiet tree must not be rebuilt on its way out: it may have no
-  /// work to settle, while that rebuild would manufacture new raster work.
-  ///
-  /// Returns false only when the bounded graphics wait could not be confirmed.
-  /// The caller still closes normally in that case.
-  Future<bool> drainAfterMuting({required bool tickersWereMuted}) async {
-    if (_disposed) return false;
-    if (!_started) start();
-    final watch = Stopwatch()..start();
-    if (tickersWereMuted) {
-      try {
-        await _source.endOfFrame.timeout(timeout);
-      } on TimeoutException {
-        return false;
+  /// Blocks new Flutter submissions while the native close destroys the view.
+  /// This runs after persistence, media settlement and the native close guard.
+  Future<bool> closeAfterDraining(Future<bool> Function() close) async {
+    start();
+    final target = _source.producedFrameNumber;
+    final restoreFrameSubmission = _source.suspendFrameSubmission();
+    var closed = false;
+    try {
+      await _waitForFrame(target);
+      closed = await close();
+      return closed;
+    } finally {
+      if (!closed) restoreFrameSubmission();
+    }
+  }
+
+  Future<void> _waitForFrame(int target) async {
+    if (_disposed || target <= _lastRasterizedFrame) return;
+    final waiter = Completer<void>();
+    _waitingForFrame = target;
+    _waiter = waiter;
+    try {
+      await waiter.future.timeout(timeout);
+    } on TimeoutException {
+      // A frame number can be delivered without a submitted layer tree.
+      // Keep the window closable while submissions remain suspended.
+    } finally {
+      if (identical(_waiter, waiter)) {
+        _waiter = null;
+        _waitingForFrame = null;
       }
     }
-    while (!_disposed && _source.producedFrameNumber > _lastRasterizedFrame) {
-      final remaining = timeout - watch.elapsed;
-      if (remaining <= Duration.zero) return false;
-      final waiter = Completer<void>();
-      _waitingForFrame = _source.producedFrameNumber;
-      _waiter = waiter;
-      _completeWaiterIfReady();
-      try {
-        if (!waiter.isCompleted) {
-          await waiter.future.timeout(remaining);
-        }
-      } on TimeoutException {
-        return false;
-      } finally {
-        if (identical(_waiter, waiter)) {
-          _waiter = null;
-          _waitingForFrame = null;
-        }
-      }
-    }
-    return !_disposed;
   }
 
   void dispose() {

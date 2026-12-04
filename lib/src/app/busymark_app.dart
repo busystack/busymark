@@ -794,9 +794,7 @@ class _BusyMarkWindowLifecycleState
         .register(_mayDismissMessageDrafts);
     _notesRouter = ref.read(appRouterProvider);
     _notesRouter.routeInformationProvider.addListener(_notesRouteChanged);
-    _closeFrameDrain = NativeCloseFrameDrain(
-      source: FlutterNativeCloseFrameSource(),
-    )..start();
+    _closeFrameDrain = ref.read(nativeCloseFrameDrainProvider);
     _notesLifecycle = AppLifecycleListener(
       onStateChange: (state) {
         final controller = ref.read(workspaceControllerProvider.notifier);
@@ -822,7 +820,6 @@ class _BusyMarkWindowLifecycleState
   void dispose() {
     _notesRouter.routeInformationProvider.removeListener(_notesRouteChanged);
     _notesLifecycle.dispose();
-    _closeFrameDrain.dispose();
     _windowControlService.unregisterCloseHandler();
     _unregisterMessageGuard();
     super.dispose();
@@ -921,6 +918,13 @@ class _BusyMarkWindowLifecycleState
       return true;
     }
 
+    bool closeIsAuthorized() =>
+        workspaceFrozen &&
+        mounted &&
+        context.mounted &&
+        messagesAreCurrent() &&
+        controller.isWindowCloseAuthorizationCurrent(reviewedDocuments);
+
     Future<bool> beginClose() async {
       // Navigator.pop delivers consent before the route's exit animation.
       // Wait for the close dialogs to leave before muting their tickers.
@@ -934,15 +938,9 @@ class _BusyMarkWindowLifecycleState
           !controller.isWindowCloseAuthorizationCurrent(reviewedDocuments)) {
         return false;
       }
-      // The pinned Linux engine can race process teardown with an Impeller
-      // raster task. Only mute when tickers actually have work pending: a
-      // rebuild of an already quiet tree would manufacture the very raster
-      // task that the close needs to avoid. The bounded drain then confirms
-      // every produced frame before native teardown. A timeout can never turn
-      // a native close request into an unclosable window.
-      final mutedTickers = _closeFrameDrain.shouldMuteTickers;
-      if (mutedTickers) setState(() => _closing = true);
-      await _closeFrameDrain.drainAfterMuting(tickersWereMuted: mutedTickers);
+      // A quiet tree can stay as it is. The native Linux close suspends
+      // frame submission after persistence and media work have settled.
+      if (_closeFrameDrain.shouldMuteTickers) setState(() => _closing = true);
       workspaceFrozen =
           mounted &&
           context.mounted &&
@@ -989,11 +987,9 @@ class _BusyMarkWindowLifecycleState
             settleDocumentAudioForWindowClose(),
             settleSpeechDialogsForWindowClose(),
           ]);
-          return mounted &&
-              context.mounted &&
-              messagesAreCurrent() &&
-              controller.isWindowCloseAuthorizationCurrent(reviewedDocuments);
+          return closeIsAuthorized();
         },
+        revalidateClose: closeIsAuthorized,
       );
     } finally {
       if (mounted && !_windowControlService.isClosing && settling) {
