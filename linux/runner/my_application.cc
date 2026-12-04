@@ -1426,10 +1426,14 @@ static void shutdown_owned_media(MyApplication* self) {
   self->audio_player_host = nullptr;
 }
 
-static void main_window_destroy_cb(GtkWidget*, gpointer user_data) {
+static void main_window_destroy_cb(GtkWidget* window, gpointer user_data) {
+  auto* self = MY_APPLICATION(user_data);
+  if (GTK_WIDGET(self->main_window) == window) {
+    self->main_window = nullptr;
+  }
   // GtkWidget::destroy runs these handlers before the GTK container tears
   // down its children. The render hosts still own their view and channels.
-  shutdown_owned_media(MY_APPLICATION(user_data));
+  shutdown_owned_media(self);
 }
 
 // Implements GApplication::activate.
@@ -1538,7 +1542,13 @@ static void my_application_startup(GApplication* application) {
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
-  shutdown_owned_media(MY_APPLICATION(application));
+  auto* self = MY_APPLICATION(application);
+  if (self->main_window != nullptr) {
+    // SystemNavigator.pop detaches the window from GtkApplication before
+    // quitting. Destroy it here so FlView releases its engine before exit.
+    gtk_widget_destroy(GTK_WIDGET(self->main_window));
+  }
+  shutdown_owned_media(self);
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 
