@@ -9,6 +9,8 @@ import 'package:html/src/tokenizer.dart' as html_tokenizer;
 
 import '../core/path_utils.dart';
 import '../core/source_span.dart';
+import 'audio_media.dart';
+import 'audio_syntax.dart';
 import 'busymark_document.dart';
 import 'raw_html_policy.dart';
 import 'semantic_html_inline.dart';
@@ -17,7 +19,8 @@ import 'semantic_html_inline.dart';
 /// metadata is collected. Tests use this to guard against per-break rescans.
 void Function(int lookups)? debugBusyMarkStandaloneBreakLayoutLookups;
 
-final RegExp _htmlWhitespaceUnit = RegExp(r'\s');
+final _leadingHtmlWhitespace = RegExp(r'^[\t\n\f\r ]+');
+final _trailingHtmlWhitespace = RegExp(r'[\t\n\f\r ]+$');
 
 class RawHtmlBlockParseResult {
   const RawHtmlBlockParseResult({required this.safe, this.blocks = const []});
@@ -55,12 +58,12 @@ class RawHtmlInlineParseResult {
 class RawHtmlAdapter {
   const RawHtmlAdapter({
     this.preserveInlineWhitespace = false,
-    this.importClipboardLists = false,
+    this.externalClipboard = false,
   });
 
-  /// Browser lists have explicit DOM owners. Clipboard import can serialize
-  /// their items as a group without inferring ownership in authored Markdown.
-  final bool importClipboardLists;
+  /// External HTML is free to adopt native structure where the HTML owner
+  /// has an equivalent Markdown representation.
+  final bool externalClipboard;
 
   /// Clipboard selections can explicitly include spaces at inline edges.
   /// Callers enabling this must first remove structural HTML layout whitespace.
@@ -90,7 +93,7 @@ class RawHtmlAdapter {
     final blocks = _blocksFromNodes(fragment.nodes, nextId);
     return RawHtmlBlockParseResult(
       safe: true,
-      blocks: importClipboardLists ? _separateClipboardLists(blocks) : blocks,
+      blocks: externalClipboard ? _separateClipboardLists(blocks) : blocks,
     );
   }
 
@@ -118,6 +121,7 @@ class RawHtmlAdapter {
     if (candidate == null ||
         voidHtmlTags.contains(candidate) ||
         (candidate != 'a' &&
+            candidate != 'audio' &&
             !isSafeBlockHtmlTag(candidate) &&
             !isUnsafeHtmlTag(candidate))) {
       return null;
@@ -136,6 +140,9 @@ class RawHtmlAdapter {
           if (balance == 0 && token.name != candidate) return null;
           if (token.name == candidate) {
             if (candidate == 'a' && (balance > 0 || token.selfClosing)) {
+              return null;
+            }
+            if (candidate == 'audio' && (balance > 0 || token.selfClosing)) {
               return null;
             }
             if (!token.selfClosing) balance++;
@@ -165,6 +172,13 @@ class RawHtmlAdapter {
         if (balance == 0 && span != null) {
           final newline = source.indexOf('\n', start + span.end.offset);
           final end = newline < 0 ? source.length : newline + 1;
+          if (candidate == 'audio' &&
+              source
+                  .substring(start + span.end.offset, end)
+                  .trim()
+                  .isNotEmpty) {
+            return null;
+          }
           return candidate == 'a' &&
                   !_isStandaloneBlockLink(source.substring(start, end))
               ? null
@@ -194,10 +208,12 @@ class RawHtmlAdapter {
 
   List<BusyInline>? parseRawHtmlInlineFragment(String text) {
     if (!_mayContainHtml(text)) return null;
-    final normalized = _HtmlSourceProjection.create(
-      text,
-      standaloneBreakLayoutRemovals(text),
-    ).normalized;
+    final normalized = authoredAudioOpening.hasMatch(text)
+        ? text
+        : _HtmlSourceProjection.create(
+            text,
+            standaloneBreakLayoutRemovals(text),
+          ).normalized;
     final fragment = _parseFragment(normalized);
     if (fragment == null) return null;
     final elementScan = _HtmlElementScanState();
@@ -378,7 +394,10 @@ class RawHtmlAdapter {
     bool generateSpans = false,
   }) {
     try {
-      return html_parser.parseFragment(source, generateSpans: generateSpans);
+      return html_parser.parseFragment(
+        source,
+        generateSpans: generateSpans || authoredAudioOpening.hasMatch(source),
+      );
     } on Object {
       return null;
     }
@@ -456,6 +475,10 @@ class RawHtmlAdapter {
     if (!isSafeHtmlTag(tag)) {
       return false;
     }
+    if (tag == 'source' && node.parent?.localName != 'audio' ||
+        tag == 'audio' && !isWellFormedAudioElement(node)) {
+      return false;
+    }
     if (inlineOnly && !isSafeInlineHtmlTag(tag)) {
       return false;
     }
@@ -476,33 +499,28 @@ class RawHtmlAdapter {
   ) {
     final blocks = <BusyBlock>[];
     final inlineBuffer = <BusyInline>[];
-    final inlineNodes = <html.Node>[];
+    final soleContent = nodes
+        .where(
+          (node) =>
+              node is html.Element ||
+              node is html.Text &&
+                  trimHtmlCollapsibleWhitespace(node.data).isNotEmpty,
+        )
+        .singleOrNull;
 
     void flushInlineBuffer() {
       final inlines = _trimInlineEdges(inlineBuffer);
       inlineBuffer.clear();
       if (inlines.isNotEmpty) {
-        final paragraph = BusyBlock(
-          id: nextId(),
-          kind: BusyBlockKind.paragraph,
-          inlines: inlines,
-        );
-        if (importClipboardLists && inlineNodes.any(_inlineNeedsHtml)) {
-          final wrapper = html.Element.tag('p')
-            ..nodes.addAll(inlineNodes.map((node) => node.clone(true)));
-          blocks.add(_importedHtmlBlock(wrapper, [paragraph], nextId));
-        } else {
-          blocks.add(paragraph);
-        }
+        blocks.add(_paragraphBlock(inlines, nextId));
       }
-      inlineNodes.clear();
     }
 
     for (final node in nodes) {
       if (node is html.Text) {
-        if (node.data.trim().isNotEmpty || preserveInlineWhitespace) {
+        if (trimHtmlCollapsibleWhitespace(node.data).isNotEmpty ||
+            preserveInlineWhitespace) {
           _appendInlineText(inlineBuffer, _collapseHtmlWhitespace(node.data));
-          inlineNodes.add(node);
         }
         continue;
       }
@@ -510,7 +528,8 @@ class RawHtmlAdapter {
         continue;
       }
       final tag = node.localName?.toLowerCase() ?? '';
-      if (tag == 'img') {
+      if (tag == 'img' && !externalClipboard ||
+          tag == 'audio' && identical(node, soleContent)) {
         flushInlineBuffer();
         blocks.addAll(_blocksFromElement(node, nextId));
         continue;
@@ -519,7 +538,6 @@ class RawHtmlAdapter {
           !isSafeBlockHtmlTag(tag) &&
           !_isBlockLink(node)) {
         inlineBuffer.addAll(_inlineFromElement(node));
-        inlineNodes.add(node);
         continue;
       }
       flushInlineBuffer();
@@ -527,6 +545,42 @@ class RawHtmlAdapter {
     }
     flushInlineBuffer();
     return blocks;
+  }
+
+  BusyBlock _paragraphBlock(
+    List<BusyInline> inlines,
+    String Function() nextId, {
+    Map<String, String> attributes = const {},
+  }) {
+    if (externalClipboard && attributes.keys.every((key) => key == 'htmlTag')) {
+      final content = inlines
+          .where(
+            (inline) =>
+                inline.kind != BusyInlineKind.text ||
+                trimHtmlCollapsibleWhitespace(inline.text).isNotEmpty,
+          )
+          .singleOrNull;
+      final image = content?.kind == BusyInlineKind.link
+          ? content!.children.singleOrNull
+          : content;
+      if (image != null && image.kind == BusyInlineKind.image) {
+        return BusyBlock(
+          id: nextId(),
+          kind: BusyBlockKind.image,
+          inlines: [content!],
+          attributes: {
+            ...image.attributes,
+            if (image.destination case final source?) 'src': source,
+          },
+        );
+      }
+    }
+    return BusyBlock(
+      id: nextId(),
+      kind: BusyBlockKind.paragraph,
+      inlines: inlines,
+      attributes: attributes,
+    );
   }
 
   List<BusyBlock> _blocksFromElement(
@@ -540,12 +594,15 @@ class RawHtmlAdapter {
     final text = _plainTextFromNodes(children).trim();
 
     if (_isBlockLink(element)) {
+      final inlineAttributes = {...attributes}
+        ..remove('dir')
+        ..remove('id');
       List<BusyBlock> linkBlocks(List<BusyBlock> blocks) => [
         for (final block in blocks)
           block.copyWith(
             inlines: block.inlines.isEmpty
                 ? const []
-                : _linkInlines(block.inlines, attributes),
+                : _linkInlines(block.inlines, inlineAttributes),
             children: linkBlocks(block.children),
           ),
       ];
@@ -599,12 +656,19 @@ class RawHtmlAdapter {
         _importedHtmlBlock(element, _blocksFromNodes(children, nextId), nextId),
       ],
       'p' || 'address' || 'figcaption' || 'summary' || 'caption' => [
-        BusyBlock(
-          id: nextId(),
-          kind: BusyBlockKind.paragraph,
-          inlines: _trimInlineEdges(_inlinesFromNodes(children)),
-          attributes: {'htmlTag': tag, ...attributes},
-        ),
+        if (tag == 'p')
+          _paragraphBlock(
+            _trimInlineEdges(_inlinesFromNodes(children)),
+            nextId,
+            attributes: {'htmlTag': tag, ...attributes},
+          )
+        else
+          BusyBlock(
+            id: nextId(),
+            kind: BusyBlockKind.paragraph,
+            inlines: _trimInlineEdges(_inlinesFromNodes(children)),
+            attributes: {'htmlTag': tag, ...attributes},
+          ),
       ],
       'blockquote' => [
         BusyBlock(
@@ -646,6 +710,15 @@ class RawHtmlAdapter {
       ],
       'table' => _tableBlocksFromElement(element, attributes, nextId),
       'img' => [_imageBlockFromElement(element, attributes, nextId)],
+      'audio' => [
+        BusyBlock(
+          id: nextId(),
+          kind: BusyBlockKind.audio,
+          audio: BusyAudio.fromHtml(element),
+          inlines: _trimInlineEdges(_inlinesFromNodes(children)),
+          attributes: attributes,
+        ),
+      ],
       'thead' || 'tbody' || 'tfoot' || 'tr' || 'th' || 'td' => const [],
       'colgroup' || 'col' => const [],
       _ =>
@@ -686,37 +759,20 @@ class RawHtmlAdapter {
     String Function() nextId,
   ) {
     final tag = element.localName!;
-    if (!importClipboardLists ||
+    if (!externalClipboard ||
         const {'ol', 'ul', 'table', 'figure'}.contains(tag)) {
       return blocks;
     }
     final needsHtml =
         element.attributes.keys.any(
           (key) => switch (tag) {
-            'img' => !const {'src', 'alt', 'title'}.contains(key),
+            'img' => false,
             'pre' => key != 'class',
             _ => true,
           },
         ) ||
-        element.nodes.any(_inlineNeedsHtml) ||
         const {'dl', 'details', 'address'}.contains(tag);
     return needsHtml ? [_importedHtmlBlock(element, blocks, nextId)] : blocks;
-  }
-
-  bool _inlineNeedsHtml(html.Node node) {
-    if (node is! html.Element) return false;
-    final tag = node.localName!;
-    if (isSafeBlockHtmlTag(tag)) return false;
-    if (tag == 'bdo' || tag == 'bdi') return true;
-    return node.attributes.keys.any(
-          (key) => switch (tag) {
-            'a' => key != 'href' && key != 'title',
-            'img' => !const {'src', 'alt', 'title'}.contains(key),
-            'code' => key != 'class',
-            _ => true,
-          },
-        ) ||
-        node.nodes.any(_inlineNeedsHtml);
   }
 
   BusyBlock _importedHtmlBlock(
@@ -726,16 +782,32 @@ class RawHtmlAdapter {
   ) => BusyBlock(
     id: nextId(),
     kind: BusyBlockKind.htmlBlock,
-    rawSource: element.outerHtml,
+    rawSource: _clipboardRawSource(element),
     children: blocks,
     attributes: {
       'sourceFormat': 'html',
       'htmlTag': element.localName!,
+      if (element.attributes['id'] case final id?) 'id': id,
       if (busyMarkResolvedHtmlDirection(element) case final direction?)
         'dir': direction,
     },
     preserveRaw: true,
   );
+
+  String _clipboardRawSource(html.Element element) {
+    final selector = '[$clipboardLtrScopeAttribute]';
+    if (!externalClipboard ||
+        (!element.attributes.containsKey(clipboardLtrScopeAttribute) &&
+            element.querySelector(selector) == null)) {
+      return element.outerHtml;
+    }
+    // A structural fragment has its own directional context.
+    final copy = element.clone(true);
+    for (final child in [copy, ...copy.querySelectorAll(selector)]) {
+      child.attributes.remove(clipboardLtrScopeAttribute);
+    }
+    return copy.outerHtml;
+  }
 
   List<BusyBlock> _applyHtmlDirection(
     List<BusyBlock> blocks,
@@ -828,7 +900,7 @@ class RawHtmlAdapter {
       );
       if (ordered) number += reversed ? -1 : 1;
     }
-    if (!importClipboardLists || blocks.isEmpty) return blocks;
+    if (!externalClipboard || blocks.isEmpty) return blocks;
     final loose = items.any(
       (item) => item.children.any((c) => c.localName == 'p'),
     );
@@ -842,9 +914,7 @@ class RawHtmlAdapter {
                 start > 999999999 - blocks.length + 1 ||
                 items.any((item) => item.attributes.containsKey('value')))) ||
         items.any(
-          (item) =>
-              item.attributes.keys.any((name) => name != 'value') ||
-              item.nodes.any(_inlineNeedsHtml),
+          (item) => item.attributes.keys.any((name) => name != 'value'),
         ) ||
         (loose && blocks.length == 1 && blocks.single.children.isEmpty)) {
       return [
@@ -988,8 +1058,7 @@ class RawHtmlAdapter {
         attributes: attributes,
       ),
     );
-    if (importClipboardLists &&
-        !_canSerializeMarkdownTable(table, blocks.last)) {
+    if (externalClipboard && !_canSerializeMarkdownTable(table, blocks.last)) {
       return [
         _importedHtmlBlock(
           table,
@@ -1007,7 +1076,7 @@ class RawHtmlAdapter {
     final firstHeaderCount = rows.first.children
         .where((cell) => cell.attributes['cell'] == 'th')
         .length;
-    if (firstHeaderCount != 0 &&
+    if (firstHeaderCount == 0 ||
         firstHeaderCount != rows.first.children.length) {
       return false;
     }
@@ -1033,7 +1102,6 @@ class RawHtmlAdapter {
     bool representable(html.Element element) {
       final tag = element.localName!;
       final attrs = element.attributes;
-      if (_inlineNeedsHtml(element)) return false;
       if (tag == 'td' || tag == 'th') {
         return attrs.keys.every((key) => key == 'align') &&
             element.children.every(_isTableCellFlow);
@@ -1060,7 +1128,7 @@ class RawHtmlAdapter {
         text: _plainText(children),
         destination: href,
         children: children,
-        attributes: attributes,
+        attributes: {...attributes}..remove('href'),
       ),
     ],
     null => children,
@@ -1068,11 +1136,13 @@ class RawHtmlAdapter {
 
   bool _isTableCellFlow(html.Element element) {
     if (_isBlockLink(element)) {
-      return !_inlineNeedsHtml(element) &&
+      return element.attributes.keys.every(
+            (key) => key == 'href' || key == 'title',
+          ) &&
           element.children.every(_isTableCellFlow);
     }
     if (!isSafeBlockHtmlTag(element.localName!)) {
-      return !_inlineNeedsHtml(element);
+      return true;
     }
     return const {
           'p',
@@ -1264,7 +1334,7 @@ class RawHtmlAdapter {
           text: attributes['alt'] ?? '',
           destination: attributes['src'],
           imageSpan: _imageSpan(element),
-          attributes: attributes,
+          attributes: {...attributes}..remove('src'),
         ),
       ],
       attributes: {
@@ -1277,24 +1347,29 @@ class RawHtmlAdapter {
   List<BusyInline> _inlinesFromNodes(
     Iterable<html.Node> nodes, {
     _RawHtmlInlineMappingContext? mapping,
+    bool preformatted = false,
   }) {
     return [
-      for (final node in nodes) ..._inlineFromNode(node, mapping: mapping),
+      for (final node in nodes)
+        ..._inlineFromNode(node, mapping: mapping, preformatted: preformatted),
     ];
   }
 
   List<BusyInline> _inlineFromNode(
     html.Node node, {
     _RawHtmlInlineMappingContext? mapping,
+    bool preformatted = false,
   }) {
     if (node is html.Text) {
       if (node.data.isEmpty) {
         return const [];
       }
-      final text = _collapseHtmlWhitespace(
-        node.data,
-        ignoredPositionMarkers: mapping?.positionMarkers ?? const [],
-      );
+      final text = preformatted
+          ? node.data
+          : _collapseHtmlWhitespace(
+              node.data,
+              ignoredPositionMarkers: mapping?.positionMarkers ?? const [],
+            );
       final inline = BusyInline(kind: BusyInlineKind.text, text: text);
       final span = node.sourceSpan;
       if (mapping != null && span != null) {
@@ -1306,7 +1381,11 @@ class RawHtmlAdapter {
       return [inline];
     }
     if (node is html.Element) {
-      return _inlineFromElement(node, mapping: mapping);
+      return _inlineFromElement(
+        node,
+        mapping: mapping,
+        preformatted: preformatted,
+      );
     }
     return const [];
   }
@@ -1314,31 +1393,49 @@ class RawHtmlAdapter {
   List<BusyInline> _inlineFromElement(
     html.Element element, {
     _RawHtmlInlineMappingContext? mapping,
+    bool preformatted = false,
   }) {
     final tag = element.localName?.toLowerCase() ?? '';
     final attributes = sanitizeHtmlAttributes(tag, element.attributes) ?? {};
-    final direction = busyMarkResolvedHtmlDirection(element);
-    final semanticTag = semanticHtmlInlineTags.contains(tag);
-    final inlineAttributes = semanticTag || tag == 'img' || tag == 'br'
-        ? attributes
-        : ({...attributes}..remove('dir'));
+    if ((externalClipboard
+            ? attributes.remove(clipboardLtrScopeAttribute)
+            : null)
+        case final direction?) {
+      attributes['dir'] = direction;
+      attributes[clipboardLtrScope] = 'true';
+    }
+    final semanticTag =
+        semanticHtmlInlineTags.contains(tag) ||
+        tag == 'span' && attributes.isNotEmpty ||
+        tag == 'a' && !attributes.containsKey('href') && attributes.isNotEmpty;
     // Whitespace inside an inline wrapper separates it from adjacent content.
     // Only the containing block/fragment may trim its outer edges.
-    final children = _inlinesFromNodes(element.nodes, mapping: mapping);
+    final children = _inlinesFromNodes(
+      element.nodes,
+      mapping: mapping,
+      preformatted: preformatted || attributes['style'] == htmlInlinePreStyle,
+    );
     final text = _plainText(children);
-    if (text.trim().isEmpty &&
+    if (attributes.isEmpty &&
+        trimHtmlCollapsibleWhitespace(text).isEmpty &&
         const {'strong', 'b', 'em', 'i', 'u', 's', 'del'}.contains(tag)) {
       return children;
     }
     List<BusyInline> result = switch (tag) {
       'strong' || 'b' => [
-        BusyInline(kind: BusyInlineKind.strong, text: text, children: children),
+        BusyInline(
+          kind: BusyInlineKind.strong,
+          text: text,
+          children: children,
+          attributes: attributes,
+        ),
       ],
       'em' || 'i' => [
         BusyInline(
           kind: BusyInlineKind.emphasis,
           text: text,
           children: children,
+          attributes: attributes,
         ),
       ],
       'u' => [
@@ -1346,6 +1443,7 @@ class RawHtmlAdapter {
           kind: BusyInlineKind.underline,
           text: text,
           children: children,
+          attributes: attributes,
         ),
       ],
       's' || 'del' => [
@@ -1353,27 +1451,43 @@ class RawHtmlAdapter {
           kind: BusyInlineKind.strikethrough,
           text: text,
           children: children,
-          attributes: inlineAttributes,
+          attributes: attributes,
         ),
       ],
       'code' => [
         BusyInline(
           kind: BusyInlineKind.code,
           text: element.text,
-          attributes: inlineAttributes,
+          attributes: attributes,
         ),
       ],
-      'a' => _linkInlines(children, inlineAttributes),
+      'a' => _linkInlines(children, attributes),
       'img' => [
         BusyInline(
           kind: BusyInlineKind.image,
           text: attributes['alt'] ?? '',
           destination: attributes['src'],
           imageSpan: _imageSpan(element),
-          attributes: inlineAttributes,
+          attributes: {...attributes}..remove('src'),
         ),
       ],
-      'br' => [BusyInline(kind: BusyInlineKind.hardBreak, text: '\n')],
+      'audio' => [
+        BusyInline(
+          kind: BusyInlineKind.audio,
+          text: text,
+          audio: BusyAudio.fromHtml(element),
+          children: children,
+          attributes: attributes,
+        ),
+      ],
+      'source' => const [],
+      'br' => [
+        BusyInline(
+          kind: BusyInlineKind.hardBreak,
+          text: '\n',
+          attributes: attributes,
+        ),
+      ],
       'wbr' => const [],
       _ =>
         children.isEmpty
@@ -1382,23 +1496,18 @@ class RawHtmlAdapter {
                   BusyInline(
                     kind: BusyInlineKind.text,
                     text: text,
-                    attributes: inlineAttributes,
+                    attributes: attributes,
                   ),
               ]
             : children,
     };
-    if (semanticTag || direction != null && tag != 'img' && tag != 'br') {
-      final contents = semanticTag ? children : result;
+    if (semanticTag) {
       result = [
         BusyInline(
           kind: BusyInlineKind.html,
-          text: _plainText(contents),
-          children: contents,
-          attributes: {
-            if (semanticTag || tag == 'span') ...attributes,
-            'htmlTag': semanticTag ? tag : 'span',
-            if (direction != null) 'dir': direction,
-          },
+          text: text,
+          children: children,
+          attributes: {...attributes, 'htmlTag': tag},
         ),
       ];
     }
@@ -1495,12 +1604,14 @@ class RawHtmlAdapter {
     Iterable<String> ignoredPositionMarkers = const [],
   }) {
     if (preserveInlineWhitespace && !RegExp(r'[\r\n\t\f]').hasMatch(value)) {
-      return value.replaceAll(RegExp(r'[^\S ]+'), ' ');
+      return value;
     }
     final markers = ignoredPositionMarkers
         .where((marker) => marker.isNotEmpty)
         .toList(growable: false);
-    if (markers.isEmpty) return value.replaceAll(RegExp(r'\s+'), ' ');
+    if (markers.isEmpty) {
+      return value.replaceAll(htmlCollapsibleWhitespace, ' ');
+    }
 
     final result = StringBuffer();
     var inWhitespace = false;
@@ -1519,7 +1630,7 @@ class RawHtmlAdapter {
         continue;
       }
       final unit = String.fromCharCode(value.codeUnitAt(offset));
-      if (_htmlWhitespaceUnit.hasMatch(unit)) {
+      if (htmlCollapsibleWhitespace.hasMatch(unit)) {
         if (!inWhitespace) result.write(' ');
         inWhitespace = true;
       } else {
@@ -1539,7 +1650,8 @@ class RawHtmlAdapter {
     final markers = ignoredPositionMarkers
         .where((marker) => marker.isNotEmpty)
         .toList(growable: false);
-    if (markers.isEmpty) return left ? value.trimLeft() : value.trimRight();
+    final edge = left ? _leadingHtmlWhitespace : _trailingHtmlWhitespace;
+    if (markers.isEmpty) return value.replaceFirst(edge, '');
 
     final unmarked = StringBuffer();
     var offset = 0;
@@ -1556,8 +1668,9 @@ class RawHtmlAdapter {
       }
     }
     final plain = unmarked.toString();
-    final keptStart = left ? plain.length - plain.trimLeft().length : 0;
-    final keptEnd = left ? plain.length : plain.trimRight().length;
+    final trimmedLength = plain.replaceFirst(edge, '').length;
+    final keptStart = left ? plain.length - trimmedLength : 0;
+    final keptEnd = left ? plain.length : trimmedLength;
     final result = StringBuffer();
     var plainOffset = 0;
     offset = 0;

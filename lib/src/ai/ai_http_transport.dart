@@ -20,10 +20,14 @@ class AiDeadline {
   }
 
   Future<void> abortTrigger(AiCancellationToken cancellationToken) {
-    return Future.any<void>([
-      cancellationToken.whenCancelled,
-      Future<void>.delayed(remaining),
-    ]);
+    if (cancellationToken.isCancelled) return Future<void>.value();
+    final aborted = Completer<void>();
+    final timer = Timer(remaining, aborted.complete);
+    final cancellation = cancellationToken.onCancel.listen((_) {
+      timer.cancel();
+      if (!aborted.isCompleted) aborted.complete();
+    }, onDone: timer.cancel);
+    return aborted.future.whenComplete(cancellation.cancel);
   }
 
   Future<T> wait<T>(

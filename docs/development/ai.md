@@ -19,6 +19,16 @@ The provider-neutral implementation lives under `lib/src/ai/`:
 - the Linux credential host stores cloud keys with libsecret without opening
   the global Secret Service collection.
 
+AI and Speech Settings use the same API key status and editor for shared
+OpenAI and Gemini credentials. Status is scoped to the provider and exposes
+availability without revealing the secret. Key updates run once per provider
+and invalidate the corresponding verification and discovery caches.
+
+Refine with AI resolves modification and context ranges independently. The
+dialog uses a combined preview when both ranges match. The request still
+carries only the explicitly selected context, and application checks the
+captured replacement range.
+
 Routing and retries never cross provider boundaries. Transient `408`, `409`,
 `429`, and selected `5xx` responses may be retried before output is exposed.
 `Retry-After` is honored, with bounded exponential backoff and jitter. A request

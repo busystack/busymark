@@ -4138,10 +4138,10 @@ class AppLocalizationsVi extends AppLocalizations {
   String get aiInstruction => 'Hướng dẫn';
 
   @override
-  String get aiChangeTarget => 'Có thể thay đổi gì';
+  String get aiChangeTarget => 'Nội dung sẽ sửa';
 
   @override
-  String get aiSharedContext => 'Ngữ cảnh được chia sẻ với AI';
+  String get aiSharedContext => 'Ngữ cảnh được chia sẻ';
 
   @override
   String get aiTargetSelection => 'Nội dung đã chọn';
@@ -4225,20 +4225,16 @@ class AppLocalizationsVi extends AppLocalizations {
   String get aiApiKey => 'Khóa API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Khóa đã được lưu trong kho thông tin xác thực của hệ thống';
-
-  @override
   String get aiApiKeyEnterHint => 'Nhập khóa API của nhà cung cấp';
 
   @override
   String get aiReplaceApiKey => 'Thay thế khóa API';
 
   @override
-  String get aiSaveApiKey => 'Lưu an toàn khóa API';
+  String get aiSaveApiKey => 'Thêm khóa API';
 
   @override
-  String get aiRemoveApiKey => 'Xóa khóa API đã lưu';
+  String get aiRemoveApiKey => 'Xóa khóa API';
 
   @override
   String get aiCredentialSaved =>
@@ -4529,6 +4525,14 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + thư mục tài nguyên';
+
+  @override
+  String get exportRemoteAudioPlayback =>
+      'Cho phép phát âm thanh HTTPS bên ngoài';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'Cần kết nối mạng để phát âm thanh bên ngoài. Bản xuất ngoại tuyến sẽ giữ liên kết đến các bản ghi đó.';
 
   @override
   String get exportCustomCss => 'Biểu định kiểu tùy chỉnh…';
@@ -9062,4 +9066,424 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'Hiện bảng điều khiển thanh bên';
+
+  @override
+  String get audio => 'Âm thanh';
+
+  @override
+  String get audioRemotePermission => 'Cho phép phát âm thanh từ xa?';
+
+  @override
+  String get audioAllowForDocument => 'Cho phép trong tài liệu này';
+
+  @override
+  String get audioRetry => 'Thử phát lại âm thanh';
+
+  @override
+  String get audioPause => 'Tạm dừng';
+
+  @override
+  String get audioPlay => 'Phát';
+
+  @override
+  String get audioPlaybackFailure =>
+      'Không phát được âm thanh. Hãy kiểm tra tệp, kết nối hoặc bộ giải mã rồi thử lại.';
+
+  @override
+  String get audioPosition => 'Vị trí phát';
+
+  @override
+  String get audioUnmute => 'Bật tiếng';
+
+  @override
+  String get audioMute => 'Tắt tiếng';
+
+  @override
+  String get audioVolume => 'Âm lượng';
+
+  @override
+  String get audioPlaybackRate => 'Tốc độ phát';
+
+  @override
+  String get audioLoop => 'Phát lặp lại';
+
+  @override
+  String get insertAudio => 'Chèn âm thanh';
+
+  @override
+  String get audioFile => 'Chọn tệp âm thanh';
+
+  @override
+  String get audioUrl => 'URL HTTPS của âm thanh';
+
+  @override
+  String get audioStaleTarget =>
+      'Tài liệu gốc đã thay đổi nên âm thanh chưa được chèn.';
+
+  @override
+  String get audioMarkup => 'Mã đánh dấu HTML cho âm thanh';
+
+  @override
+  String get speech => 'Tổng hợp giọng nói';
+
+  @override
+  String get readAloud => 'Đọc thành tiếng';
+
+  @override
+  String get speechProvider => 'Nhà cung cấp dịch vụ giọng nói';
+
+  @override
+  String get speechSystem => 'Giọng nói của hệ thống';
+
+  @override
+  String get speechModel => 'Mô hình giọng nói';
+
+  @override
+  String get speechVoice => 'Giọng đọc';
+
+  @override
+  String get speechLanguage => 'Ngôn ngữ đọc';
+
+  @override
+  String get speechSpeed => 'Tốc độ tổng hợp';
+
+  @override
+  String get speechPitch => 'Cao độ';
+
+  @override
+  String get speechRefresh => 'Tìm bộ tổng hợp và giọng đọc';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark không thể truy cập dịch vụ lưu trữ thông tin xác thực an toàn.';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'Nhập khóa API hợp lệ cho dịch vụ tổng hợp giọng nói.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'Lưu khóa API hợp lệ của nhà cung cấp trong phần cài đặt giọng nói trước khi yêu cầu tổng hợp giọng nói.';
+
+  @override
+  String get speechScope => 'Phạm vi đọc';
+
+  @override
+  String get speechSelection => 'Phần đã chọn';
+
+  @override
+  String get speechBlock => 'Khối hiện tại';
+
+  @override
+  String get speechSection => 'Mục hiện tại';
+
+  @override
+  String get speechDocument => 'Toàn bộ tài liệu';
+
+  @override
+  String get speechOmissions => 'Nội dung đã bỏ qua';
+
+  @override
+  String get speechNoText => 'Không có văn bản để đọc trong phạm vi này.';
+
+  @override
+  String get speechCloudConsent =>
+      'Văn bản hiển thị sẽ được gửi đến nhà cung cấp đám mây đã chọn. Có thể phát sinh phí ngay cả khi bạn hủy yêu cầu.';
+
+  @override
+  String get speechSample => 'Tạo mẫu giọng đọc';
+
+  @override
+  String get speechSampleText =>
+      'Đây là mẫu giọng đọc ngắn của BusyMark. Tốc độ đọc và giọng đọc được lấy từ cài đặt đã chọn.';
+
+  @override
+  String get speechUnavailable =>
+      'Bộ tổng hợp giọng nói đã chọn không khả dụng.';
+
+  @override
+  String get speechSynthesizing => 'Đang tổng hợp âm thanh';
+
+  @override
+  String get speechSaveAudio => 'Lưu âm thanh';
+
+  @override
+  String get speechGenerated => 'Bản đọc tổng hợp';
+
+  @override
+  String get speechHeadings => 'Đọc tiêu đề';
+
+  @override
+  String get speechCodeBlocks => 'Đọc khối mã';
+
+  @override
+  String get speechInlineCode => 'Đọc mã nội dòng';
+
+  @override
+  String get speechTables => 'Đọc bảng';
+
+  @override
+  String get speechQuotes => 'Đọc trích dẫn';
+
+  @override
+  String get speechImages => 'Đọc mô tả hình ảnh';
+
+  @override
+  String get speechFootnotes => 'Đọc chú thích cuối trang';
+
+  @override
+  String get speechLinks => 'Liên kết';
+
+  @override
+  String get speechLinksLabel => 'Đọc văn bản liên kết';
+
+  @override
+  String get speechLinksUrl => 'Đọc văn bản và URL của liên kết';
+
+  @override
+  String get speechLinksSkip => 'Bỏ qua liên kết';
+
+  @override
+  String get speechBlockPause => 'Khoảng nghỉ giữa các đoạn (mili giây)';
+
+  @override
+  String get speechSectionPause => 'Khoảng nghỉ sau tiêu đề (mili giây)';
+
+  @override
+  String get speechFilename => 'Tên tệp âm thanh tạo ra';
+
+  @override
+  String get speechWav => 'Tệp âm thanh WAV';
+
+  @override
+  String get speechCancelJob => 'Hủy tổng hợp';
+
+  @override
+  String get speechStop => 'Dừng đọc';
+
+  @override
+  String get speechUnknownLocality =>
+      'Giọng hệ thống đã chọn có thể sử dụng dịch vụ qua mạng. Cho phép giọng này đọc văn bản hiển thị?';
+
+  @override
+  String get speechLocalOnly => 'Giọng nói chạy trên máy';
+
+  @override
+  String get speechCloud => 'Giọng nói qua đám mây';
+
+  @override
+  String get speechStyle => 'Phong cách giọng đọc';
+
+  @override
+  String get speechPiperModel => 'Mô hình giọng Piper (.onnx)';
+
+  @override
+  String get speechPiperImport => 'Chọn mô hình Piper';
+
+  @override
+  String get speechAudioReady => 'Đã có thể phát hoặc lưu âm thanh.';
+
+  @override
+  String get speechReadComplete => 'Đã đọc xong.';
+
+  @override
+  String get speechProgress => 'Tiến độ tổng hợp';
+
+  @override
+  String get speechTaskDone => 'Việc đã hoàn thành.';
+
+  @override
+  String get speechTaskOpen => 'Việc chưa hoàn thành.';
+
+  @override
+  String get speechMathOmitted => 'Nội dung toán học';
+
+  @override
+  String get speechMediaOmitted => 'Nội dung đa phương tiện có sẵn';
+
+  @override
+  String get speechHiddenOmitted => 'Nội dung bị ẩn hoặc không được hỗ trợ';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'Không thể đối chiếu an toàn một phần văn bản đã chọn với nguồn.';
+
+  @override
+  String get speechPiperInstall => 'Cài đặt giọng Piper';
+
+  @override
+  String get speechPreviousSegment => 'Đoạn trước';
+
+  @override
+  String get speechNextSegment => 'Đoạn sau';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'Hãy kiểm tra xem audio có thẻ đóng và mỗi source có phải là phần tử con trực tiếp của audio hay không.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'Hãy kiểm tra giá trị thuộc tính của audio. preload nhận none, metadata hoặc auto. crossorigin nhận anonymous hoặc use-credentials.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside không hỗ trợ mã đánh dấu cho âm thanh tương tác. Hãy đặt bản ghi vào thư mục tài nguyên rồi thêm liên kết đến tệp.';
+
+  @override
+  String get audioChooseFile => 'Chọn tệp âm thanh';
+
+  @override
+  String get audioNoteAttachment =>
+      'Tệp âm thanh sẽ được thêm dưới dạng tệp đính kèm của ghi chú.';
+
+  @override
+  String get audioFilePermission => 'Cho phép truy cập tệp âm thanh này';
+
+  @override
+  String get audioInvalidUrl =>
+      'Nhập URL HTTPS hợp lệ không chứa thông tin xác thực.';
+
+  @override
+  String get audioInvalidMarkup => 'Nhập một phần tử HTML audio hoàn chỉnh.';
+
+  @override
+  String get audioCannotResolve =>
+      'Tệp âm thanh nằm ngoài thư mục được phép của tài liệu hoặc không khả dụng.';
+
+  @override
+  String get audioExternalOpen => 'Mở âm thanh bằng ứng dụng bên ngoài';
+
+  @override
+  String get audioShowFolder => 'Hiện trong thư mục';
+
+  @override
+  String get audioRemove => 'Xóa âm thanh';
+
+  @override
+  String get speechProviderPricing => 'Bảng giá của nhà cung cấp';
+
+  @override
+  String get speechBillingUncertain =>
+      'Yêu cầu trước có thể đã phát sinh phí. Hãy kiểm tra mức sử dụng ở phía nhà cung cấp trước khi quyết định thử lại.';
+
+  @override
+  String get speechNoUsage => 'Nhà cung cấp không gửi số liệu sử dụng đầy đủ.';
+
+  @override
+  String get speechReportedUsage => 'Mức sử dụng do nhà cung cấp báo cáo';
+
+  @override
+  String speechInputCharacters(int count) {
+    return '$count ký tự đầu vào';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return '$count token đầu vào';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return '$count token đầu ra';
+  }
+
+  @override
+  String get audioOptions => 'Tùy chọn';
+
+  @override
+  String get apiKeyChecking => 'Đang kiểm tra khóa API…';
+
+  @override
+  String get apiKeyNotConfigured => 'Chưa cấu hình khóa API';
+
+  @override
+  String get apiKeyConfigured => 'Đã cấu hình khóa API';
+
+  @override
+  String get apiKeyUnavailable => 'Không thể truy cập khóa API đã lưu';
+
+  @override
+  String get apiKeyShared => 'AI và dịch vụ giọng nói dùng chung khóa API này.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark không thể lưu khóa API một cách an toàn.';
+
+  @override
+  String get apiKeyRemoveFailed => 'BusyMark không thể xóa khóa API đã lưu.';
+
+  @override
+  String get aiOpenSettings => 'Mở cài đặt AI';
+
+  @override
+  String get aiSharedContentPreview => 'Nội dung sẽ sửa và chia sẻ với AI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Dùng tối đa $max ký tự cho chỉ dẫn.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Xem trước văn bản sẽ đọc';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Chưa cấu hình nhà cung cấp dịch vụ giọng nói này.';
+
+  @override
+  String get openSpeechSettings => 'Mở cài đặt giọng nói';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Không thể tìm mô hình: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Không thể tìm giọng nói: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Không tìm thấy mô hình tổng hợp giọng nói tương thích.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Không có giọng nói nào khả dụng.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Nhà cung cấp trả về phản hồi tra cứu không hợp lệ.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Nhà cung cấp trả về thông tin phân trang không hợp lệ.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Hết thời gian chờ tra cứu.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Nhà cung cấp từ chối khóa API.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Đã đạt giới hạn yêu cầu hoặc hạn mức sử dụng của nhà cung cấp.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'Nhà cung cấp hiện không khả dụng.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Phản hồi tra cứu vượt quá giới hạn kích thước.';
+
+  @override
+  String get speechProviderChecking =>
+      'Đang kiểm tra nhà cung cấp dịch vụ giọng nói…';
+
+  @override
+  String get speechProviderUnverified => 'Chưa xác minh nhà cung cấp.';
+
+  @override
+  String get speechDiscoveryComplete =>
+      'Đã tìm thấy các tính năng tổng hợp giọng nói.';
 }

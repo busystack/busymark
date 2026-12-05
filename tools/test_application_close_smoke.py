@@ -562,6 +562,8 @@ while not pathlib.Path(sys.argv[1]).exists():
                     record = run_case([sys.executable, '-c', source, str(closed), str(clean)],
                                       root / 'case', root / 'profile', 'plain', 5, plain=True)
                 self.assertEqual(record['exitCode'], 0, record)
+                self.assertIs(record['recoveryCleanShutdown'], clean, record)
+                self.assertTrue(record['recoveryCheckpointChanged'], record)
                 self.assertIs(record.get('durableCleanShutdown'), clean, record)
                 self.assertEqual(accepted(record), clean, record)
                 if not clean:

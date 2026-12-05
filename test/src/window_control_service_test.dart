@@ -1,10 +1,34 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
+import 'package:busymark/src/app/native_close_frame_drain.dart';
 import 'package:busymark/src/app/window_control_service.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:window_manager/window_manager.dart';
 
 void main() {
+  test('Linux final close uses the platform exit handler once', () async {
+    if (!Platform.isLinux) return;
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final methods = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      methods.add(call.method);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await const WindowManagerNativeWindowController().close();
+
+    expect(methods, ['SystemNavigator.pop']);
+  });
+
   test(
     'button and native close requests share one pending confirmation',
     () async {
@@ -97,6 +121,40 @@ void main() {
 
     expect(native.preventCloseValues, [true]);
     expect(native.listeners, hasLength(1));
+  });
+
+  test('keeps native protection and rechecks consent after draining', () async {
+    final native = _FakeNativeWindowController();
+    final frames = _ActiveFrameSource();
+    final drain = NativeCloseFrameDrain(source: frames);
+    final service = WindowControlService(
+      nativeWindow: native,
+      frameDrain: drain,
+    );
+    addTearDown(drain.dispose);
+    addTearDown(service.dispose);
+    await service.initialize();
+    var consentIsCurrent = true;
+
+    final closing = service.closeWindow(
+      revalidateClose: () => consentIsCurrent,
+    );
+    expect(frames.submissionsSuspended, isTrue);
+    expect(native.preventCloseValues, [true]);
+    consentIsCurrent = false;
+    frames.rasterizeLastFrame();
+    await closing;
+
+    expect(native.closeCount, 0);
+    expect(native.preventCloseValues, [true]);
+    expect(frames.submissionsSuspended, isFalse);
+    expect(service.isClosing, isFalse);
+
+    consentIsCurrent = true;
+    await service.closeWindow(revalidateClose: () => consentIsCurrent);
+    expect(native.closeCount, 1);
+    expect(native.preventCloseValues, [true, false]);
+    expect(frames.submissionsSuspended, isTrue);
   });
 
   test('toggles full screen and tracks native window-state changes', () async {
@@ -229,6 +287,30 @@ void main() {
     expect(native.preventCloseValues, [true]);
     expect(native.closeCount, 0);
   });
+}
+
+class _ActiveFrameSource extends FlutterNativeCloseFrameSource {
+  bool submissionsSuspended = false;
+  late final void Function(Iterable<int>) _rasterized;
+
+  @override
+  int get producedFrameNumber => 1;
+
+  @override
+  VoidCallback suspendFrameSubmission() {
+    submissionsSuspended = true;
+    return () => submissionsSuspended = false;
+  }
+
+  @override
+  void addRasterizedFramesListener(void Function(Iterable<int>) listener) {
+    _rasterized = listener;
+  }
+
+  @override
+  void removeRasterizedFramesListener(void Function(Iterable<int>) listener) {}
+
+  void rasterizeLastFrame() => _rasterized([producedFrameNumber]);
 }
 
 class _FakeNativeWindowController implements NativeWindowController {

@@ -4144,10 +4144,10 @@ class AppLocalizationsNb extends AppLocalizations {
   String get aiInstruction => 'Instruksjon';
 
   @override
-  String get aiChangeTarget => 'Hva som kan endres';
+  String get aiChangeTarget => 'Innhold som skal endres';
 
   @override
-  String get aiSharedContext => 'Kontekst som deles med KI';
+  String get aiSharedContext => 'Delt kontekst';
 
   @override
   String get aiTargetSelection => 'Markert innhold';
@@ -4231,20 +4231,16 @@ class AppLocalizationsNb extends AppLocalizations {
   String get aiApiKey => 'API-nøkkel';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'En nøkkel er lagret i systemets legitimasjonslager';
-
-  @override
   String get aiApiKeyEnterHint => 'Skriv inn en API-nøkkel for leverandøren';
 
   @override
   String get aiReplaceApiKey => 'Erstatt API-nøkkel';
 
   @override
-  String get aiSaveApiKey => 'Lagre API-nøkkel sikkert';
+  String get aiSaveApiKey => 'Legg til API-nøkkel';
 
   @override
-  String get aiRemoveApiKey => 'Fjern lagret API-nøkkel';
+  String get aiRemoveApiKey => 'Fjern API-nøkkel';
 
   @override
   String get aiCredentialSaved =>
@@ -4536,6 +4532,14 @@ class AppLocalizationsNb extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + ressursmappe';
+
+  @override
+  String get exportRemoteAudioPlayback =>
+      'Tillat avspilling av ekstern lyd over HTTPS';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'Ekstern lyd krever nettverkstilkobling. Frakoblede eksporter beholder lenkene til opptakene.';
 
   @override
   String get exportCustomCss => 'Egendefinert stilark…';
@@ -9082,4 +9086,428 @@ class AppLocalizationsNb extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'Vis sidepanel';
+
+  @override
+  String get audio => 'Lydopptak';
+
+  @override
+  String get audioRemotePermission => 'Tillate ekstern lyd?';
+
+  @override
+  String get audioAllowForDocument => 'Tillat i dette dokumentet';
+
+  @override
+  String get audioRetry => 'Prøv å spille av lyden på nytt';
+
+  @override
+  String get audioPause => 'Sett på pause';
+
+  @override
+  String get audioPlay => 'Spill av';
+
+  @override
+  String get audioPlaybackFailure =>
+      'Kunne ikke spille av lyden. Kontroller filen, tilkoblingen eller kodeken, og prøv på nytt.';
+
+  @override
+  String get audioPosition => 'Avspillingsposisjon';
+
+  @override
+  String get audioUnmute => 'Slå på lyden';
+
+  @override
+  String get audioMute => 'Demp lyden';
+
+  @override
+  String get audioVolume => 'Lydstyrke';
+
+  @override
+  String get audioPlaybackRate => 'Avspillingshastighet';
+
+  @override
+  String get audioLoop => 'Gjenta avspillingen';
+
+  @override
+  String get insertAudio => 'Sett inn lyd';
+
+  @override
+  String get audioFile => 'Velg lydfil';
+
+  @override
+  String get audioUrl => 'HTTPS-adresse til lyden';
+
+  @override
+  String get audioStaleTarget =>
+      'Det opprinnelige dokumentet er endret. Lyden ble ikke satt inn.';
+
+  @override
+  String get audioMarkup => 'HTML-kode for lyd';
+
+  @override
+  String get speech => 'Talesyntese';
+
+  @override
+  String get readAloud => 'Les høyt';
+
+  @override
+  String get speechProvider => 'Leverandør av talesyntese';
+
+  @override
+  String get speechSystem => 'Systemets talesyntese';
+
+  @override
+  String get speechModel => 'Talesyntesemodell';
+
+  @override
+  String get speechVoice => 'Stemme';
+
+  @override
+  String get speechLanguage => 'Talespråk';
+
+  @override
+  String get speechSpeed => 'Syntesehastighet';
+
+  @override
+  String get speechPitch => 'Tonehøyde';
+
+  @override
+  String get speechRefresh => 'Finn talesyntesemotorer og stemmer';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark fikk ikke tilgang til den sikre tjenesten for påloggingsopplysninger.';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'Skriv inn en gyldig API-nøkkel for talesyntese.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'Lagre en gyldig API-nøkkel fra leverandøren i taleinnstillingene før du ber om talesyntese.';
+
+  @override
+  String get speechScope => 'Omfang for opplesing';
+
+  @override
+  String get speechSelection => 'Markert tekst';
+
+  @override
+  String get speechBlock => 'Gjeldende blokk';
+
+  @override
+  String get speechSection => 'Gjeldende avsnitt';
+
+  @override
+  String get speechDocument => 'Hele dokumentet';
+
+  @override
+  String get speechOmissions => 'Utelatt innhold';
+
+  @override
+  String get speechNoText => 'Det er ingen tekst å lese opp i dette området.';
+
+  @override
+  String get speechCloudConsent =>
+      'Teksten som vises, sendes til den valgte skyleverandøren. Kostnader kan påløpe selv om du avbryter.';
+
+  @override
+  String get speechSample => 'Generer en stemmeprøve';
+
+  @override
+  String get speechSampleText =>
+      'Dette er en kort stemmeprøve fra BusyMark. Lesehastigheten og stemmen følger de valgte innstillingene for talesyntese.';
+
+  @override
+  String get speechUnavailable =>
+      'Den valgte talesyntesemotoren er ikke tilgjengelig.';
+
+  @override
+  String get speechSynthesizing => 'Genererer lyd';
+
+  @override
+  String get speechSaveAudio => 'Lagre lyd';
+
+  @override
+  String get speechGenerated => 'Opplesing med syntetisk stemme';
+
+  @override
+  String get speechHeadings => 'Les overskrifter';
+
+  @override
+  String get speechCodeBlocks => 'Les kodeblokker';
+
+  @override
+  String get speechInlineCode => 'Les kode i løpende tekst';
+
+  @override
+  String get speechTables => 'Les tabeller';
+
+  @override
+  String get speechQuotes => 'Les sitater';
+
+  @override
+  String get speechImages => 'Les bildebeskrivelser';
+
+  @override
+  String get speechFootnotes => 'Les fotnoter';
+
+  @override
+  String get speechLinks => 'Lenker';
+
+  @override
+  String get speechLinksLabel => 'Les lenketekst';
+
+  @override
+  String get speechLinksUrl => 'Les lenketekst og nettadresser';
+
+  @override
+  String get speechLinksSkip => 'Hopp over lenker';
+
+  @override
+  String get speechBlockPause => 'Avsnittspause i millisekunder';
+
+  @override
+  String get speechSectionPause => 'Overskriftspause i millisekunder';
+
+  @override
+  String get speechFilename => 'Filnavn for generert lyd';
+
+  @override
+  String get speechWav => 'WAV-lydfil';
+
+  @override
+  String get speechCancelJob => 'Avbryt syntese';
+
+  @override
+  String get speechStop => 'Stopp opplesing';
+
+  @override
+  String get speechUnknownLocality =>
+      'Den valgte systemstemmen kan bruke en nettjeneste. Skal den få lese teksten som vises?';
+
+  @override
+  String get speechLocalOnly => 'Lokal talesyntese';
+
+  @override
+  String get speechCloud => 'Talesyntese i skyen';
+
+  @override
+  String get speechStyle => 'Talestil';
+
+  @override
+  String get speechPiperModel => 'Piper-stemmemodell (.onnx)';
+
+  @override
+  String get speechPiperImport => 'Velg Piper-modell';
+
+  @override
+  String get speechAudioReady => 'Lyden er klar til avspilling eller lagring.';
+
+  @override
+  String get speechReadComplete => 'Opplesingen er ferdig.';
+
+  @override
+  String get speechProgress => 'Fremdrift for talesyntesen';
+
+  @override
+  String get speechTaskDone => 'Fullført oppgave.';
+
+  @override
+  String get speechTaskOpen => 'Ufullført oppgave.';
+
+  @override
+  String get speechMathOmitted => 'Matematiske formler';
+
+  @override
+  String get speechMediaOmitted => 'Eksisterende medieinnhold';
+
+  @override
+  String get speechHiddenOmitted => 'Skjult eller ikke støttet innhold';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'Noe av den valgte teksten kunne ikke knyttes sikkert til kilden.';
+
+  @override
+  String get speechPiperInstall => 'Installer en Piper-stemme';
+
+  @override
+  String get speechPreviousSegment => 'Forrige tekstsegment';
+
+  @override
+  String get speechNextSegment => 'Neste tekstsegment';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'Sjekk at audio-elementet har en sluttagg, og at hvert source-element ligger direkte i audio-elementet.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'Kontroller verdien til audio-attributtet. Preload godtar none, metadata eller auto. Crossorigin godtar anonymous eller use-credentials.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside støtter ikke interaktiv HTML-lyd. Legg opptaket i ressursmappen og legg til en lenke til ressursen.';
+
+  @override
+  String get audioChooseFile => 'Velg lydfil';
+
+  @override
+  String get audioNoteAttachment =>
+      'Lydfilen legges til som vedlegg til notatet.';
+
+  @override
+  String get audioFilePermission => 'Tillat tilgang til denne lydfilen';
+
+  @override
+  String get audioInvalidUrl =>
+      'Oppgi en gyldig HTTPS-adresse uten påloggingsopplysninger.';
+
+  @override
+  String get audioInvalidMarkup => 'Oppgi ett komplett HTML-audioelement.';
+
+  @override
+  String get audioCannotResolve =>
+      'Lydfilen er utenfor dokumentets tillatte mappe eller er utilgjengelig.';
+
+  @override
+  String get audioExternalOpen => 'Åpne lyden i et annet program';
+
+  @override
+  String get audioShowFolder => 'Vis i mappe';
+
+  @override
+  String get audioRemove => 'Fjern lyd';
+
+  @override
+  String get speechProviderPricing => 'Leverandørens priser';
+
+  @override
+  String get speechBillingUncertain =>
+      'Den forrige forespørselen kan ha medført kostnader. Kontroller forbruket hos leverandøren før du prøver på nytt.';
+
+  @override
+  String get speechNoUsage =>
+      'Leverandøren oppga ikke fullstendige forbrukstall.';
+
+  @override
+  String get speechReportedUsage => 'Forbruk oppgitt av leverandøren';
+
+  @override
+  String speechInputCharacters(int count) {
+    return '$count inndatategn';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return '$count tokener i inndata';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return '$count tokener i utdata';
+  }
+
+  @override
+  String get audioOptions => 'Alternativer';
+
+  @override
+  String get apiKeyChecking => 'Kontrollerer API-nøkkel …';
+
+  @override
+  String get apiKeyNotConfigured => 'API-nøkkel er ikke konfigurert';
+
+  @override
+  String get apiKeyConfigured => 'API-nøkkel er konfigurert';
+
+  @override
+  String get apiKeyUnavailable => 'Får ikke tilgang til lagret API-nøkkel';
+
+  @override
+  String get apiKeyShared => 'KI og talesyntese bruker samme API-nøkkel.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark kunne ikke lagre API-nøkkelen på en sikker måte.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark kunne ikke fjerne den lagrede API-nøkkelen.';
+
+  @override
+  String get aiOpenSettings => 'Åpne KI-innstillinger';
+
+  @override
+  String get aiSharedContentPreview =>
+      'Innhold som skal endres og deles med KI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Bruk maksimalt $max tegn i instruksjonen.';
+  }
+
+  @override
+  String get speechNarrationPreview =>
+      'Forhåndsvisning av teksten som skal leses';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Denne leverandøren av talesyntese er ikke konfigurert.';
+
+  @override
+  String get openSpeechSettings => 'Åpne talesynteseinnstillinger';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Kunne ikke finne modeller: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Kunne ikke finne stemmer: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Fant ingen kompatible talesyntesemodeller.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Ingen stemmer er tilgjengelige.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Leverandøren ga et ugyldig svar på oppslaget.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Leverandøren ga ugyldige opplysninger om resultatsider.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Oppslaget tok for lang tid.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Leverandøren avviste API-nøkkelen.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Leverandørens forespørselsgrense eller kvote er nådd.';
+
+  @override
+  String get speechDiscoveryUnavailable =>
+      'Leverandøren er ikke tilgjengelig nå.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Svaret på oppslaget overskred størrelsesgrensen.';
+
+  @override
+  String get speechProviderChecking =>
+      'Kontrollerer leverandøren av talesyntese …';
+
+  @override
+  String get speechProviderUnverified => 'Leverandøren er ikke verifisert.';
+
+  @override
+  String get speechDiscoveryComplete => 'Funksjoner for talesyntese funnet.';
 }

@@ -1,3 +1,5 @@
+import 'package:busymark/src/app/app_settings.dart';
+import 'package:busymark/src/app/busymark_main_menu.dart';
 import 'package:busymark/src/app/command_shortcuts.dart';
 import 'package:busymark/src/app/keymap_controller.dart';
 import 'package:busymark/src/app/shortcut_binding.dart';
@@ -5,11 +7,76 @@ import 'package:busymark/src/app/command_registry.dart';
 import 'package:busymark/src/app/busymark_shortcuts.dart';
 import 'package:busymark/src/search/search_session.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:busymark/src/app/localization.dart';
 
 void main() {
+  testWidgets('Main menu exposes Read Aloud as its only audio action', (
+    tester,
+  ) async {
+    var narrationCalls = 0;
+    final registry = BusyMarkCommandCatalog.create(
+      executions: {
+        BusyMarkCommandIds.readAloud: () => narrationCalls++,
+        BusyMarkCommandIds.insertAudio: () => fail('Insertion was invoked'),
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: busyMarkLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: BusyMarkCommandRegistryScope(
+            registry: registry,
+            child: Scaffold(
+              body: BusyMarkMainMenuButton(
+                onSelected: (_) => fail('The registry should handle narration'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final menu = find.byType(BusyMarkMainMenuButton);
+    final l10n = AppLocalizations.of(tester.element(menu));
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.insertAudio), findsNothing);
+    expect(find.text('Generate audio'), findsNothing);
+    await tester.tap(find.text(l10n.readAloud));
+    await tester.pumpAndSettle();
+    expect(narrationCalls, 1);
+  });
+
+  test(
+    'persisted Generate Audio binding leaves valid shortcuts available',
+    () async {
+      const retiredId = 'document.generateAudio';
+      const binding = BusyMarkKeyBinding(LogicalKeyboardKey.f8);
+      final settings = AppSettings.fromJson({
+        'shortcutOverrides': {
+          retiredId: binding.toJson(),
+          BusyMarkCommandIds.insertAudio: binding.toJson(),
+          BusyMarkCommandIds.save: null,
+        },
+      });
+      final defaults = BusyMarkCommandCatalog.metadata;
+      final overrides = settings.shortcutOverrides;
+      final registry = effectiveCommandRegistry(defaults, overrides);
+      expect(validatedShortcutOverrides(defaults, overrides), {
+        BusyMarkCommandIds.insertAudio: binding,
+        BusyMarkCommandIds.save: null,
+      });
+      expect(registry[retiredId], isNull);
+      expect(await registry.execute(retiredId), isFalse);
+      expect(registry[BusyMarkCommandIds.insertAudio]?.shortcut?.label, 'F8');
+      expect(registry[BusyMarkCommandIds.save]?.shortcut, isNull);
+      expect(registry[BusyMarkCommandIds.readAloud], isNotNull);
+    },
+  );
+
   testWidgets(
     'all eight search commands occur once in Search with only their new defaults',
     (tester) async {

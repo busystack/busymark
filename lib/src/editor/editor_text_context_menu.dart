@@ -70,11 +70,15 @@ class BusyMarkEditorSpellingMenuItem {
 typedef BusyMarkEditorSpellingMenuReader =
     Future<List<BusyMarkEditorSpellingMenuItem>> Function(int offset);
 
+typedef BusyMarkReadAloudSelection =
+    Future<VoidCallback?> Function(TextSelection selection);
+
 Widget buildBusyMarkEditorTextContextMenu(
   BuildContext context,
   EditableTextState editableTextState, {
   required String refineWithAiLabel,
   VoidCallback? onRefineWithAi,
+  BusyMarkReadAloudSelection? prepareReadAloud,
   VoidCallback? onCut,
   VoidCallback? onCopy,
   VoidCallback? onPaste,
@@ -89,6 +93,7 @@ Widget buildBusyMarkEditorTextContextMenu(
     editableTextState: editableTextState,
     refineWithAiLabel: refineWithAiLabel,
     onRefineWithAi: onRefineWithAi,
+    prepareReadAloud: prepareReadAloud,
     onCut: onCut,
     onCopy: onCopy,
     onPaste: onPaste,
@@ -129,6 +134,7 @@ class _BusyMarkEditorTextContextMenu extends StatefulWidget {
     required this.editableTextState,
     required this.refineWithAiLabel,
     required this.onRefineWithAi,
+    required this.prepareReadAloud,
     required this.onCut,
     required this.onCopy,
     required this.onPaste,
@@ -143,6 +149,7 @@ class _BusyMarkEditorTextContextMenu extends StatefulWidget {
   final EditableTextState editableTextState;
   final String refineWithAiLabel;
   final VoidCallback? onRefineWithAi;
+  final BusyMarkReadAloudSelection? prepareReadAloud;
   final VoidCallback? onCut;
   final VoidCallback? onCopy;
   final VoidCallback? onPaste;
@@ -192,6 +199,7 @@ class _BusyMarkEditorTextMenuPresentation {
   var _pasteAvailability = BusyMarkEditorTextPasteAvailability.unavailable;
   List<BusyMarkEditorSpellingMenuItem> _spellingItems = const [];
   var _spellingPreparationTimedOut = false;
+  VoidCallback? _readAloud;
 
   Future<void> present({bool focusFirst = false}) async {
     if (!widget.editableTextState.mounted ||
@@ -202,7 +210,12 @@ class _BusyMarkEditorTextMenuPresentation {
     _presented = true;
     final selection = widget.editableTextState.textEditingValue.selection;
     final offset = selection.isValid ? selection.extentOffset : 0;
-    await Future.wait([_preparePaste(), _prepareSpelling(offset)]);
+    await Future.wait([
+      _preparePaste(),
+      _prepareSpelling(offset),
+      if (selection.isValid && !selection.isCollapsed)
+        _prepareReadAloud(selection),
+    ]);
     if (!widget.editableTextState.mounted || _menuSession.dismissed) {
       return;
     }
@@ -225,7 +238,15 @@ class _BusyMarkEditorTextMenuPresentation {
       return;
     }
     widget.editableTextState.hideToolbar();
-    action?.call();
+    if (_readAloud == null ||
+        action != _readAloud ||
+        selection == widget.editableTextState.textEditingValue.selection) {
+      action?.call();
+    }
+  }
+
+  Future<void> _prepareReadAloud(TextSelection selection) async {
+    _readAloud = await widget.prepareReadAloud?.call(selection);
   }
 
   Future<void> _preparePaste() async {
@@ -395,6 +416,18 @@ class _BusyMarkEditorTextMenuPresentation {
           gtkAccelerator: commands[BusyMarkCommandIds.editorRefineWithAi]
               ?.shortcut
               ?.gtkAccelerator,
+        ),
+      );
+    }
+    final speech = commands[BusyMarkCommandIds.readAloud];
+    if (hasSelection && _readAloud != null && speech != null) {
+      items.add(
+        BusyMarkPopupMenuItem<VoidCallback>(
+          value: _readAloud!,
+          label: speech.label(context),
+          icon: BusyMarkGlyphs.speaker,
+          shortcut: speech.shortcut?.label,
+          gtkAccelerator: speech.shortcut?.gtkAccelerator,
         ),
       );
     }

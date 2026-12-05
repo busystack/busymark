@@ -17,6 +17,7 @@ import 'package:busymark/src/assets/asset_input_service.dart';
 import 'package:busymark/src/clipboard/clipboard_insertion.dart';
 import 'package:busymark/src/clipboard/clipboard_models.dart';
 import 'package:busymark/src/core/diagnostic.dart';
+import 'package:busymark/src/core/save_destination.dart';
 import 'package:busymark/src/core/source_span.dart';
 import 'package:busymark/src/markdown/busymark_document.dart';
 import 'package:busymark/src/markdown/busymark_markdown_serializer.dart';
@@ -39,6 +40,8 @@ import 'package:busymark/src/markdown/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/platform/native_menu_service.dart';
 import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/speech/speech_pcm.dart';
+import 'package:busymark/src/speech/speech_provider.dart' show SpeechPcm;
 import 'package:busymark/src/spellcheck/spelling_coordinator.dart';
 import 'package:busymark/src/spellcheck/spelling_projection.dart';
 import 'package:busymark/src/workspace/document_buffer.dart';
@@ -54,6 +57,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html;
 import 'package:markdown/markdown.dart' as md;
 import 'package:yaru/yaru.dart';
 import '../support/desktop_focus.dart';
@@ -859,10 +863,16 @@ void main() {
         )
         .busyDocument;
     expect(document.blocks.first.kind, BusyBlockKind.heading);
-    expect(
-      document.blocks.where((block) => block.kind == BusyBlockKind.table),
-      hasLength(1),
-    );
+    final table = html.parseFragment(controller.text).querySelector('table')!;
+    expect(table.querySelectorAll('th'), isEmpty);
+    expect(table.querySelectorAll('td').map((cell) => cell.text), [
+      'Reference',
+      'Example-42',
+      'Location',
+      'Example City',
+      'Schedule',
+      'Full time',
+    ]);
     expect(
       document.blocks.where(
         (block) => block.kind == BusyBlockKind.unorderedListItem,
@@ -871,7 +881,7 @@ void main() {
     );
     expect(
       document.blocks.last.plainText,
-      'Send questions to team@example.test.',
+      'Send questions to\u00a0team@example.test.',
     );
     expect(
       controller.text,
@@ -1332,7 +1342,7 @@ void main() {
           (widget) =>
               widget is CustomPaint &&
               widget.foregroundPainter.runtimeType.toString() ==
-                  '_SourceSpellingPainter',
+                  '_SourceTextPainter',
         );
         expect(painterFinder, findsOneWidget);
         final render = tester.renderObject<RenderCustomPaint>(painterFinder);
@@ -2578,7 +2588,7 @@ void main() {
   testWidgets(
     'source editor gives glyphs, caret, and selection breathing room',
     (tester) async {
-      const source = 'Agjpqy\nSecond line\n';
+      const source = 'First line\nAgjpqy\nSecond line\n';
       const fontSize = 14.0;
       await tester.pumpWidget(
         MaterialApp(
@@ -2623,20 +2633,20 @@ void main() {
       );
       expect(
         BusyMarkDocumentTextGeometry.sourceSelectionHeightStyle,
-        BoxHeightStyle.max,
+        BoxHeightStyle.includeLineSpacingMiddle,
       );
       expect(
         field.cursorHeight,
         fontSize * BusyMarkTypography.sourceCursorHeightScale,
       );
 
-      const selection = TextSelection(baseOffset: 0, extentOffset: 6);
+      const selection = TextSelection(baseOffset: 11, extentOffset: 17);
       final selectionBox = renderEditable!
           .getBoxesForSelection(selection)
           .single
           .toRect();
       final caret = renderEditable.getLocalRectForCaret(
-        const TextPosition(offset: 3),
+        const TextPosition(offset: 14),
       );
       final textPainter = TextPainter(
         text: TextSpan(text: source, style: field.style),
@@ -2658,15 +2668,18 @@ void main() {
       final selectionBottomPadding = selectionBox.bottom - glyphBox.bottom;
       expect(selectionTopPadding, greaterThan(1));
       expect(selectionBottomPadding, greaterThan(1));
-      expect(selectionBottomPadding, closeTo(selectionTopPadding, 1));
-      expect(selectionBox.bottom - caret.bottom, greaterThan(1));
+      expect(selectionBottomPadding, greaterThan(selectionTopPadding));
+      expect(
+        selectionBottomPadding - selectionTopPadding,
+        lessThanOrEqualTo(fontSize * 0.35),
+      );
     },
   );
 
   testWidgets('source heading selections cover styled glyphs evenly', (
     tester,
   ) async {
-    const source = '# Agjpqy\nBody\n';
+    const source = 'Body\n\n# Agjpqy\n\nBody\n';
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: busyMarkLocalizationsDelegates,
@@ -2702,7 +2715,7 @@ void main() {
     final renderEditable = _findRenderEditable(
       tester.renderObject<RenderObject>(find.byType(EditableText)),
     )!;
-    const selection = TextSelection(baseOffset: 2, extentOffset: 8);
+    const selection = TextSelection(baseOffset: 8, extentOffset: 14);
     final selectionBox = renderEditable
         .getBoxesForSelection(selection)
         .single
@@ -2726,7 +2739,107 @@ void main() {
     final bottomPadding = selectionBox.bottom - glyphBox.bottom;
     expect(topPadding, greaterThan(1));
     expect(bottomPadding, greaterThan(1));
-    expect(bottomPadding, closeTo(topPadding, 2));
+    expect(bottomPadding, greaterThan(topPadding));
+    expect(
+      bottomPadding - topPadding,
+      lessThanOrEqualTo(glyphBox.height * 0.35),
+    );
+  });
+
+  testWidgets('source selection is painted with the visible paragraph', (
+    tester,
+  ) async {
+    const source =
+        'Grace brings a yellow jug down the ridge.\n\n'
+        '# Descenders Agjpqy\n'
+        '## Bold **Agjpqy**\n'
+        '### Third\n#### Fourth\n##### Fifth\n###### Sixth\n\n'
+        'A long paragraph with descenders wraps through this narrow viewport '
+        'and remains selected across several visual lines.\n\n'
+        '```text\nAgjpqy\n```\n';
+    const selectionColor = Color(0x704971cf);
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: busyMarkLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: buildBusyMarkTheme(
+            brightness: brightness,
+            accentColor: BusyMarkLinuxPalette.blueAccent,
+          ),
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.45)),
+              child: DefaultSelectionStyle(
+                selectionColor: selectionColor,
+                child: SizedBox(
+                  width: 470,
+                  child: BusyMarkSourceEditor(
+                    text: source,
+                    language: SourceSyntaxLanguage.markdown,
+                    filePath: '/project/topic.md',
+                    diagnostics: const [],
+                    editorFontSize: 14,
+                    wordWrap: true,
+                    searchActive: false,
+                    searchOptions: const SourceSearchOptions(),
+                    onChanged: (_, _) {},
+                    onOpenSearch: () {},
+                    onCloseSearch: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final field = find.byType(TextField);
+      await tester.showKeyboard(field);
+      final input = tester.widget<EditableText>(find.byType(EditableText));
+      expect(input.selectionColor, BusyMarkLinuxPalette.transparent);
+
+      final text = find.byWidgetPredicate(
+        (widget) => widget is RichText && widget.text.toPlainText() == source,
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      final surface = find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.child is RichText &&
+            (widget.child! as RichText).text.toPlainText() == source,
+      );
+      final caret = _findRenderEditable(
+        tester.renderObject<RenderObject>(find.byType(EditableText)),
+      )!.getLocalRectForCaret(const TextPosition(offset: 5));
+
+      for (final selection in [
+        const TextSelection(baseOffset: 0, extentOffset: 41),
+        TextSelection(baseOffset: source.length, extentOffset: 0),
+      ]) {
+        input.controller.selection = selection;
+        await tester.pump();
+        final painter = tester.widget<CustomPaint>(surface).foregroundPainter!;
+        final boxes = paragraph.getBoxesForSelection(
+          selection,
+          boxHeightStyle: BoxHeightStyle.max,
+        );
+        expect(boxes, isNotEmpty);
+        final painted = paints;
+        for (final box in boxes) {
+          painted.rect(rect: box.toRect(), color: selectionColor);
+        }
+        expect(
+          (Canvas canvas) => painter.paint(canvas, paragraph.size),
+          painted,
+        );
+        expect(
+          _findRenderEditable(
+            tester.renderObject<RenderObject>(find.byType(EditableText)),
+          )!.getLocalRectForCaret(const TextPosition(offset: 5)),
+          caret,
+        );
+      }
+    }
   });
 
   testWidgets('source heading caret advances after a typed space', (
@@ -9846,6 +9959,266 @@ void main() {
     },
   );
 
+  testWidgets('Source paste and drop reference the same selected recording', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('busymark-source-audio-');
+    addTearDown(() => root.delete(recursive: true));
+    final document = File('${root.path}/target.md')
+      ..writeAsStringSync('Target: ');
+    final recording = File('${root.path}/recordings/Intro #?é.wav');
+    recording.parent.createSync();
+    final wave = encodeSpeechWave(SpeechPcm(Uint8List(1600), sampleRate: 8000));
+    recording.writeAsBytesSync(wave);
+    const channel = MethodChannel('busymark.test/source-audio-input');
+    final input = AssetInputService(channel: channel);
+    addTearDown(input.dispose);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'readClipboardImageFiles');
+      return [recording.path];
+    });
+    final clipboard = _SourceTestClipboard(
+      readData: RichClipboardData(
+        text: recording.uri.toString(),
+        generation: 5,
+      ),
+    );
+    final controller = await _pumpClipboardSourceEditor(
+      tester,
+      source: 'Target: ',
+      filePath: document.path,
+      workspaceRoot: root.path,
+      clipboard: clipboard,
+      assetInputService: input,
+    );
+    controller.selection = const TextSelection.collapsed(offset: 8);
+    await tester.runAsync(
+      () => _pressControlKey(tester, LogicalKeyboardKey.keyV),
+    );
+    const markup =
+        '<audio controls preload="none" '
+        'src="recordings/Intro%20%23%3F%C3%A9.wav"></audio>';
+    await _pumpUntilRealIo(
+      tester,
+      () => controller.text == 'Target: $markup',
+      operation: 'Source paste selected native audio file',
+    );
+    expect(clipboard.reads, 2);
+
+    await tester.runAsync(
+      () => messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('assetFilesDropped', [recording.path]),
+        ),
+        null,
+      ),
+    );
+    await _pumpUntilRealIo(
+      tester,
+      () => controller.text == 'Target: $markup$markup',
+      operation: 'Source drop selected native audio file',
+    );
+    expect(
+      root.listSync(recursive: true).whereType<File>().map((f) => f.path),
+      unorderedEquals([document.path, recording.path]),
+    );
+    expect(recording.readAsBytesSync(), wave);
+
+    var saveRequests = 0;
+    final unsaved = await _pumpClipboardSourceEditor(
+      tester,
+      source: 'Unsaved',
+      // The workspace uses an empty parser path for an untitled document.
+      filePath: '',
+      clipboard: clipboard,
+      assetInputService: input,
+      saveAudioPasteDocument: () async {
+        saveRequests++;
+        return null;
+      },
+    );
+    unsaved.selection = const TextSelection.collapsed(offset: 4);
+    await tester.runAsync(
+      () => _pressControlKey(tester, LogicalKeyboardKey.keyV),
+    );
+    await _pumpUntilRealIo(
+      tester,
+      () => saveRequests == 1,
+      operation: 'Source unsaved file paste requested document Save As',
+    );
+    await tester.pumpAndSettle();
+    expect(unsaved.text, 'Unsaved');
+    expect(unsaved.selection, const TextSelection.collapsed(offset: 4));
+  });
+
+  testWidgets(
+    'Source reuses captured audio paths and rebases transcript links',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync(
+        'busymark-source-audio-copy-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final origin = Directory('${root.path}/draft');
+      final target = Directory('${root.path}/published/deep');
+      origin.createSync();
+      target.createSync(recursive: true);
+      final wave = encodeSpeechWave(
+        SpeechPcm(Uint8List(1600), sampleRate: 8000),
+      );
+      File('${origin.path}/track one.wav').writeAsBytesSync(wave);
+      File('${origin.path}/alt.wav').writeAsBytesSync(wave);
+      File('${origin.path}/transcript.vtt').writeAsStringSync('WEBVTT');
+      const markup = '''<audio controls='false' aria-label='Introduction'>
+<source src='track%20one.wav?take=1&amp;mode=full#intro'>
+<source src=alt.wav>
+<a href='track%20one.wav#download'>Download</a>
+<a href='transcript.vtt?lang=en#cue'>Transcript</a></audio>''';
+      final original = File('${origin.path}/original.md')
+        ..writeAsStringSync(markup);
+      final destination = File('${target.path}/copy.md')..writeAsStringSync('');
+      final clipboard = _SourceTestClipboard();
+      final copying = await _pumpClipboardSourceEditor(
+        tester,
+        source: markup,
+        filePath: original.path,
+        workspaceRoot: root.path,
+        clipboard: clipboard,
+      );
+      copying.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: markup.length,
+      );
+      await tester.runAsync(
+        () => _pressControlKey(tester, LogicalKeyboardKey.keyC),
+      );
+      await _pumpUntilRealIo(
+        tester,
+        () => clipboard.writes.isNotEmpty,
+        operation: 'Source copy complete authored audio',
+      );
+      final captured = clipboard.writes.single;
+      expect(captured.mediaComplete, isTrue);
+      expect(captured.mediaBytes, isNotEmpty);
+      clipboard.readData = RichClipboardData(
+        text: captured.text,
+        sourceText: captured.sourceText,
+        richFragment: captured.richFragment,
+        mediaComplete: captured.mediaComplete,
+        sessionOwned: true,
+      );
+      final pasting = await _pumpClipboardSourceEditor(
+        tester,
+        source: '',
+        filePath: destination.path,
+        workspaceRoot: root.path,
+        clipboard: clipboard,
+      );
+      await tester.runAsync(
+        () => _pressControlKey(tester, LogicalKeyboardKey.keyV),
+      );
+      await _pumpUntilRealIo(
+        tester,
+        () => pasting.text.isNotEmpty,
+        operation: 'Source paste audio by reference without retained bytes',
+      );
+      expect(
+        pasting.text.trim(),
+        markup
+            .replaceAll('track%20one.wav', '../../draft/track%20one.wav')
+            .replaceFirst('alt.wav', '../../draft/alt.wav')
+            .replaceFirst('transcript.vtt', '../../draft/transcript.vtt'),
+      );
+      expect(target.listSync(recursive: true).map((e) => e.path), [
+        destination.path,
+      ]);
+      expect(
+        origin.listSync().map((e) => e.path),
+        unorderedEquals([
+          original.path,
+          '${origin.path}/track one.wav',
+          '${origin.path}/alt.wav',
+          '${origin.path}/transcript.vtt',
+        ]),
+      );
+    },
+  );
+
+  testWidgets('Source raw audio paste waits for an explicit save destination', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync(
+      'busymark-source-audio-raw-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final document = File('${root.path}/target.md')
+      ..writeAsStringSync('Target');
+    final recording = File('${root.path}/recordings/Chosen by user.wav');
+    recording.parent.createSync();
+    final wave = encodeSpeechWave(SpeechPcm(Uint8List(1600), sampleRate: 8000));
+    const inputChannel = MethodChannel('busymark.test/source-raw-audio');
+    const chooser = MethodChannel('busymark/save_chooser');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final input = AssetInputService(channel: inputChannel);
+    addTearDown(input.dispose);
+    messenger.setMockMethodCallHandler(inputChannel, (call) async {
+      return switch (call.method) {
+        'readClipboardImageFiles' => <String>[],
+        'readClipboardImagePng' => null,
+        'readClipboardAudio' => wave,
+        _ => throw MissingPluginException(),
+      };
+    });
+    var requests = 0;
+    messenger.setMockMethodCallHandler(chooser, (call) async {
+      expect(call.method, 'save');
+      expect(call.arguments['suggestedName'], 'recording.wav');
+      return ++requests == 1
+          ? null
+          : SaveDestination.inspect(recording.path).chooserReview;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(chooser, null));
+    final controller = await _pumpClipboardSourceEditor(
+      tester,
+      source: 'Target',
+      clipboard: _SourceTestClipboard(
+        readData: const RichClipboardData(generation: 87),
+      ),
+      filePath: document.path,
+      workspaceRoot: root.path,
+      assetInputService: input,
+    );
+    controller.selection = const TextSelection.collapsed(offset: 6);
+    await _pressControlKey(tester, LogicalKeyboardKey.keyV);
+    await tester.pump();
+    expect(requests, 1);
+    expect(controller.text, 'Target');
+    expect(
+      root.listSync(recursive: true).whereType<File>().map((f) => f.path),
+      [document.path],
+    );
+
+    await tester.runAsync(
+      () => _pressControlKey(tester, LogicalKeyboardKey.keyV),
+    );
+    await _pumpUntilRealIo(
+      tester,
+      () => controller.text != 'Target',
+      operation: 'Source paste confirmed native audio save',
+    );
+    expect(requests, 2);
+    expect(
+      controller.text,
+      'Target<audio controls preload="none" src="recordings/Chosen%20by%20user.wav"></audio>',
+    );
+    expect(
+      root.listSync(recursive: true).whereType<File>().map((f) => f.path),
+      unorderedEquals([document.path, recording.path]),
+    );
+    expect(recording.readAsBytesSync(), wave);
+  });
+
   testWidgets('Source local image path retains imported bytes once', (
     tester,
   ) async {
@@ -10361,6 +10734,7 @@ Future<TextEditingController> _pumpClipboardSourceEditor(
   AssetInputService? assetInputService,
   AssetIngestionService assetIngestionService = const AssetIngestionService(),
   VoidCallback? onAssetSaveRequired,
+  Future<String?> Function()? saveAudioPasteDocument,
   bool readOnly = false,
   Key? editorKey,
   Future<LinkDestination?> Function()? onChooseLink,
@@ -10407,6 +10781,7 @@ Future<TextEditingController> _pumpClipboardSourceEditor(
               clipboardInsertionRegistry: registry,
               onClipboardCaptured: onCaptured,
               onAssetSaveRequired: onAssetSaveRequired,
+              saveAudioPasteDocument: saveAudioPasteDocument,
             ),
           ),
         ),

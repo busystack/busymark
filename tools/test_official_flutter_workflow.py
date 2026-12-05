@@ -46,6 +46,12 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
             self.assertEqual(selection['channel'], 'stable')
         self.assertEqual(self.native['jobs']['development-modes']['strategy']['matrix']['mode'], ['debug', 'profile'])
         self.assertEqual(self.recipe['confinement'], 'strict')
+        self.assertEqual(self.recipe['base'], 'core26')
+        self.assertEqual(self.recipe['platforms'], {'amd64': {'build-on': ['amd64'], 'build-for': ['amd64']}})
+        self.assertTrue(all('/' not in name for name in self.recipe['parts']))
+        self.assertTrue(all(job['runs-on'] == 'ubuntu-26.04'
+                            for workflow in [self.workflow, self.native]
+                            for job in workflow['jobs'].values() if 'runs-on' in job))
 
     def test_snap_runtime_copies_unmodified_official_sdk_payload(self):
         script = self.recipe['parts']['flutter-runtime']['override-build']
@@ -57,6 +63,72 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
             library.write_bytes(b'\x7fELFowned official-payload control')
             subprocess.run(['bash', '-euc', script], check=True, env={**os.environ, 'CRAFT_STAGE': str(stage), 'CRAFT_PART_INSTALL': str(output)})
             self.assertEqual((output / 'lib/libflutter_linux_gtk.so').read_bytes(), library.read_bytes())
+
+    def test_core26_inspection_checks_launcher_and_rejects_recipe_drift(self):
+        for defect in (None, 'base', 'provider', 'playback', 'version', 'backend',
+                       'missing-wrapper', 'wrapper'):
+            with self.subTest(defect=defect), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                expected = {
+                    'name': 'busymark',
+                    'base': 'core26',
+                    'confinement': 'strict',
+                    'version': self.recipe['version'],
+                    'apps': {'busymark': {
+                        'command': 'bin/busymark-launch',
+                        'plugs': ['gsettings', 'audio-playback'],
+                        'environment': {'GDK_BACKEND': 'x11,wayland'},
+                        'command-chain': [
+                            'snap/command-chain/gpu-2604-wrapper',
+                            'snap/command-chain/desktop-launch',
+                        ],
+                    }},
+                    'plugs': {
+                        name: {'interface': 'content', 'default-provider': provider}
+                        for name, provider in [('gnome-core26', 'gnome-core26'), ('gpu-2604', 'mesa-2604')]
+                    },
+                }
+                expanded = {
+                    **expected,
+                    'platforms': self.recipe['platforms'],
+                    'layout': {'/usr/libexec/glycin-loaders': {
+                        'bind': '$SNAP/gnome-platform/usr/libexec/glycin-loaders',
+                    }},
+                    'parts': {
+                        'gnome/sdk': {'build-snaps': ['gnome-core26-sdk']},
+                        'gnome/cleanup': {'override-prime': 'use gnome-core26-sdk'},
+                        'gnome/gpu/cleanup': {'override-prime': 'use mesa-2604'},
+                    },
+                }
+                source = root / 'expanded.yaml'
+                source.write_text(yaml.safe_dump(expanded))
+                package_listing = root / 'package-listing.txt'
+                package_listing.write_text(
+                    '-rwxr-xr-x 1 root root 128 Nov 30 00:00 squashfs-root/bin/busymark-launch\n'
+                )
+                if defect == 'base':
+                    expected['base'] = 'core24'
+                if defect == 'provider':
+                    expected['plugs']['gpu-2604']['default-provider'] = 'mesa-2404'
+                if defect == 'playback':
+                    expected['apps']['busymark']['plugs'].remove('audio-playback')
+                if defect == 'version':
+                    expected['version'] = 'v0.7.4'
+                if defect == 'backend':
+                    expected['apps']['busymark']['environment']['GDK_BACKEND'] = 'wayland,x11'
+                if defect == 'wrapper':
+                    package_listing.write_text(
+                        '-rw-r--r-- 1 root root 128 Nov 30 00:00 squashfs-root/bin/busymark-launch\n'
+                    )
+                if defect == 'missing-wrapper':
+                    package_listing.write_text('')
+                metadata = root / 'meta.yaml'
+                metadata.write_text(yaml.safe_dump(expected))
+                result = subprocess.run(
+                    [sys.executable, ROOT / 'tools/verify_core26_recipe.py',
+                     source, metadata, package_listing],
+                    capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode == 0, defect is None, result.stderr)
 
     def test_shutdown_exception_requires_reassessment_on_flutter_upgrade(self):
         jobs = [job for workflow in (self.workflow, self.native) for job in workflow['jobs'].values()]
@@ -81,8 +153,8 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
         repositories = self.recipe['package-repositories']
         self.assertEqual(len(repositories), 2)
         expected = {
-            'https://archive.ubuntu.com/ubuntu': {'noble', 'noble-updates', 'noble-backports'},
-            'https://security.ubuntu.com/ubuntu': {'noble-security'},
+            'https://archive.ubuntu.com/ubuntu': {'resolute', 'resolute-updates', 'resolute-backports'},
+            'https://security.ubuntu.com/ubuntu': {'resolute-security'},
         }
         fingerprint = 'F6ECB3762474EDA9D21B7022871920D1991BC93C'
         for repository in repositories:
@@ -128,6 +200,9 @@ with open(os.environ['BUILD_CALLS'], 'a') as output:
 raise SystemExit(77 if sys.argv[1:2] == ['build'] else 0)
 ''')
             spy.chmod(0o700)
+            pkg_config = sdk / 'bin/pkg-config'
+            pkg_config.write_text('#!/bin/sh\nexit 0\n')
+            pkg_config.chmod(0o700)
             calls = root / 'calls.jsonl'
             application = root / 'busymark'
             application.mkdir()
@@ -157,7 +232,7 @@ raise SystemExit(77 if sys.argv[1:2] == ['build'] else 0)
         # Run the helper, stopping at dependency resolution. No scaffold is
         # consumed, compiled payload staged, or installed application touched.
         cases = ['default', 'command', 'absolute', 'relative', 'missing',
-                 'nonexecutable', 'wrong-version']
+                 'nonexecutable', 'wrong-version', 'wrong-base']
         for case in cases:
             with self.subTest(selection=case), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
@@ -166,6 +241,12 @@ raise SystemExit(77 if sys.argv[1:2] == ['build'] else 0)
                 for name in ['tools/build_install_snap_local.sh', 'pubspec.yaml',
                              'linux/CMakeLists.txt']:
                     shutil.copyfile(ROOT / name, root / name)
+                (root / 'snap').mkdir()
+                (root / 'snap/snapcraft.yaml').write_text('base: core26\n')
+                scaffold = root / 'scaffold'
+                (scaffold / 'meta').mkdir(parents=True)
+                version = 'core24' if case == 'wrong-base' else 'core26'
+                (scaffold / 'meta/snap.yaml').write_text(f'base: {version}\n')
                 (root / 'bin').mkdir()
                 spy = root / 'bin/flutter'
                 spy.write_text('''#!/usr/bin/python3
@@ -195,7 +276,7 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
                 result = subprocess.run(
                     ['bash', str(root / 'tools/build_install_snap_local.sh'),
                      '--no-install', '--no-run', '--skip-tests', '--skip-bundled-git',
-                     '--root', str(protected), '--scaffold', str(root / 'unused'),
+                     '--root', str(protected), '--scaffold', str(scaffold),
                      '--output', str(root / 'unused.snap')],
                     cwd=root, env=env, capture_output=True, text=True, timeout=15)
                 observed = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
@@ -203,6 +284,11 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                     self.assertEqual(observed, [['--version', '--machine']] if case == 'wrong-version' else [])
                     self.assertIn('official Flutter 3.50.1', result.stderr)
+                elif case == 'wrong-base':
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertEqual(observed, [['--version', '--machine']])
+                    self.assertIn('expected a core26 scaffold', result.stderr)
+                    self.assertIn('found core24', result.stderr)
                 else:
                     self.assertEqual(result.returncode, 77, result.stdout + result.stderr)
                     self.assertEqual(observed, [['--version', '--machine'], ['pub', 'get', '--enforce-lockfile']])
@@ -211,8 +297,8 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
 
     def test_pull_requests_cover_the_integrated_release_and_main(self):
         triggers = self.workflow.get('on', self.workflow.get(True))
-        self.assertTrue({'main', 'release/v0.7.0'}.issubset(triggers['pull_request']['branches']))
-        self.assertIn('main', triggers['push']['branches'])
+        for event in ['pull_request', 'push']:
+            self.assertTrue({'main', 'release/v0.8.0'}.issubset(triggers[event]['branches']))
         for event in ['pull_request', 'push']:
             self.assertNotIn('paths', triggers[event])
             self.assertNotIn('paths-ignore', triggers[event])
@@ -229,7 +315,8 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
         self.assertNotIn('if', caller)
         self.assertNotIn('needs', caller)
         self.assertNotIn('continue-on-error', caller)
-        self.assertIs(caller['with']['run-stress'], False)
+        self.assertEqual(caller['with']['run-stress'],
+                         "${{ github.ref == 'refs/heads/release/v0.8.0' }}")
         triggers = self.native.get('on', self.native.get(True))
         setting = triggers['workflow_call']['inputs']['run-stress']
         self.assertEqual(setting['type'], 'boolean')
@@ -251,8 +338,9 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
             ],
             'snap': [
                 ('sudo snap install --dangerous "${{ steps.snap-artifact.outputs.snap }}"',
-                 ['snap-artifact', 'strict-desktop']),
-                ('gdk-pixbuf-query-loaders', ['strict-install', 'strict-session']),
+                 ['snap-artifact', 'snap-metadata', 'strict-desktop']),
+                ('gtk-encode-symbolic-svg', ['strict-install', 'strict-session']),
+                ('tools/verify_audio_decoders.sh snap', ['strict-install', 'strict-session']),
                 ('inspect_dependencies()', ['strict-install', 'strict-session']),
                 ('before_revision=', ['strict-install', 'strict-session']),
                 ('visualization-release-x11.json', ['strict-install', 'strict-session']),
@@ -304,7 +392,14 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
                 self.assertIn('build/linux/x64/release/bundle/busymark', step['run'])
                 self.assertIn('tools/visualization_smoke.py', step['run'])
             else:
-                self.assertIn('snap run busymark', step['run'])
+                self.assertIn('snap run --shell busymark', step['run'])
+                self.assertIn('GDK_BACKEND=wayland', step['run'])
+                self.assertIn('"$SNAP/busymark"', step['run'])
+                self.assertRegex(
+                    step['run'],
+                    r'timeout --signal=TERM 300s \\\n\s+snap run --shell busymark',
+                )
+                self.assertNotIn('exec timeout', step['run'])
                 self.assertNotIn('strict-parallel', step['if'])
                 self.assertNotIn('busymark_close', step['run'])
 
@@ -329,6 +424,29 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
                     if name == 'snap':
                         self.assertIn('inputs.run-stress &&', step['if'])
         self.assertEqual(found, gated_ids)
+
+    def test_strict_media_suite_is_required_by_release_acceptance(self):
+        steps = self.native['jobs']['snap']['steps']
+        positions = {step['id']: index for index, step in enumerate(steps) if 'id' in step}
+        stage = steps[positions['strict-media']]
+        self.assertNotIn('continue-on-error', stage)
+        self.assertIn('inputs.run-stress &&', stage['if'])
+        for prerequisite in ('strict-media-dependencies', 'strict-install', 'strict-session'):
+            self.assertLess(positions[prerequisite], positions['strict-media'])
+            self.assertIn(f"steps.{prerequisite}.outcome == 'success'", stage['if'])
+        self.assertEqual(stage['env']['SNAP_PATH'], '${{ steps.snap-artifact.outputs.snap }}')
+        self.assertIn('tools/run_installed_media_acceptance.sh', stage['run'])
+        evidence = next(step for step in steps
+                        if step.get('with', {}).get('name') == 'strict-installed-media-acceptance')
+        self.assertEqual(evidence['if'], '${{ always() && inputs.run-stress }}')
+
+    def test_standalone_archive_receipt_includes_staged_speech_launcher(self):
+        steps = self.native['jobs']['verify']['steps']
+        script = next(step for step in steps if step.get('id') == 'release-bundle')['run']
+        commands = ['git_native_build_receipt.py capture', 'flutter build linux',
+                    'install_piper_runtime.sh', 'git_native_build_receipt.py seal', 'tar -C']
+        positions = [script.index(command) for command in commands]
+        self.assertEqual(positions, sorted(positions))
 
     def test_standalone_desktop_sessions_are_scoped(self):
         steps = self._automatic_product_jobs()['verify']['steps']
@@ -360,6 +478,9 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
 
             def product(match):
                 tokens = shlex.split(match['body'].replace('\\\n', ''), comments=True)
+                for index, token in enumerate(tokens[:-1]):
+                    if token == '-c':
+                        tokens.extend(shlex.split(tokens[index + 1], comments=True))
                 if any(token.startswith('--spelling-release-smoke=') for token in tokens):
                     return 'spelling'
                 if 'tools/visualization_smoke.py' in tokens:
@@ -390,6 +511,26 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
                     self.assertEqual(result.returncode, int(failed is not None),
                                      result.stdout + result.stderr)
                     self.assertEqual(calls.read_text().splitlines(), expected)
+
+    def test_installed_wayland_probes_override_the_snap_wrapper_inside_confinement(self):
+        product = (ROOT / 'tools/snap_product_smoke.py').read_text()
+        audio = (ROOT / 'tools/audio_desktop_smoke.py').read_text()
+        media = (ROOT / 'tools/run_installed_media_acceptance.sh').read_text()
+        focus = (ROOT / 'tools/focus_restoration_native.py').read_text()
+
+        self.assertIn("env.pop('GDK_BACKEND', None)", product)
+        self.assertIn("['snap', 'run', '--shell', args.instance, '-c', confined_command]", product)
+        self.assertIn('export GDK_BACKEND=wayland BUSYMARK_RELEASE_SMOKE=1', product)
+        self.assertIn('exec "$SNAP/busymark"', product)
+        self.assertIn("command[:3] == ['snap', 'run', 'busymark']", audio)
+        self.assertIn('snap run --shell busymark -c', media)
+        self.assertIn('export GDK_BACKEND=wayland; exec "$SNAP/busymark" "$@"', media)
+        self.assertIn('--output "$output" --backend both', media)
+        self.assertRegex(media, r'(?m)^run_vault\nmedia_wayland_display=')
+        self.assertIn('env["GDK_BACKEND"] = backend', focus)
+        self.assertIn('env.pop("DISPLAY", None)', focus)
+        self.assertIn('launch([str(Path(binary).resolve()), str(fixture), str(probe), mode]', focus)
+        self.assertNotIn('snap run busymark', focus)
 
     def test_automatic_product_checks_use_a_prepared_release_and_desktop(self):
         steps = self.workflow['jobs']['verify']['steps']
@@ -441,28 +582,38 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
         resources = next(s for s in steps if s.get('id') == 'spelling-resources')
         self.assertLess(steps.index(resources), steps.index(corpus))
         self.assertNotIn('continue-on-error', corpus)
-        for scenario in ['ready', 'failed-test', 'missing-dictionaries']:
+        browser = 'test/src/html_export_options_test.dart'
+        other_files = ['test/src/nested/file with a space_test.dart', 'test/top_test.dart']
+        for scenario in ['ready', 'failed-browser', 'failed-test',
+                         'missing-browser', 'missing-dictionaries']:
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 spelling = root / shlex.split(resources['run'])[-1]
                 spelling.mkdir(parents=True)
                 if scenario != 'missing-dictionaries':
                     (spelling / 'dictionaries.json').write_text('{}')
+                for relative in [browser, *other_files, 'test/src/support.dart']:
+                    path = root / relative
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    if relative != browser or scenario != 'missing-browser':
+                        path.touch()
                 binary = root / 'bin'
                 binary.mkdir()
                 flutter = binary / 'flutter'
-                flutter.write_text('''#!/usr/bin/python3
+                flutter.write_text(r'''#!/usr/bin/python3
 import json, os, sys
 from pathlib import Path
 display = os.environ['DISPLAY']
 number = display.removeprefix(':').split('.')[0]
-Path(os.environ['CONTROLLED_CALLS']).write_text(json.dumps({
-    'argv': sys.argv[1:], 'display': display,
-    'nativeDisplay': os.environ.get('BUSYMARK_NATIVE_DIALOG_TEST_DISPLAY'),
-    'spellingRoot': os.environ.get('BUSYMARK_TEST_SPELLING_ROOT'),
-    'liveXSocket': Path('/tmp/.X11-unix/X' + number).is_socket(),
-}))
-raise SystemExit(int(os.environ['CONTROLLED_FLUTTER_EXIT']))
+with Path(os.environ['CONTROLLED_CALLS']).open('a') as calls:
+    calls.write(json.dumps({
+        'argv': sys.argv[1:], 'display': display,
+        'nativeDisplay': os.environ.get('BUSYMARK_NATIVE_DIALOG_TEST_DISPLAY'),
+        'spellingRoot': os.environ.get('BUSYMARK_TEST_SPELLING_ROOT'),
+        'liveXSocket': Path('/tmp/.X11-unix/X' + number).is_socket(),
+    }) + '\n')
+variable = 'CONTROLLED_BROWSER_EXIT' if len(sys.argv) == 4 else 'CONTROLLED_FLUTTER_EXIT'
+raise SystemExit(int(os.environ[variable]))
 ''')
                 flutter.chmod(0o700)
                 calls = root / 'calls.json'
@@ -474,20 +625,24 @@ raise SystemExit(int(os.environ['CONTROLLED_FLUTTER_EXIT']))
                          'PATH': str(binary) + ':' + os.environ['PATH'],
                          'DISPLAY': ':inherited-display-must-not-be-used',
                          'CONTROLLED_CALLS': str(calls),
+                         'CONTROLLED_BROWSER_EXIT': '72' if scenario == 'failed-browser' else '0',
                          'CONTROLLED_FLUTTER_EXIT': '73' if scenario == 'failed-test' else '0'},
                     capture_output=True, text=True, timeout=20)
-                if scenario == 'missing-dictionaries':
+                if scenario in ['missing-browser', 'missing-dictionaries']:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(calls.exists())
                     continue
-                self.assertEqual(result.returncode, 73 if scenario == 'failed-test' else 0,
+                self.assertEqual(result.returncode, {'failed-browser': 72, 'failed-test': 73}.get(scenario, 0),
                                  result.stdout + result.stderr)
-                observed = json.loads(calls.read_text())
-                self.assertEqual(observed['argv'], ['test', '--concurrency=2'])
-                self.assertEqual(observed['nativeDisplay'], observed['display'])
-                self.assertNotEqual(observed['display'], ':inherited-display-must-not-be-used')
-                self.assertTrue(observed['liveXSocket'])
-                self.assertEqual(observed['spellingRoot'], str(spelling))
+                first, remaining = map(json.loads, calls.read_text().splitlines())
+                self.assertEqual(first['argv'], ['test', '--concurrency=2', browser])
+                self.assertEqual(remaining['argv'][:2], ['test', '--concurrency=2'])
+                self.assertCountEqual(remaining['argv'][2:], other_files)
+                for observed in [first, remaining]:
+                    self.assertEqual(observed['nativeDisplay'], observed['display'])
+                    self.assertNotEqual(observed['display'], ':inherited-display-must-not-be-used')
+                    self.assertTrue(observed['liveXSocket'])
+                    self.assertEqual(observed['spellingRoot'], str(spelling))
 
     def test_ordinary_standalone_checks_share_one_shipping_build(self):
         self._automatic_product_jobs()
@@ -580,13 +735,14 @@ raise SystemExit(int(os.environ['CONTROLLED_FLUTTER_EXIT']))
         self.assertEqual(len(preparation), 1)
         self.assertIn('python3 tools/checkout_shared_dependencies.py',
                       preparation[0]['run'].splitlines())
-        # Clean jobs need dependency resolution before either --no-pub build.
+        # Clean jobs need dependency resolution before each --no-pub build.
         self.assertIn("steps.flutter-sdk.outcome == 'success'", preparation[0]['if'])
         self.assertIn('!cancelled()', preparation[0]['if'])
         self.assertNotIn('continue-on-error', preparation[0])
         builds = [step for step in steps
                   if step.get('run', '').startswith('flutter build linux ')]
-        self.assertEqual(len(builds), 2)
+        self.assertEqual(len(builds), 3)
+        self.assertIn('--target lib/main.dart', builds[-1]['run'])
         for build in builds:
             with self.subTest(build=build['name']):
                 self.assertIn('--no-pub', shlex.split(build['run']))
@@ -650,7 +806,8 @@ raise SystemExit(int(os.environ['CONTROLLED_FLUTTER_EXIT']))
         self.assertIn("steps.snap-inspection.outcome == 'success'", selection['if'])
         self.assertIn("steps.snapcraft.outcome == 'success'", selection['if'])
         self.assertIn("steps.snapcraft-retry.outcome == 'success'", selection['if'])
-        for scenario in ['primary', 'retry', 'stale', 'foreign', 'wrong-recipe', 'missing', 'failed']:
+        for scenario in ['primary', 'retry', 'stale', 'foreign', 'wrong-recipe',
+                         'missing-recipe', 'missing', 'failed']:
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 workspace, run_temp = root / 'workspace', root / 'runner'
@@ -675,12 +832,13 @@ raise SystemExit(int(os.environ['CONTROLLED_FLUTTER_EXIT']))
                 unsquashfs.chmod(0o700)
                 wrong = root / 'wrong.yaml'
                 wrong.write_text('name: different-control\n')
+                embedded = {'wrong-recipe': wrong, 'missing-recipe': root / 'absent.yaml'}
                 env = {**os.environ, 'PATH': str(bin_dir) + ':' + os.environ['PATH'],
                        'GITHUB_WORKSPACE': str(workspace), 'RUNNER_TEMP': str(run_temp),
                        'GITHUB_OUTPUT': str(root / 'output'), 'PRIMARY_SNAP': str(artifact),
                        'PRIMARY_OUTCOME': 'failure' if scenario in ['retry', 'failed'] else 'success',
                        'RETRY_SNAP': str(artifact), 'RETRY_OUTCOME': 'success' if scenario == 'retry' else 'failure',
-                       'CONTROL_RECIPE': str(wrong if scenario == 'wrong-recipe' else recipe)}
+                       'CONTROL_RECIPE': str(embedded.get(scenario, recipe))}
                 result = subprocess.run(['bash', '-euc', selection['run']], cwd=workspace,
                                         env=env, capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode == 0, scenario in ['primary', 'retry'],
@@ -688,8 +846,37 @@ raise SystemExit(int(os.environ['CONTROLLED_FLUTTER_EXIT']))
                 output = root / 'output'
                 if result.returncode == 0:
                     self.assertEqual(output.read_text(), f'snap={artifact.resolve()}\n')
+                    self.assertEqual((run_temp / 'core26-build/snapcraft.yaml').read_bytes(),
+                                     recipe.read_bytes())
                 else:
                     self.assertFalse(output.exists())
+
+    def test_all_ci_snap_builds_provide_build_info_after_sudo(self):
+        steps = {step['id']: step for step in self.native['jobs']['snap']['steps']
+                 if 'id' in step}
+        for name in ['snapcraft', 'snapcraft-retry', 'close-fixture-snap']:
+            self.assertEqual(steps[name]['run'], 'bash tools/pack_core26_ci_snap.sh')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sudo = root / 'sudo'
+            sudo.write_text('''#!/usr/bin/env bash
+                set -eu
+                if [[ "$*" == *' -- /snap/bin/snapcraft clean --use-lxd' ]]; then
+                    touch "$PWD/cleaned"
+                    exit 0
+                fi
+                [[ -f "$PWD/cleaned" && ! -f "$PWD/busymark_stale.snap" ]]
+                [[ "$*" == *' -- env SNAPCRAFT_BUILD_INFO=1 /snap/bin/snapcraft pack --use-lxd --verbosity=debug' ]]
+                touch "$PWD/busymark_fresh.snap"
+            ''')
+            sudo.chmod(0o700)
+            (root / 'busymark_stale.snap').touch()
+            output = root / 'output'
+            env = {**os.environ, 'PATH': str(root) + ':' + os.environ['PATH'],
+                   'GITHUB_OUTPUT': str(output)}
+            subprocess.run(['bash', ROOT / 'tools/pack_core26_ci_snap.sh'], cwd=root,
+                           env=env, check=True, capture_output=True, timeout=10)
+            self.assertEqual(output.read_text(), f'snap={root / "busymark_fresh.snap"}\n')
 
     def test_parallel_snap_setup_is_shared_and_required_by_every_named_install(self):
         steps = self.native['jobs']['snap']['steps']
@@ -699,6 +886,10 @@ raise SystemExit(int(os.environ['CONTROLLED_FLUTTER_EXIT']))
         self.assertEqual(len(setup), 1, 'Parallel-instance setup must be a shared step')
         setup = setup[0]
         self.assertNotIn('continue-on-error', setup)
+        fixture_build = next(step for step in steps if step.get('id') == 'close-fixture-snap')
+        self.assertLess(steps.index(fixture_build), steps.index(setup))
+        self.assertEqual(fixture_build['working-directory'],
+                         '${{ runner.temp }}/strict-compiled-close-source')
         ordinary = [
             step for step in steps
             if re.search(r'\bsnap run (?:--shell )?busymark\b(?!_)', step.get('run', ''))

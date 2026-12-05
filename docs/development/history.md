@@ -251,6 +251,18 @@ source markup, HTML, rich fragments, or media. Paste revalidates both its target
 and, when native image acquisition crosses a second platform boundary, clipboard
 identity around asynchronous work.
 
+External HTML is reduced to Markdown wherever Markdown carries the same
+structure. Editable paragraphs, headings, lists, quotes, and headed table cells
+can contain localized HTML for titles, language, direction, and references.
+Figures, headerless or complex tables, and other structures without a Markdown
+equivalent retain their smallest meaningful HTML owner.
+
+The importer resolves web references against a usable base supplied with the
+HTML. Source and Editor bind incoming anchors and decide whether to keep LTR
+scopes against the captured paste destination. Each accepted external History
+paste binds its references again. Authored Source Copy and validated native
+fragments retain their existing source and media context.
+
 Source fragment insertion uses the Markdown serializer's inline entry point,
 including block-start and table-cell escaping, without document-level trimming.
 Destination source is parsed after modeling the captured replacement: complete

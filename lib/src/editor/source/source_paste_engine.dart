@@ -9,6 +9,7 @@ import '../../markdown/markdown_model.dart';
 import '../../markdown/markdown_parser.dart';
 import '../../markdown/markdown_source_map.dart';
 import '../../markdown/markdown_source_structure.dart';
+import '../../markdown/raw_html_policy.dart';
 import '../inline_semantics.dart';
 import '../wysiwyg/wysiwyg_clipboard_fragment.dart';
 
@@ -104,6 +105,10 @@ class SourcePasteEngine {
     if (context.sourceProtected || context.unsafeStructuredContainer) {
       return null;
     }
+    fragment = fragment.prepareForPaste(
+      destination: context.documentBlocks,
+      keepLtrScopes: context.keepLtrScopes,
+    );
     if (context.tableCell || fragment.isInlineSourceFragment) {
       final inlines = fragment.sourceInsertionInlinesFor(
         tableCell: context.tableCell,
@@ -1459,7 +1464,8 @@ class SourcePasteEngine {
   ) {
     final result = <BusyInline>[];
     for (final inline in inlines) {
-      if (inline.children.isEmpty) {
+      if (inline.children.isEmpty ||
+          inline.attributes['style'] == htmlInlinePreStyle) {
         result.add(inline);
         continue;
       }
@@ -1488,7 +1494,10 @@ class SourcePasteEngine {
       }
 
       final leading = children.firstOrNull?.kind == BusyInlineKind.text
-          ? RegExp(r'^\s+').firstMatch(children.first.text)?.group(0) ?? ''
+          ? RegExp(
+                  r'^[\t\n\f\r ]+',
+                ).firstMatch(children.first.text)?.group(0) ??
+                ''
           : '';
       final core = [...children];
       if (leading.isNotEmpty) {
@@ -1496,7 +1505,7 @@ class SourcePasteEngine {
         core[0] = first.copyWith(text: first.text.substring(leading.length));
       }
       final trailing = core.lastOrNull?.kind == BusyInlineKind.text
-          ? RegExp(r'\s+$').firstMatch(core.last.text)?.group(0) ?? ''
+          ? RegExp(r'[\t\n\f\r ]+$').firstMatch(core.last.text)?.group(0) ?? ''
           : '';
       if (leading.isEmpty && trailing.isEmpty) {
         result.add(rebuilt);
@@ -1630,6 +1639,9 @@ class SourcePasteEngine {
           : inline.copyWith(
               text: partition.after.map((child) => child.plainText).join(),
               children: partition.after,
+              attributes: before != null && inline.attributes.containsKey('id')
+                  ? ({...inline.attributes}..remove('id'))
+                  : inline.attributes,
             );
       if (rawHtmlSourceInlines.contains(inline)) {
         if (before != null) annotations.markRawHtml(before);
@@ -1643,7 +1655,12 @@ class SourcePasteEngine {
           : inline.copyWith(text: inline.text.substring(0, start)),
       after: end == length
           ? null
-          : inline.copyWith(text: inline.text.substring(end)),
+          : inline.copyWith(
+              text: inline.text.substring(end),
+              attributes: start > 0 && inline.attributes.containsKey('id')
+                  ? ({...inline.attributes}..remove('id'))
+                  : inline.attributes,
+            ),
     );
   }
 
@@ -1817,6 +1834,10 @@ class SourcePasteEngine {
       inlineContext: inlineMapping.context,
       inlineMappingFailed: inlineMapping.failed,
       documentBlocks: original.busyDocument.blocks,
+      keepLtrScopes: busyMarkClipboardKeepLtrScopes(
+        path ?? const [],
+        markerBlock?.plainText.replaceFirst(marker, '') ?? '',
+      ),
     );
   }
 
@@ -2727,6 +2748,7 @@ class _StructuredSourceInsertionContext {
     this.inlineMappingFailed = false,
     this.inlineContext,
     this.documentBlocks = const [],
+    this.keepLtrScopes = false,
   });
 
   final int start;
@@ -2751,6 +2773,7 @@ class _StructuredSourceInsertionContext {
   final bool inlineMappingFailed;
   final _MappedSourceInlineContext? inlineContext;
   final List<BusyBlock> documentBlocks;
+  final bool keepLtrScopes;
 }
 
 class _HeadingSourceDescriptor {

@@ -7,6 +7,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/error/error.dart';
+import 'package:busymark_git_ui_audit/material_boundary.dart';
 
 // Only real application mounting/lifetime sites may consume Git UI contracts.
 // These are exact symbol identities, not a prefix/name exemption for wrappers.
@@ -124,7 +125,7 @@ class Boundary extends RecursiveAstVisitor<void> {
 List<String> auditUnit(String relative, CompilationUnit unit) {
   final visitor = Boundary(relative);
   unit.accept(visitor);
-  final errors = [...visitor.errors];
+  final errors = [...visitor.errors, ...auditMaterialControls(relative, unit)];
   // Imports and re-exports with no use must also fail. Exact mount permission
   // still checks every resolved symbol; it never permits generic primitives.
   for (final directive in unit.directives.whereType<UriBasedDirective>()) {
@@ -184,7 +185,10 @@ Future<List<String>> audit(Directory root, {List<File>? only}) async {
         errors.add('Cannot resolve architecture input: $path');
         continue;
       }
-      final relative = path.substring('${root.path}/lib/'.length);
+      final libPrefix = '${root.path}/lib/';
+      final relative = path.startsWith(libPrefix)
+          ? path.substring(libPrefix.length)
+          : path.substring(root.path.length + 1);
       errors.addAll(auditUnit(relative, result.unit));
     }
   } finally {
@@ -211,11 +215,8 @@ Future<void> main(List<String> args) async {
         )) {
       throw StateError('Git presentation boundary changed');
     }
-    final folder = Directory('${root.path}/test/design_boundary_fixture');
-    if (folder.existsSync()) {
-      throw StateError('Fixture destination already exists');
-    }
-    folder.createSync();
+    final cache = Directory('${root.path}/.dart_tool');
+    final folder = cache.createTempSync('design_boundary_fixture-');
     try {
       final fixtures = <String, String>{
         'direct': "import 'package:busystack_git_flutter/busystack_git_flutter.dart' as g; final bad = g.NativeFocusStyle.color;",
@@ -228,6 +229,23 @@ Future<void> main(List<String> args) async {
         'good': "import 'package:busymark/src/app/busymark_design.dart'; const good = BusyMarkSidebarHeader(title: 'Files');",
         'decoration_style': "import 'package:busystack_git_flutter/busystack_git_flutter.dart' as g; final style = g.gitTreeDecorationStyle;",
         'decoration_data': "import 'package:busystack_git_flutter/busystack_git_flutter.dart' as g; import 'package:busymark/src/git/application/shared_git_decorations.dart'; g.GitTreeDecoration? decoration; g.GitFileTreeDecorations? decorations; final adapt = busyMarkFileTreeDecorations;",
+        'material_direct': "import 'package:material_ui/material_ui.dart' as m; Object play() => m.Slider(value: 0.5, onChanged: (_) {});",
+        'material_alias': "import 'package:material_ui/material_ui.dart' as m; typedef Renamed = m.TextButton; const bad = Renamed.new;",
+        'material_route': "import 'package:material_ui/material_ui.dart' as m; final bad = m.showDialog<void>;",
+        'material_wrapper': "import 'package:material_ui/material_ui.dart' as m; Object disguised() => m.AlertDialog();",
+        'material_subclass': "import 'package:material_ui/material_ui.dart' as m; class Disguised extends m.TextButton { const Disguised({super.key}) : super(onPressed: null, child: const m.Text('Bad')); }",
+        'material_surface': "import 'package:flutter/material.dart' as ui; final nested = ui.Material(child: const ui.Text('Feature'));",
+        'material_list_tile': "import 'package:material_ui/material_ui.dart' as m; const rawRow = m.ListTile(title: m.Text('Feature'));",
+        'material_ink_well_wrapper': "import 'package:flutter/material.dart' as ui; ui.Widget card() => ui.InkWell(onTap: () {}, child: const ui.Text('Feature'));",
+        'material_ink_response_alias': "import 'package:material_ui/material_ui.dart' as m; typedef TouchTarget = m.InkResponse; const rawFactory = TouchTarget.new;",
+        'material_ink_well_subclass_alias': "import 'package:flutter/material.dart' as ui; typedef RawTap = ui.InkWell; final class FeatureTap extends RawTap { const FeatureTap({super.key}); }",
+        'material_good': "import 'package:busymark/src/app/busymark_design.dart'; const good = BusyMarkRangeSlider(label: 'Volume', value: .5, onChanged: null);",
+        'material_shadowed': 'class TextButton { const TextButton(); } const local = TextButton();',
+        'legacy_material_one': "import 'package:material_ui/material_ui.dart' as m; class SearchSidebar { Object build() => m.TextButton(onPressed: null, child: const m.Text('Existing')); }",
+        'legacy_material_two': "import 'package:material_ui/material_ui.dart' as m; class SearchSidebar { Object build() => [m.TextButton(onPressed: null, child: const m.Text('Existing')), m.TextButton(onPressed: null, child: const m.Text('Extra'))]; }",
+        'legacy_surface_one': "import 'package:flutter/material.dart' as ui; class _FullScreenDiagramState { Object build() => ui.Material(); }",
+        'legacy_surface_two': "import 'package:flutter/material.dart' as ui; class _FullScreenDiagramState { Object build() => [ui.Material(), ui.Material()]; }",
+        'legacy_surface_other': "import 'package:flutter/material.dart' as ui; class _FullScreenDiagramState { Object build() => [ui.Material(), ui.InkResponse()]; }",
       };
       final files = <String, File>{};
       for (final entry in fixtures.entries) {
@@ -242,6 +260,11 @@ Future<void> main(List<String> args) async {
         'export_all',
         'helper',
         'adapter',
+        'material_direct',
+        'material_alias',
+        'material_route',
+        'material_wrapper',
+        'material_subclass',
       ]) {
         if (!errors.any((e) => e.contains('/$key.dart:'))) {
           throw StateError('Violation escaped: $key');
@@ -250,33 +273,83 @@ Future<void> main(List<String> args) async {
       if (errors.any((e) => e.contains('/good.dart:'))) {
         throw StateError('BusyMark design rejected');
       }
+      for (final key in ['material_good', 'material_shadowed']) {
+        if (errors.any((e) => e.contains('/$key.dart:'))) {
+          throw StateError('Non-Material usage rejected: $key');
+        }
+      }
       if (errors.any((e) => e.startsWith('Cannot resolve'))) {
         throw StateError('Adversarial fixture failed to resolve: $errors');
+      }
+      const lowLevelUses = {
+        'material_surface': 'Material',
+        'material_list_tile': 'ListTile',
+        'material_ink_well_wrapper': 'InkWell',
+        'material_ink_response_alias': 'InkResponse',
+        'material_ink_well_subclass_alias': 'InkWell',
+      };
+      for (final MapEntry(:key, :value) in lowLevelUses.entries) {
+        if (!errors.any(
+          (error) => error.contains('/$key.dart:') && error.endsWith(' $value'),
+        )) {
+          throw StateError(
+            'Unauthorized $value escaped the design audit: $key',
+          );
+        }
       }
       final collection = AnalysisContextCollection(
         includedPaths: [folder.absolute.path],
       );
       try {
+        Future<List<String>> checkFixture(String relative, String key) async {
+          final path = files[key]!.absolute.path;
+          final result = await collection
+              .contextFor(path)
+              .currentSession
+              .getResolvedUnit(path);
+          if (result is! ResolvedUnitResult ||
+              result.diagnostics.any(
+                (d) => d.diagnosticCode.severity == DiagnosticSeverity.ERROR,
+              )) {
+            throw StateError('Cannot resolve mount fixture: $key');
+          }
+          return auditUnit(relative, result.unit);
+        }
+
+        const design = 'src/app/busymark_design.dart';
+        const similar = 'src/editor/renamed/busymark_design.dart';
+        for (final key in ['material_direct', ...lowLevelUses.keys]) {
+          if ((await checkFixture(design, key)).isNotEmpty ||
+              (await checkFixture(similar, key)).isEmpty) {
+            throw StateError('Material ownership escaped its exact file: $key');
+          }
+        }
+        const legacy = 'src/search/search_sidebar.dart';
+        if ((await checkFixture(legacy, 'legacy_material_one')).isNotEmpty ||
+            (await checkFixture(legacy, 'legacy_material_two')).length != 1) {
+          throw StateError('Legacy raw control allowance is not bounded');
+        }
+        const legacySurface = 'src/visualization/visualization_card.dart';
+        if ((await checkFixture(
+              legacySurface,
+              'legacy_surface_one',
+            )).isNotEmpty ||
+            (await checkFixture(legacySurface, 'legacy_surface_two')).length !=
+                1 ||
+            (await checkFixture(
+                  legacySurface,
+                  'legacy_surface_other',
+                )).length !=
+                1) {
+          throw StateError(
+            'Legacy surface allowance is not limited to its use',
+          );
+        }
         for (final entry in {
           'src/app/busymark_design.dart': 'decoration_style',
           'src/workspace/presentation/workspace_screen.dart': 'decoration_data',
         }.entries) {
-          Future<List<String>> checkFixture(String key) async {
-            final path = files[key]!.absolute.path;
-            final result = await collection
-                .contextFor(path)
-                .currentSession
-                .getResolvedUnit(path);
-            if (result is! ResolvedUnitResult ||
-                result.diagnostics.any(
-                  (d) => d.diagnosticCode.severity == DiagnosticSeverity.ERROR,
-                )) {
-              throw StateError('Cannot resolve mount fixture: $key');
-            }
-            return auditUnit(entry.key, result.unit);
-          }
-
-          if ((await checkFixture(entry.value)).isNotEmpty) {
+          if ((await checkFixture(entry.key, entry.value)).isNotEmpty) {
             throw StateError('Files VCS decoration rejected at ${entry.key}');
           }
           for (final key in [
@@ -286,11 +359,12 @@ Future<void> main(List<String> args) async {
             'export_all',
             'helper',
           ]) {
-            if ((await checkFixture(key)).isEmpty) {
+            if ((await checkFixture(entry.key, key)).isEmpty) {
               throw StateError('Git primitive escaped at ${entry.key}: $key');
             }
           }
           if ((await checkFixture(
+            entry.key,
             entry.value == 'decoration_style'
                 ? 'decoration_data'
                 : 'decoration_style',

@@ -4139,10 +4139,10 @@ class AppLocalizationsHi extends AppLocalizations {
   String get aiInstruction => 'निर्देश';
 
   @override
-  String get aiChangeTarget => 'क्या बदला जा सकता है';
+  String get aiChangeTarget => 'बदलने के लिए सामग्री';
 
   @override
-  String get aiSharedContext => 'AI के साथ साझा संदर्भ';
+  String get aiSharedContext => 'साझा किया गया संदर्भ';
 
   @override
   String get aiTargetSelection => 'चयनित सामग्री';
@@ -4226,20 +4226,16 @@ class AppLocalizationsHi extends AppLocalizations {
   String get aiApiKey => 'API कुंजी';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'एक कुंजी सिस्टम क्रेडेंशियल स्टोर में सुरक्षित है';
-
-  @override
   String get aiApiKeyEnterHint => 'प्रदाता की API कुंजी दर्ज करें';
 
   @override
   String get aiReplaceApiKey => 'API कुंजी बदलें';
 
   @override
-  String get aiSaveApiKey => 'API कुंजी सुरक्षित रूप से सहेजें';
+  String get aiSaveApiKey => 'API कुंजी जोड़ें';
 
   @override
-  String get aiRemoveApiKey => 'सहेजी गई API कुंजी हटाएँ';
+  String get aiRemoveApiKey => 'API कुंजी हटाएँ';
 
   @override
   String get aiCredentialSaved =>
@@ -4529,6 +4525,14 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + संसाधन फ़ोल्डर';
+
+  @override
+  String get exportRemoteAudioPlayback =>
+      'बाहरी HTTPS ऑडियो चलाने की अनुमति दें';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'बाहरी ऑडियो चलाने के लिए नेटवर्क कनेक्शन चाहिए। ऑफ़लाइन निर्यात में उन रिकॉर्डिंग के लिंक बने रहते हैं।';
 
   @override
   String get exportCustomCss => 'कस्टम स्टाइलशीट…';
@@ -9067,4 +9071,422 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'साइडबार पैनल दिखाएँ';
+
+  @override
+  String get audio => 'ऑडियो';
+
+  @override
+  String get audioRemotePermission => 'दूरस्थ ऑडियो चलाने की अनुमति दें?';
+
+  @override
+  String get audioAllowForDocument => 'इस दस्तावेज़ में अनुमति दें';
+
+  @override
+  String get audioRetry => 'ऑडियो फिर से चलाने की कोशिश करें';
+
+  @override
+  String get audioPause => 'विराम दें';
+
+  @override
+  String get audioPlay => 'चलाएँ';
+
+  @override
+  String get audioPlaybackFailure =>
+      'ऑडियो नहीं चल सका। फ़ाइल, कनेक्शन या कोडेक जाँचें और फिर कोशिश करें।';
+
+  @override
+  String get audioPosition => 'प्लेबैक की स्थिति';
+
+  @override
+  String get audioUnmute => 'ध्वनि चालू करें';
+
+  @override
+  String get audioMute => 'ध्वनि बंद करें';
+
+  @override
+  String get audioVolume => 'आवाज़ का स्तर';
+
+  @override
+  String get audioPlaybackRate => 'प्लेबैक की गति';
+
+  @override
+  String get audioLoop => 'बार-बार चलाएँ';
+
+  @override
+  String get insertAudio => 'ऑडियो डालें';
+
+  @override
+  String get audioFile => 'ऑडियो फ़ाइल चुनें';
+
+  @override
+  String get audioUrl => 'ऑडियो का HTTPS यूआरएल';
+
+  @override
+  String get audioStaleTarget =>
+      'मूल दस्तावेज़ बदल गया है। ऑडियो नहीं डाला गया।';
+
+  @override
+  String get audioMarkup => 'ऑडियो का HTML मार्कअप';
+
+  @override
+  String get speech => 'वाणी संश्लेषण';
+
+  @override
+  String get readAloud => 'बोलकर पढ़ें';
+
+  @override
+  String get speechProvider => 'वाणी सेवा प्रदाता';
+
+  @override
+  String get speechSystem => 'सिस्टम की आवाज़';
+
+  @override
+  String get speechModel => 'वाणी मॉडल';
+
+  @override
+  String get speechVoice => 'आवाज़';
+
+  @override
+  String get speechLanguage => 'पढ़ने की भाषा';
+
+  @override
+  String get speechSpeed => 'संश्लेषण की गति';
+
+  @override
+  String get speechPitch => 'सुर की ऊँचाई';
+
+  @override
+  String get speechRefresh => 'इंजन और आवाज़ें खोजें';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark सुरक्षित क्रेडेंशियल सेवा तक नहीं पहुँच सका।';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'वाणी सेवा की मान्य API कुंजी दर्ज करें।';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'वाणी संश्लेषण का अनुरोध करने से पहले वाणी सेटिंग में सेवा प्रदाता की मान्य API कुंजी सहेजें।';
+
+  @override
+  String get speechScope => 'पढ़ने का दायरा';
+
+  @override
+  String get speechSelection => 'चुना हुआ अंश';
+
+  @override
+  String get speechBlock => 'मौजूदा खंड';
+
+  @override
+  String get speechSection => 'मौजूदा अनुभाग';
+
+  @override
+  String get speechDocument => 'पूरा दस्तावेज़';
+
+  @override
+  String get speechOmissions => 'छोड़ी गई सामग्री';
+
+  @override
+  String get speechNoText => 'इस दायरे में पढ़ने योग्य पाठ नहीं है।';
+
+  @override
+  String get speechCloudConsent =>
+      'दिखाया गया पाठ चुने गए क्लाउड प्रदाता को भेजा जाएगा। अनुरोध रद्द करने पर भी शुल्क लग सकता है।';
+
+  @override
+  String get speechSample => 'आवाज़ का नमूना बनाएँ';
+
+  @override
+  String get speechSampleText =>
+      'यह BusyMark की आवाज़ का एक छोटा नमूना है। पढ़ने की गति और आवाज़ चुनी हुई वाणी सेटिंग से ली गई हैं।';
+
+  @override
+  String get speechUnavailable => 'चुना हुआ वाणी इंजन उपलब्ध नहीं है।';
+
+  @override
+  String get speechSynthesizing => 'ऑडियो का संश्लेषण हो रहा है';
+
+  @override
+  String get speechSaveAudio => 'ऑडियो सहेजें';
+
+  @override
+  String get speechGenerated => 'संश्लेषित वाचन';
+
+  @override
+  String get speechHeadings => 'शीर्षक पढ़ें';
+
+  @override
+  String get speechCodeBlocks => 'कोड खंड पढ़ें';
+
+  @override
+  String get speechInlineCode => 'पंक्ति के भीतर का कोड पढ़ें';
+
+  @override
+  String get speechTables => 'तालिकाएँ पढ़ें';
+
+  @override
+  String get speechQuotes => 'उद्धरण पढ़ें';
+
+  @override
+  String get speechImages => 'चित्रों के विवरण पढ़ें';
+
+  @override
+  String get speechFootnotes => 'पादटिप्पणियाँ पढ़ें';
+
+  @override
+  String get speechLinks => 'लिंक';
+
+  @override
+  String get speechLinksLabel => 'लिंक का दिखाई देने वाला पाठ पढ़ें';
+
+  @override
+  String get speechLinksUrl => 'लिंक का पाठ और यूआरएल पढ़ें';
+
+  @override
+  String get speechLinksSkip => 'लिंक छोड़ें';
+
+  @override
+  String get speechBlockPause => 'अनुच्छेदों के बीच का विराम (मिलीसेकंड में)';
+
+  @override
+  String get speechSectionPause => 'शीर्षक के बाद का विराम (मिलीसेकंड में)';
+
+  @override
+  String get speechFilename => 'बनाई गई ऑडियो फ़ाइल का नाम';
+
+  @override
+  String get speechWav => 'WAV ऑडियो फ़ाइल';
+
+  @override
+  String get speechCancelJob => 'संश्लेषण रद्द करें';
+
+  @override
+  String get speechStop => 'वाचन रोकें';
+
+  @override
+  String get speechUnknownLocality =>
+      'चुनी हुई सिस्टम आवाज़ नेटवर्क सेवा का उपयोग कर सकती है। क्या उसे दिखाया गया पाठ पढ़ने की अनुमति दें?';
+
+  @override
+  String get speechLocalOnly => 'स्थानीय वाणी संश्लेषण';
+
+  @override
+  String get speechCloud => 'क्लाउड वाणी संश्लेषण';
+
+  @override
+  String get speechStyle => 'आवाज़ की शैली';
+
+  @override
+  String get speechPiperModel => 'Piper आवाज़ का मॉडल (.onnx)';
+
+  @override
+  String get speechPiperImport => 'Piper मॉडल चुनें';
+
+  @override
+  String get speechAudioReady => 'ऑडियो चलाने या सहेजने के लिए तैयार है।';
+
+  @override
+  String get speechReadComplete => 'वाचन पूरा हुआ।';
+
+  @override
+  String get speechProgress => 'संश्लेषण की प्रगति';
+
+  @override
+  String get speechTaskDone => 'पूरा हुआ काम।';
+
+  @override
+  String get speechTaskOpen => 'अधूरा काम।';
+
+  @override
+  String get speechMathOmitted => 'गणितीय सामग्री';
+
+  @override
+  String get speechMediaOmitted => 'मौजूदा मीडिया';
+
+  @override
+  String get speechHiddenOmitted => 'छिपी हुई या असमर्थित सामग्री';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'चुने हुए पाठ के कुछ हिस्से को स्रोत से सुरक्षित ढंग से नहीं जोड़ा जा सका।';
+
+  @override
+  String get speechPiperInstall => 'Piper की आवाज़ इंस्टॉल करें';
+
+  @override
+  String get speechPreviousSegment => 'पिछला अंश';
+
+  @override
+  String get speechNextSegment => 'अगला अंश';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'जाँचें कि audio का समापन टैग मौजूद है और हर source सीधे audio के अंदर है।';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'audio के गुणों के मान जाँचें। preload में none, metadata या auto मान मान्य हैं। crossorigin में anonymous या use-credentials मान्य हैं।';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside इंटरैक्टिव ऑडियो मार्कअप का समर्थन नहीं करता। रिकॉर्डिंग को संसाधन फ़ोल्डर में रखें और उसका संसाधन लिंक जोड़ें।';
+
+  @override
+  String get audioChooseFile => 'ऑडियो फ़ाइल चुनें';
+
+  @override
+  String get audioNoteAttachment =>
+      'ऑडियो फ़ाइल नोट में संलग्नक के रूप में जोड़ी जाएगी।';
+
+  @override
+  String get audioFilePermission => 'इस ऑडियो फ़ाइल तक पहुँच की अनुमति दें';
+
+  @override
+  String get audioInvalidUrl =>
+      'लॉगिन जानकारी के बिना मान्य HTTPS यूआरएल डालें।';
+
+  @override
+  String get audioInvalidMarkup => 'एक पूरा HTML audio एलिमेंट डालें।';
+
+  @override
+  String get audioCannotResolve =>
+      'यह ऑडियो फ़ाइल दस्तावेज़ के लिए अनुमत फ़ोल्डर से बाहर है या उपलब्ध नहीं है।';
+
+  @override
+  String get audioExternalOpen => 'बाहरी ऐप में ऑडियो खोलें';
+
+  @override
+  String get audioShowFolder => 'फ़ोल्डर में दिखाएँ';
+
+  @override
+  String get audioRemove => 'ऑडियो हटाएँ';
+
+  @override
+  String get speechProviderPricing => 'प्रदाता की दरें';
+
+  @override
+  String get speechBillingUncertain =>
+      'पिछले अनुरोध पर शुल्क लगा हो सकता है। दोबारा कोशिश करने का फ़ैसला करने से पहले प्रदाता के यहाँ उपयोग की जानकारी देखें।';
+
+  @override
+  String get speechNoUsage => 'प्रदाता ने उपयोग की पूरी संख्या नहीं दी।';
+
+  @override
+  String get speechReportedUsage => 'प्रदाता द्वारा बताया गया उपयोग';
+
+  @override
+  String speechInputCharacters(int count) {
+    return 'इनपुट में $count वर्ण';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return 'इनपुट में $count टोकन';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return 'आउटपुट में $count टोकन';
+  }
+
+  @override
+  String get audioOptions => 'विकल्प';
+
+  @override
+  String get apiKeyChecking => 'API कुंजी की जाँच हो रही है…';
+
+  @override
+  String get apiKeyNotConfigured => 'API कुंजी कॉन्फ़िगर नहीं है';
+
+  @override
+  String get apiKeyConfigured => 'API कुंजी कॉन्फ़िगर है';
+
+  @override
+  String get apiKeyUnavailable => 'सहेजी गई API कुंजी ऐक्सेस नहीं हो सकी';
+
+  @override
+  String get apiKeyShared =>
+      'AI और वाणी सेवा एक ही API कुंजी इस्तेमाल करते हैं।';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark API कुंजी को सुरक्षित तरीके से सहेज नहीं सका।';
+
+  @override
+  String get apiKeyRemoveFailed => 'BusyMark सहेजी गई API कुंजी नहीं हटा सका।';
+
+  @override
+  String get aiOpenSettings => 'AI सेटिंग खोलें';
+
+  @override
+  String get aiSharedContentPreview =>
+      'बदलने और AI के साथ साझा करने के लिए सामग्री';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'निर्देश में अधिकतम $max वर्ण इस्तेमाल करें।';
+  }
+
+  @override
+  String get speechNarrationPreview => 'पढ़े जाने वाले पाठ का पूर्वावलोकन';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'यह वाणी सेवा प्रदाता कॉन्फ़िगर नहीं है।';
+
+  @override
+  String get openSpeechSettings => 'वाणी सेटिंग खोलें';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'मॉडल खोजना विफल रहा: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'आवाज़ें खोजना विफल रहा: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels => 'कोई संगत वाणी मॉडल नहीं मिला।';
+
+  @override
+  String get speechDiscoveryNoVoices => 'कोई आवाज़ उपलब्ध नहीं है।';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'प्रदाता ने खोज अनुरोध का अमान्य जवाब दिया।';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'प्रदाता ने परिणामों के पेजों की अमान्य जानकारी दी।';
+
+  @override
+  String get speechDiscoveryTimeout => 'खोज का समय समाप्त हो गया।';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'प्रदाता ने API कुंजी अस्वीकार कर दी।';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'प्रदाता की अनुरोध सीमा या उपयोग कोटा पूरा हो गया है।';
+
+  @override
+  String get speechDiscoveryUnavailable => 'प्रदाता अभी उपलब्ध नहीं है।';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'खोज का जवाब आकार सीमा से बड़ा था।';
+
+  @override
+  String get speechProviderChecking => 'वाणी सेवा प्रदाता की जाँच हो रही है…';
+
+  @override
+  String get speechProviderUnverified => 'प्रदाता की पुष्टि अभी नहीं हुई है।';
+
+  @override
+  String get speechDiscoveryComplete => 'वाणी सेवा की सुविधाएँ मिल गईं।';
 }

@@ -4188,10 +4188,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get aiInstruction => 'دستور';
 
   @override
-  String get aiChangeTarget => 'چه چیزی می‌تواند تغییر کند';
+  String get aiChangeTarget => 'محتوا برای تغییر';
 
   @override
-  String get aiSharedContext => 'زمینهٔ اشتراکی با هوش مصنوعی';
+  String get aiSharedContext => 'زمینهٔ اشتراک‌گذاری';
 
   @override
   String get aiTargetSelection => 'محتوای انتخاب‌شده';
@@ -4275,20 +4275,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get aiApiKey => 'کلید API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'یک کلید در مخزن اعتبارنامهٔ سیستم ذخیره شده است';
-
-  @override
   String get aiApiKeyEnterHint => 'کلید API ارائه‌دهنده را وارد کنید';
 
   @override
   String get aiReplaceApiKey => 'جایگزینی کلید API';
 
   @override
-  String get aiSaveApiKey => 'ذخیرهٔ امن کلید API';
+  String get aiSaveApiKey => 'افزودن کلید API';
 
   @override
-  String get aiRemoveApiKey => 'حذف کلید API ذخیره‌شده';
+  String get aiRemoveApiKey => 'حذف کلید API';
 
   @override
   String get aiCredentialSaved =>
@@ -4578,6 +4574,13 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + پوشهٔ منابع';
+
+  @override
+  String get exportRemoteAudioPlayback => 'اجازهٔ پخش صدای خارجی از طریق HTTPS';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'صدای خارجی به اتصال شبکه نیاز دارد. خروجی‌های آفلاین پیوند این ضبط‌ها را نگه می‌دارند.';
 
   @override
   String get exportCustomCss => 'شیوه‌نامهٔ سفارشی…';
@@ -9091,4 +9094,423 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'نمایش پنل کناری';
+
+  @override
+  String get audio => 'صدای ضبط‌شده';
+
+  @override
+  String get audioRemotePermission => 'پخش صدای راه دور مجاز باشد؟';
+
+  @override
+  String get audioAllowForDocument => 'اجازه در این سند';
+
+  @override
+  String get audioRetry => 'تلاش دوباره برای پخش';
+
+  @override
+  String get audioPause => 'مکث';
+
+  @override
+  String get audioPlay => 'پخش';
+
+  @override
+  String get audioPlaybackFailure =>
+      'صدا پخش نشد. فایل، اتصال یا کُدک را بررسی کنید و دوباره تلاش کنید.';
+
+  @override
+  String get audioPosition => 'موقعیت پخش';
+
+  @override
+  String get audioUnmute => 'وصل کردن صدا';
+
+  @override
+  String get audioMute => 'قطع صدا';
+
+  @override
+  String get audioVolume => 'بلندی صدا';
+
+  @override
+  String get audioPlaybackRate => 'سرعت پخش';
+
+  @override
+  String get audioLoop => 'تکرار';
+
+  @override
+  String get insertAudio => 'درج صدا';
+
+  @override
+  String get audioFile => 'انتخاب فایل صوتی';
+
+  @override
+  String get audioUrl => 'نشانی HTTPS صدا';
+
+  @override
+  String get audioStaleTarget => 'سند اصلی تغییر کرده است. صدا درج نشد.';
+
+  @override
+  String get audioMarkup => 'نشانه‌گذاری صدا در HTML';
+
+  @override
+  String get speech => 'گفتار';
+
+  @override
+  String get readAloud => 'بلند بخوان';
+
+  @override
+  String get speechProvider => 'ارائه‌دهندهٔ تولید گفتار';
+
+  @override
+  String get speechSystem => 'تولید گفتار سیستم';
+
+  @override
+  String get speechModel => 'مدل تولید گفتار';
+
+  @override
+  String get speechVoice => 'صدا';
+
+  @override
+  String get speechLanguage => 'زبان گفتار';
+
+  @override
+  String get speechSpeed => 'سرعت تولید گفتار';
+
+  @override
+  String get speechPitch => 'زیر و بمی صدا';
+
+  @override
+  String get speechRefresh => 'یافتن موتورهای گفتار و صداها';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark نتوانست به سرویس امن اطلاعات ورود دسترسی پیدا کند.';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'یک کلید API معتبر برای تولید گفتار وارد کنید.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'پیش از درخواست تولید گفتار، یک کلید API معتبر از ارائه‌دهنده را در تنظیمات گفتار ذخیره کنید.';
+
+  @override
+  String get speechScope => 'محدودهٔ خواندن';
+
+  @override
+  String get speechSelection => 'بخش انتخاب‌شده';
+
+  @override
+  String get speechBlock => 'بلوک فعلی';
+
+  @override
+  String get speechSection => 'بخش فعلی';
+
+  @override
+  String get speechDocument => 'کل سند';
+
+  @override
+  String get speechOmissions => 'محتوای خوانده‌نشده';
+
+  @override
+  String get speechNoText => 'متنی برای خواندن در این محدوده وجود ندارد.';
+
+  @override
+  String get speechCloudConsent =>
+      'متن نمایش‌داده‌شده به ارائه‌دهندهٔ ابری انتخاب‌شده فرستاده می‌شود. حتی در صورت لغو درخواست، ممکن است هزینه‌ای منظور شود.';
+
+  @override
+  String get speechSample => 'تولید نمونهٔ صدا';
+
+  @override
+  String get speechSampleText =>
+      'این یک نمونهٔ کوتاه از صدای BusyMark است. سرعت خواندن و صدا بر اساس تنظیمات گفتار انتخاب‌شده تعیین می‌شوند.';
+
+  @override
+  String get speechUnavailable => 'موتور تولید گفتار انتخاب‌شده در دسترس نیست.';
+
+  @override
+  String get speechSynthesizing => 'در حال تولید صدا';
+
+  @override
+  String get speechSaveAudio => 'ذخیرهٔ صدا';
+
+  @override
+  String get speechGenerated => 'گفتار تولیدشده';
+
+  @override
+  String get speechHeadings => 'خواندن عنوان‌ها';
+
+  @override
+  String get speechCodeBlocks => 'خواندن بلوک‌های کد';
+
+  @override
+  String get speechInlineCode => 'خواندن کد درون‌خطی';
+
+  @override
+  String get speechTables => 'خواندن جدول‌ها';
+
+  @override
+  String get speechQuotes => 'خواندن نقل‌قول‌ها';
+
+  @override
+  String get speechImages => 'خواندن توضیحات تصاویر';
+
+  @override
+  String get speechFootnotes => 'خواندن پانویس‌ها';
+
+  @override
+  String get speechLinks => 'پیوندها';
+
+  @override
+  String get speechLinksLabel => 'خواندن متن پیوندها';
+
+  @override
+  String get speechLinksUrl => 'خواندن متن و نشانی پیوندها';
+
+  @override
+  String get speechLinksSkip => 'رد شدن از پیوندها';
+
+  @override
+  String get speechBlockPause => 'مکث بعد از بند به میلی‌ثانیه';
+
+  @override
+  String get speechSectionPause => 'مکث بعد از عنوان به میلی‌ثانیه';
+
+  @override
+  String get speechFilename => 'نام فایل صدای تولیدشده';
+
+  @override
+  String get speechWav => 'فایل صوتی WAV';
+
+  @override
+  String get speechCancelJob => 'لغو تولید گفتار';
+
+  @override
+  String get speechStop => 'توقف خواندن';
+
+  @override
+  String get speechUnknownLocality =>
+      'صدای سیستمی انتخاب‌شده ممکن است از یک سرویس شبکه استفاده کند. اجازه دارد متن نمایش‌داده‌شده را بخواند؟';
+
+  @override
+  String get speechLocalOnly => 'تولید گفتار محلی';
+
+  @override
+  String get speechCloud => 'تولید گفتار ابری';
+
+  @override
+  String get speechStyle => 'سبک صدا';
+
+  @override
+  String get speechPiperModel => 'مدل صدای Piper (.onnx)';
+
+  @override
+  String get speechPiperImport => 'انتخاب مدل Piper';
+
+  @override
+  String get speechAudioReady => 'صدا برای پخش یا ذخیره آماده است.';
+
+  @override
+  String get speechReadComplete => 'خواندن پایان یافت.';
+
+  @override
+  String get speechProgress => 'پیشرفت تولید گفتار';
+
+  @override
+  String get speechTaskDone => 'کار انجام شده است.';
+
+  @override
+  String get speechTaskOpen => 'کار انجام نشده است.';
+
+  @override
+  String get speechMathOmitted => 'عبارت‌های ریاضی';
+
+  @override
+  String get speechMediaOmitted => 'رسانه‌های موجود';
+
+  @override
+  String get speechHiddenOmitted => 'محتوای پنهان یا پشتیبانی‌نشده';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'بخشی از متن انتخاب‌شده را نمی‌توان با اطمینان به متن منبع نسبت داد.';
+
+  @override
+  String get speechPiperInstall => 'نصب یک صدای Piper';
+
+  @override
+  String get speechPreviousSegment => 'قطعهٔ قبلی';
+
+  @override
+  String get speechNextSegment => 'قطعهٔ بعدی';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'بررسی کنید که عنصر audio برچسب پایانی داشته باشد و هر source مستقیماً درون audio قرار بگیرد.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'مقدار ویژگی audio را بررسی کنید. مقادیر معتبر برای preload عبارت‌اند از none، metadata و auto. مقادیر معتبر برای crossorigin عبارت‌اند از anonymous و use-credentials.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside از نشانه‌گذاری تعاملی صدا پشتیبانی نمی‌کند. صدای ضبط‌شده را در پوشهٔ منابع بگذارید و پیوندی به آن اضافه کنید.';
+
+  @override
+  String get audioChooseFile => 'انتخاب فایل صوتی';
+
+  @override
+  String get audioNoteAttachment =>
+      'فایل صوتی به‌عنوان پیوست به یادداشت افزوده می‌شود.';
+
+  @override
+  String get audioFilePermission => 'اجازهٔ دسترسی به این فایل صوتی';
+
+  @override
+  String get audioInvalidUrl =>
+      'نشانی معتبر HTTPS بدون اطلاعات ورود وارد کنید.';
+
+  @override
+  String get audioInvalidMarkup => 'یک عنصر کامل audio در HTML وارد کنید.';
+
+  @override
+  String get audioCannotResolve =>
+      'این فایل صوتی خارج از پوشهٔ مجاز سند است یا در دسترس نیست.';
+
+  @override
+  String get audioExternalOpen => 'باز کردن صدا در برنامه‌ای دیگر';
+
+  @override
+  String get audioShowFolder => 'نمایش در پوشه';
+
+  @override
+  String get audioRemove => 'حذف صدا';
+
+  @override
+  String get speechProviderPricing => 'تعرفه‌های ارائه‌دهنده';
+
+  @override
+  String get speechBillingUncertain =>
+      'درخواست قبلی ممکن است هزینه داشته باشد. پیش از تلاش دوباره، مصرف را نزد ارائه‌دهنده بررسی کنید.';
+
+  @override
+  String get speechNoUsage => 'ارائه‌دهنده شمارش کاملی از مصرف ارائه نکرد.';
+
+  @override
+  String get speechReportedUsage => 'مصرف گزارش‌شده از طرف ارائه‌دهنده';
+
+  @override
+  String speechInputCharacters(int count) {
+    return 'نویسه‌های ورودی: ⁨$count⁩';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return 'توکن‌های ورودی: ⁨$count⁩';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return 'توکن‌های خروجی: ⁨$count⁩';
+  }
+
+  @override
+  String get audioOptions => 'گزینه‌ها';
+
+  @override
+  String get apiKeyChecking => 'در حال بررسی کلید API…';
+
+  @override
+  String get apiKeyNotConfigured => 'کلید API تنظیم نشده است';
+
+  @override
+  String get apiKeyConfigured => 'کلید API تنظیم شده است';
+
+  @override
+  String get apiKeyUnavailable => 'دسترسی به کلید API ذخیره‌شده ممکن نیست';
+
+  @override
+  String get apiKeyShared =>
+      'هوش مصنوعی و گفتار از یک کلید API استفاده می‌کنند.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark نتوانست کلید API را به‌صورت امن ذخیره کند.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark نتوانست کلید API ذخیره‌شده را حذف کند.';
+
+  @override
+  String get aiOpenSettings => 'باز کردن تنظیمات هوش مصنوعی';
+
+  @override
+  String get aiSharedContentPreview =>
+      'محتوا برای تغییر و اشتراک‌گذاری با هوش مصنوعی';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'دستور باید حداکثر $max نویسه داشته باشد.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'پیش‌نمایش متن خواندنی';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'این ارائه‌دهندهٔ گفتار پیکربندی نشده است.';
+
+  @override
+  String get openSpeechSettings => 'باز کردن تنظیمات گفتار';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'یافتن مدل‌ها ممکن نشد: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'یافتن صداها ممکن نشد: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels => 'هیچ مدل سازگار تولید گفتاری پیدا نشد.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'هیچ صدایی در دسترس نیست.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'ارائه‌دهنده به درخواست شناسایی پاسخ نامعتبری داد.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'ارائه‌دهنده اطلاعات صفحه‌بندی نامعتبری برگرداند.';
+
+  @override
+  String get speechDiscoveryTimeout => 'مهلت درخواست شناسایی به پایان رسید.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'ارائه‌دهنده کلید API را نپذیرفت.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'به سقف تعداد درخواست‌ها یا سهمیهٔ ارائه‌دهنده رسیده‌اید.';
+
+  @override
+  String get speechDiscoveryUnavailable =>
+      'ارائه‌دهنده در حال حاضر در دسترس نیست.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'حجم پاسخ شناسایی از حد مجاز بیشتر بود.';
+
+  @override
+  String get speechProviderChecking => 'در حال بررسی ارائه‌دهندهٔ گفتار…';
+
+  @override
+  String get speechProviderUnverified => 'ارائه‌دهنده هنوز تأیید نشده است.';
+
+  @override
+  String get speechDiscoveryComplete => 'امکانات تولید گفتار شناسایی شدند.';
 }

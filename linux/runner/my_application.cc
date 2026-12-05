@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "audio_player_host.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "gtk_accent_host.h"
 #include "linux_chrome_host.h"
@@ -66,6 +67,7 @@ struct _MyApplication {
   FlMethodChannel* rich_clipboard_channel;
   BusyMarkWebRenderHost* visualization_host;
   BusyMarkVideoPlayerHost* video_player_host;
+  BusyMarkAudioPlayerHost* audio_player_host;
   GtkCssProvider* native_surface_css_provider;
   GtkWindow* main_window;
   GtkWidget* flutter_view;
@@ -1163,6 +1165,21 @@ static void show_native_menu(NativeMenuHandlerData* data,
 
   const gboolean open_above = preferred_position == GTK_POS_TOP;
   const gboolean rtl = direction == GTK_TEXT_DIR_RTL;
+  const gint64 window_width = gdk_window_get_width(rect_window);
+  const gint64 left_space =
+      static_cast<gint64>(window_anchor.x) + window_anchor.width;
+  const gint64 right_space = window_width - window_anchor.x;
+  const gint64 start_space = rtl ? left_space : right_space;
+  const gint64 end_space = rtl ? right_space : left_space;
+  // Give edge controls a usable preferred placement even on compositors
+  // that leave an overflowing popup at its initial anchor. GtkMenu does not
+  // report its eventual mapped width before the popup is presented.
+  const bool align_end = end_space > start_space;
+  // GTK mirrors the requested gravity when the menu is right-to-left.
+  const GdkGravity top_edge =
+      align_end ? GDK_GRAVITY_NORTH_EAST : GDK_GRAVITY_NORTH_WEST;
+  const GdkGravity bottom_edge =
+      align_end ? GDK_GRAVITY_SOUTH_EAST : GDK_GRAVITY_SOUTH_WEST;
   g_object_set(session->menu, "anchor-hints",
                GDK_ANCHOR_FLIP_Y | GDK_ANCHOR_SLIDE | GDK_ANCHOR_RESIZE,
                nullptr);
@@ -1175,10 +1192,7 @@ static void show_native_menu(NativeMenuHandlerData* data,
   // directly instead of a hidden proxy whose GTK allocation is deferred.
   gtk_menu_popup_at_rect(
       GTK_MENU(session->menu), rect_window, &window_anchor,
-      open_above ? (rtl ? GDK_GRAVITY_NORTH_EAST : GDK_GRAVITY_NORTH_WEST)
-                 : (rtl ? GDK_GRAVITY_SOUTH_EAST : GDK_GRAVITY_SOUTH_WEST),
-      open_above ? (rtl ? GDK_GRAVITY_SOUTH_EAST : GDK_GRAVITY_SOUTH_WEST)
-                 : (rtl ? GDK_GRAVITY_NORTH_EAST : GDK_GRAVITY_NORTH_WEST),
+      open_above ? top_edge : bottom_edge, open_above ? bottom_edge : top_edge,
       data->trigger_event);
   if (gtk_widget_get_mapped(session->menu)) {
     // Pause repeats from FlView's held presses across the grab. For example,
@@ -1275,6 +1289,50 @@ static FlValue* local_paths_from_uris(gchar** uris) {
   return paths;
 }
 
+static void clipboard_audio_received(GtkClipboard*,
+                                     GtkSelectionData* selection,
+                                     gpointer user_data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user_data);
+  // Keep the platform message within the shared asset limit in Dart.
+  constexpr gint kMaximumAudioBytes = 100 * 1024 * 1024;
+  const guchar* data = gtk_selection_data_get_data(selection);
+  const gint length = gtk_selection_data_get_length(selection);
+  g_autoptr(FlValue) result = nullptr;
+  if (data != nullptr && length > 0 && length <= kMaximumAudioBytes &&
+      gtk_selection_data_get_format(selection) == 8) {
+    result = fl_value_new_uint8_list(data, static_cast<size_t>(length));
+  }
+  fl_method_call_respond_success(call, result, nullptr);
+}
+
+static void clipboard_audio_targets_received(GtkClipboard* clipboard,
+                                             GdkAtom* targets,
+                                             gint count,
+                                             gpointer user_data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user_data);
+  // Request only byte representations for supported audio containers. URI
+  // lists and image targets remain on their existing clipboard paths.
+  constexpr const char* kMimeTypes[] = {
+      "audio/wav",   "audio/x-wav",  "audio/wave",   "audio/vnd.wave",
+      "audio/mpeg",  "audio/mp3",    "audio/x-mp3",  "audio/ogg",
+      "audio/opus",  "audio/flac",   "audio/x-flac", "audio/aac",
+      "audio/x-aac", "audio/mp4",   "audio/m4a",    "audio/x-m4a",
+      "audio/webm",
+  };
+  if (targets != nullptr && count > 0) {
+    for (const auto* mime_type : kMimeTypes) {
+      const GdkAtom target = gdk_atom_intern_static_string(mime_type);
+      if (std::find(targets, targets + count, target) != targets + count) {
+        gtk_clipboard_request_contents(clipboard, target,
+                                       clipboard_audio_received,
+                                       g_steal_pointer(&call));
+        return;
+      }
+    }
+  }
+  fl_method_call_respond_success(call, nullptr, nullptr);
+}
+
 static void asset_input_method_call_cb(FlMethodChannel*,
                                        FlMethodCall* method_call,
                                        gpointer) {
@@ -1308,6 +1366,11 @@ static void asset_input_method_call_cb(FlMethodChannel*,
     g_autoptr(GBytes) bytes = g_bytes_new_take(buffer, length);
     g_autoptr(FlValue) result = fl_value_new_uint8_list_from_bytes(bytes);
     fl_method_call_respond_success(method_call, result, nullptr);
+    return;
+  }
+  if (strcmp(method, "readClipboardAudio") == 0) {
+    gtk_clipboard_request_targets(clipboard, clipboard_audio_targets_received,
+                                  g_object_ref(method_call));
     return;
   }
   fl_method_call_respond_not_implemented(method_call, nullptr);
@@ -1352,6 +1415,25 @@ static void register_asset_input_channel(MyApplication* self, FlView* view) {
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication*, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+static void shutdown_owned_media(MyApplication* self) {
+  if (self->visualization_host != nullptr)
+    busymark_web_render_host_shutdown(self->visualization_host);
+  if (self->video_player_host != nullptr)
+    busymark_video_player_host_shutdown(self->video_player_host);
+  busymark_audio_player_host_destroy(self->audio_player_host);
+  self->audio_player_host = nullptr;
+}
+
+static void main_window_destroy_cb(GtkWidget* window, gpointer user_data) {
+  auto* self = MY_APPLICATION(user_data);
+  if (GTK_WIDGET(self->main_window) == window) {
+    self->main_window = nullptr;
+  }
+  // GtkWidget::destroy runs these handlers before the GTK container tears
+  // down its children. The render hosts still own their view and channels.
+  shutdown_owned_media(self);
 }
 
 // Implements GApplication::activate.
@@ -1425,6 +1507,8 @@ static void my_application_activate(GApplication* application) {
   self->video_player_host =
       busymark_video_player_host_new(self->flutter_overlay);
   busymark_video_player_host_register_channel(self->video_player_host, view);
+  self->audio_player_host = busymark_audio_player_host_new(view);
+  g_signal_connect(window, "destroy", G_CALLBACK(main_window_destroy_cb), self);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -1458,11 +1542,19 @@ static void my_application_startup(GApplication* application) {
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
+  auto* self = MY_APPLICATION(application);
+  if (self->main_window != nullptr) {
+    // SystemNavigator.pop detaches the window from GtkApplication before
+    // quitting. Destroy it here so FlView releases its engine before exit.
+    gtk_widget_destroy(GTK_WIDGET(self->main_window));
+  }
+  shutdown_owned_media(self);
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  shutdown_owned_media(self);
   busymark_linux_chrome_host_free(self->chrome_host);
   self->chrome_host = nullptr;
   busymark_gtk_accent_host_free(self->gtk_accent_host);
@@ -1478,9 +1570,7 @@ static void my_application_dispose(GObject* object) {
   g_clear_object(&self->asset_input_channel);
   g_clear_object(&self->rich_clipboard_channel);
   g_clear_object(&self->secure_credential_channel);
-  if (self->visualization_host != nullptr) busymark_web_render_host_shutdown(self->visualization_host);
   g_clear_object(&self->visualization_host);
-  if (self->video_player_host != nullptr) busymark_video_player_host_shutdown(self->video_player_host);
   g_clear_object(&self->video_player_host);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);

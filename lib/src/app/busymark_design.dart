@@ -1257,6 +1257,8 @@ class BusyMarkCompactIconButton extends StatelessWidget {
     this.glyphSize = BusyMarkSizes.compactIcon,
     this.foregroundColor,
     this.focusNode,
+    this.selected,
+    this.semanticLabel,
   });
 
   final String tooltip;
@@ -1266,11 +1268,20 @@ class BusyMarkCompactIconButton extends StatelessWidget {
   final double glyphSize;
   final Color? foregroundColor;
   final FocusNode? focusNode;
+  final bool? selected;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     final colors = BusyMarkSurfaceColors.of(context);
     final semanticStyle = ButtonStyle(
+      backgroundColor: selected == true
+          ? WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled)
+                  ? colors.disabledControl
+                  : colors.controlActive,
+            )
+          : null,
       foregroundColor: foregroundColor == null
           ? null
           : WidgetStateProperty.resolveWith((states) {
@@ -1280,10 +1291,11 @@ class BusyMarkCompactIconButton extends StatelessWidget {
               return foregroundColor;
             }),
     );
-    final button = YaruIconButton(
+    Widget button = YaruIconButton(
       tooltip: tooltip,
       icon: Icon(
         icon,
+        semanticLabel: semanticLabel,
         size: glyphSize,
         color: onPressed == null ? colors.disabledForeground : foregroundColor,
       ),
@@ -1295,6 +1307,9 @@ class BusyMarkCompactIconButton extends StatelessWidget {
       focusNode: focusNode,
       onPressed: onPressed,
     );
+    if (selected != null) {
+      button = Semantics(selected: selected, child: button);
+    }
     return YaruTheme.maybeOf(context)?.focusBorders == true
         ? BusyMarkFocusIndicator(
             borderRadius: BorderRadius.circular(BusyMarkRadius.pill),
@@ -1302,6 +1317,103 @@ class BusyMarkCompactIconButton extends StatelessWidget {
           )
         : button;
   }
+}
+
+/// A continuous or stepped range control using the desktop focus convention.
+class BusyMarkRangeSlider extends StatelessWidget {
+  const BusyMarkRangeSlider({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.min = 0,
+    this.max = 1,
+    this.divisions,
+    this.formatValue,
+    this.compact = false,
+  });
+
+  final String label;
+  final double value;
+  final ValueChanged<double>? onChanged;
+  final double min;
+  final double max;
+  final int? divisions;
+  final String Function(double)? formatValue;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget control = Slider(
+      value: value,
+      min: min,
+      max: max,
+      divisions: divisions,
+      label: formatValue?.call(value),
+      semanticFormatterCallback: formatValue,
+      onChanged: onChanged,
+      padding: compact
+          ? const EdgeInsetsDirectional.symmetric(
+              horizontal: BusyMarkSpacing.sm,
+            )
+          : null,
+    );
+    if (compact) {
+      control = SizedBox(
+        height: BusyMarkSizes.compactIconButton,
+        child: SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: BusyMarkSpacing.xxs,
+            thumbShape: const RoundSliderThumbShape(
+              enabledThumbRadius: BusyMarkSpacing.headerInset,
+            ),
+            overlayShape: const RoundSliderOverlayShape(
+              overlayRadius: BusyMarkSpacing.smPlus,
+            ),
+          ),
+          child: control,
+        ),
+      );
+    }
+    return BusyMarkFocusIndicator(
+      enabled:
+          onChanged != null &&
+          YaruTheme.maybeOf(context)?.focusBorders != false,
+      borderRadius: BorderRadius.circular(BusyMarkRadius.md),
+      child: Semantics(label: label, child: control),
+    );
+  }
+}
+
+/// Determinate or indeterminate progress for dialogs and compact controls.
+class BusyMarkProgressIndicator extends StatelessWidget {
+  const BusyMarkProgressIndicator({
+    super.key,
+    this.value,
+    this.semanticsLabel,
+    this.compact = false,
+  });
+
+  final double? value;
+  final String? semanticsLabel;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => compact
+      ? SizedBox.square(
+          dimension: BusyMarkSizes.iconSm,
+          child: CircularProgressIndicator(
+            value: value,
+            semanticsLabel: semanticsLabel,
+            strokeWidth: BusyMarkStroke.hairline * 2,
+          ),
+        )
+      : LinearProgressIndicator(
+          value: value,
+          semanticsLabel: semanticsLabel,
+          minHeight: BusyMarkSpacing.xs,
+          borderRadius: BorderRadius.circular(BusyMarkRadius.sm),
+        );
 }
 
 /// Opens a header menu as soon as its trigger has been laid out.
@@ -1352,6 +1464,7 @@ class BusyMarkHeaderPopupMenuButton<T> extends StatefulWidget {
     this.backgroundColor,
     this.borderRadius = BusyMarkRadius.headerButton,
     this.highlightWhenOpen = true,
+    this.compact = false,
     this.nativeMenuService = const NativeMenuService(),
   }) : _requiresNative = false;
 
@@ -1370,6 +1483,7 @@ class BusyMarkHeaderPopupMenuButton<T> extends StatefulWidget {
     this.backgroundColor,
     this.borderRadius = BusyMarkRadius.headerButton,
     this.highlightWhenOpen = true,
+    this.compact = false,
     this.nativeMenuService = const NativeMenuService(),
   }) : _requiresNative = true;
 
@@ -1391,6 +1505,7 @@ class BusyMarkHeaderPopupMenuButton<T> extends StatefulWidget {
   final WidgetStateProperty<Color?>? backgroundColor;
   final double borderRadius;
   final bool highlightWhenOpen;
+  final bool compact;
   final NativeMenuService nativeMenuService;
   final bool _requiresNative;
 
@@ -1449,22 +1564,32 @@ class _BusyMarkHeaderPopupMenuButtonState<T>
 
   @override
   Widget build(BuildContext context) {
+    final selected = widget.highlightWhenOpen && (_loading || _open);
     return KeyedSubtree(
       key: _triggerKey,
       child: Semantics(
         expanded: _open,
-        child: BusyMarkHeaderIconButton(
-          tooltip: widget.tooltip,
-          icon: widget.icon,
-          shortcut: widget.shortcut,
-          selected: widget.highlightWhenOpen && (_loading || _open),
-          transparent: widget.transparent,
-          elevated: widget.elevated,
-          foregroundColor: widget.foregroundColor,
-          backgroundColor: widget.backgroundColor,
-          borderRadius: widget.borderRadius,
-          onPressed: _loadAndShowMenu,
-        ),
+        child: widget.compact
+            ? BusyMarkCompactIconButton(
+                tooltip: widget.tooltip,
+                semanticLabel: widget.tooltip,
+                icon: widget.icon,
+                selected: selected,
+                foregroundColor: widget.foregroundColor,
+                onPressed: _loadAndShowMenu,
+              )
+            : BusyMarkHeaderIconButton(
+                tooltip: widget.tooltip,
+                icon: widget.icon,
+                shortcut: widget.shortcut,
+                selected: selected,
+                transparent: widget.transparent,
+                elevated: widget.elevated,
+                foregroundColor: widget.foregroundColor,
+                backgroundColor: widget.backgroundColor,
+                borderRadius: widget.borderRadius,
+                onPressed: _loadAndShowMenu,
+              ),
       ),
     );
   }
@@ -2562,6 +2687,7 @@ class BusyMarkPopupSelector<T> extends StatelessWidget {
     this.buttonMaxWidth = BusyMarkSizes.languageButtonMaxWidth,
     this.leading,
     this.fullWidth = false,
+    this.shrinkWrap = false,
     this.maxLabelLines = 1,
   });
 
@@ -2576,6 +2702,7 @@ class BusyMarkPopupSelector<T> extends StatelessWidget {
   final double buttonMaxWidth;
   final Widget? leading;
   final bool fullWidth;
+  final bool shrinkWrap;
   final int maxLabelLines;
   @override
   Widget build(BuildContext context) {
@@ -2587,6 +2714,7 @@ class BusyMarkPopupSelector<T> extends StatelessWidget {
         .clamp(popupMinWidth, popupMaxWidth);
     return Align(
       alignment: AlignmentDirectional.centerEnd,
+      widthFactor: shrinkWrap ? 1 : null,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: fullWidth ? double.infinity : buttonMaxWidth,
@@ -2699,6 +2827,7 @@ InputDecorationThemeData busyMarkGroupedInputDecorationTheme(
     disabledBorder: InputBorder.none,
     errorBorder: InputBorder.none,
     focusedErrorBorder: InputBorder.none,
+    errorMaxLines: 3,
     contentPadding: EdgeInsets.zero,
     labelStyle: labelStyle,
     floatingLabelStyle: labelStyle,
@@ -3955,8 +4084,8 @@ class _BusyMarkActionRowState extends State<BusyMarkActionRow> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ));
-    final interactive =
-        widget.enabled && (widget.onTap != null || widget.onActivated != null);
+    final hasAction = widget.onTap != null || widget.onActivated != null;
+    final interactive = widget.enabled && hasAction;
     final row = BusyMarkListTile.square(
       leading: widget.leading,
       title:
@@ -3990,13 +4119,16 @@ class _BusyMarkActionRowState extends State<BusyMarkActionRow> {
             child: row,
           );
 
+    final semanticRow = hasAction
+        ? Semantics(button: true, enabled: widget.enabled, child: trackedRow)
+        : trackedRow;
     if (widget.enabled || widget.tooltip == null) {
-      return trackedRow;
+      return semanticRow;
     }
 
     return Tooltip(
       message: widget.tooltip!,
-      child: Opacity(opacity: 0.6, child: IgnorePointer(child: trackedRow)),
+      child: Opacity(opacity: 0.6, child: IgnorePointer(child: semanticRow)),
     );
   }
 
@@ -4689,6 +4821,7 @@ class BusyMarkDialogShell extends StatelessWidget {
     this.expanded = false,
     this.maxWidth = BusyMarkSizes.dialog,
     this.header,
+    this.footer,
     this.actions = const [],
     this.closable = true,
   });
@@ -4699,6 +4832,9 @@ class BusyMarkDialogShell extends StatelessWidget {
   final bool expanded;
   final double maxWidth;
   final Widget? header;
+
+  /// Content that stays visible between the scrollable body and the actions.
+  final Widget? footer;
   final List<Widget> actions;
   final bool closable;
 
@@ -4745,6 +4881,16 @@ class BusyMarkDialogShell extends StatelessWidget {
                           children: [if (body != null) body!, ...children],
                         ),
                       ),
+                    ),
+                  if (footer != null)
+                    Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        BusyMarkSpacing.lg,
+                        0,
+                        BusyMarkSpacing.lg,
+                        actions.isEmpty ? BusyMarkSpacing.lg : 0,
+                      ),
+                      child: footer,
                     ),
                   if (actions.isNotEmpty)
                     Padding(

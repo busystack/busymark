@@ -6,6 +6,7 @@ import 'package:markdown/src/link_parser.dart' show LinkParser;
 import 'package:markdown/src/util.dart' show normalizeLinkLabel;
 
 import '../core/source_span.dart';
+import '../markdown/audio_media.dart';
 import '../markdown/busymark_document.dart';
 import '../markdown/markdown_model.dart';
 import '../markdown/markdown_parser.dart';
@@ -31,12 +32,19 @@ class AuthoredReference {
     this.label = '',
     this.origin,
     this.moduleId,
+    this.htmlQuote,
+    this.isAudio = false,
+    this.withinAudio = false,
   });
   final String destination, label;
   final AuthoredReferenceKind kind;
   final SourceSpan occurrence;
   final SourceSpan? destinationSpan;
   final String? origin, moduleId;
+  final WritersideHtmlAttributeQuote? htmlQuote;
+  final bool isAudio;
+  // Transcript links move with the element but never become audio assets.
+  final bool withinAudio;
 }
 
 ({int start, int end})? markdownDestinationRange(
@@ -102,6 +110,23 @@ List<AuthoredReference> markdownReferences({
     source: source,
     protectedRanges: parsed.codeBlocks.map((b) => b.span),
   );
+  final audioWithSpans = <BusyAudio>[];
+  void addAudio(BusyAudio? audio) {
+    if (audio != null && audio.sourceSpan != null) audioWithSpans.add(audio);
+  }
+
+  void readInline(BusyInline inline) {
+    addAudio(inline.audio);
+    inline.children.forEach(readInline);
+  }
+
+  void readBlock(BusyBlock block) {
+    addAudio(block.audio);
+    block.inlines.forEach(readInline);
+    block.children.forEach(readBlock);
+  }
+
+  parsed.busyDocument.blocks.forEach(readBlock);
   SourceSpan span(int start, int end) => SourceSpan.fromOffsets(
     filePath: identity,
     source: source,
@@ -217,6 +242,11 @@ List<AuthoredReference> markdownReferences({
         source: source,
         protectedSource: mask,
       )) {
+    final containingAudio = audioWithSpans.where((audio) {
+      final span = audio.sourceSpan!;
+      return html.hrefSpan.startOffset >= span.startOffset &&
+          html.hrefSpan.endOffset <= span.endOffset;
+    });
     result.add(
       AuthoredReference(
         destination: html.href,
@@ -230,6 +260,11 @@ List<AuthoredReference> markdownReferences({
                 html.innerContentSpan!.endOffset,
               ),
         origin: html.origin,
+        htmlQuote: html.quote,
+        isAudio: containingAudio.any(
+          (audio) => audio.ownsFallbackReference(html.href),
+        ),
+        withinAudio: containingAudio.isNotEmpty,
       ),
     );
   }
@@ -238,6 +273,7 @@ List<AuthoredReference> markdownReferences({
         filePath: identity,
         source: source,
         protectedSource: mask,
+        mode: mode,
       )) {
     result.add(
       AuthoredReference(
@@ -245,6 +281,9 @@ List<AuthoredReference> markdownReferences({
         kind: AuthoredReferenceKind.htmlMedia,
         occurrence: media.span,
         destinationSpan: media.span,
+        htmlQuote: media.quote,
+        isAudio: media.tag == 'audio' || media.tag == 'source',
+        withinAudio: media.tag == 'audio' || media.tag == 'source',
       ),
     );
   }

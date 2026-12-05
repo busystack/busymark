@@ -22,6 +22,7 @@ import 'package:busymark/src/editor/source/source_editor.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/editor/writerside_video_player_host.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
+import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/markdown/busymark_document.dart';
 import 'package:busymark/src/visualization/visualization_card.dart';
 import 'package:busymark/src/visualization/visualization_models.dart';
@@ -330,10 +331,11 @@ Future<void> main(List<String> args) async {
       checks['reopenedContentVerified'] = true;
     }
     if (scenario == 'pending-initialization') {
+      const host = PlatformWebRenderHost();
       final token = VisualizationCancellationToken();
       var completed = false;
       unawaited(
-        const PlatformWebRenderHost()
+        host
             .renderMermaid(
               source: 'graph TD; A-->B',
               theme: VisualizationTheme.light,
@@ -348,7 +350,11 @@ Future<void> main(List<String> args) async {
               },
             ),
       );
-      checks['renderPendingAtCloseDispatch'] = !completed;
+      final pending = await host.hasPendingInitializationForReleaseSmoke();
+      checks['renderPendingAtCloseDispatch'] = pending && !completed;
+      if (checks['renderPendingAtCloseDispatch'] != true) {
+        throw StateError('Native initialization was not pending before close.');
+      }
     }
     if (scenario == 'video') {
       if (args.length != 3) {
@@ -447,6 +453,13 @@ Future<void> main(List<String> args) async {
         save.onPressed!();
       } else if (newerDiscard) {
         final discard = await decision('discard');
+        final bufferId = container
+            .read(workspaceControllerProvider)
+            .activeBuffer!
+            .id;
+        final historyController = container.read(
+          localHistoryControllerProvider.notifier,
+        );
         // The observer holds BusyMark's real recovery-file lock across the
         // decision and the late edit. Native close cannot finish settlement
         // until that independent process releases the lock.
@@ -454,7 +467,14 @@ Future<void> main(List<String> args) async {
         await _until(() => File('${report.path}.locked').existsSync());
         final close = window.requestClose();
         discard.onPressed!();
-        await _until(() => File('${report.path}.settling').existsSync());
+        // Another persistence writer can also hold a descriptor for the
+        // recovery lock. Wait until this Discard has admitted its protection.
+        await _until(
+          () =>
+              File('${report.path}.settling').existsSync() &&
+              historyController.pendingProtectionReasonForBuffer(bufferId) ==
+                  LocalHistoryCaptureReason.beforeDiscard,
+        );
         controller.updateActiveText(newer);
         await publish('release-discard-lock');
         await close;
@@ -493,7 +513,21 @@ Future<void> main(List<String> args) async {
         await windowManager.close();
         await choose('discard');
       } else if (scenario == 'dirty-cancel') {
-        await choose('cancel');
+        final cancel = await decision('cancel');
+        final cancelRoute = ModalRoute.of(
+          _elements().firstWhere(
+            (element) => identical(element.widget, cancel),
+          ),
+        );
+        if (cancelRoute == null) {
+          throw StateError('The close decision has no containing route.');
+        }
+        final cancelling = window.requestClose();
+        cancel.onPressed!();
+        await cancelling;
+        // The dismissed route can still contain its Discard button while
+        // playing the reverse transition. Wait until its overlay is removed.
+        await cancelRoute.completed.timeout(const Duration(seconds: 15));
         await binding.endOfFrame;
         if (!await windowManager.isVisible() ||
             !container.read(workspaceControllerProvider).hasUnsavedChanges ||

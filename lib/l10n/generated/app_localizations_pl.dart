@@ -4194,10 +4194,10 @@ class AppLocalizationsPl extends AppLocalizations {
   String get aiInstruction => 'Polecenie';
 
   @override
-  String get aiChangeTarget => 'Co może się zmienić';
+  String get aiChangeTarget => 'Treść do zmiany';
 
   @override
-  String get aiSharedContext => 'Kontekst udostępniany SI';
+  String get aiSharedContext => 'Udostępniany kontekst';
 
   @override
   String get aiTargetSelection => 'Zaznaczona treść';
@@ -4281,20 +4281,16 @@ class AppLocalizationsPl extends AppLocalizations {
   String get aiApiKey => 'Klucz API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Klucz jest zapisany w systemowym magazynie poświadczeń';
-
-  @override
   String get aiApiKeyEnterHint => 'Wprowadź klucz API dostawcy';
 
   @override
   String get aiReplaceApiKey => 'Zastąp klucz API';
 
   @override
-  String get aiSaveApiKey => 'Zapisz bezpiecznie klucz API';
+  String get aiSaveApiKey => 'Dodaj klucz API';
 
   @override
-  String get aiRemoveApiKey => 'Usuń zapisany klucz API';
+  String get aiRemoveApiKey => 'Usuń klucz API';
 
   @override
   String get aiCredentialSaved =>
@@ -4584,6 +4580,14 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + katalog zasobów';
+
+  @override
+  String get exportRemoteAudioPlayback =>
+      'Zezwól na odtwarzanie zewnętrznego dźwięku przez HTTPS';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'Zewnętrzny dźwięk wymaga połączenia z siecią. Eksport offline zachowuje odnośniki do tych nagrań.';
 
   @override
   String get exportCustomCss => 'Własny arkusz stylów…';
@@ -9147,4 +9151,431 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'Pokaż panel boczny';
+
+  @override
+  String get audio => 'Nagranie dźwiękowe';
+
+  @override
+  String get audioRemotePermission => 'Zezwolić na zdalny dźwięk?';
+
+  @override
+  String get audioAllowForDocument => 'Zezwól w tym dokumencie';
+
+  @override
+  String get audioRetry => 'Ponów odtwarzanie';
+
+  @override
+  String get audioPause => 'Wstrzymaj';
+
+  @override
+  String get audioPlay => 'Odtwórz';
+
+  @override
+  String get audioPlaybackFailure =>
+      'Nie udało się odtworzyć dźwięku. Sprawdź plik, połączenie lub kodek i spróbuj ponownie.';
+
+  @override
+  String get audioPosition => 'Pozycja odtwarzania';
+
+  @override
+  String get audioUnmute => 'Włącz dźwięk';
+
+  @override
+  String get audioMute => 'Wycisz';
+
+  @override
+  String get audioVolume => 'Głośność';
+
+  @override
+  String get audioPlaybackRate => 'Szybkość odtwarzania';
+
+  @override
+  String get audioLoop => 'Zapętl';
+
+  @override
+  String get insertAudio => 'Wstaw dźwięk';
+
+  @override
+  String get audioFile => 'Wybierz plik dźwiękowy';
+
+  @override
+  String get audioUrl => 'Adres HTTPS pliku dźwiękowego';
+
+  @override
+  String get audioStaleTarget =>
+      'Pierwotny dokument uległ zmianie. Dźwięk nie został wstawiony.';
+
+  @override
+  String get audioMarkup => 'Znaczniki HTML dźwięku';
+
+  @override
+  String get speech => 'Mowa';
+
+  @override
+  String get readAloud => 'Czytaj na głos';
+
+  @override
+  String get speechProvider => 'Dostawca syntezy mowy';
+
+  @override
+  String get speechSystem => 'Systemowa synteza mowy';
+
+  @override
+  String get speechModel => 'Model syntezy mowy';
+
+  @override
+  String get speechVoice => 'Głos';
+
+  @override
+  String get speechLanguage => 'Język mowy';
+
+  @override
+  String get speechSpeed => 'Szybkość syntezy';
+
+  @override
+  String get speechPitch => 'Wysokość głosu';
+
+  @override
+  String get speechRefresh => 'Wyszukaj mechanizmy i głosy';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark nie uzyskał dostępu do bezpiecznej usługi poświadczeń.';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'Wprowadź prawidłowy klucz API do syntezy mowy.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'Przed wysłaniem żądania syntezy mowy zapisz prawidłowy klucz API dostawcy w ustawieniach mowy.';
+
+  @override
+  String get speechScope => 'Zakres odczytu';
+
+  @override
+  String get speechSelection => 'Zaznaczenie';
+
+  @override
+  String get speechBlock => 'Bieżący blok';
+
+  @override
+  String get speechSection => 'Bieżąca sekcja';
+
+  @override
+  String get speechDocument => 'Cały dokument';
+
+  @override
+  String get speechOmissions => 'Pominięta treść';
+
+  @override
+  String get speechNoText => 'W tym zakresie nie ma tekstu do odczytania.';
+
+  @override
+  String get speechCloudConsent =>
+      'Wyświetlony tekst zostanie wysłany do wybranego dostawcy chmurowego. Opłaty mogą zostać naliczone także po anulowaniu żądania.';
+
+  @override
+  String get speechSample => 'Wygeneruj próbkę głosu';
+
+  @override
+  String get speechSampleText =>
+      'To krótka próbka głosu BusyMark. Szybkość odczytu i głos pochodzą z wybranych ustawień mowy.';
+
+  @override
+  String get speechUnavailable =>
+      'Wybrany mechanizm syntezy mowy jest niedostępny.';
+
+  @override
+  String get speechSynthesizing => 'Trwa synteza dźwięku';
+
+  @override
+  String get speechSaveAudio => 'Zapisz nagranie';
+
+  @override
+  String get speechGenerated => 'Zsyntetyzowana narracja';
+
+  @override
+  String get speechHeadings => 'Czytaj nagłówki';
+
+  @override
+  String get speechCodeBlocks => 'Czytaj bloki kodu';
+
+  @override
+  String get speechInlineCode => 'Czytaj kod śródtekstowy';
+
+  @override
+  String get speechTables => 'Czytaj tabele';
+
+  @override
+  String get speechQuotes => 'Czytaj cytaty';
+
+  @override
+  String get speechImages => 'Czytaj opisy obrazów';
+
+  @override
+  String get speechFootnotes => 'Czytaj przypisy';
+
+  @override
+  String get speechLinks => 'Odnośniki';
+
+  @override
+  String get speechLinksLabel => 'Czytaj etykiety odnośników';
+
+  @override
+  String get speechLinksUrl => 'Czytaj etykiety i adresy URL';
+
+  @override
+  String get speechLinksSkip => 'Pomijaj odnośniki';
+
+  @override
+  String get speechBlockPause => 'Pauza po akapicie w milisekundach';
+
+  @override
+  String get speechSectionPause => 'Pauza po nagłówku w milisekundach';
+
+  @override
+  String get speechFilename => 'Nazwa pliku wygenerowanego nagrania';
+
+  @override
+  String get speechWav => 'Nagranie WAV';
+
+  @override
+  String get speechCancelJob => 'Anuluj syntezę';
+
+  @override
+  String get speechStop => 'Zatrzymaj odczyt';
+
+  @override
+  String get speechUnknownLocality =>
+      'Wybrany głos systemowy może korzystać z usługi sieciowej. Zezwolić na odczytanie wyświetlonego tekstu?';
+
+  @override
+  String get speechLocalOnly => 'Lokalna synteza mowy';
+
+  @override
+  String get speechCloud => 'Synteza mowy w chmurze';
+
+  @override
+  String get speechStyle => 'Styl głosu';
+
+  @override
+  String get speechPiperModel => 'Model głosu Piper (.onnx)';
+
+  @override
+  String get speechPiperImport => 'Wybierz model Piper';
+
+  @override
+  String get speechAudioReady =>
+      'Nagranie jest gotowe do odtworzenia lub zapisania.';
+
+  @override
+  String get speechReadComplete => 'Zakończono odczyt.';
+
+  @override
+  String get speechProgress => 'Postęp syntezy';
+
+  @override
+  String get speechTaskDone => 'Zadanie ukończone.';
+
+  @override
+  String get speechTaskOpen => 'Zadanie nieukończone.';
+
+  @override
+  String get speechMathOmitted => 'Wyrażenia matematyczne';
+
+  @override
+  String get speechMediaOmitted => 'Istniejące multimedia';
+
+  @override
+  String get speechHiddenOmitted => 'Treść ukryta lub nieobsługiwana';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'Części zaznaczonego tekstu nie udało się bezpiecznie powiązać ze źródłem.';
+
+  @override
+  String get speechPiperInstall => 'Zainstaluj głos Piper';
+
+  @override
+  String get speechPreviousSegment => 'Poprzedni fragment';
+
+  @override
+  String get speechNextSegment => 'Następny fragment';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'Sprawdź, czy element audio ma znacznik zamykający, a każdy source znajduje się bezpośrednio w audio.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'Sprawdź wartość atrybutu audio. Preload przyjmuje none, metadata lub auto. Crossorigin przyjmuje anonymous lub use-credentials.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside nie obsługuje interaktywnych znaczników dźwięku. Umieść nagranie w folderze zasobów i dodaj odnośnik do zasobu.';
+
+  @override
+  String get audioChooseFile => 'Wybierz plik audio';
+
+  @override
+  String get audioNoteAttachment =>
+      'Plik audio zostanie dodany jako załącznik do notatki.';
+
+  @override
+  String get audioFilePermission => 'Zezwól na dostęp do tego pliku audio';
+
+  @override
+  String get audioInvalidUrl =>
+      'Wprowadź prawidłowy adres HTTPS bez danych uwierzytelniających.';
+
+  @override
+  String get audioInvalidMarkup =>
+      'Wprowadź jeden kompletny element audio HTML.';
+
+  @override
+  String get audioCannotResolve =>
+      'Plik dźwiękowy jest poza dozwolonym folderem dokumentu lub jest niedostępny.';
+
+  @override
+  String get audioExternalOpen => 'Otwórz nagranie w zewnętrznej aplikacji';
+
+  @override
+  String get audioShowFolder => 'Pokaż w folderze';
+
+  @override
+  String get audioRemove => 'Usuń dźwięk';
+
+  @override
+  String get speechProviderPricing => 'Cennik dostawcy';
+
+  @override
+  String get speechBillingUncertain =>
+      'Poprzednie żądanie mogło spowodować naliczenie opłaty. Sprawdź zużycie u dostawcy przed ponowieniem.';
+
+  @override
+  String get speechNoUsage =>
+      'Dostawca nie przekazał pełnych danych o zużyciu.';
+
+  @override
+  String get speechReportedUsage => 'Zużycie według dostawcy';
+
+  @override
+  String speechInputCharacters(int count) {
+    return 'Znaki wejściowe: $count';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return 'Tokeny wejściowe: $count';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return 'Tokeny wyjściowe: $count';
+  }
+
+  @override
+  String get audioOptions => 'Opcje';
+
+  @override
+  String get apiKeyChecking => 'Sprawdzanie klucza API…';
+
+  @override
+  String get apiKeyNotConfigured => 'Klucz API nie jest skonfigurowany';
+
+  @override
+  String get apiKeyConfigured => 'Klucz API jest skonfigurowany';
+
+  @override
+  String get apiKeyUnavailable =>
+      'Nie można uzyskać dostępu do zapisanego klucza API';
+
+  @override
+  String get apiKeyShared =>
+      'AI i synteza mowy używają tego samego klucza API.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark nie mógł bezpiecznie zapisać klucza API.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark nie mógł usunąć zapisanego klucza API.';
+
+  @override
+  String get aiOpenSettings => 'Otwórz ustawienia AI';
+
+  @override
+  String get aiSharedContentPreview => 'Treść do zmiany i udostępnienia AI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Użyj w instrukcji najwyżej $max znaków.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Podgląd tekstu do odczytania';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Ten dostawca syntezy mowy nie jest skonfigurowany.';
+
+  @override
+  String get openSpeechSettings => 'Otwórz ustawienia syntezy mowy';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Nie udało się pobrać modeli: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Nie udało się pobrać głosów: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Nie znaleziono zgodnych modeli syntezy mowy.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Brak dostępnych głosów.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Dostawca zwrócił nieprawidłową odpowiedź na zapytanie o dostępne funkcje.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Dostawca zwrócił nieprawidłowe informacje o kolejnych stronach wyników.';
+
+  @override
+  String get speechDiscoveryTimeout =>
+      'Przekroczono czas oczekiwania na wyniki.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Dostawca odrzucił klucz API.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Osiągnięto limit żądań lub limit użycia u dostawcy.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'Dostawca jest obecnie niedostępny.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Odpowiedź przekroczyła dopuszczalny rozmiar.';
+
+  @override
+  String get speechProviderChecking => 'Sprawdzanie dostawcy syntezy mowy…';
+
+  @override
+  String get speechProviderUnverified =>
+      'Dostawca nie został jeszcze zweryfikowany.';
+
+  @override
+  String get speechDiscoveryComplete =>
+      'Pobrano dostępne funkcje syntezy mowy.';
 }

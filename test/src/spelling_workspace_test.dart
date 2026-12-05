@@ -1162,7 +1162,7 @@ void main() {
         (widget) =>
             widget is CustomPaint &&
             widget.foregroundPainter.runtimeType.toString() ==
-                '_SourceSpellingPainter',
+                '_SourceTextPainter',
       );
       for (final offset in [0, 2, 4]) {
         controller.fullSelection = TextSelection.collapsed(offset: offset);

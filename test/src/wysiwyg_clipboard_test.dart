@@ -26,8 +26,15 @@ import 'package:busymark/src/markdown/busymark_document.dart';
 import 'package:busymark/src/markdown/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/markdown/raw_html_adapter.dart';
+import 'package:busymark/src/nextcloud_notes/application/notes_media.dart';
+import 'package:busymark/src/nextcloud_notes/application/notes_repository.dart';
+import 'package:busymark/src/nextcloud_notes/data/notes_api_client.dart';
+import 'package:busymark/src/nextcloud_notes/data/notes_attachment_references.dart';
+import 'package:busymark/src/nextcloud_notes/data/notes_store.dart';
 import 'package:busymark/src/platform/native_menu_service.dart';
 import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/speech/speech_pcm.dart';
+import 'package:busymark/src/speech/speech_provider.dart';
 import 'package:busymark/src/visualization/visualization_providers.dart';
 import 'package:busymark/src/visualization/visualization_renderer.dart';
 import 'package:busymark/src/visualization/web_render_host.dart';
@@ -37,9 +44,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html;
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
 import '../support/widget_async.dart';
+import 'nextcloud_notes/notes_api_test.dart' show serverNote, testAccount;
 
 const _source =
     '# Issues\n\n**When** selecting all, keep *formatting*.\n\n- [ ] First task\n- [x] Second task\n';
@@ -1093,6 +1103,7 @@ void main() {
       bool hostToasts = false,
       bool providerScope = false,
       bool readOnly = false,
+      DocumentMediaContext? documentMedia,
       bool focusFirstField = true,
       MarkdownMode mode = MarkdownMode.writersideMarkdown,
       WysiwygEditorSessionState Function(BusyDocument document)?
@@ -1135,35 +1146,38 @@ void main() {
             ? (context, child) => BusyMarkToastOverlay(child: child!)
             : null,
         home: Scaffold(
-          body: DocumentReadOnlyScope(
-            readOnly: readOnly,
-            child: BusyMarkWysiwygEditor(
-              key: ValueKey(id),
-              clipboardService: clipboardService ?? RichClipboardService(),
-              clipboardInsertionRegistry: registry,
-              onClipboardCaptured: onCaptured,
-              workspaceRoot: workspaceRoot,
-              assetWorkspaceKind: assetWorkspaceKind,
-              assetInputService: assetInputService,
-              assetIngestionService: assetIngestionService,
-              onTransactionalSourceChanged: onTransactionalSourceChanged,
-              readEditBase: history.readBase,
-              readSessionState: () => history.buffer.editorState.wysiwygState,
-              onUndo: () => traverse(false),
-              onRedo: () => traverse(true),
-              onSessionChanged: (_, value) {
-                history.controller.updateDocumentEditorState(
-                  history.buffer.id,
-                  history.buffer.editorState.copyWith(wysiwygState: value),
-                );
-              },
-              initialSessionState: initialSession,
-              document: document,
-              onDocumentChanged: onDocumentChanged,
-              onSourceChanged: (_, value) {
-                history.controller.updateActiveText(value);
-                changed(value);
-              },
+          body: DocumentMediaScope(
+            media: documentMedia,
+            child: DocumentReadOnlyScope(
+              readOnly: readOnly,
+              child: BusyMarkWysiwygEditor(
+                key: ValueKey(id),
+                clipboardService: clipboardService ?? RichClipboardService(),
+                clipboardInsertionRegistry: registry,
+                onClipboardCaptured: onCaptured,
+                workspaceRoot: workspaceRoot,
+                assetWorkspaceKind: assetWorkspaceKind,
+                assetInputService: assetInputService,
+                assetIngestionService: assetIngestionService,
+                onTransactionalSourceChanged: onTransactionalSourceChanged,
+                readEditBase: history.readBase,
+                readSessionState: () => history.buffer.editorState.wysiwygState,
+                onUndo: () => traverse(false),
+                onRedo: () => traverse(true),
+                onSessionChanged: (_, value) {
+                  history.controller.updateDocumentEditorState(
+                    history.buffer.id,
+                    history.buffer.editorState.copyWith(wysiwygState: value),
+                  );
+                },
+                initialSessionState: initialSession,
+                document: document,
+                onDocumentChanged: onDocumentChanged,
+                onSourceChanged: (_, value) {
+                  history.controller.updateActiveText(value);
+                  changed(value);
+                },
+              ),
             ),
           ),
         ),
@@ -1862,8 +1876,18 @@ void main() {
           .busyDocument;
       expect(document.blocks.first.kind, BusyBlockKind.heading);
       expect(
-        document.blocks.where((block) => block.kind == BusyBlockKind.table),
-        hasLength(1),
+        html
+            .parseFragment(result)
+            .querySelectorAll('table td')
+            .map((e) => e.text),
+        [
+          'Reference',
+          'Example-42',
+          'Location',
+          'Example City',
+          'Schedule',
+          'Full time',
+        ],
       );
       expect(
         document.blocks.where(
@@ -1873,7 +1897,7 @@ void main() {
       );
       expect(
         document.blocks.last.plainText,
-        'Send questions to team@example.test.',
+        'Send questions to\u00a0team@example.test.',
       );
       expect(result, contains('Closing invitation with [application details]'));
       await key(tester, LogicalKeyboardKey.keyZ);
@@ -2108,6 +2132,302 @@ void main() {
         }
       },
     );
+
+    testWidgets('attributed external inlines survive typing, Cut and Undo', (
+      tester,
+    ) async {
+      const original = 'Before after.\n';
+      systemData = {
+        'html':
+            '<span lang="fr" title="Translation">'
+            '<abbr title="United Nations">ONU</abbr> '
+            '<a href="guide.md?view=full#start" rel="next" target="_blank" '
+            'aria-label="Read the guide"><em title="Label">guide</em></a>'
+            '</span> ',
+        'text': 'ONU guide ',
+      };
+      var result = original;
+      final path = Directory.systemTemp.createTempSync('busymark-inline-edit-');
+      addTearDown(() => path.delete(recursive: true));
+      final file = File(p.join(path.path, 'page.md'))
+        ..writeAsStringSync(original);
+      await mount(
+        tester,
+        'attributed-external-inline',
+        original,
+        (value) => result = value,
+        filePath: file.path,
+        mode: MarkdownMode.gfm,
+      );
+      TextEditingController field() =>
+          tester.widget<TextField>(find.byType(TextField)).controller!;
+      field().selection = const TextSelection.collapsed(offset: 7);
+      await key(tester, LogicalKeyboardKey.keyV);
+      await tester.pumpAndSettle();
+      expect(field().text, 'Before ONU guide after.');
+      expect(field().selection, const TextSelection.collapsed(offset: 17));
+      expect(
+        _parser
+            .parse(filePath: file.path, source: result)
+            .busyDocument
+            .blocks
+            .single
+            .kind,
+        BusyBlockKind.paragraph,
+      );
+
+      Future<void> replace(int start, int end, String value) async {
+        final f = field();
+        f.selection = TextSelection(baseOffset: start, extentOffset: end);
+        await tester.pump();
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: f.text.replaceRange(start, end, value),
+            selection: TextSelection.collapsed(offset: start + value.length),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await replace(17, 17, '!');
+      await replace(8, 10, 'x');
+      await replace(11, 13, 'X');
+      expect(field().text, 'Before Ox gXde !after.');
+      final edited = result;
+      final markup = html.parseFragment(edited);
+      expect(
+        markup.querySelector('span[lang="fr"]')?.attributes['title'],
+        'Translation',
+      );
+      expect(markup.querySelector('abbr[title="United Nations"]')?.text, 'Ox');
+      final link = markup.querySelector('a')!;
+      expect(link.attributes, containsPair('href', 'guide.md?view=full#start'));
+      expect(link.attributes, containsPair('rel', 'next'));
+      expect(link.attributes, containsPair('target', '_blank'));
+      expect(link.attributes, containsPair('aria-label', 'Read the guide'));
+      expect(link.querySelector('em[title="Label"]')?.text, 'gXde');
+
+      field().selection = const TextSelection(baseOffset: 13, extentOffset: 11);
+      await key(tester, LogicalKeyboardKey.keyC);
+      expect(systemData['text'], 'Xd');
+      final copied = html.parseFragment(systemData['html'] as String);
+      expect(
+        copied.querySelector('span[lang="fr"] em[title="Label"]')?.text,
+        'Xd',
+      );
+      expect(
+        copied.querySelector('a')?.attributes['aria-label'],
+        'Read the guide',
+      );
+      await key(tester, LogicalKeyboardKey.keyX);
+      expect(field().text, 'Before Ox ge !after.');
+      await key(tester, LogicalKeyboardKey.keyZ);
+      expect(result, edited);
+      await tester.runAsync(() async {
+        final writer = await DocumentHistoryHarness.create(path: file.path);
+        try {
+          writer.controller.updateActiveText(result);
+          expect(await writer.controller.saveActive(), isTrue);
+        } finally {
+          writer.dispose();
+        }
+        final reopened = await DocumentHistoryHarness.create(path: file.path);
+        try {
+          expect(reopened.buffer.text, edited);
+        } finally {
+          reopened.dispose();
+        }
+      });
+    });
+
+    testWidgets(
+      'RTL Editor paste retains the code scope and authored offsets',
+      (tester) async {
+        const original = 'שלום סוף\n';
+        var result = original;
+        systemData = {'html': '<code dir="ltr">ab-12</code>', 'text': 'ab-12'};
+        await mount(
+          tester,
+          'rtl-clipboard',
+          original,
+          (value) => result = value,
+          mode: MarkdownMode.gfm,
+        );
+        final field = find.byType(TextField);
+        tester.widget<TextField>(field).controller!.selection =
+            const TextSelection.collapsed(offset: 5);
+        await key(tester, LogicalKeyboardKey.keyV);
+        await tester.pumpAndSettle();
+        final editor = tester.widget<TextField>(field).controller!;
+        expect(editor.text, 'שלום \u2066ab-12\u2069סוף');
+        expect(editor.selection, const TextSelection.collapsed(offset: 12));
+        expect(result, contains('שלום <code dir="ltr">ab-12</code>סוף'));
+        final render = tester
+            .state<EditableTextState>(find.byType(EditableText))
+            .renderEditable;
+        final first = render.getLocalRectForCaret(
+          const TextPosition(offset: 6),
+        );
+        final last = render.getLocalRectForCaret(
+          const TextPosition(offset: 10),
+        );
+        expect(first.left, lessThan(last.left));
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'שלום \u2066ab-12\u2069!סוף',
+            selection: TextSelection.collapsed(offset: 13),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(result, contains('שלום <code dir="ltr">ab-12</code>!סוף'));
+        expect(result, isNot(contains(RegExp(r'[\u2066-\u2069]'))));
+        await key(tester, LogicalKeyboardKey.keyA);
+        await key(tester, LogicalKeyboardKey.keyC);
+        expect(systemData['text'], 'שלום ab-12!סוף');
+        expect(
+          html
+              .parseFragment(systemData['html'] as String)
+              .querySelector('code[dir="ltr"]')
+              ?.text,
+          'ab-12',
+        );
+      },
+    );
+
+    testWidgets(
+      'an implicit bdi changes direction after a script-changing edit',
+      (tester) async {
+        var source = 'Target\n';
+        systemData = {
+          'html': '<p>A <bdi>Latin</bdi> B</p>',
+          'text': 'A Latin B',
+        };
+        await mount(
+          tester,
+          'automatic-direction',
+          source,
+          (value) => source = value,
+          mode: MarkdownMode.gfm,
+        );
+        await key(tester, LogicalKeyboardKey.keyA);
+        await key(tester, LogicalKeyboardKey.keyV);
+        await tester.pumpAndSettle();
+        final field = tester
+            .widget<TextField>(find.byType(TextField))
+            .controller!;
+        expect(field.text, 'A \u2068Latin\u2069 B');
+        field.selection = const TextSelection(baseOffset: 3, extentOffset: 8);
+        await tester.pump();
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'A \u2068שלום\u2069 B',
+            selection: TextSelection.collapsed(offset: 7),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(source.trimRight(), 'A <bdi>שלום</bdi> B');
+        final render = tester
+            .state<EditableTextState>(find.byType(EditableText))
+            .renderEditable;
+        double left(int i) => render
+            .getBoxesForSelection(
+              TextSelection(baseOffset: i, extentOffset: i + 1),
+            )
+            .single
+            .left;
+        expect(left(3), greaterThan(left(6)));
+        await key(tester, LogicalKeyboardKey.keyA);
+        await key(tester, LogicalKeyboardKey.keyC);
+        expect(systemData['text'], 'A שלום B');
+        expect(
+          html
+              .parseFragment(systemData['html'] as String)
+              .querySelector('bdi')
+              ?.attributes,
+          isNot(contains('dir')),
+        );
+      },
+    );
+
+    testWidgets('external History binds referenced IDs anew for each paste', (
+      tester,
+    ) async {
+      const original =
+          'Existing <span id="note">Original</span>.\n\nOne\n\nTwo\n';
+      const incoming =
+          '<p><span id="note">Target</span> <q cite="#note">Quote</q> '
+          '<a href="#note" aria-describedby="note">Back</a></p>';
+      final registry = BusyMarkClipboardInsertionRegistry();
+      addTearDown(registry.dispose);
+      final payload = BusyMarkClipboardPayload(
+        id: 'external-reference-history',
+        acquiredAt: DateTime.utc(2026),
+        kind: BusyMarkClipboardContentKind.richText,
+        html: incoming,
+        text: 'Target Quote Back',
+        external: true,
+      );
+      var result = original;
+      await mount(
+        tester,
+        'history-references',
+        original,
+        (value) => result = value,
+        registry: registry,
+        mode: MarkdownMode.gfm,
+      );
+      for (final name in ['One', 'Two']) {
+        final field = find.byWidgetPredicate(
+          (widget) => widget is TextField && widget.controller?.text == name,
+        );
+        await tester.tap(field);
+        final f = tester.widget<TextField>(field);
+        f.controller!.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: name.length,
+        );
+        await tester.pump();
+        expect(registry.canPaste(payload), isTrue);
+        expect(registry.canPaste(payload), isTrue);
+        expect(await registry.paste(payload), ClipboardPasteResult.inserted);
+        await tester.pumpAndSettle();
+        expect(
+          _parser
+              .parse(filePath: '/page.md', source: result)
+              .busyDocument
+              .blocks
+              .first
+              .plainText,
+          'Existing Original.',
+          reason: result,
+        );
+      }
+      final output = html.parseFragment(result);
+      expect(payload.html, incoming);
+      expect(output.querySelectorAll('[id]').map((e) => e.id), [
+        'note',
+        'note-2',
+        'note-3',
+      ], reason: result);
+      expect(output.querySelectorAll('q').map((e) => e.attributes['cite']), [
+        '#note-2',
+        '#note-3',
+      ]);
+      expect(output.querySelectorAll('a').map((e) => e.attributes['href']), [
+        '#note-2',
+        '#note-3',
+      ]);
+      expect(
+        output
+            .querySelectorAll('a')
+            .map((e) => e.attributes['aria-describedby']),
+        ['note-2', 'note-3'],
+      );
+      await key(tester, LogicalKeyboardKey.keyZ);
+      expect(result, contains('Two'));
+      expect(result, isNot(contains('note-3')));
+      expect(result, contains('note-2'));
+    });
 
     testWidgets(
       'history rich paste keeps the committed caret and typing position',
@@ -3037,6 +3357,315 @@ void main() {
       expect((await clipboard.read()).origin?.documentPath, '/one/a.md');
       expect(captures.single.origin?.documentPath, '/one/a.md');
     });
+
+    testWidgets('local Editor audio clipboard rebases the original files', (
+      tester,
+    ) async {
+      final root = Directory.systemTemp.createTempSync(
+        'editor-audio-reference-',
+      );
+      addTearDown(() => root.deleteSync(recursive: true));
+      final input = Directory(p.join(root.path, 'input'))..createSync();
+      final output = Directory(p.join(root.path, 'output', 'nested'))
+        ..createSync(recursive: true);
+      final wave = encodeSpeechWave(
+        SpeechPcm(Uint8List(4800), sampleRate: 24000),
+      );
+      final recording = File(p.join(input.path, 'Café.wav'))
+        ..writeAsBytesSync(wave);
+      final alternate = File(p.join(input.path, 'alternate.wav'))
+        ..writeAsBytesSync(wave);
+      const source =
+          "<audio controls='false' aria-label='Audio'>\n"
+          '<source src="Caf%C3%A9.wav?take=1&amp;part=2#t=1">\n'
+          '<source src=alternate.wav>\n'
+          '<a href=alternate.wav#download>Recording</a>\n'
+          '<a href="transcript.md?lang=fr#part">Transcript</a></audio>\n';
+      const originalMarkdown = 'Before\n\n$source\nAfter\n';
+      const destinationMarkdown = 'Destination\n';
+      final originFile = File(p.join(input.path, 'origin.md'))
+        ..writeAsStringSync(originalMarkdown);
+      final destinationFile = File(p.join(output.path, 'destination.md'))
+        ..writeAsStringSync(destinationMarkdown);
+      final clipboard = RichClipboardService();
+      final captured = <BusyMarkClipboardCapture>[];
+      await mount(
+        tester,
+        'local-audio-origin',
+        originalMarkdown,
+        (_) {},
+        filePath: originFile.path,
+        workspaceRoot: root.path,
+        mode: MarkdownMode.commonMark,
+        clipboardService: clipboard,
+        onCaptured: captured.add,
+      );
+      await key(tester, LogicalKeyboardKey.keyA);
+      await key(tester, LogicalKeyboardKey.keyA);
+      await key(tester, LogicalKeyboardKey.keyC, startsRealIo: true);
+      await waitForImageIo(
+        tester,
+        () => captured.isNotEmpty,
+        operation: 'capture local audio references',
+      );
+      expect(captured.single.mediaComplete, isTrue);
+
+      var pasted = '';
+      await mount(
+        tester,
+        'local-audio-destination',
+        destinationMarkdown,
+        (value) => pasted = value,
+        filePath: destinationFile.path,
+        workspaceRoot: root.path,
+        mode: MarkdownMode.commonMark,
+        clipboardService: clipboard,
+      );
+      await key(tester, LogicalKeyboardKey.keyV, startsRealIo: true);
+      await waitForImageIo(
+        tester,
+        () => pasted.isNotEmpty,
+        operation: 'paste local audio references',
+      );
+      expect(pasted, contains("controls='false' aria-label='Audio'"));
+      expect(
+        pasted,
+        contains('src="../../input/Caf%C3%A9.wav?take=1&amp;part=2#t=1"'),
+      );
+      expect(pasted, contains('href=../../input/alternate.wav#download'));
+      expect(pasted, contains('href="../../input/transcript.md?lang=fr#part"'));
+      expect(
+        root
+            .listSync(recursive: true)
+            .whereType<File>()
+            .map((file) => file.path),
+        unorderedEquals([
+          recording.path,
+          alternate.path,
+          originFile.path,
+          destinationFile.path,
+        ]),
+      );
+      expect(recording.readAsBytesSync(), wave);
+      expect(alternate.readAsBytesSync(), wave);
+      expect(originFile.readAsStringSync(), originalMarkdown);
+      expect(destinationFile.readAsStringSync(), destinationMarkdown);
+    });
+
+    testWidgets(
+      'unplayed Notes audio copies across notes and after offline restart',
+      (tester) async {
+        const recording = '.attachments.1/recording%20%C3%A9.wav';
+        const authoredSrc = '$recording?take=8&mic=1#t=1';
+        const authoredLink = '$recording#download';
+        const source =
+            "Before\n\n<audio controls src='$recording?take=8&amp;mic=1#t=1'>"
+            '<a href=$authoredLink>Download recording</a></audio>\n\nAfter\n';
+        final wave = encodeSpeechWave(
+          SpeechPcm(Uint8List(4800), sampleRate: 24000),
+        );
+        final fetches = <String>[];
+        final account = testAccount();
+        var offline = false;
+        final root = Directory.systemTemp.createTempSync(
+          'clipboard-notes-audio-',
+        );
+        late NotesRepository repository;
+        var repositoryOpen = false;
+        Future<void> open() async {
+          final transport = MockClient((request) async {
+            if (request.url.path.endsWith('/attachment/1')) {
+              final resource = request.url.queryParameters['path']!;
+              fetches.add(resource);
+              if (offline) throw http.ClientException('test is offline');
+              return http.Response.bytes(
+                wave,
+                200,
+                headers: {'content-type': 'audio/wav'},
+              );
+            }
+            expect(request.url.path, endsWith('/v1/notes'));
+            return http.Response(
+              jsonEncode([
+                serverNote(1, content: source),
+                serverNote(2, content: 'Destination\n'),
+              ]),
+              200,
+            );
+          });
+          repository = NotesRepository(
+            clock: () => DateTime.utc(2026, 11, 27),
+            store: await NotesStore.open(
+              path: p.join(root.path, 'notes.sqlite3'),
+            ),
+            clientForAccount: (account) async => NotesApiClient(
+              client: transport,
+              account: account,
+              appPassword: 'fixture',
+            ),
+          );
+          await repository.initialize();
+          repositoryOpen = true;
+        }
+
+        addTearDown(() async {
+          if (repositoryOpen) await repository.dispose();
+          await root.delete(recursive: true);
+        });
+        await tester.runAsync(() async {
+          await open();
+          await repository.upsertAccount(account);
+          await repository.synchronize(account.id, allowWrites: false);
+        });
+        final clipboard = RichClipboardService();
+        for (final restarted in [false, true]) {
+          if (restarted) {
+            await tester.runAsync(() async {
+              await repository.dispose();
+              repositoryOpen = false;
+              offline = true;
+              await open();
+            });
+          }
+          final original = repository.notes.singleWhere(
+            (note) => note.serverId == 1,
+          );
+          final destination = repository.notes.singleWhere(
+            (note) => note.serverId == 2,
+          );
+          final originalMedia = NextcloudDocumentMedia(
+            repository,
+            account.id,
+            original.localId,
+          );
+          final destinationMedia = NextcloudDocumentMedia(
+            repository,
+            account.id,
+            destination.localId,
+          );
+          expect(originalMedia.context.resolveCached(recording), isNull);
+          final captures = <BusyMarkClipboardCapture>[];
+          await mount(
+            tester,
+            'audio-original-$restarted',
+            source,
+            (_) {},
+            mode: MarkdownMode.commonMark,
+            clipboardService: clipboard,
+            onCaptured: captures.add,
+            documentMedia: originalMedia.context,
+            assetIngestionService: originalMedia.ingestion,
+          );
+          await key(tester, LogicalKeyboardKey.keyA);
+          await key(tester, LogicalKeyboardKey.keyA);
+          await key(tester, LogicalKeyboardKey.keyC, startsRealIo: true);
+          await waitForImageIo(
+            tester,
+            () => captures.isNotEmpty,
+            operation: 'capture unplayed note audio',
+          );
+          final captured = captures.single;
+          expect(captured.mediaComplete, isTrue);
+          expect(captured.mediaBytes, {authoredSrc: wave, authoredLink: wave});
+          expect(fetches, ['.attachments.1/recording é.wav']);
+
+          var pasted = '';
+          await mount(
+            tester,
+            'audio-destination-$restarted',
+            'Destination\n',
+            (value) => pasted = value,
+            mode: MarkdownMode.commonMark,
+            clipboardService: clipboard,
+            documentMedia: destinationMedia.context,
+            assetIngestionService: destinationMedia.ingestion,
+          );
+          await key(tester, LogicalKeyboardKey.keyV, startsRealIo: true);
+          await waitForImageIo(
+            tester,
+            () => pasted.isNotEmpty,
+            operation: 'paste into destination note',
+          );
+          expect(pasted, contains('Before'));
+          expect(pasted, contains('After'));
+          final attached = (await tester.runAsync(
+            () => repository.attachments(destination.localId),
+          ))!;
+          expect(attached, hasLength(restarted ? 2 : 1));
+          final references = notesAttachmentReferences(
+            pasted,
+          ).where((item) => item.audio).toList();
+          expect(references, hasLength(2));
+          final reference = references.first.reference;
+          expect(
+            references.map((entry) => entry.reference),
+            everyElement(reference),
+          );
+          expect(references.map((entry) => entry.suffix), [
+            '?take=8&mic=1#t=1',
+            '#download',
+          ]);
+          expect(pasted, contains("src='$reference?take=8&amp;mic=1#t=1'"));
+          expect(pasted, contains('href=$reference#download'));
+          final asset = attached.singleWhere(
+            (item) => item.reference == reference,
+          );
+          expect(
+            await tester.runAsync(
+              () => repository.store.attachmentBytes(asset.id),
+            ),
+            wave,
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'unavailable provider audio marks Copy incomplete and prevents normal Paste',
+      (tester) async {
+        const source =
+            'Before\n\n<audio controls src="unavailable.wav#t=1"></audio>\n\nAfter\n';
+        final references = <String>[];
+        final captures = <BusyMarkClipboardCapture>[];
+        final clipboard = RichClipboardService();
+        await mount(
+          tester,
+          'unavailable-audio',
+          source,
+          (_) {},
+          mode: MarkdownMode.commonMark,
+          clipboardService: clipboard,
+          onCaptured: captures.add,
+          documentMedia: DocumentMediaContext(
+            identity: 'missing',
+            resolve: (reference) async {
+              references.add(reference);
+              return null;
+            },
+            resolveCached: (_) =>
+                throw StateError('Copy should use the asynchronous resolver'),
+          ),
+        );
+        await key(tester, LogicalKeyboardKey.keyA);
+        await key(tester, LogicalKeyboardKey.keyA);
+        await key(tester, LogicalKeyboardKey.keyC);
+        expect(references, ['unavailable.wav']);
+        expect(captures.single.mediaComplete, isFalse);
+        expect(captures.single.mediaBytes, isEmpty);
+        final data = await clipboard.read();
+        expect(data.mediaComplete, isFalse);
+        var result = 'Destination\n';
+        await mount(
+          tester,
+          'no-media-paste',
+          result,
+          (value) => result = value,
+          clipboardService: clipboard,
+        );
+        await key(tester, LogicalKeyboardKey.keyV);
+        expect(result, 'Destination\n');
+      },
+    );
 
     testWidgets('rich paste in math fields uses source coordinates', (
       tester,

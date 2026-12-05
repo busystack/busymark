@@ -4019,10 +4019,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get aiInstruction => '지침';
 
   @override
-  String get aiChangeTarget => '무엇이 바뀔 수 있나요?';
+  String get aiChangeTarget => '수정할 내용';
 
   @override
-  String get aiSharedContext => 'AI와 컨텍스트 공유';
+  String get aiSharedContext => '공유할 문맥';
 
   @override
   String get aiTargetSelection => '선택한 콘텐츠';
@@ -4105,19 +4105,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get aiApiKey => 'API 키';
 
   @override
-  String get aiApiKeyStoredHint => '키는 시스템 자격 증명 저장소에 저장됩니다.';
-
-  @override
   String get aiApiKeyEnterHint => '공급자 API 키를 입력하세요.';
 
   @override
   String get aiReplaceApiKey => 'API 키 교체';
 
   @override
-  String get aiSaveApiKey => 'API 키를 안전하게 저장';
+  String get aiSaveApiKey => 'API 키 추가';
 
   @override
-  String get aiRemoveApiKey => '저장된 API 키 제거';
+  String get aiRemoveApiKey => 'API 키 삭제';
 
   @override
   String get aiCredentialSaved => '시스템 자격 증명 저장소에 저장된 API 키입니다.';
@@ -4405,6 +4402,13 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + 리소스 폴더';
+
+  @override
+  String get exportRemoteAudioPlayback => '외부 HTTPS 오디오 재생 허용';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      '외부 오디오를 재생하려면 네트워크에 연결해야 합니다. 오프라인으로 내보낼 때는 해당 녹음의 링크가 유지됩니다.';
 
   @override
   String get exportCustomCss => '사용자 지정 스타일시트…';
@@ -8827,4 +8831,407 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => '사이드바 패널 표시';
+
+  @override
+  String get audio => '오디오';
+
+  @override
+  String get audioRemotePermission => '원격 오디오를 허용할까요?';
+
+  @override
+  String get audioAllowForDocument => '이 문서에서 허용';
+
+  @override
+  String get audioRetry => '오디오 재생 다시 시도';
+
+  @override
+  String get audioPause => '일시 정지';
+
+  @override
+  String get audioPlay => '재생';
+
+  @override
+  String get audioPlaybackFailure =>
+      '오디오를 재생할 수 없습니다. 파일, 연결 또는 코덱을 확인하고 다시 시도하세요.';
+
+  @override
+  String get audioPosition => '재생 위치';
+
+  @override
+  String get audioUnmute => '음소거 해제';
+
+  @override
+  String get audioMute => '음소거';
+
+  @override
+  String get audioVolume => '음량';
+
+  @override
+  String get audioPlaybackRate => '재생 속도';
+
+  @override
+  String get audioLoop => '반복 재생';
+
+  @override
+  String get insertAudio => '오디오 삽입';
+
+  @override
+  String get audioFile => '오디오 파일 선택';
+
+  @override
+  String get audioUrl => 'HTTPS 오디오 URL';
+
+  @override
+  String get audioStaleTarget => '원본 문서가 변경되어 오디오를 삽입하지 못했습니다.';
+
+  @override
+  String get audioMarkup => 'HTML 오디오 마크업';
+
+  @override
+  String get speech => '음성 합성';
+
+  @override
+  String get readAloud => '소리 내어 읽기';
+
+  @override
+  String get speechProvider => '음성 합성 제공업체';
+
+  @override
+  String get speechSystem => '시스템 음성';
+
+  @override
+  String get speechModel => '음성 모델';
+
+  @override
+  String get speechVoice => '목소리';
+
+  @override
+  String get speechLanguage => '읽기 언어';
+
+  @override
+  String get speechSpeed => '합성 속도';
+
+  @override
+  String get speechPitch => '음높이';
+
+  @override
+  String get speechRefresh => '엔진과 음성 찾기';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark가 보안 자격 증명 서비스에 접근하지 못했습니다.';
+
+  @override
+  String get speechCredentialKeyInvalid => '유효한 음성 합성 API 키를 입력하세요.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      '음성 합성을 요청하기 전에 음성 설정에 유효한 제공업체 API 키를 저장하세요.';
+
+  @override
+  String get speechScope => '읽기 범위';
+
+  @override
+  String get speechSelection => '선택 영역';
+
+  @override
+  String get speechBlock => '현재 블록';
+
+  @override
+  String get speechSection => '현재 섹션';
+
+  @override
+  String get speechDocument => '문서 전체';
+
+  @override
+  String get speechOmissions => '생략된 내용';
+
+  @override
+  String get speechNoText => '이 범위에는 읽을 텍스트가 없습니다.';
+
+  @override
+  String get speechCloudConsent =>
+      '화면에 표시된 텍스트가 선택한 클라우드 제공업체에 전송됩니다. 요청을 취소해도 요금이 발생할 수 있습니다.';
+
+  @override
+  String get speechSample => '음성 샘플 생성';
+
+  @override
+  String get speechSampleText =>
+      '짧은 BusyMark 음성 샘플입니다. 읽기 속도와 목소리에 현재 선택한 음성 설정이 적용됩니다.';
+
+  @override
+  String get speechUnavailable => '선택한 음성 엔진을 사용할 수 없습니다.';
+
+  @override
+  String get speechSynthesizing => '오디오 합성 중';
+
+  @override
+  String get speechSaveAudio => '오디오 저장';
+
+  @override
+  String get speechGenerated => '합성된 읽기 음성';
+
+  @override
+  String get speechHeadings => '제목 읽기';
+
+  @override
+  String get speechCodeBlocks => '코드 블록 읽기';
+
+  @override
+  String get speechInlineCode => '인라인 코드 읽기';
+
+  @override
+  String get speechTables => '표 읽기';
+
+  @override
+  String get speechQuotes => '인용문 읽기';
+
+  @override
+  String get speechImages => '이미지 설명 읽기';
+
+  @override
+  String get speechFootnotes => '각주 읽기';
+
+  @override
+  String get speechLinks => '링크';
+
+  @override
+  String get speechLinksLabel => '링크 텍스트 읽기';
+
+  @override
+  String get speechLinksUrl => '링크 텍스트와 URL 읽기';
+
+  @override
+  String get speechLinksSkip => '링크 건너뛰기';
+
+  @override
+  String get speechBlockPause => '단락 사이 간격(밀리초)';
+
+  @override
+  String get speechSectionPause => '제목 뒤 간격(밀리초)';
+
+  @override
+  String get speechFilename => '생성할 오디오 파일 이름';
+
+  @override
+  String get speechWav => 'WAV 오디오';
+
+  @override
+  String get speechCancelJob => '합성 취소';
+
+  @override
+  String get speechStop => '읽기 중지';
+
+  @override
+  String get speechUnknownLocality =>
+      '선택한 시스템 음성이 네트워크 서비스를 사용할 수 있습니다. 화면에 표시된 텍스트를 읽도록 허용할까요?';
+
+  @override
+  String get speechLocalOnly => '로컬 음성 합성';
+
+  @override
+  String get speechCloud => '클라우드 음성 합성';
+
+  @override
+  String get speechStyle => '음성 스타일';
+
+  @override
+  String get speechPiperModel => 'Piper 음성 모델(.onnx)';
+
+  @override
+  String get speechPiperImport => 'Piper 모델 선택';
+
+  @override
+  String get speechAudioReady => '오디오를 재생하거나 저장할 수 있습니다.';
+
+  @override
+  String get speechReadComplete => '읽기가 끝났습니다.';
+
+  @override
+  String get speechProgress => '합성 진행률';
+
+  @override
+  String get speechTaskDone => '완료된 작업.';
+
+  @override
+  String get speechTaskOpen => '미완료 작업.';
+
+  @override
+  String get speechMathOmitted => '수학 내용';
+
+  @override
+  String get speechMediaOmitted => '기존 미디어';
+
+  @override
+  String get speechHiddenOmitted => '숨겨졌거나 지원되지 않는 콘텐츠';
+
+  @override
+  String get speechSelectionUnmapped => '선택한 텍스트의 일부를 원문에 안전하게 대응시킬 수 없습니다.';
+
+  @override
+  String get speechPiperInstall => 'Piper 음성 설치';
+
+  @override
+  String get speechPreviousSegment => '이전 구간';
+
+  @override
+  String get speechNextSegment => '다음 구간';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'audio의 닫는 태그가 있는지, 각 source가 audio의 직접적인 하위 요소인지 확인하세요.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'audio 속성값을 확인하세요. preload에는 none, metadata 또는 auto를 지정할 수 있고, crossorigin에는 anonymous 또는 use-credentials를 지정할 수 있습니다.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside는 재생 가능한 오디오 마크업을 지원하지 않습니다. 녹음 파일을 리소스 디렉터리에 넣고 리소스 링크를 추가하세요.';
+
+  @override
+  String get audioChooseFile => '오디오 파일 선택';
+
+  @override
+  String get audioNoteAttachment => '오디오 파일이 노트에 첨부됩니다.';
+
+  @override
+  String get audioFilePermission => '이 오디오 파일에 대한 접근 허용';
+
+  @override
+  String get audioInvalidUrl => '인증 정보가 없는 유효한 HTTPS URL을 입력하세요.';
+
+  @override
+  String get audioInvalidMarkup => '완전한 HTML audio 요소 하나를 입력하세요.';
+
+  @override
+  String get audioCannotResolve => '오디오 파일이 문서에서 허용한 폴더 밖에 있거나 사용할 수 없습니다.';
+
+  @override
+  String get audioExternalOpen => '외부 앱에서 오디오 열기';
+
+  @override
+  String get audioShowFolder => '폴더에서 보기';
+
+  @override
+  String get audioRemove => '오디오 제거';
+
+  @override
+  String get speechProviderPricing => '제공업체 요금';
+
+  @override
+  String get speechBillingUncertain =>
+      '이전 요청으로 요금이 발생했을 수 있습니다. 다시 시도하기 전에 제공업체에서 사용량을 확인하세요.';
+
+  @override
+  String get speechNoUsage => '제공업체가 전체 사용량을 제공하지 않았습니다.';
+
+  @override
+  String get speechReportedUsage => '제공업체가 보고한 사용량';
+
+  @override
+  String speechInputCharacters(int count) {
+    return '입력 문자 $count개';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return '입력 토큰 $count개';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return '출력 토큰 $count개';
+  }
+
+  @override
+  String get audioOptions => '옵션';
+
+  @override
+  String get apiKeyChecking => 'API 키 확인 중…';
+
+  @override
+  String get apiKeyNotConfigured => 'API 키가 설정되지 않음';
+
+  @override
+  String get apiKeyConfigured => 'API 키가 설정됨';
+
+  @override
+  String get apiKeyUnavailable => '저장된 API 키에 접근할 수 없음';
+
+  @override
+  String get apiKeyShared => 'AI와 음성 합성은 동일한 API 키를 사용합니다.';
+
+  @override
+  String get apiKeySaveFailed => 'BusyMark에서 API 키를 안전하게 저장할 수 없습니다.';
+
+  @override
+  String get apiKeyRemoveFailed => 'BusyMark에서 저장된 API 키를 삭제할 수 없습니다.';
+
+  @override
+  String get aiOpenSettings => 'AI 설정 열기';
+
+  @override
+  String get aiSharedContentPreview => '수정하고 AI와 공유할 내용';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return '지시 사항은 최대 $max자까지 입력할 수 있습니다.';
+  }
+
+  @override
+  String get speechNarrationPreview => '읽어 줄 텍스트 미리 보기';
+
+  @override
+  String get speechProviderNotConfigured => '이 음성 합성 제공업체는 설정되지 않았습니다.';
+
+  @override
+  String get openSpeechSettings => '음성 합성 설정 열기';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return '모델을 찾지 못했습니다: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return '음성을 찾지 못했습니다: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels => '호환되는 음성 합성 모델을 찾지 못했습니다.';
+
+  @override
+  String get speechDiscoveryNoVoices => '사용 가능한 음성이 없습니다.';
+
+  @override
+  String get speechDiscoveryInvalidResponse => '제공업체가 검색 요청에 잘못된 응답을 보냈습니다.';
+
+  @override
+  String get speechDiscoveryPagination => '제공업체가 잘못된 페이지 정보를 반환했습니다.';
+
+  @override
+  String get speechDiscoveryTimeout => '검색 시간이 초과되었습니다.';
+
+  @override
+  String get speechDiscoveryCredentialRejected => '제공업체가 API 키를 거부했습니다.';
+
+  @override
+  String get speechDiscoveryRateLimit => '제공업체의 요청 한도 또는 사용량 한도에 도달했습니다.';
+
+  @override
+  String get speechDiscoveryUnavailable => '현재 제공업체를 사용할 수 없습니다.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge => '검색 응답이 허용된 크기를 초과했습니다.';
+
+  @override
+  String get speechProviderChecking => '음성 합성 제공업체 확인 중…';
+
+  @override
+  String get speechProviderUnverified => '제공업체가 아직 확인되지 않았습니다.';
+
+  @override
+  String get speechDiscoveryComplete => '음성 합성 기능을 확인했습니다.';
 }

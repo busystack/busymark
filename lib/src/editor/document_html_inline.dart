@@ -1,7 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../markdown/raw_html_policy.dart';
 import '../markdown/semantic_html_inline.dart';
 import 'document_text_direction.dart';
+
+InlineSpan busyMarkScopeInlineDirection(
+  InlineSpan span,
+  Map<String, String> attributes,
+) {
+  final direction = busyMarkInlineDirectionControls(attributes);
+  if (direction == null) return span;
+  return TextSpan(
+    children: [
+      TextSpan(text: direction.open),
+      span,
+      TextSpan(text: direction.close),
+    ],
+  );
+}
 
 TextStyle busyMarkHtmlInlineTextStyle(
   BuildContext context,
@@ -45,7 +61,7 @@ InlineSpan? busyMarkRenderedHtmlInline(
     baseStyle ?? DefaultTextStyle.of(context).style,
   );
   final direction = busyMarkInlineDirectionControls(attributes);
-  return TextSpan(
+  final span = TextSpan(
     style: style,
     children: [
       if (direction != null) TextSpan(text: direction.open),
@@ -55,4 +71,16 @@ InlineSpan? busyMarkRenderedHtmlInline(
       if (direction != null) TextSpan(text: direction.close),
     ],
   );
+  if (attributes['style'] == htmlInlinePreStyle) {
+    return WidgetSpan(
+      alignment: PlaceholderAlignment.baseline,
+      baseline: TextBaseline.alphabetic,
+      child: Text.rich(
+        span,
+        softWrap: false,
+        textWidthBasis: TextWidthBasis.longestLine,
+      ),
+    );
+  }
+  return span;
 }

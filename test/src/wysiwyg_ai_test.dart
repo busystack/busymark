@@ -10,6 +10,7 @@ import 'package:busymark/src/markdown/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/platform/native_menu_service.dart';
 import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/speech/narration.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -169,6 +170,93 @@ void main() {
         ),
         'this',
       );
+    },
+  );
+
+  testWidgets(
+    'Editor selection follows link labels and adjacent visible text',
+    (tester) async {
+      const source =
+          '[link](https://example.com/next)next\n\n'
+          '[link](https://example.com/ne)[ne](https://next.example/next)next\n';
+      final document = const MarkdownParser()
+          .parse(
+            filePath: '/project/guide.md',
+            source: source,
+            mode: MarkdownMode.gfm,
+            validateLocalReferences: false,
+          )
+          .busyDocument;
+      AiEditorSnapshot? captured;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: busyMarkLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: BusyMarkWysiwygEditor(
+              document: document,
+              clipboardService: _AiClipboard(),
+              onSourceChanged: (_, _) {},
+              onAiEdit: (snapshot) async {
+                captured = snapshot;
+                return null;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final editor = tester.state<BusyMarkWysiwygEditorState>(
+        find.byType(BusyMarkWysiwygEditor),
+      );
+      final trailing = source.lastIndexOf('next');
+      for (final (visible, start, end, expectedStart, expectedEnd) in [
+        ('linknext', 4, 8, source.indexOf(')next') + 1, source.indexOf('\n')),
+        ('linknenext', 6, 10, trailing, trailing + 4),
+        ('linknenext', 7, 9, trailing + 1, trailing + 3),
+        (
+          'linknenext',
+          4,
+          6,
+          source.indexOf('[ne]') + 1,
+          source.indexOf('[ne]') + 3,
+        ),
+      ]) {
+        final field = find.widgetWithText(TextField, visible);
+        await tester.tap(field);
+        tester.widget<TextField>(field).controller!.selection = TextSelection(
+          baseOffset: end,
+          extentOffset: start,
+        );
+        await tester.pump();
+        final snapshot = editor.narrationSelection()!;
+        expect(
+          (snapshot.selectionStart, snapshot.selectionEnd),
+          (expectedStart, expectedEnd),
+        );
+        final plan = const NarrationProjection().project(
+          document: document,
+          capturedSource: source,
+          documentId: snapshot.targetId,
+          providerId: 'filesystem',
+          revision: snapshot.sourceRevision,
+          scope: NarrationScope.selection,
+          anchor: snapshot.anchorOffset,
+          selectionStart: snapshot.selectionStart,
+          selectionEnd: snapshot.selectionEnd,
+          rules: const NarrationRules(),
+        );
+        expect(plan.text, source.substring(expectedStart, expectedEnd));
+        captured = null;
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        expect(
+          (captured?.selectionStart, captured?.selectionEnd),
+          (expectedStart, expectedEnd),
+        );
+      }
     },
   );
 

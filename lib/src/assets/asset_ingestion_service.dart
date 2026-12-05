@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -9,9 +10,15 @@ import 'package:xml/xml.dart' as xml;
 
 import '../core/atomic_file_writer.dart';
 import 'asset_limits.dart';
+import 'audio_asset_format.dart';
+
+Future<String> _hashAssetBytes(Uint8List bytes) =>
+    Isolate.run(() => sha256.convert(bytes).toString());
 
 enum AssetIngestionOrigin {
   imagePicker,
+  audioPicker,
+  speechGeneration,
   screenshotPaste,
   clipboardImageFile,
   dragAndDrop,
@@ -180,6 +187,43 @@ class AssetIngestionService {
     );
   }
 
+  Future<IngestedAsset> ingestAudioFile({
+    required String sourcePath,
+    required AssetIngestionRequest request,
+    required AssetIngestionOrigin origin,
+  }) async {
+    final source = File(await File(sourcePath).resolveSymbolicLinks());
+    if (await AudioAssetFormat.inspect(source) == null) {
+      throw const AssetIngestionException(
+        'asset.invalid-audio-type',
+        'The file is not a supported audio container or exceeds the size limit.',
+      );
+    }
+    final handle = await source.open();
+    final Uint8List bytes;
+    try {
+      bytes = await handle.read(maximumAssetBytes + 1);
+    } finally {
+      await handle.close();
+    }
+    return ingestAudioBytes(
+      bytes: bytes,
+      suggestedFileName: p.basename(sourcePath),
+      request: request,
+      origin: origin,
+    );
+  }
+
+  Future<IngestedAsset> ingestAudioBytes({
+    required Uint8List bytes,
+    required String suggestedFileName,
+    required AssetIngestionRequest request,
+    required AssetIngestionOrigin origin,
+  }) async => throw const AssetIngestionException(
+    'asset.audio-provider-required',
+    'Audio attachment publication requires a document provider.',
+  );
+
   /// Restores media captured from a rich clipboard fragment.
   ///
   /// Rich fragments can own both images and local Writerside videos. Ordinary
@@ -217,6 +261,10 @@ class AssetIngestionService {
       (_videoType(suggestedFileName) != null ||
           _detectImageType(bytes) != null);
 
+  bool canIngestAudioBytes(Uint8List bytes) =>
+      bytes.length <= maximumAssetBytes &&
+      AudioAssetFormat.identify(bytes) != null;
+
   void _validateBytes(
     Uint8List bytes, {
     required AssetIngestionRequest request,
@@ -239,13 +287,14 @@ class AssetIngestionService {
     required AssetIngestionOrigin origin,
     required _DetectedAssetType type,
   }) async {
+    final capturedBytes = Uint8List.fromList(bytes);
+    final contentHash = await _hashAssetBytes(capturedBytes);
     final destination = await _destinationDirectory(request);
     final result = await _withDirectoryOperation(destination.path, () async {
       final pending = await _pendingPublications(destination);
-      final contentHash = sha256.convert(bytes).toString();
       final existing = await _identicalAsset(
         destination,
-        bytes.length,
+        capturedBytes.length,
         contentHash,
         pendingFinalNames: pending.values.toSet(),
       );
@@ -255,7 +304,8 @@ class AssetIngestionService {
       if (existing != null) {
         published = existing;
       } else {
-        final stem = _safeStem(p.basenameWithoutExtension(suggestedFileName));
+        final name = p.basenameWithoutExtension(suggestedFileName);
+        final stem = _safeStem(name);
         publicationId =
             '$pid-${DateTime.now().microsecondsSinceEpoch}-'
             '${_nextPublicationId++}';
@@ -263,7 +313,7 @@ class AssetIngestionService {
           destination,
           stem: stem,
           extension: type.extension,
-          bytes: bytes,
+          bytes: capturedBytes,
           publicationId: publicationId,
           initiallyPendingFinalNames: pending.values.toSet(),
         );
@@ -372,7 +422,7 @@ class AssetIngestionService {
   Future<Directory> _destinationDirectory(AssetIngestionRequest request) async {
     final documentPath = p.normalize(p.absolute(request.documentFilePath));
     late final String allowedRootPath;
-    late final String destinationPath;
+    late String destinationPath;
     switch (request.workspaceKind) {
       case AssetWorkspaceKind.writerside:
         final writersideRoot = request.writersideRoot;
@@ -463,7 +513,7 @@ class AssetIngestionService {
       if (stat.size != size) {
         continue;
       }
-      final digest = sha256.convert(await entity.readAsBytes()).toString();
+      final digest = (await sha256.bind(entity.openRead()).first).toString();
       if (digest == expectedHash) {
         return entity;
       }

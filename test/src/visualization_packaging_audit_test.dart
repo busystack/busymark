@@ -29,10 +29,10 @@ void main() {
       'linux/io.busystack.busymark.metainfo.xml',
     ).readAsStringSync();
 
-    expect(pubspec, contains(RegExp(r'^version: 0\.7\.4$', multiLine: true)));
+    expect(pubspec, contains(RegExp(r'^version: 0\.8\.0$', multiLine: true)));
     expect(
       snapcraft,
-      contains(RegExp(r'^version: "v0\.7\.4"$', multiLine: true)),
+      contains(RegExp(r'^version: "v0\.8\.0"$', multiLine: true)),
     );
     expect(snapcraft, contains(RegExp(r'^grade: stable$', multiLine: true)));
     expect(
@@ -40,6 +40,9 @@ void main() {
       contains(RegExp(r'^confinement: strict$', multiLine: true)),
     );
     expect(snapcraft, contains('extensions: [gnome]'));
+    expect(snapcraft, contains('command: bin/busymark-launch'));
+    expect(snapcraft, contains('GDK_BACKEND: x11,wayland'));
+    expect(snapcraft, isNot(contains('GDK_RENDERING:')));
     expect(snapcraft, contains('XDG_CONFIG_HOME:'));
     expect(snapcraft, contains('XDG_CACHE_HOME:'));
     expect(snapcraft, contains('XDG_DATA_HOME:'));
@@ -59,7 +62,7 @@ void main() {
         ),
       ),
     );
-    expect(metainfo, contains('<release version="v0.7.4"'));
+    expect(metainfo, contains('<release version="v0.8.0"'));
     expect(pubspec, isNot(contains('0.6.11')));
     expect(snapcraft, isNot(contains('0.6.11')));
   });
@@ -172,6 +175,7 @@ void main() {
     final nativeWorkflow = File(
       '.github/workflows/flutter-linux-native.yml',
     ).readAsStringSync();
+    final packCore26 = File('tools/pack_core26_ci_snap.sh').readAsStringSync();
     final workflow = '$applicationWorkflow\n$nativeWorkflow';
 
     expect(workflow, contains('libwebkit2gtk-4.1-dev'));
@@ -210,7 +214,12 @@ void main() {
           'Native smoke tests must exercise the offscreen view policy '
           'without globally disabling WebKit compositing.',
     );
-    expect(nativeWorkflow, contains('snapcore/action-build@v1'));
+    expect(nativeWorkflow, contains('run: bash tools/pack_core26_ci_snap.sh'));
+    expect(nativeWorkflow, contains('snap install snapcraft --classic'));
+    expect(packCore26, contains('snapcraft=/snap/bin/snapcraft'));
+    expect(packCore26, contains(r'"$snapcraft" clean --use-lxd'));
+    expect(packCore26, contains(r'"$snapcraft" pack --use-lxd'));
+    expect(packCore26, contains('SNAPCRAFT_BUILD_INFO=1'));
     expect(nativeWorkflow, contains('squashfs-tools'));
     // Parsed trigger, invocation, prerequisite and artifact-selection controls
     // run in tools/test_official_flutter_workflow.py.
@@ -228,6 +237,8 @@ void main() {
     expect(workflow, contains('sudo snap install --dangerous'));
     expect(workflow, isNot(contains('--dangerous --classic')));
     expect(workflow, contains('snap run busymark'));
+    expect(nativeWorkflow, contains('snap run --shell busymark'));
+    expect(nativeWorkflow, contains(r'"$SNAP/busymark"'));
     expect(applicationWorkflow, contains('--visualization-release-smoke='));
     expect(applicationWorkflow, contains('BUSYMARK_RELEASE_SMOKE=1'));
     expect(applicationWorkflow, contains('visualization-smoke.pdf'));

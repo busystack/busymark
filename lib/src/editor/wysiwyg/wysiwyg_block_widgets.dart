@@ -19,6 +19,7 @@ import '../document_thematic_break.dart';
 import '../inline_semantics.dart';
 import '../markdown_image_view.dart';
 import '../writerside_video_view.dart';
+import '../document_audio_view.dart';
 import '../../markdown/busymark_document.dart';
 import '../../markdown/table_grid.dart';
 import '../../writerside/writerside_table_view.dart';
@@ -178,6 +179,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
     this.readPasteAvailability,
     this.onCopyPlainText,
     this.onRefineWithAi,
+    this.prepareReadAloud,
     this.editRevision = 0,
     this.selected = false,
     this.selectionRange,
@@ -235,6 +237,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
   final BusyMarkEditorTextPasteAvailabilityReader? readPasteAvailability;
   final VoidCallback? onCopyPlainText;
   final VoidCallback? onRefineWithAi;
+  final BusyMarkReadAloudSelection? prepareReadAloud;
   final int editRevision;
   final bool selected;
   final BusyMarkWysiwygSelectionRange? selectionRange;
@@ -429,6 +432,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
           cellSpellingEditableKey: tableCellSpellingEditableKey,
           cellSpellingMenuReader: tableCellSpellingMenuReader,
           onCheckSpelling: onCheckSpelling,
+          prepareReadAloud: prepareReadAloud,
           suppressContextMenu: documentSelectionActive,
           onCut: onCut,
           onCopy: onCopy,
@@ -438,6 +442,9 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
           onCopyPlainText: onCopyPlainText,
         ),
       );
+    }
+    if (block.audio case final audio?) {
+      return BusyMarkDocumentAudioView(audio: audio, editable: true);
     }
     if (block.kind == BusyBlockKind.video) {
       final source = block.attributes['src'] ?? '';
@@ -593,6 +600,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
                                           refineWithAiLabel:
                                               context.l10n.aiRefineWithAi,
                                           onRefineWithAi: onRefineWithAi,
+                                          prepareReadAloud: prepareReadAloud,
                                           onCut: onCut,
                                           onCopy: onCopy,
                                           onPaste: onPaste,
@@ -863,6 +871,12 @@ class _RenderedMathBlock extends StatelessWidget {
         ),
       );
     }
+    if (inline.audio case final audio?) {
+      return WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: BusyMarkDocumentAudioView(audio: audio, editable: true),
+      );
+    }
     if (inline.kind == BusyInlineKind.hardBreak) {
       return const TextSpan(text: '\n');
     }
@@ -1076,6 +1090,10 @@ class _RenderedHtmlBlock extends StatelessWidget {
                   ?.copyWith(height: BusyMarkTypography.bodyLineHeight),
         ),
       ),
+      BusyBlockKind.audio =>
+        block.audio == null
+            ? const SizedBox.shrink()
+            : BusyMarkDocumentAudioView(audio: block.audio!, editable: true),
       BusyBlockKind.image => Padding(
         padding: EdgeInsets.only(
           top: first ? 0 : BusyMarkSpacing.xs,
@@ -1371,6 +1389,12 @@ class _RenderedHtmlInlineText extends StatelessWidget {
     }
     final scheme = Theme.of(context).colorScheme;
     final childBaseStyle = _styleForInline(context, inline, baseStyle);
+    if (inline.audio case final audio?) {
+      return WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: BusyMarkDocumentAudioView(audio: audio, editable: true),
+      );
+    }
     if (inline.kind == BusyInlineKind.image) {
       return WidgetSpan(
         alignment: PlaceholderAlignment.middle,
@@ -1389,19 +1413,25 @@ class _RenderedHtmlInlineText extends StatelessWidget {
       return const TextSpan(text: ' ');
     }
     if (inline.children.isNotEmpty) {
-      return TextSpan(
-        style: childBaseStyle,
-        children: [
-          for (final child in inline.children)
-            _spanForInline(context, child, childBaseStyle),
-        ],
+      return busyMarkScopeInlineDirection(
+        TextSpan(
+          style: childBaseStyle,
+          children: [
+            for (final child in inline.children)
+              _spanForInline(context, child, childBaseStyle),
+          ],
+        ),
+        inline.attributes,
       );
     }
-    return TextSpan(
-      text: inline.text,
-      style: inline.kind == BusyInlineKind.link
-          ? childBaseStyle?.copyWith(color: scheme.primary)
-          : childBaseStyle,
+    return busyMarkScopeInlineDirection(
+      TextSpan(
+        text: inline.text,
+        style: inline.kind == BusyInlineKind.link
+            ? childBaseStyle?.copyWith(color: scheme.primary)
+            : childBaseStyle,
+      ),
+      inline.attributes,
     );
   }
 
@@ -1475,6 +1505,7 @@ class _TableBlockEditor extends StatefulWidget {
     this.cellSpellingEditableKey,
     this.cellSpellingMenuReader,
     this.onCheckSpelling,
+    this.prepareReadAloud,
   });
 
   final BusyBlock block;
@@ -1509,6 +1540,7 @@ class _TableBlockEditor extends StatefulWidget {
   final BusyMarkEditorSpellingMenuReader Function(String cellId)?
   cellSpellingMenuReader;
   final VoidCallback? onCheckSpelling;
+  final BusyMarkReadAloudSelection? prepareReadAloud;
 
   @override
   State<_TableBlockEditor> createState() => _TableBlockEditorState();
@@ -1689,6 +1721,7 @@ class _TableBlockEditorState extends State<_TableBlockEditor> {
             ? null
             : widget.cellSpellingMenuReader?.call(cell.id),
         onCheckSpelling: widget.onCheckSpelling,
+        prepareReadAloud: widget.prepareReadAloud,
         suppressContextMenu: widget.suppressContextMenu,
         onCut: widget.onCut,
         onCopy: widget.onCopy,
@@ -2071,6 +2104,7 @@ class _TableCellEditor extends StatefulWidget {
     this.spellingEditableKey,
     this.spellingMenuReader,
     this.onCheckSpelling,
+    this.prepareReadAloud,
   });
 
   final BusyBlock? cell;
@@ -2100,6 +2134,7 @@ class _TableCellEditor extends StatefulWidget {
   final GlobalKey? spellingEditableKey;
   final BusyMarkEditorSpellingMenuReader? spellingMenuReader;
   final VoidCallback? onCheckSpelling;
+  final BusyMarkReadAloudSelection? prepareReadAloud;
 
   @override
   State<_TableCellEditor> createState() => _TableCellEditorState();
@@ -2265,9 +2300,13 @@ class _TableCellEditorState extends State<_TableCellEditor> {
                         !widget.documentSelectionDragging,
                     undoController: widget.undoController,
                     minLines: 1,
-                    // With maxLines == 1 Flutter strips even existing semantic
-                    // breaks before the cell's formatter can preserve them.
-                    maxLines: _controller.text.contains('\n') ? null : 1,
+                    // Keep semantic breaks and fit the inline player within
+                    // the cell's width. The cell formatter still governs Enter.
+                    maxLines:
+                        _controller.hasInlineAudio ||
+                            _controller.text.contains('\n')
+                        ? null
+                        : 1,
                     keyboardType: TextInputType.text,
                     inputFormatters: const [_TableCellLineBreakFormatter()],
                     style: textStyle,
@@ -2308,6 +2347,7 @@ class _TableCellEditorState extends State<_TableCellEditor> {
                                 onCopyPlainText: widget.onCopyPlainText,
                                 readSpellingItems: widget.spellingMenuReader,
                                 onCheckSpelling: widget.onCheckSpelling,
+                                prepareReadAloud: widget.prepareReadAloud,
                               ),
                     onTap: () {
                       final onCellFocused = widget.onCellFocused;

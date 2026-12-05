@@ -212,6 +212,28 @@ void main() {
     },
   );
 
+  testWidgets('HTTP abort timers retire when their operation settles', (
+    tester,
+  ) async {
+    final deadline = AiDeadline(const Duration(minutes: 1));
+    final cancelled = AiCancellationToken();
+    final done = AiCancellationToken();
+    final abort = deadline.abortTrigger(cancelled);
+    var abortedAfterCompletion = false;
+    unawaited(
+      deadline.abortTrigger(done).then((_) {
+        abortedAfterCompletion = true;
+      }),
+    );
+
+    cancelled.cancel();
+    await abort;
+    await cancelled.dispose();
+    await done.dispose();
+    await tester.pump();
+    expect(abortedAfterCompletion, isFalse);
+  });
+
   test('Retry-After supports seconds and HTTP dates without negatives', () {
     final now = DateTime.utc(2026, 8, 19, 12);
     expect(

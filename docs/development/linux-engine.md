@@ -8,6 +8,29 @@ The Flutter pin selects the bundled Dart toolchain. The minimum Dart constraint
 in `pubspec.yaml` preserves BusyMark's Dart 3.12 language version.
 BusyMark does not build or select a custom engine or GTK runtime.
 
+Linux startup defaults `GDK_BACKEND` to `x11,wayland` when the caller has not
+set it. GTK uses X11 or XWayland first and falls back to native Wayland when
+the X server cannot be reached. Before GTK initializes, BusyMark checks the
+display selected by GTK's `--display` option or `DISPLAY`. A reachable X11
+display sets `GDK_RENDERING=image` unless the caller already set
+`GDK_RENDERING`. A Wayland-first launch keeps GTK's normal rendering mode.
+
+The Snap desktop command runs `bin/busymark-launch` after the GNOME command
+chain. This launcher clears the chain's `GDK_BACKEND` so the Snap app default
+`x11,wayland` reaches BusyMark's startup check. The runner controls the default
+`GDK_RENDERING` choice. To test native Wayland explicitly, set the override
+inside the confined shell and run the installed executable directly:
+
+```sh
+snap run --shell busymark -c '
+  export GDK_BACKEND=wayland
+  exec "$SNAP/busymark" "$@"
+' busymark /path/to/document.md
+```
+
+This applies to installed-Snap probes too. An environment assignment before
+`snap run busymark` is reset by the normal desktop launcher.
+
 ```sh
 flutter pub get --enforce-lockfile
 flutter run -d linux
@@ -31,7 +54,8 @@ run `flutter pub get --enforce-lockfile` with the configured SDK, then reload th
 project so the IDE refreshes its package roots. Generated `.dart_tool` and IDE
 package metadata can otherwise retain paths to an SDK that has been removed.
 
-CI selects the same official version. Snapcraft downloads the checksum-pinned
+Ubuntu 26.04 amd64 is the primary build and acceptance environment.
+CI selects the same official Flutter version. Snapcraft downloads the checksum-pinned
 SDK and packages its unmodified release engine. Follow the README's clean
 Snapcraft procedure in a disposable supported environment; do not replace an
 installed application for acceptance. The local scaffold repack helper is not
@@ -41,10 +65,11 @@ Standalone smoke checks use disposable D-Bus sessions to retire desktop helpers.
 
 `Flutter Linux` automatically runs bounded GTK/WebKit, compiled visualization/PDF,
 dictionary installation/offline restart, Wayland and strict-Snap build/install
-checks for PRs to `main` and `release/v0.7.0`, and pushes to `main`. It reuses
-`Linux native acceptance` with `run-stress: false`. Run that workflow manually
-with `run-stress` enabled for hundred-close, compiled document/media and
-debug/profile campaigns. See [compiled application checks](application-smoke-tests.md).
+checks for PRs and pushes to `main` and `release/v0.8.0`. A push to the
+release branch also runs the full `Linux native acceptance` stress campaign
+for the exact pushed commit. The workflow can be dispatched with stress
+enabled for hundred-close, compiled document/media and debug/profile campaigns.
+See [compiled application checks](application-smoke-tests.md).
 A widget-suite pass does not validate the GTK embedder.
 
 Yaru uses the unmodified dependencies in `pubspec.lock` through Flutter's
@@ -58,6 +83,16 @@ Flutter 3.50.1 Linux release engine under X11. The debugger captured `SIGABRT`
 from the engine's call to `g_mutex_clear()`. The mapped engine SHA-256 was
 `8fc5c4ee6a20215f54c332c7b8910c482434247e451f24cfd7d3225f0a28066b`.
 See the [related Linux shutdown report in Flutter issue #189379](https://github.com/flutter/flutter/issues/189379).
+
+On Ubuntu 26.04.1, a disposable, animated Flutter debug application reproduced
+the diagnostic in 5 of 30 X11 closes. It used the official pinned SDK and
+unmodified `window_manager` 0.5.2 with the prevent-close and close sequence.
+The official empty template closed normally in 30 X11 and 12 Wayland runs.
+BusyMark also tried the public Flutter application exit API after its save and
+resource guards. That experiment recorded 8 PASS and 4 `SIGSEGV` failures in
+the shipping debug close probe, so the established close path was restored.
+[Tagged OpenGL renderer](https://raw.githubusercontent.com/flutter/flutter/3.50.1/engine/src/flutter/shell/platform/linux/fl_view_renderer_opengl.cc) ·
+[Flutter application exit API](https://api.flutter.dev/flutter/services/ServicesBinding/exitApplication.html)
 
 BusyMark Linux x64 acceptance can explicitly enable
 `--xfail-flutter-3.50.1-shutdown` for this release engine. XFAIL requires a

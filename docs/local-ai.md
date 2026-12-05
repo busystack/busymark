@@ -7,7 +7,9 @@ change the document.
 
 ## Configure a provider
 
-Open **Settings → AI**, enable a provider, and choose a model-routing mode:
+Open **Settings → AI**. **Default provider** sets the initial choice for new
+operations. **Configure provider** selects the provider whose key and model
+you want to manage.
 
 - **Local Ollama** connects only to a loopback origin, normally
   `http://127.0.0.1:11434`. BusyMark rejects redirects and Ollama cloud models.
@@ -19,6 +21,12 @@ API keys are stored through the Linux system credential service (libsecret), not
 in BusyMark settings, project files, logs, or the application bundle. Credential
 storage protects a key at rest; a running desktop process still needs access to
 the key to make a request.
+
+For an unconfigured cloud provider, enter its key in the protected field and
+choose **Add API key**. A saved key enables **Replace API key** and
+**Remove API key**. BusyMark shows a separate status when the credential
+service is inaccessible. OpenAI and Gemini each have one shared key for AI and
+Speech, so a replacement or removal applies to both pages.
 
 Choose **Automatic by task** to let BusyMark select from compatible models for
 the enabled provider, or **Use selected model** to use the preferred model.
@@ -40,11 +48,11 @@ You can start it in either Source or Editor view:
 2. Enter a specific instruction, such as “Make this paragraph concise while
    keeping its meaning.”
 3. Confirm the provider and model for this request.
-4. Choose **What may change** and **Context shared with AI**. These choices are
-   independent: for example, BusyMark can change one block while sharing the
-   complete document as context.
-5. Inspect **Content to change** and **Content sent to AI**, then choose
-   **Generate proposal**.
+4. Set **Content to modify** and **Context shared**. BusyMark can change one
+   block while sharing the complete document as context.
+5. Inspect the preview, then choose **Generate proposal**. If the same source
+   range will be modified and shared, BusyMark shows it once. For different
+   ranges, it labels each preview separately.
 6. Review the original and suggested content. Copy the proposal, cancel it, or
    choose **Apply proposal**.
 
@@ -66,6 +74,10 @@ it is not available at the current location.
 Applying a proposal creates a normal editor edit with ordinary undo and save
 behavior. If the document changes while generation or review is in progress,
 the proposal becomes stale and BusyMark will not apply it.
+
+When a provider needs configuration, use **Open AI Settings** in the message.
+Closing Settings returns you to the workspace with the current document and
+its edits intact. Start a new AI operation when ready.
 
 ## Markdown safeguards
 

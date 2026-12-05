@@ -4176,10 +4176,10 @@ class AppLocalizationsIt extends AppLocalizations {
   String get aiInstruction => 'Istruzione';
 
   @override
-  String get aiChangeTarget => 'Cosa può cambiare';
+  String get aiChangeTarget => 'Contenuto da modificare';
 
   @override
-  String get aiSharedContext => 'Contesto condiviso con l’IA';
+  String get aiSharedContext => 'Contesto condiviso';
 
   @override
   String get aiTargetSelection => 'Contenuto selezionato';
@@ -4263,20 +4263,16 @@ class AppLocalizationsIt extends AppLocalizations {
   String get aiApiKey => 'Chiave API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Una chiave è salvata nell’archivio credenziali di sistema';
-
-  @override
   String get aiApiKeyEnterHint => 'Inserisci una chiave API del fornitore';
 
   @override
   String get aiReplaceApiKey => 'Sostituisci chiave API';
 
   @override
-  String get aiSaveApiKey => 'Salva la chiave API in modo sicuro';
+  String get aiSaveApiKey => 'Aggiungi chiave API';
 
   @override
-  String get aiRemoveApiKey => 'Rimuovi la chiave API salvata';
+  String get aiRemoveApiKey => 'Rimuovi chiave API';
 
   @override
   String get aiCredentialSaved =>
@@ -4569,6 +4565,14 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + cartella risorse';
+
+  @override
+  String get exportRemoteAudioPlayback =>
+      'Consenti la riproduzione di audio esterno tramite HTTPS';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'L\'audio esterno richiede una connessione di rete. Le esportazioni offline conservano i collegamenti alle registrazioni.';
 
   @override
   String get exportCustomCss => 'Foglio di stile personalizzato…';
@@ -9149,4 +9153,433 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'Mostra il pannello laterale';
+
+  @override
+  String get audio => 'Registrazione audio';
+
+  @override
+  String get audioRemotePermission => 'Consentire l\'audio remoto?';
+
+  @override
+  String get audioAllowForDocument => 'Consenti in questo documento';
+
+  @override
+  String get audioRetry => 'Riprova a riprodurre l\'audio';
+
+  @override
+  String get audioPause => 'Metti in pausa';
+
+  @override
+  String get audioPlay => 'Riproduci';
+
+  @override
+  String get audioPlaybackFailure =>
+      'Impossibile riprodurre l\'audio. Controlla il file, la connessione o il codec, quindi riprova.';
+
+  @override
+  String get audioPosition => 'Posizione di riproduzione';
+
+  @override
+  String get audioUnmute => 'Riattiva l\'audio';
+
+  @override
+  String get audioMute => 'Disattiva l\'audio';
+
+  @override
+  String get audioVolume => 'Livello del volume';
+
+  @override
+  String get audioPlaybackRate => 'Velocità di riproduzione';
+
+  @override
+  String get audioLoop => 'Ripeti la riproduzione';
+
+  @override
+  String get insertAudio => 'Inserisci audio';
+
+  @override
+  String get audioFile => 'Scegli il file audio';
+
+  @override
+  String get audioUrl => 'URL HTTPS dell\'audio';
+
+  @override
+  String get audioStaleTarget =>
+      'Il documento originale è cambiato. L\'audio non è stato inserito.';
+
+  @override
+  String get audioMarkup => 'Markup HTML dell\'audio';
+
+  @override
+  String get speech => 'Sintesi vocale';
+
+  @override
+  String get readAloud => 'Leggi ad alta voce';
+
+  @override
+  String get speechProvider => 'Fornitore di sintesi vocale';
+
+  @override
+  String get speechSystem => 'Sintesi vocale di sistema';
+
+  @override
+  String get speechModel => 'Modello di sintesi vocale';
+
+  @override
+  String get speechVoice => 'Voce';
+
+  @override
+  String get speechLanguage => 'Lingua della sintesi vocale';
+
+  @override
+  String get speechSpeed => 'Velocità di sintesi';
+
+  @override
+  String get speechPitch => 'Tono';
+
+  @override
+  String get speechRefresh => 'Cerca motori e voci';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark non è riuscito ad accedere al servizio sicuro per le credenziali.';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'Inserisci una chiave API valida per la sintesi vocale.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'Salva una chiave API valida del fornitore nelle impostazioni di sintesi vocale prima di richiedere una sintesi.';
+
+  @override
+  String get speechScope => 'Ambito di lettura';
+
+  @override
+  String get speechSelection => 'Selezione';
+
+  @override
+  String get speechBlock => 'Blocco corrente';
+
+  @override
+  String get speechSection => 'Sezione corrente';
+
+  @override
+  String get speechDocument => 'Intero documento';
+
+  @override
+  String get speechOmissions => 'Contenuto omesso';
+
+  @override
+  String get speechNoText => 'In questo ambito non c\'è testo da leggere.';
+
+  @override
+  String get speechCloudConsent =>
+      'Il testo visualizzato viene inviato al fornitore cloud selezionato. Potrebbero esserci addebiti anche se annulli la richiesta.';
+
+  @override
+  String get speechSample => 'Genera un campione vocale';
+
+  @override
+  String get speechSampleText =>
+      'Questo è un breve campione vocale di BusyMark. La velocità di lettura e la voce dipendono dalle impostazioni di sintesi vocale selezionate.';
+
+  @override
+  String get speechUnavailable =>
+      'Il motore di sintesi vocale selezionato non è disponibile.';
+
+  @override
+  String get speechSynthesizing => 'Sintesi audio in corso';
+
+  @override
+  String get speechSaveAudio => 'Salva audio';
+
+  @override
+  String get speechGenerated => 'Lettura con voce sintetica';
+
+  @override
+  String get speechHeadings => 'Leggi le intestazioni';
+
+  @override
+  String get speechCodeBlocks => 'Leggi i blocchi di codice';
+
+  @override
+  String get speechInlineCode => 'Leggi il codice nel testo';
+
+  @override
+  String get speechTables => 'Leggi le tabelle';
+
+  @override
+  String get speechQuotes => 'Leggi le citazioni';
+
+  @override
+  String get speechImages => 'Leggi le descrizioni delle immagini';
+
+  @override
+  String get speechFootnotes => 'Leggi le note a piè di pagina';
+
+  @override
+  String get speechLinks => 'Collegamenti';
+
+  @override
+  String get speechLinksLabel => 'Leggi il testo dei collegamenti';
+
+  @override
+  String get speechLinksUrl => 'Leggi il testo e gli URL dei collegamenti';
+
+  @override
+  String get speechLinksSkip => 'Salta i collegamenti';
+
+  @override
+  String get speechBlockPause => 'Pausa tra paragrafi in millisecondi';
+
+  @override
+  String get speechSectionPause => 'Pausa delle intestazioni in millisecondi';
+
+  @override
+  String get speechFilename => 'Nome del file audio generato';
+
+  @override
+  String get speechWav => 'File audio WAV';
+
+  @override
+  String get speechCancelJob => 'Annulla sintesi';
+
+  @override
+  String get speechStop => 'Interrompi lettura';
+
+  @override
+  String get speechUnknownLocality =>
+      'La voce di sistema selezionata potrebbe usare un servizio di rete. Consentirle di leggere il testo visualizzato?';
+
+  @override
+  String get speechLocalOnly => 'Sintesi vocale locale';
+
+  @override
+  String get speechCloud => 'Sintesi vocale nel cloud';
+
+  @override
+  String get speechStyle => 'Stile della voce';
+
+  @override
+  String get speechPiperModel => 'Modello vocale Piper (.onnx)';
+
+  @override
+  String get speechPiperImport => 'Scegli il modello Piper';
+
+  @override
+  String get speechAudioReady =>
+      'L\'audio è pronto per essere riprodotto o salvato.';
+
+  @override
+  String get speechReadComplete => 'Lettura conclusa.';
+
+  @override
+  String get speechProgress => 'Avanzamento della sintesi';
+
+  @override
+  String get speechTaskDone => 'Attività completata.';
+
+  @override
+  String get speechTaskOpen => 'Attività da completare.';
+
+  @override
+  String get speechMathOmitted => 'Formule matematiche';
+
+  @override
+  String get speechMediaOmitted => 'Contenuti multimediali esistenti';
+
+  @override
+  String get speechHiddenOmitted => 'Contenuto nascosto o non supportato';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'Non è stato possibile associare con certezza parte del testo selezionato al sorgente.';
+
+  @override
+  String get speechPiperInstall => 'Installa una voce Piper';
+
+  @override
+  String get speechPreviousSegment => 'Passaggio precedente';
+
+  @override
+  String get speechNextSegment => 'Passaggio successivo';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'Controlla che l\'elemento audio abbia un tag di chiusura e che ogni elemento source sia un figlio diretto di audio.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'Controlla il valore dell\'attributo audio. Per preload sono ammessi none, metadata e auto. Per crossorigin sono ammessi anonymous e use-credentials.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside non supporta il markup audio interattivo. Inserisci la registrazione nella cartella delle risorse e aggiungi un collegamento alla risorsa.';
+
+  @override
+  String get audioChooseFile => 'Scegli file audio';
+
+  @override
+  String get audioNoteAttachment =>
+      'Il file audio verrà aggiunto come allegato alla nota.';
+
+  @override
+  String get audioFilePermission => 'Consenti l’accesso a questo file audio';
+
+  @override
+  String get audioInvalidUrl =>
+      'Inserisci un URL HTTPS valido senza credenziali.';
+
+  @override
+  String get audioInvalidMarkup =>
+      'Inserisci un solo elemento HTML audio completo.';
+
+  @override
+  String get audioCannotResolve =>
+      'Questo file audio è fuori dalla cartella consentita per il documento o non è disponibile.';
+
+  @override
+  String get audioExternalOpen => 'Apri l\'audio in un\'altra applicazione';
+
+  @override
+  String get audioShowFolder => 'Mostra nella cartella';
+
+  @override
+  String get audioRemove => 'Rimuovi audio';
+
+  @override
+  String get speechProviderPricing => 'Tariffe del fornitore';
+
+  @override
+  String get speechBillingUncertain =>
+      'La richiesta precedente potrebbe aver generato addebiti. Consulta i dati di utilizzo del fornitore prima di decidere se riprovare.';
+
+  @override
+  String get speechNoUsage =>
+      'Il fornitore non ha fornito un conteggio completo dell\'utilizzo.';
+
+  @override
+  String get speechReportedUsage => 'Utilizzo riportato dal fornitore';
+
+  @override
+  String speechInputCharacters(int count) {
+    return '$count caratteri in ingresso';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return '$count token in ingresso';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return '$count token in uscita';
+  }
+
+  @override
+  String get audioOptions => 'Opzioni';
+
+  @override
+  String get apiKeyChecking => 'Verifica della chiave API…';
+
+  @override
+  String get apiKeyNotConfigured => 'Chiave API non configurata';
+
+  @override
+  String get apiKeyConfigured => 'Chiave API configurata';
+
+  @override
+  String get apiKeyUnavailable =>
+      'Impossibile accedere alla chiave API salvata';
+
+  @override
+  String get apiKeyShared =>
+      'L’IA e la sintesi vocale utilizzano la stessa chiave API.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark non ha potuto salvare la chiave API in modo sicuro.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark non ha potuto rimuovere la chiave API salvata.';
+
+  @override
+  String get aiOpenSettings => 'Apri impostazioni IA';
+
+  @override
+  String get aiSharedContentPreview =>
+      'Contenuto da modificare e condividere con l’IA';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Usa al massimo $max caratteri per l’istruzione.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Anteprima del testo da leggere';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Questo fornitore di sintesi vocale non è configurato.';
+
+  @override
+  String get openSpeechSettings => 'Apri impostazioni di sintesi vocale';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Impossibile trovare i modelli: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Impossibile trovare le voci: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Non sono stati trovati modelli di sintesi vocale compatibili.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Non ci sono voci disponibili.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Il fornitore ha restituito una risposta di ricerca non valida.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Il fornitore ha restituito informazioni di paginazione non valide.';
+
+  @override
+  String get speechDiscoveryTimeout => 'La ricerca è scaduta.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Il fornitore ha rifiutato la chiave API.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'È stato raggiunto il limite di richieste o la quota del fornitore.';
+
+  @override
+  String get speechDiscoveryUnavailable =>
+      'Il fornitore al momento non è disponibile.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'La risposta della ricerca ha superato la dimensione consentita.';
+
+  @override
+  String get speechProviderChecking =>
+      'Verifica del fornitore di sintesi vocale…';
+
+  @override
+  String get speechProviderUnverified =>
+      'Il fornitore non è stato ancora verificato.';
+
+  @override
+  String get speechDiscoveryComplete =>
+      'Funzionalità di sintesi vocale rilevate.';
 }

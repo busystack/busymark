@@ -4140,10 +4140,10 @@ class AppLocalizationsEt extends AppLocalizations {
   String get aiInstruction => 'Juhis';
 
   @override
-  String get aiChangeTarget => 'Mida võib muuta';
+  String get aiChangeTarget => 'Muudetav sisu';
 
   @override
-  String get aiSharedContext => 'TI-ga jagatav kontekst';
+  String get aiSharedContext => 'Jagatav kontekst';
 
   @override
   String get aiTargetSelection => 'Valitud sisu';
@@ -4227,20 +4227,16 @@ class AppLocalizationsEt extends AppLocalizations {
   String get aiApiKey => 'API-võti';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Võti on salvestatud süsteemi mandaadihoidlasse';
-
-  @override
   String get aiApiKeyEnterHint => 'Sisesta teenusepakkuja API-võti';
 
   @override
   String get aiReplaceApiKey => 'Asenda API-võti';
 
   @override
-  String get aiSaveApiKey => 'Salvesta API-võti turvaliselt';
+  String get aiSaveApiKey => 'Lisa API-võti';
 
   @override
-  String get aiRemoveApiKey => 'Eemalda salvestatud API-võti';
+  String get aiRemoveApiKey => 'Eemalda API-võti';
 
   @override
   String get aiCredentialSaved =>
@@ -4530,6 +4526,13 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + ressursikaust';
+
+  @override
+  String get exportRemoteAudioPlayback => 'Luba välise HTTPS-heli esitamine';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'Väline heli vajab võrguühendust. Võrguühenduseta ekspordis säilivad salvestiste lingid.';
 
   @override
   String get exportCustomCss => 'Kohandatud laadileht…';
@@ -9079,4 +9082,427 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'Kuva külgpaneel';
+
+  @override
+  String get audio => 'Helisalvestis';
+
+  @override
+  String get audioRemotePermission => 'Kas lubada väline heli?';
+
+  @override
+  String get audioAllowForDocument => 'Luba selles dokumendis';
+
+  @override
+  String get audioRetry => 'Proovi heli uuesti esitada';
+
+  @override
+  String get audioPause => 'Peata ajutiselt';
+
+  @override
+  String get audioPlay => 'Esita';
+
+  @override
+  String get audioPlaybackFailure =>
+      'Heli esitamine ebaõnnestus. Kontrolli faili, ühendust või koodekit ja proovi uuesti.';
+
+  @override
+  String get audioPosition => 'Esituskoht';
+
+  @override
+  String get audioUnmute => 'Lülita heli sisse';
+
+  @override
+  String get audioMute => 'Vaigista';
+
+  @override
+  String get audioVolume => 'Helitugevus';
+
+  @override
+  String get audioPlaybackRate => 'Esituskiirus';
+
+  @override
+  String get audioLoop => 'Korda esitust';
+
+  @override
+  String get insertAudio => 'Lisa heli';
+
+  @override
+  String get audioFile => 'Vali helifail';
+
+  @override
+  String get audioUrl => 'Heli HTTPS-aadress';
+
+  @override
+  String get audioStaleTarget => 'Algne dokument on muutunud. Heli ei lisatud.';
+
+  @override
+  String get audioMarkup => 'Heli HTML-märgendus';
+
+  @override
+  String get speech => 'Kõnesüntees';
+
+  @override
+  String get readAloud => 'Loe ette';
+
+  @override
+  String get speechProvider => 'Kõnesünteesi teenusepakkuja';
+
+  @override
+  String get speechSystem => 'Süsteemi kõnesüntees';
+
+  @override
+  String get speechModel => 'Kõnesünteesimudel';
+
+  @override
+  String get speechVoice => 'Hääl';
+
+  @override
+  String get speechLanguage => 'Kõnesünteesi keel';
+
+  @override
+  String get speechSpeed => 'Sünteesikiirus';
+
+  @override
+  String get speechPitch => 'Häälekõrgus';
+
+  @override
+  String get speechRefresh => 'Otsi sünteesimootoreid ja hääli';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark ei saanud turvalisele mandaaditeenusele juurde pääseda.';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'Sisesta kehtiv kõnesünteesi API-võti.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'Enne kõnesünteesi taotlemist salvesta kõne seadetes teenusepakkuja kehtiv API-võti.';
+
+  @override
+  String get speechScope => 'Ettelugemise ulatus';
+
+  @override
+  String get speechSelection => 'Valik';
+
+  @override
+  String get speechBlock => 'Praegune plokk';
+
+  @override
+  String get speechSection => 'Praegune jaotis';
+
+  @override
+  String get speechDocument => 'Kogu dokument';
+
+  @override
+  String get speechOmissions => 'Väljajäetud sisu';
+
+  @override
+  String get speechNoText => 'Selles osas pole etteloetavat teksti.';
+
+  @override
+  String get speechCloudConsent =>
+      'Kuvatud tekst saadetakse valitud pilveteenuse pakkujale. Tasu võib rakenduda ka päringu tühistamisel.';
+
+  @override
+  String get speechSample => 'Loo häälenäidis';
+
+  @override
+  String get speechSampleText =>
+      'See on lühike BusyMarki häälenäidis. Lugemiskiirus ja hääl vastavad valitud kõnesünteesi seadetele.';
+
+  @override
+  String get speechUnavailable => 'Valitud kõnesünteesimootor pole saadaval.';
+
+  @override
+  String get speechSynthesizing => 'Heli sünteesimine';
+
+  @override
+  String get speechSaveAudio => 'Salvesta heli';
+
+  @override
+  String get speechGenerated => 'Sünteesitud ettelugemine';
+
+  @override
+  String get speechHeadings => 'Loe pealkirjad ette';
+
+  @override
+  String get speechCodeBlocks => 'Loe koodiplokid ette';
+
+  @override
+  String get speechInlineCode => 'Loe tekstisisene kood ette';
+
+  @override
+  String get speechTables => 'Loe tabelid ette';
+
+  @override
+  String get speechQuotes => 'Loe tsitaadid ette';
+
+  @override
+  String get speechImages => 'Loe pildikirjeldused ette';
+
+  @override
+  String get speechFootnotes => 'Loe allmärkused ette';
+
+  @override
+  String get speechLinks => 'Lingid';
+
+  @override
+  String get speechLinksLabel => 'Loe lingitekstid ette';
+
+  @override
+  String get speechLinksUrl => 'Loe lingitekstid ja aadressid ette';
+
+  @override
+  String get speechLinksSkip => 'Jäta lingid vahele';
+
+  @override
+  String get speechBlockPause => 'Lõigupaus millisekundites';
+
+  @override
+  String get speechSectionPause => 'Pealkirjapaus millisekundites';
+
+  @override
+  String get speechFilename => 'Loodud heli failinimi';
+
+  @override
+  String get speechWav => 'WAV-helifail';
+
+  @override
+  String get speechCancelJob => 'Tühista süntees';
+
+  @override
+  String get speechStop => 'Lõpeta ettelugemine';
+
+  @override
+  String get speechUnknownLocality =>
+      'Valitud süsteemihääl võib kasutada võrguteenust. Kas lubada sellel kuvatud tekst ette lugeda?';
+
+  @override
+  String get speechLocalOnly => 'Kohalik kõnesüntees';
+
+  @override
+  String get speechCloud => 'Kõnesüntees pilves';
+
+  @override
+  String get speechStyle => 'Kõnestiil';
+
+  @override
+  String get speechPiperModel => 'Piperi häälemudel (.onnx)';
+
+  @override
+  String get speechPiperImport => 'Vali Piperi mudel';
+
+  @override
+  String get speechAudioReady =>
+      'Heli on esitamiseks või salvestamiseks valmis.';
+
+  @override
+  String get speechReadComplete => 'Ettelugemine on lõppenud.';
+
+  @override
+  String get speechProgress => 'Sünteesi edenemine';
+
+  @override
+  String get speechTaskDone => 'Lõpetatud ülesanne.';
+
+  @override
+  String get speechTaskOpen => 'Lõpetamata ülesanne.';
+
+  @override
+  String get speechMathOmitted => 'Matemaatikavalemid';
+
+  @override
+  String get speechMediaOmitted => 'Olemasolev meedia';
+
+  @override
+  String get speechHiddenOmitted => 'Peidetud või toetamata sisu';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'Osa valitud tekstist ei saanud kindlalt lähtekohaga seostada.';
+
+  @override
+  String get speechPiperInstall => 'Paigalda Piperi hääl';
+
+  @override
+  String get speechPreviousSegment => 'Eelmine tekstilõik';
+
+  @override
+  String get speechNextSegment => 'Järgmine tekstilõik';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'Kontrolli, et audio-elemendil oleks lõpumärgend ja iga source-element oleks vahetult audio-elemendi sees.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'Kontrolli audio atribuudi väärtust. Preload lubab väärtusi none, metadata ja auto. Crossorigin lubab väärtusi anonymous ja use-credentials.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside ei toeta interaktiivset heli märgendust. Paiguta salvestis ressursikausta ja lisa ressursi link.';
+
+  @override
+  String get audioChooseFile => 'Vali helifail';
+
+  @override
+  String get audioNoteAttachment => 'Helifail lisatakse märkme manusena.';
+
+  @override
+  String get audioFilePermission => 'Luba sellele helifailile juurdepääs';
+
+  @override
+  String get audioInvalidUrl =>
+      'Sisesta kehtiv HTTPS-aadress ilma sisselogimisandmeteta.';
+
+  @override
+  String get audioInvalidMarkup => 'Sisesta üks täielik HTML-i audio-element.';
+
+  @override
+  String get audioCannotResolve =>
+      'See helifail asub väljaspool dokumendile lubatud kausta või pole saadaval.';
+
+  @override
+  String get audioExternalOpen => 'Ava heli teises rakenduses';
+
+  @override
+  String get audioShowFolder => 'Kuva kaustas';
+
+  @override
+  String get audioRemove => 'Eemalda heli';
+
+  @override
+  String get speechProviderPricing => 'Teenusepakkuja hinnakiri';
+
+  @override
+  String get speechBillingUncertain =>
+      'Eelmine päring võis olla tasuline. Enne uuesti proovimist kontrolli teenusepakkuja kasutusandmeid.';
+
+  @override
+  String get speechNoUsage =>
+      'Teenusepakkuja ei esitanud täielikke kasutusandmeid.';
+
+  @override
+  String get speechReportedUsage => 'Teenusepakkuja esitatud kasutusandmed';
+
+  @override
+  String speechInputCharacters(int count) {
+    return '$count sisendmärki';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return '$count sisendtokenit';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return '$count väljundtokenit';
+  }
+
+  @override
+  String get audioOptions => 'Valikud';
+
+  @override
+  String get apiKeyChecking => 'API-võtme kontrollimine…';
+
+  @override
+  String get apiKeyNotConfigured => 'API-võti on seadistamata';
+
+  @override
+  String get apiKeyConfigured => 'API-võti on seadistatud';
+
+  @override
+  String get apiKeyUnavailable => 'Salvestatud API-võtmele ei pääse ligi';
+
+  @override
+  String get apiKeyShared =>
+      'Tehisaru ja kõnesüntees kasutavad sama API-võtit.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark ei saanud API-võtit turvaliselt salvestada.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark ei saanud salvestatud API-võtit eemaldada.';
+
+  @override
+  String get aiOpenSettings => 'Ava tehisaru seaded';
+
+  @override
+  String get aiSharedContentPreview => 'Muudetav ja tehisaruga jagatav sisu';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Kasuta juhises kuni $max tähemärki.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Etteloetava teksti eelvaade';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'See kõnesünteesi teenusepakkuja on seadistamata.';
+
+  @override
+  String get openSpeechSettings => 'Ava kõnesünteesi seaded';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Mudelite otsing nurjus: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Häälte otsing nurjus: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Ühilduvaid kõnesünteesi mudeleid ei leitud.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Hääli pole saadaval.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Teenusepakkuja tagastas vigase otsinguvastuse.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Teenusepakkuja tagastas vigase leheküljeteabe.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Otsingu päring aegus.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Teenusepakkuja lükkas API-võtme tagasi.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Teenusepakkuja päringupiir või kasutuskvoot on täis.';
+
+  @override
+  String get speechDiscoveryUnavailable =>
+      'Teenusepakkuja ei ole praegu saadaval.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Otsinguvastus ületas lubatud mahu.';
+
+  @override
+  String get speechProviderChecking =>
+      'Kõnesünteesi teenusepakkuja kontrollimine…';
+
+  @override
+  String get speechProviderUnverified =>
+      'Teenusepakkujat pole veel kontrollitud.';
+
+  @override
+  String get speechDiscoveryComplete =>
+      'Kõnesünteesi võimalused on tuvastatud.';
 }

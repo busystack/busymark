@@ -47,6 +47,12 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:yaru/yaru.dart';
 
 import '../../ai/ai_edit_ui.dart';
+import '../../ai/ai_markdown_edit_resolver.dart';
+import '../../editor/audio_authoring.dart';
+import '../../editor/audio_dialogs.dart';
+import '../../markdown/audio_media.dart';
+import '../../speech/narration.dart';
+import '../../speech/speech_dialog.dart';
 import '../../git/application/shared_git_integration.dart';
 import '../../ai/ai_models.dart';
 import '../../assets/asset_ingestion_service.dart';
@@ -85,6 +91,7 @@ import '../../editor/document_text_direction.dart';
 import '../../editor/document_html_inline.dart';
 import '../../editor/document_thematic_break.dart';
 import '../../editor/editor_text_context_menu.dart';
+import 'settings_screen.dart' show SettingsPage;
 import '../../editor/markdown_image_view.dart';
 import '../../editor/markdown_image_permission_scope.dart';
 import '../../editor/source/source_controller.dart';
@@ -95,6 +102,7 @@ import '../../editor/wysiwyg/wysiwyg_editor.dart';
 import '../../editor/wysiwyg/writerside_editing_adapter.dart';
 import '../../editor/wysiwyg/wysiwyg_session_state.dart';
 import '../../editor/writerside_video_view.dart';
+import '../../editor/document_audio_view.dart';
 import '../../feedback/presentation/feedback_dialog.dart';
 import '../../export/workspace_export_ui.dart';
 import '../../git/application/git_controller.dart';
@@ -156,6 +164,20 @@ import '../../writerside/writerside_document_resolver.dart';
 import '../../writerside/writerside_document_renderer.dart';
 import '../../writerside/writerside_title_editor.dart';
 import '../workspace_service.dart' show WritersideTitleEditSession;
+
+final _outlineSpeechProvider =
+    NotifierProvider<_OutlineSpeechController, (Object, int, int)?>(
+      _OutlineSpeechController.new,
+    );
+
+class _OutlineSpeechController extends Notifier<(Object, int, int)?> {
+  @override
+  (Object, int, int)? build() => null;
+
+  void request(DocumentBuffer target, int offset) {
+    state = (target.opening, offset, (state?.$3 ?? 0) + 1);
+  }
+}
 
 final _problemsPresentationProvider =
     NotifierProvider<_ProblemsPresentation, bool>(_ProblemsPresentation.new);
@@ -967,6 +989,8 @@ class _WorkspaceScreenContents extends ConsumerWidget {
       case BusyMarkMainMenuAction.save:
       case BusyMarkMainMenuAction.saveAs:
         break;
+      case BusyMarkMainMenuAction.readAloud:
+        return;
       case BusyMarkMainMenuAction.export:
         unawaited(exportWorkspace(context, ref));
       case BusyMarkMainMenuAction.fullScreen:
@@ -8226,6 +8250,13 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
       case _OutlineSectionAction.refineWithAi:
         await _refineActiveSourceRangesWithAi(context, ref, ranges);
         return;
+      case _OutlineSectionAction.readAloud:
+        if (singleSection != null) {
+          ref
+              .read(_outlineSpeechProvider.notifier)
+              .request(buffer, singleSection.startOffset);
+        }
+        return;
       case _OutlineSectionAction.delete:
         final confirmed = await _confirmDeleteOutlineSection(
           context,
@@ -8394,6 +8425,7 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
 }
 
 enum _OutlineSectionAction {
+  readAloud,
   copy,
   cut,
   refineWithAi,
@@ -8465,6 +8497,13 @@ List<PopupMenuEntry<_OutlineSectionAction>> _outlineSectionMenuItems(
       label: context.l10n.aiRefineWithAi,
       icon: BusyMarkGlyphs.ai,
     ),
+    if (!multipleSelection) ...[
+      BusyMarkPopupMenuItem(
+        value: _OutlineSectionAction.readAloud,
+        label: context.l10n.readAloud,
+        icon: BusyMarkGlyphs.speaker,
+      ),
+    ],
     if (!multipleSelection) ...[
       const PopupMenuDivider(height: BusyMarkSpacing.sm),
       BusyMarkPopupMenuItem(
@@ -9423,20 +9462,536 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     );
   }
 
+  AudioDocumentIdentity _audioIdentity(DocumentBuffer buffer) => (
+    opening: buffer.opening,
+    identity: buffer.identity,
+    path: buffer.filePath,
+    revision: buffer.revision,
+    mediaIdentity: _remoteMedia[buffer.remoteNote?.identity]?.context.identity,
+  );
+
+  bool _audioTargetIsCurrent(DocumentBuffer base, Workspace workspace) {
+    if (!mounted) return false;
+    final state = ref.read(workspaceControllerProvider);
+    final current = state.activeBuffer;
+    return current != null &&
+        state.workspace?.id == workspace.id &&
+        identical(current.opening, base.opening) &&
+        current.id == base.id &&
+        current.identity == base.identity &&
+        current.revision == base.revision &&
+        current.text == base.text &&
+        !current.readonly;
+  }
+
+  ({TextSelection selection, bool anchored, bool selectionUnmapped})
+  _narrationSelection(DocumentBuffer buffer) {
+    if (widget.viewMode == DocumentViewModePreference.editor) {
+      final editor = _wysiwygEditorKey.currentState;
+      final hasSelection = editor?.hasNarrationSelection ?? false;
+      final snapshot = editor?.narrationSelection();
+      if (snapshot != null &&
+          snapshot.targetId == buffer.id &&
+          snapshot.documentSource == buffer.text &&
+          (!hasSelection || snapshot.hasSelection)) {
+        return (
+          selection: snapshot.hasSelection
+              ? TextSelection(
+                  baseOffset: snapshot.selectionStart,
+                  extentOffset: snapshot.selectionEnd,
+                )
+              : TextSelection.collapsed(offset: snapshot.anchorOffset),
+          anchored: true,
+          selectionUnmapped: false,
+        );
+      }
+      return (
+        selection: TextSelection.collapsed(offset: buffer.text.length),
+        anchored: false,
+        selectionUnmapped: hasSelection,
+      );
+    }
+    final extent = buffer.editorState.selection;
+    return (
+      selection: extent.isValid && extent.end <= buffer.text.length
+          ? extent
+          : TextSelection.collapsed(offset: buffer.text.length),
+      anchored:
+          extent.isValid &&
+          extent.end <= buffer.text.length &&
+          widget.viewMode != DocumentViewModePreference.preview,
+      selectionUnmapped:
+          widget.viewMode != DocumentViewModePreference.preview &&
+          extent.isValid &&
+          !extent.isCollapsed &&
+          extent.end > buffer.text.length,
+    );
+  }
+
+  bool _writeAudioMarkup(
+    Workspace workspace,
+    DocumentBuffer buffer,
+    String markup, {
+    required int offset,
+    SourceSpan? replace,
+  }) {
+    if (!_audioTargetIsCurrent(buffer, workspace)) return false;
+    final document = resolveWorkspaceDocumentContext(workspace, buffer);
+    final String next;
+    final int cursor;
+    if (replace != null) {
+      next = buffer.text.replaceRange(
+        replace.startOffset,
+        replace.endOffset,
+        markup,
+      );
+      cursor = replace.startOffset + markup.length;
+    } else {
+      final place = const AiMarkdownEditResolver().blockInsertion(
+        buffer.text,
+        offset,
+      );
+      final text = '${place.prefix}$markup${place.suffix}';
+      next = buffer.text.replaceRange(place.offset, place.offset, text);
+      cursor = place.offset + text.length;
+    }
+    if (next == buffer.text) return true;
+    ref
+        .read(workspaceControllerProvider.notifier)
+        .updateActiveSourceText(
+          next,
+          sourceBufferId: buffer.id,
+          sourceFilePath: document.parserPath,
+          expectedSource: buffer.text,
+          expectedRevision: buffer.revision,
+          previousSelection: buffer.editorState.selection,
+          selection: TextSelection.collapsed(offset: cursor),
+        );
+    return ref.read(workspaceControllerProvider).activeBuffer?.text == next;
+  }
+
+  static const _noteAttachmentRequest = AssetIngestionRequest(
+    documentFilePath: '',
+    workspaceKind: AssetWorkspaceKind.standalone,
+  );
+
+  Future<bool> _publishNoteAudio(
+    Workspace workspace,
+    DocumentBuffer buffer,
+    Future<IngestedAsset> Function(AssetIngestionService service) ingest, {
+    required int offset,
+    String? accessibleName,
+  }) async {
+    final note = buffer.remoteNote;
+    if (note == null || !_audioTargetIsCurrent(buffer, workspace)) return false;
+    final repository = ref.read(nextcloudNotesRepositoryProvider).value;
+    final service = repository == null
+        ? ProviderAssetIngestionService.unavailable
+        : _remoteMedia
+              .putIfAbsent(
+                note.identity,
+                () => NextcloudDocumentMedia(
+                  repository,
+                  note.accountId,
+                  note.localId,
+                ),
+              )
+              .ingestion;
+    final IngestedAsset asset;
+    try {
+      asset = await ingest(service);
+    } on AssetIngestionException catch (error) {
+      throw AssetPublicationUiException(error.message);
+    } on IOException {
+      if (!mounted) return false;
+      throw AssetPublicationUiException(context.l10n.audioCannotResolve);
+    }
+    final applied = _writeAudioMarkup(
+      workspace,
+      buffer,
+      audioReferenceMarkup(asset.markdownPath, accessibleName: accessibleName),
+      offset: offset,
+    );
+    if (applied) {
+      await service.commit(asset);
+    } else {
+      await service.rollback(asset);
+    }
+    return applied;
+  }
+
+  Future<({Workspace workspace, DocumentBuffer buffer})?> _ensureAudioLocation(
+    Workspace workspace,
+    DocumentBuffer buffer,
+  ) async {
+    if (!_audioTargetIsCurrent(buffer, workspace)) return null;
+    if (buffer.filePath != null) return (workspace: workspace, buffer: buffer);
+    if (!await saveActiveToNewLocation(context, ref) || !mounted) return null;
+    final state = ref.read(workspaceControllerProvider);
+    final current = state.activeBuffer;
+    if (current == null ||
+        state.workspace == null ||
+        !identical(current.opening, buffer.opening) ||
+        current.filePath == null ||
+        current.text != buffer.text ||
+        current.revision != buffer.revision ||
+        !busyMarkCanUseDocumentSpeech(state, inserting: true)) {
+      return null;
+    }
+    return (workspace: state.workspace!, buffer: current);
+  }
+
+  Future<bool> _insertLocalAudioReference(
+    Workspace workspace,
+    DocumentBuffer buffer,
+    String path, {
+    required int offset,
+    String? accessibleName,
+  }) async {
+    final target = await _ensureAudioLocation(workspace, buffer);
+    if (target == null) return false;
+    final document = target.buffer.filePath!;
+    final relative = await audioFileAccessFor(target.buffer.opening)
+        .referenceForFile(
+          selectedPath: path,
+          documentPath: document,
+          rootPath: target.workspace.filesystemRootPath,
+          remember: true,
+          isCurrent: () =>
+              _audioTargetIsCurrent(target.buffer, target.workspace),
+        );
+    if (!mounted) return false;
+    if (relative == null) {
+      throw AssetPublicationUiException(context.l10n.audioCannotResolve);
+    }
+    return _writeAudioMarkup(
+      target.workspace,
+      target.buffer,
+      audioReferenceMarkup(
+        relative,
+        localPath: true,
+        accessibleName: accessibleName,
+      ),
+      offset: offset,
+    );
+  }
+
+  Future<String?> _saveAudioPasteDocument(DocumentBuffer buffer) async {
+    final workspace = ref.read(workspaceControllerProvider).workspace;
+    if (workspace == null) return null;
+    final saved = await _ensureAudioLocation(workspace, buffer);
+    return saved?.buffer.filePath;
+  }
+
+  void _audioToast(String message) {
+    if (mounted) {
+      BusyMarkToastOverlay.maybeShow(
+        context,
+        message: message,
+        priority: BusyMarkToastPriority.high,
+      );
+    }
+  }
+
+  Future<void> _insertAudio() async {
+    final state = ref.read(workspaceControllerProvider);
+    final workspace = state.workspace;
+    final buffer = state.activeBuffer;
+    if (workspace == null ||
+        buffer == null ||
+        !busyMarkCanUseDocumentSpeech(state, inserting: true)) {
+      return;
+    }
+    final offset = _narrationSelection(buffer).selection.end;
+    final choice = await showBusyMarkModalDialog<AudioInsertion>(
+      context,
+      builder: (_) => InsertAudioDialog(attachToNote: buffer.isRemote),
+    );
+    if (choice == null ||
+        !mounted ||
+        !_audioTargetIsCurrent(buffer, workspace)) {
+      return;
+    }
+    if (choice.url != null) {
+      _writeAudioMarkup(
+        workspace,
+        buffer,
+        audioReferenceMarkup(choice.url!),
+        offset: offset,
+      );
+      return;
+    }
+    try {
+      final selected = await pickLocalAudioFile(
+        context,
+        initialDirectory: buffer.filePath == null
+            ? null
+            : p.dirname(buffer.filePath!),
+      );
+      if (selected == null || !_audioTargetIsCurrent(buffer, workspace)) return;
+      if (buffer.isRemote) {
+        final inserted = await _publishNoteAudio(
+          workspace,
+          buffer,
+          (service) => service.ingestAudioFile(
+            sourcePath: selected,
+            request: _noteAttachmentRequest,
+            origin: AssetIngestionOrigin.audioPicker,
+          ),
+          offset: offset,
+        );
+        if (!inserted && mounted) _audioToast(context.l10n.audioStaleTarget);
+      } else {
+        await _insertLocalAudioReference(
+          workspace,
+          buffer,
+          selected,
+          offset: offset,
+        );
+      }
+    } on AssetPublicationUiException catch (error) {
+      _audioToast(error.message);
+    } on IOException {
+      if (mounted) _audioToast(context.l10n.audioCannotResolve);
+    }
+  }
+
+  Future<void> _editAudio(BusyAudio audio, {bool remove = false}) async {
+    final state = ref.read(workspaceControllerProvider);
+    final workspace = state.workspace;
+    final buffer = state.activeBuffer;
+    final span = audio.sourceSpan;
+    if (workspace == null ||
+        buffer == null ||
+        span == null ||
+        !busyMarkCanUseDocumentSpeech(state, inserting: true) ||
+        span.startOffset < 0 ||
+        span.endOffset > buffer.text.length ||
+        span.filePath !=
+            resolveWorkspaceDocumentContext(workspace, buffer).parserPath ||
+        buffer.text.substring(span.startOffset, span.endOffset) !=
+            audio.rawSource) {
+      return;
+    }
+    final changed = remove
+        ? ''
+        : await showBusyMarkModalDialog<String>(
+            context,
+            builder: (_) => AudioEditHtmlDialog(audio: audio),
+          );
+    if (changed == null || changed == audio.rawSource) return;
+    if (!_writeAudioMarkup(
+          workspace,
+          buffer,
+          changed,
+          offset: span.endOffset,
+          replace: span,
+        ) &&
+        mounted) {
+      _audioToast(context.l10n.audioStaleTarget);
+    }
+  }
+
+  NarrationPlan _projectNarration({
+    required BusyDocument document,
+    required DocumentBuffer buffer,
+    required TextSelection selection,
+    required NarrationScope scope,
+    required NarrationRules rules,
+    required String language,
+    bool selectionUnmapped = false,
+  }) => const NarrationProjection().project(
+    document: document,
+    capturedSource: buffer.text,
+    documentId: buffer.id,
+    providerId: buffer.remoteNote?.accountId ?? 'filesystem',
+    revision: buffer.revision,
+    scope: scope,
+    anchor: selection.extentOffset,
+    selectionStart: selection.start,
+    selectionEnd: selection.end,
+    selectionUnmapped: selectionUnmapped,
+    rules: rules,
+    language: language,
+    completedTask: context.l10n.speechTaskDone,
+    incompleteTask: context.l10n.speechTaskOpen,
+  );
+
+  bool _narrationTargetIsCurrent(DocumentBuffer buffer, Workspace workspace) {
+    if (!mounted) return false;
+    final state = ref.read(workspaceControllerProvider);
+    final current = state.activeBuffer;
+    return state.workspace?.id == workspace.id &&
+        identical(current?.opening, buffer.opening) &&
+        current?.id == buffer.id &&
+        current?.revision == buffer.revision &&
+        current?.identity == buffer.identity &&
+        current?.text == buffer.text;
+  }
+
+  Future<VoidCallback?> _prepareSelectionNarration(
+    DocumentBuffer buffer,
+    TextSelection selection,
+  ) async {
+    final state = ref.read(workspaceControllerProvider);
+    final workspace = state.workspace;
+    if (workspace == null ||
+        !busyMarkCanUseDocumentSpeech(state, inserting: false) ||
+        !_narrationTargetIsCurrent(buffer, workspace) ||
+        !selection.isValid ||
+        selection.isCollapsed ||
+        selection.end > buffer.text.length) {
+      return null;
+    }
+    final view = widget.viewMode;
+    final document = await ref
+        .read(workspaceServiceProvider)
+        .buildNarrationDocument(workspace, buffer);
+    if (document == null || !_narrationTargetIsCurrent(buffer, workspace)) {
+      return null;
+    }
+    final preferences = ref.read(appSettingsControllerProvider).speech;
+    if (_projectNarration(
+      document: document,
+      buffer: buffer,
+      selection: selection,
+      scope: NarrationScope.selection,
+      rules: preferences.narration,
+      language: preferences.options.language,
+    ).passages.isEmpty) {
+      return null;
+    }
+    return () {
+      if (_narrationTargetIsCurrent(buffer, workspace) &&
+          widget.viewMode == view) {
+        unawaited(_narrate(capturedSelection: (selection, document)));
+      }
+    };
+  }
+
+  Future<void> _narrate({
+    (Object, int)? outlineTarget,
+    (TextSelection, BusyDocument)? capturedSelection,
+  }) async {
+    final state = ref.read(workspaceControllerProvider);
+    final workspace = state.workspace;
+    final buffer = state.activeBuffer;
+    if (workspace == null ||
+        buffer == null ||
+        !busyMarkCanUseDocumentSpeech(state, inserting: false)) {
+      return;
+    }
+    if (outlineTarget != null && !identical(outlineTarget.$1, buffer.opening)) {
+      return;
+    }
+    final selection = switch ((capturedSelection, outlineTarget)) {
+      ((final range, _), _) => (
+        selection: range,
+        anchored: true,
+        selectionUnmapped: false,
+      ),
+      (_, (_, final offset)) => (
+        selection: TextSelection.collapsed(offset: offset),
+        anchored: true,
+        selectionUnmapped: false,
+      ),
+      _ => _narrationSelection(buffer),
+    };
+    final preferences = ref.read(appSettingsControllerProvider).speech;
+    final document =
+        capturedSelection?.$2 ??
+        await ref
+            .read(workspaceServiceProvider)
+            .buildNarrationDocument(workspace, buffer);
+    if (!mounted ||
+        document == null ||
+        !_narrationTargetIsCurrent(buffer, workspace)) {
+      return;
+    }
+    final hasSelection =
+        selection.selectionUnmapped ||
+        (selection.anchored && !selection.selection.isCollapsed);
+    final scopes = [
+      if (hasSelection) NarrationScope.selection,
+      if (selection.anchored) ...[NarrationScope.block, NarrationScope.section],
+      NarrationScope.document,
+    ];
+    final l10n = context.l10n;
+    final outputName = preferences.outputName.isEmpty
+        ? '${p.basenameWithoutExtension(buffer.displayName)}-narration.wav'
+        : p.basename(preferences.outputName);
+    final mayInsert = busyMarkCanUseDocumentSpeech(state, inserting: true);
+    final suggestedFilename = p.setExtension(outputName, '.wav');
+    await showSpeechNarrationDialog(
+      context,
+      preferences: preferences,
+      onOpenSettings: () =>
+          openBusyMarkSettingsPage(context, SettingsPage.speech),
+      planForScope: (scope, options) => _projectNarration(
+        document: document,
+        buffer: buffer,
+        scope: scope,
+        selection: selection.selection,
+        selectionUnmapped: selection.selectionUnmapped,
+        rules: preferences.narration,
+        language: options.language,
+      ),
+      initialScope: outlineTarget != null
+          ? NarrationScope.section
+          : hasSelection
+          ? NarrationScope.selection
+          : NarrationScope.document,
+      scopes: scopes,
+      suggestedFilename: suggestedFilename,
+      insertAsAttachment: buffer.isRemote,
+      canInsert: () => _audioTargetIsCurrent(buffer, workspace),
+      insert: mayInsert
+          ? (plan, bytes, path) async {
+              final label = '${l10n.speechGenerated} · ${buffer.displayName}';
+              if (buffer.isRemote) {
+                return _publishNoteAudio(
+                  workspace,
+                  buffer,
+                  (service) => service.ingestAudioBytes(
+                    bytes: bytes,
+                    suggestedFileName: suggestedFilename,
+                    request: _noteAttachmentRequest,
+                    origin: AssetIngestionOrigin.speechGeneration,
+                  ),
+                  offset: plan.insertionOffset,
+                  accessibleName: label,
+                );
+              }
+              return path != null &&
+                  await _insertLocalAudioReference(
+                    workspace,
+                    buffer,
+                    path,
+                    offset: plan.insertionOffset,
+                    accessibleName: label,
+                  );
+            }
+          : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(_outlineSpeechProvider, (_, request) {
+      if (request != null) {
+        unawaited(_narrate(outlineTarget: (request.$1, request.$2)));
+      }
+    });
+    ref.listen(workspaceNavigationCommandProvider, (_, request) {
+      switch (request?.$1) {
+        case BusyMarkCommandIds.insertAudio:
+          unawaited(_insertAudio());
+        case BusyMarkCommandIds.readAloud:
+          unawaited(_narrate());
+      }
+    });
     ref.listen(outlineNavigationTargetProvider, (previous, next) {
-      if (next == null) {
-        return;
-      }
-      final workspace = widget.state.workspace;
-      if (workspace == null ||
-          next.workspaceId != workspace.id ||
-          next.bufferId != widget.state.activeBufferId ||
-          next.filePath != workspace.activeFilePath) {
-        return;
-      }
-      _scrollToOutlineTarget(next);
+      if (next != null) _scrollToOutlineTarget(next);
     });
     ref.listen(notesMatchNavigationProvider, (previous, next) {
       final currentDocument = ref.read(workspaceControllerProvider);
@@ -9722,6 +10277,11 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                               document: wysiwygDocument,
                               documentId: activeBuffer.id,
                               contentRevision: activeBuffer.revision,
+                              prepareReadAloud: (selection) =>
+                                  _prepareSelectionNarration(
+                                    activeBuffer,
+                                    selection,
+                                  ),
                               spellingAnnotations: _spelling.annotations,
                               onCheckSpelling: () =>
                                   unawaited(_openSpellingReview()),
@@ -9793,6 +10353,15 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                               onAssetSaveRequired: () => unawaited(
                                 saveActiveToNewLocation(context, ref),
                               ),
+                              onAudioCommand:
+                                  busyMarkCanUseDocumentSpeech(
+                                    widget.state,
+                                    inserting: true,
+                                  )
+                                  ? () => unawaited(_insertAudio())
+                                  : null,
+                              saveAudioPasteDocument: () =>
+                                  _saveAudioPasteDocument(activeBuffer),
                               onDocumentChanged: (document) =>
                                   _cacheWysiwygDocument(
                                     activeBuffer.id,
@@ -9881,6 +10450,12 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                               onChooseLink: () =>
                                   showReferenceLinkChooser(context),
                               key: _sourceEditorKey,
+                              prepareReadAloud: activeBuffer == null
+                                  ? null
+                                  : (selection) => _prepareSelectionNarration(
+                                      activeBuffer,
+                                      selection,
+                                    ),
                               readEditBase: () => _readEditorBase(
                                 activeBuffer?.id,
                                 source: true,
@@ -9947,6 +10522,9 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                                 saveActiveToNewLocation(context, ref),
                               ),
                               spellingAnnotations: _spelling.annotations,
+                              saveAudioPasteDocument: activeBuffer == null
+                                  ? null
+                                  : () => _saveAudioPasteDocument(activeBuffer),
                               onCheckSpelling: () =>
                                   unawaited(_openSpellingReview()),
                               readSpellingMenuItems: _prepareSourceSpellingMenu,
@@ -10203,7 +10781,21 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
           : media?.context ?? DocumentMediaContext.unavailable,
       child: DocumentReadOnlyScope(
         readOnly: activeBuffer?.readonly ?? false,
-        child: _withProperties(editor),
+        child: DocumentAudioScope(
+          document: activeBuffer == null ? null : _audioIdentity(activeBuffer),
+          openDocuments: {
+            for (final buffer in widget.state.documentBuffers)
+              buffer.opening: _audioIdentity(buffer),
+          },
+          rootPath: _imageWorkspaceRoot(workspace),
+          editAudio: activeBuffer?.readonly == false
+              ? (audio) => unawaited(_editAudio(audio))
+              : null,
+          removeAudio: activeBuffer?.readonly == false
+              ? (audio) => unawaited(_editAudio(audio, remove: true))
+              : null,
+          child: _withProperties(editor),
+        ),
       ),
     );
     return ListenableBuilder(
@@ -12465,7 +13057,14 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
 
   void _scrollToOutlineTarget(OutlineNavigationTarget target) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!mounted || ref.read(outlineNavigationTargetProvider) != target) {
+        return;
+      }
+      final workspace = widget.state.workspace;
+      if (workspace == null ||
+          target.workspaceId != workspace.id ||
+          target.bufferId != widget.state.activeBufferId ||
+          target.filePath != workspace.activeFilePath) {
         return;
       }
       setState(() {
@@ -12540,7 +13139,8 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
   void _scrollPreviewToHeading(String headingId) {
     final blocks = widget.state.preview?.blocks ?? const <PreviewBlock>[];
     bool contains(PreviewBlock block) =>
-        block.attributes['id'] == headingId || block.children.any(contains);
+        block.localAnchorIds.contains(headingId) ||
+        block.children.any(contains);
     final index = blocks.indexWhere(contains);
     if (index < 0 || !_previewScrollController.isAttached) return;
     unawaited(() async {
@@ -13434,6 +14034,10 @@ class _PreviewBlockView extends ConsumerWidget {
         block: displayBlock,
         workspace: workspace,
       ),
+      PreviewBlockKind.audio =>
+        displayBlock.audio == null
+            ? const SizedBox.shrink()
+            : BusyMarkDocumentAudioView(audio: displayBlock.audio!),
       PreviewBlockKind.video => _PreviewVideoBlock(
         block: displayBlock,
         workspace: workspace,
@@ -13662,12 +14266,13 @@ class _PreviewBlockView extends ConsumerWidget {
         ),
       ),
     };
-    final anchored = displayBlock.attributes['id'] == null
-        ? child
-        : KeyedSubtree(
-            key: ValueKey("writerside-anchor-${displayBlock.attributes['id']}"),
-            child: child,
-          );
+    var anchored = child;
+    for (final id in displayBlock.localAnchorIds.toSet()) {
+      anchored = KeyedSubtree(
+        key: ValueKey('writerside-anchor-$id'),
+        child: anchored,
+      );
+    }
     return blockDirection == inheritedDirection
         ? anchored
         : Directionality(textDirection: blockDirection, child: anchored);
@@ -13864,6 +14469,7 @@ class _PreviewBlockView extends ConsumerWidget {
       PreviewBlockKind.code => context.l10n.codeBlock,
       PreviewBlockKind.image => context.l10n.image,
       PreviewBlockKind.video => context.l10n.video,
+      PreviewBlockKind.audio => context.l10n.audio,
       PreviewBlockKind.admonition => switch (block.attributes['style']) {
         'warning' => context.l10n.warning,
         'tip' => context.l10n.tip,
@@ -13890,6 +14496,8 @@ class _PreviewBlockView extends ConsumerWidget {
       level: block.level,
       language: block.language,
       visualization: block.visualization,
+      posterSpan: block.posterSpan,
+      audio: block.audio,
       attributes: block.attributes,
       inlines: block.inlines,
       children: block.children,
@@ -14692,7 +15300,7 @@ InlineSpan _previewInlineSpan(
     );
   }
 
-  return switch (inline.kind) {
+  final rendered = switch (inline.kind) {
     PreviewInlineKind.text =>
       busyMarkRenderedHtmlInline(
             context,
@@ -14784,6 +15392,12 @@ InlineSpan _previewInlineSpan(
             ],
       style: mergeStyle(null),
     ),
+    PreviewInlineKind.audio => WidgetSpan(
+      alignment: PlaceholderAlignment.middle,
+      child: inline.audio == null
+          ? const SizedBox.shrink()
+          : BusyMarkDocumentAudioView(audio: inline.audio!),
+    ),
     PreviewInlineKind.image => _previewInlineImageSpan(
       context,
       inline,
@@ -14817,6 +15431,9 @@ InlineSpan _previewInlineSpan(
       ),
     ),
   };
+  return inline.attributes.containsKey('htmlTag')
+      ? rendered
+      : busyMarkScopeInlineDirection(rendered, inline.attributes);
 }
 
 SourceSpan? _previewMathSourceSpan(Workspace? workspace, PreviewBlock block) {
@@ -15063,11 +15680,10 @@ Future<void> _openPreviewLink(
     return;
   }
 
-  final parts = target.split('#');
-  final targetPath = _decodePreviewLinkPart(parts.first);
-  final anchor = parts.length > 1
-      ? _decodePreviewLinkPart(parts.sublist(1).join('#'))
-      : null;
+  final local = Uri.tryParse(target);
+  if (local == null || local.hasAuthority) return;
+  final targetPath = _decodePreviewLinkPart(local.path);
+  final anchor = local.hasFragment ? local.fragment : null;
   if (targetPath.isEmpty) {
     _navigatePreviewAnchor(context, ref, activeFilePath, anchor);
     return;
@@ -15185,28 +15801,36 @@ void _navigatePreviewAnchor(
       ? anchor.substring(1)
       : anchor;
   final decodedAnchor = _decodePreviewAnchor(normalizedAnchor);
-  final slug = slugForHeading(decodedAnchor);
-  final heading = state.preview?.outline
-      .where(
-        (heading) =>
-            heading.id == normalizedAnchor ||
-            heading.id == decodedAnchor ||
-            heading.id == slug ||
-            slugForHeading(heading.text) == slug,
-      )
-      .firstOrNull;
-  PreviewBlock? findAnchor(Iterable<PreviewBlock> blocks) {
+  final ids = {normalizedAnchor, decodedAnchor};
+  ({PreviewBlock block, String id})? findAnchor(
+    Iterable<PreviewBlock> blocks,
+    PreviewBlock? sourceOwner,
+  ) {
     for (final block in blocks) {
-      if ({normalizedAnchor, decodedAnchor}.contains(block.attributes['id'])) {
-        return block;
+      final owner = block.sourceStartLine != null ? block : sourceOwner;
+      if (block.localAnchorIds.where(ids.contains).firstOrNull case final id?) {
+        return (block: owner ?? block, id: id);
       }
-      final nested = findAnchor(block.children);
+      final nested = findAnchor(block.children, owner);
       if (nested != null) return nested;
     }
     return null;
   }
 
-  final element = findAnchor(state.preview?.blocks ?? const []);
+  final outline = state.preview?.outline ?? const <DocumentOutlineHeading>[];
+  final element = findAnchor(state.preview?.blocks ?? const [], null);
+  final slug = slugForHeading(decodedAnchor);
+  final heading =
+      outline.where((heading) => ids.contains(heading.id)).firstOrNull ??
+      (element == null
+          ? outline
+                .where(
+                  (heading) =>
+                      heading.id == slug ||
+                      slugForHeading(heading.text) == slug,
+                )
+                .firstOrNull
+          : null);
   if (heading == null && element == null) {
     _showPreviewLinkMessage(context, context.l10n.anchorNotFound(anchor));
     return;
@@ -15218,10 +15842,11 @@ void _navigatePreviewAnchor(
           workspaceId: workspace.id,
           bufferId: state.activeBufferId ?? '',
           filePath: workspace.activeFilePath,
-          headingId: heading?.id ?? element!.attributes['id']!,
-          line: heading?.sourceStartLine ?? element?.sourceStartLine,
+          headingId: heading?.id ?? element!.id,
+          line: heading?.sourceStartLine ?? element?.block.sourceStartLine,
           editorBlockId:
-              heading?.editorBlockId ?? element?.attributes['editorBlockId'],
+              heading?.editorBlockId ??
+              element?.block.attributes['editorBlockId'],
         ),
       );
 }

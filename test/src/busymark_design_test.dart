@@ -2263,6 +2263,8 @@ void main() {
       var backdrop = colors.view;
       var blockCommandsEnabled = true;
       var blockCommandCalls = 0;
+      var audioEnabled = true;
+      var audioCalls = 0;
       late StateSetter rebuild;
       final disabledBackground = Color.alphaBlend(
         colors.disabledControl,
@@ -2297,6 +2299,7 @@ void main() {
                       onDisplayMathCommand: () {},
                       onImageCommand: () {},
                       onInlineImageCommand: () {},
+                      onAudioCommand: audioEnabled ? () => audioCalls++ : null,
                       onTableCommand: () {},
                       onHtmlCommand: () {},
                       onIndentCommand: () {},
@@ -2386,6 +2389,7 @@ void main() {
         l10n.outdentListItem,
         l10n.image,
         l10n.inlineImage,
+        l10n.insertAudio,
         l10n.table,
       ]);
       expect(
@@ -2552,6 +2556,25 @@ void main() {
       );
       await tester.tap(actionButton);
       expect(blockCommandCalls, 1);
+
+      final audioButton = find.descendant(
+        of: find.byKey(const ValueKey('wysiwyg-insert-audio')),
+        matching: find.byType(YaruIconButton),
+      );
+      expect(
+        buttonsByTooltip[l10n.insertAudio]?.icon,
+        BusyMarkGlyphs.audioFile,
+      );
+      await tester.ensureVisible(audioButton);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(audioButton), buttonSize);
+      await tester.tap(audioButton);
+      expect(audioCalls, 1);
+      rebuild(() => audioEnabled = false);
+      await tester.pumpAndSettle();
+      expect(tester.widget<YaruIconButton>(audioButton).onPressed, isNull);
+      await tester.tap(audioButton);
+      expect(audioCalls, 1);
     });
   }
 

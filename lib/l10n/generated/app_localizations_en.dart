@@ -4153,10 +4153,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiInstruction => 'Instruction';
 
   @override
-  String get aiChangeTarget => 'What may change';
+  String get aiChangeTarget => 'Content to modify';
 
   @override
-  String get aiSharedContext => 'Context shared with AI';
+  String get aiSharedContext => 'Context shared';
 
   @override
   String get aiTargetSelection => 'Selected content';
@@ -4246,20 +4246,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiApiKey => 'API key';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'A key is stored in the system credential store';
-
-  @override
   String get aiApiKeyEnterHint => 'Enter a provider API key';
 
   @override
   String get aiReplaceApiKey => 'Replace API key';
 
   @override
-  String get aiSaveApiKey => 'Save API key securely';
+  String get aiSaveApiKey => 'Add API key';
 
   @override
-  String get aiRemoveApiKey => 'Remove saved API key';
+  String get aiRemoveApiKey => 'Remove API key';
 
   @override
   String get aiCredentialSaved =>
@@ -4556,6 +4552,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + assets directory';
+
+  @override
+  String get exportRemoteAudioPlayback => 'Allow external HTTPS audio playback';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'External audio requires a network connection. Offline exports keep links to those recordings.';
 
   @override
   String get exportCustomCss => 'Custom stylesheet…';
@@ -9078,4 +9081,421 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'Show sidebar panel';
+
+  @override
+  String get audio => 'Audio';
+
+  @override
+  String get audioRemotePermission => 'Allow remote audio?';
+
+  @override
+  String get audioAllowForDocument => 'Allow in this document';
+
+  @override
+  String get audioRetry => 'Retry audio';
+
+  @override
+  String get audioPause => 'Pause';
+
+  @override
+  String get audioPlay => 'Play';
+
+  @override
+  String get audioPlaybackFailure =>
+      'Audio could not be played. Check the file, connection, or codec and retry.';
+
+  @override
+  String get audioPosition => 'Playback position';
+
+  @override
+  String get audioUnmute => 'Unmute';
+
+  @override
+  String get audioMute => 'Mute';
+
+  @override
+  String get audioVolume => 'Volume';
+
+  @override
+  String get audioPlaybackRate => 'Playback speed';
+
+  @override
+  String get audioLoop => 'Loop';
+
+  @override
+  String get insertAudio => 'Insert audio';
+
+  @override
+  String get audioFile => 'Choose audio file';
+
+  @override
+  String get audioUrl => 'HTTPS audio URL';
+
+  @override
+  String get audioStaleTarget =>
+      'The original document changed. The audio was not inserted.';
+
+  @override
+  String get audioMarkup => 'HTML audio markup';
+
+  @override
+  String get speech => 'Speech';
+
+  @override
+  String get readAloud => 'Read aloud';
+
+  @override
+  String get speechProvider => 'Speech provider';
+
+  @override
+  String get speechSystem => 'System speech';
+
+  @override
+  String get speechModel => 'Speech model';
+
+  @override
+  String get speechVoice => 'Voice';
+
+  @override
+  String get speechLanguage => 'Speech language';
+
+  @override
+  String get speechSpeed => 'Synthesis speed';
+
+  @override
+  String get speechPitch => 'Pitch';
+
+  @override
+  String get speechRefresh => 'Discover engines and voices';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark could not access the secure credential service.';
+
+  @override
+  String get speechCredentialKeyInvalid => 'Enter a valid speech API key.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'Save a valid provider API key in Speech Settings before requesting speech.';
+
+  @override
+  String get speechScope => 'Narration scope';
+
+  @override
+  String get speechSelection => 'Selection';
+
+  @override
+  String get speechBlock => 'Current block';
+
+  @override
+  String get speechSection => 'Current section';
+
+  @override
+  String get speechDocument => 'Whole document';
+
+  @override
+  String get speechOmissions => 'Omitted content';
+
+  @override
+  String get speechNoText => 'There is no narratable text in this scope.';
+
+  @override
+  String get speechCloudConsent =>
+      'The displayed text is sent to the selected cloud provider. Charges may apply even if you cancel.';
+
+  @override
+  String get speechSample => 'Generate voice sample';
+
+  @override
+  String get speechSampleText =>
+      'This is a short BusyMark voice sample. The reading speed and voice come from the selected speech settings.';
+
+  @override
+  String get speechUnavailable => 'The selected speech engine is unavailable.';
+
+  @override
+  String get speechSynthesizing => 'Synthesizing audio';
+
+  @override
+  String get speechSaveAudio => 'Save audio';
+
+  @override
+  String get speechGenerated => 'Synthesized narration';
+
+  @override
+  String get speechHeadings => 'Read headings';
+
+  @override
+  String get speechCodeBlocks => 'Read code blocks';
+
+  @override
+  String get speechInlineCode => 'Read inline code';
+
+  @override
+  String get speechTables => 'Read tables';
+
+  @override
+  String get speechQuotes => 'Read quotations';
+
+  @override
+  String get speechImages => 'Read image descriptions';
+
+  @override
+  String get speechFootnotes => 'Read footnotes';
+
+  @override
+  String get speechLinks => 'Links';
+
+  @override
+  String get speechLinksLabel => 'Read labels';
+
+  @override
+  String get speechLinksUrl => 'Read labels and URLs';
+
+  @override
+  String get speechLinksSkip => 'Skip links';
+
+  @override
+  String get speechBlockPause => 'Paragraph pause in milliseconds';
+
+  @override
+  String get speechSectionPause => 'Heading pause in milliseconds';
+
+  @override
+  String get speechFilename => 'Generated audio filename';
+
+  @override
+  String get speechWav => 'WAV audio';
+
+  @override
+  String get speechCancelJob => 'Cancel synthesis';
+
+  @override
+  String get speechStop => 'Stop narration';
+
+  @override
+  String get speechUnknownLocality =>
+      'The selected system voice may use a network service. Allow it to read the displayed text?';
+
+  @override
+  String get speechLocalOnly => 'Local speech';
+
+  @override
+  String get speechCloud => 'Cloud speech';
+
+  @override
+  String get speechStyle => 'Voice style';
+
+  @override
+  String get speechPiperModel => 'Piper voice model (.onnx)';
+
+  @override
+  String get speechPiperImport => 'Choose Piper model';
+
+  @override
+  String get speechAudioReady => 'Audio is ready for playback or saving.';
+
+  @override
+  String get speechReadComplete => 'Narration finished.';
+
+  @override
+  String get speechProgress => 'Synthesis progress';
+
+  @override
+  String get speechTaskDone => 'Completed task.';
+
+  @override
+  String get speechTaskOpen => 'Incomplete task.';
+
+  @override
+  String get speechMathOmitted => 'Mathematics';
+
+  @override
+  String get speechMediaOmitted => 'Existing media';
+
+  @override
+  String get speechHiddenOmitted => 'Hidden or unsupported content';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'Some selected text could not be mapped safely.';
+
+  @override
+  String get speechPiperInstall => 'Install a Piper voice';
+
+  @override
+  String get speechPreviousSegment => 'Previous segment';
+
+  @override
+  String get speechNextSegment => 'Next segment';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'Check that the audio tag has a closing tag and that each source is a direct child of audio.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'Check the audio attribute value. Preload accepts none, metadata or auto. Crossorigin accepts anonymous or use-credentials.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside does not support interactive audio markup. Put the recording in the resources directory and add a resource link.';
+
+  @override
+  String get audioChooseFile => 'Choose Audio File';
+
+  @override
+  String get audioNoteAttachment =>
+      'The audio file will be added as a note attachment.';
+
+  @override
+  String get audioFilePermission => 'Allow access to this audio file';
+
+  @override
+  String get audioInvalidUrl => 'Enter a valid HTTPS URL without credentials.';
+
+  @override
+  String get audioInvalidMarkup => 'Enter one complete HTML audio element.';
+
+  @override
+  String get audioCannotResolve =>
+      'This audio file is outside the document’s allowed folder or is unavailable.';
+
+  @override
+  String get audioExternalOpen => 'Open audio externally';
+
+  @override
+  String get audioShowFolder => 'Show in Folder';
+
+  @override
+  String get audioRemove => 'Remove audio';
+
+  @override
+  String get speechProviderPricing => 'Provider pricing';
+
+  @override
+  String get speechBillingUncertain =>
+      'The previous request may have incurred charges. Check provider usage before deciding whether to retry.';
+
+  @override
+  String get speechNoUsage => 'The provider supplied no complete usage count.';
+
+  @override
+  String get speechReportedUsage => 'Provider-reported usage';
+
+  @override
+  String speechInputCharacters(int count) {
+    return '$count input characters';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return '$count input tokens';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return '$count output tokens';
+  }
+
+  @override
+  String get audioOptions => 'Options';
+
+  @override
+  String get apiKeyChecking => 'Checking API key…';
+
+  @override
+  String get apiKeyNotConfigured => 'API key not configured';
+
+  @override
+  String get apiKeyConfigured => 'API key configured';
+
+  @override
+  String get apiKeyUnavailable => 'Unable to access saved API key';
+
+  @override
+  String get apiKeyShared => 'AI and Speech use this same API key.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark could not save the API key securely.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark could not remove the saved API key.';
+
+  @override
+  String get aiOpenSettings => 'Open AI Settings';
+
+  @override
+  String get aiSharedContentPreview => 'Content to modify and share with AI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Use no more than $max characters for the instruction.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Narration preview';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'This speech provider is not configured.';
+
+  @override
+  String get openSpeechSettings => 'Open Speech Settings';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Model discovery failed: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Voice discovery failed: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'No compatible speech models were found.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'No voices are available.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'The provider returned an invalid discovery response.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'The provider returned invalid pagination information.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Discovery timed out.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'The provider rejected the API key.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'The provider rate limit or quota was reached.';
+
+  @override
+  String get speechDiscoveryUnavailable =>
+      'The provider is currently unavailable.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'The discovery response exceeded the size limit.';
+
+  @override
+  String get speechProviderChecking => 'Checking speech provider…';
+
+  @override
+  String get speechProviderUnverified => 'Provider has not been verified.';
+
+  @override
+  String get speechDiscoveryComplete => 'Speech capabilities discovered.';
 }

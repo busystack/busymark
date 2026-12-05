@@ -593,6 +593,7 @@ void main() {
           tester,
           () => closeFinished,
           operation: 'finish the window close request',
+          frameStep: const Duration(milliseconds: 100),
         );
         await close;
         await tester.pumpAndSettle();
@@ -662,7 +663,13 @@ void main() {
         matching: find.text('Discard'),
       ),
     );
-    await settleStorage(tester);
+    await pumpUntil(
+      tester,
+      () => nativeWindow.closeCount != 0,
+      operation: 'close after discarding the server settings draft',
+      frameStep: const Duration(milliseconds: 100),
+    );
+    expect(find.byType(BusyMarkDialogShell), findsNothing);
     expect(nativeWindow.closeCount, 1);
     expect(container.read(notesSettingsProvider).dirty, isFalse);
     expect(tester.takeException(), isNull);

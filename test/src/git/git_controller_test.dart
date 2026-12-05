@@ -11,6 +11,7 @@ import 'package:busymark/src/git/data/git_shared_gateway.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
+import 'package:busymark/src/workspace/workspace_file_monitor.dart';
 import 'package:busymark/src/workspace/workspace_model.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +20,70 @@ import 'package:busystack_git/busystack_git.dart' as shared;
 import '../../../../busystack_git/test/support/repository_fixture.dart';
 
 void main() {
+  testWidgets('workspace changes stay idle without a Git gateway', (
+    tester,
+  ) async {
+    final events = StreamController<WorkspaceFileMonitorEvent>.broadcast();
+    addTearDown(events.close);
+    final container = ProviderContainer(
+      overrides: [
+        workspaceFileMonitorProvider.overrideWithValue(_GitFileMonitor(events)),
+      ],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(gitControllerProvider.notifier)
+        .attachWorkspace(_workspace());
+
+    events.add(
+      const WorkspaceFileMonitorEvent(
+        kind: WorkspaceFileEventKind.workspaceChanged,
+        path: '/repo',
+      ),
+    );
+    await tester.pump();
+
+    expect(events.hasListener, isFalse);
+    expect(
+      container.read(gitControllerProvider).availability.available,
+      isFalse,
+    );
+  });
+
+  testWidgets('Git disposal cancels a queued watch refresh', (tester) async {
+    final events = StreamController<WorkspaceFileMonitorEvent>.broadcast();
+    final gateway = _WatchingGitGateway();
+    addTearDown(events.close);
+    addTearDown(gateway.events.close);
+    final container = ProviderContainer(
+      overrides: [
+        localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
+        gitRepositoryGatewayProvider.overrideWithValue(gateway),
+        workspaceFileMonitorProvider.overrideWithValue(_GitFileMonitor(events)),
+      ],
+    );
+    try {
+      final controller = container.read(gitControllerProvider.notifier);
+      controller.attachWorkspace(_workspace());
+      await controller.refresh();
+      expect(gateway.events.hasListener, isTrue);
+      final firstStatusCalls = gateway.statusCalls;
+      gateway.events.add(null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(gateway.statusCalls, firstStatusCalls + 1);
+
+      gateway.events.add(null);
+      await tester.pump();
+      expect(gateway.statusCalls, firstStatusCalls + 1);
+    } finally {
+      container.dispose();
+    }
+    expect(gateway.events.hasListener, isFalse);
+    expect(events.hasListener, isFalse);
+    // The binding checks for pending timers without advancing the fake clock.
+  });
+
   for (final linked in [false, true]) {
     test(
       'Files-only status watches external staging without editor scans, linked=$linked',
@@ -842,6 +907,22 @@ class _CountingSharedGitGateway extends GitCliGateway {
     refreshedWatchEvents = events;
     return snapshot;
   }
+}
+
+class _GitFileMonitor extends WorkspaceFileMonitor {
+  _GitFileMonitor(this._events);
+
+  final StreamController<WorkspaceFileMonitorEvent> _events;
+
+  @override
+  Stream<WorkspaceFileMonitorEvent> get events => _events.stream;
+}
+
+class _WatchingGitGateway extends _FakeGitGateway {
+  final events = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> watch(GitRepositoryInfo repository) => events.stream;
 }
 
 class _FakeGitGateway implements GitRepositoryGateway {

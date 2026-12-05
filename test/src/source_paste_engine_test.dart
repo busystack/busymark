@@ -9,9 +9,146 @@ import 'package:busymark/src/markdown/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html;
 
 void main() {
   const engine = SourcePasteEngine();
+
+  test('external Source code direction follows the captured paragraph', () {
+    final incoming = const WysiwygClipboardHtml().decode(
+      '<code dir="ltr">ab-12</code>',
+      mode: MarkdownMode.gfm,
+    )!;
+    for (final (source, offset, expected) in [
+      ('Before after\n', 7, 'Before `ab-12`after\n'),
+      ('שלום סוף\n', 5, 'שלום <code dir="ltr">ab-12</code>סוף\n'),
+    ]) {
+      final applied = _applyReady(
+        source,
+        engine.prepareStructured(
+          target: SourcePasteDocumentSnapshot(
+            expectedSource: source,
+            selection: TextSelection.collapsed(offset: offset),
+            format: SourceDocumentFormat.markdown,
+            markdownMode: MarkdownMode.gfm,
+            filePath: '/page.md',
+          ),
+          fragment: incoming,
+        ),
+      );
+      expect(applied.source, expected);
+      expect(
+        applied.source.substring(applied.edit.caretOffset),
+        source.substring(offset),
+      );
+    }
+  });
+
+  test('Source allocates selected citations and ARIA targets per paste', () {
+    final incoming = const WysiwygClipboardHtml().decode(
+      '<p><span id="note">Meaning</span> <q cite="#note">Quoted</q> '
+      '<a href="#note" aria-describedby="note">Back</a></p>',
+      mode: MarkdownMode.gfm,
+    )!;
+    const existing =
+        'Existing <span id="note">Original</span> [old](#note)\n\n'
+        'Reserved <span id="note-2">Other</span>\n\nOne\n\nTwo\n';
+    var source = existing;
+    for (final targetText in ['One', 'Two']) {
+      final start = source.indexOf(targetText);
+      source = _applyReady(
+        source,
+        engine.prepareStructured(
+          target: SourcePasteDocumentSnapshot(
+            expectedSource: source,
+            selection: TextSelection(
+              baseOffset: start,
+              extentOffset: start + targetText.length,
+            ),
+            format: SourceDocumentFormat.markdown,
+            markdownMode: MarkdownMode.gfm,
+            filePath: '/page.md',
+          ),
+          fragment: incoming,
+        ),
+      ).source;
+    }
+    expect(source, startsWith(existing.substring(0, existing.indexOf('One'))));
+    final markup = html.parseFragment(source);
+    expect(markup.querySelectorAll('[id]').map((e) => e.id), [
+      'note',
+      'note-2',
+      'note-3',
+      'note-4',
+    ]);
+    expect(markup.querySelectorAll('q').map((e) => e.attributes['cite']), [
+      '#note-3',
+      '#note-4',
+    ]);
+    expect(markup.querySelectorAll('a').map((e) => e.attributes['href']), [
+      '#note-3',
+      '#note-4',
+    ]);
+    expect(
+      markup.querySelectorAll('a').map((e) => e.attributes['aria-describedby']),
+      ['note-3', 'note-4'],
+    );
+    expect(incoming.markdown, contains('id="note"'));
+  });
+
+  test('Source splitting an attributed link emits its ID once', () {
+    const source =
+        'Before <a href="old.md" id="link" title="Original">leftright</a> after.';
+    final incoming = const WysiwygClipboardHtml().decode(
+      '<a href="new.md" title="Incoming">new</a>',
+      mode: MarkdownMode.gfm,
+    )!;
+    final applied = _applyReady(
+      source,
+      engine.prepareStructured(
+        target: SourcePasteDocumentSnapshot(
+          expectedSource: source,
+          selection: TextSelection.collapsed(offset: source.indexOf('right')),
+          format: SourceDocumentFormat.markdown,
+          markdownMode: MarkdownMode.gfm,
+          filePath: '/page.md',
+        ),
+        fragment: incoming,
+      ),
+    );
+    final markup = html.parseFragment(applied.source);
+    expect(markup.querySelectorAll('[id="link"]'), hasLength(1));
+    expect(markup.querySelector('[id="link"]')!.text, 'left');
+    List<BusyInline> links(String text) => _links(
+      const MarkdownParser()
+          .parse(filePath: '/page.md', source: text, mode: MarkdownMode.gfm)
+          .busyDocument
+          .blocks
+          .single
+          .inlines,
+    );
+    expect(links(applied.source).map((e) => e.attributes['title']), [
+      'Original',
+      'Incoming',
+      'Original',
+    ]);
+    final caret = applied.edit.caretOffset;
+    final afterTyping = applied.source.replaceRange(caret, caret, 'X');
+    expect(links(afterTyping).map((e) => e.destination), [
+      'old.md',
+      'new.md',
+      'old.md',
+    ]);
+    final next = const MarkdownParser().parse(
+      filePath: '/page.md',
+      source: afterTyping,
+      mode: MarkdownMode.gfm,
+    );
+    expect(
+      next.busyDocument.blocks.single.plainText,
+      'Before leftnewXright after.',
+    );
+  });
 
   test(
     'HTML Source paste retains boundary spaces and formatting across links',

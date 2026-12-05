@@ -386,6 +386,8 @@ class BusyMarkCommandRegistry {
         BusyMarkCommandIds.save,
         BusyMarkCommandIds.saveAs,
         BusyMarkCommandIds.export,
+        BusyMarkCommandIds.insertAudio,
+        BusyMarkCommandIds.readAloud,
         BusyMarkCommandIds.closeTab,
         BusyMarkCommandIds.elementProperties,
         BusyMarkCommandIds.references,
@@ -526,6 +528,8 @@ abstract final class BusyMarkCommandIds {
   static const textInsertIndentation = 'text.insertIndentation';
   static const textOutdentSource = 'text.outdentSource';
   static const textEscape = 'text.escape';
+  static const insertAudio = 'document.insertAudio';
+  static const readAloud = 'document.readAloud';
   static const editorRefineWithAi = 'editor.refineWithAi';
   static const checkSpelling = 'spelling.check';
   static const references = 'sidebar.references';
@@ -609,6 +613,18 @@ abstract final class BusyMarkCommandCatalog {
     }
 
     final commands = <BusyMarkCommand>[
+      command(
+        id: BusyMarkCommandIds.insertAudio,
+        label: (c) => c.l10n.insertAudio,
+        category: (c) => c.l10n.insert,
+        scope: BusyMarkCommandScope.documentView,
+      ),
+      command(
+        id: BusyMarkCommandIds.readAloud,
+        label: (c) => c.l10n.readAloud,
+        category: (c) => c.l10n.speech,
+        scope: BusyMarkCommandScope.documentView,
+      ),
       command(
         id: BusyMarkCommandIds.sourceDeclaration,
         label: (c) => c.l10n.goToDeclaration,

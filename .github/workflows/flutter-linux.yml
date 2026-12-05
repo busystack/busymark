@@ -4,10 +4,11 @@ on:
   pull_request:
     branches:
       - main
-      - release/v0.7.0
+      - release/v0.8.0
   push:
     branches:
       - main
+      - release/v0.8.0
 
 permissions:
   contents: read
@@ -16,10 +17,10 @@ jobs:
   native-product:
     uses: ./.github/workflows/flutter-linux-native.yml
     with:
-      run-stress: false
+      run-stress: ${{ github.ref == 'refs/heads/release/v0.8.0' }}
 
   writerside-conformance:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Check out repository
@@ -29,7 +30,7 @@ jobs:
         run: tools/validate_writerside_conformance.sh
 
   verify:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Check out repository
@@ -52,9 +53,16 @@ jobs:
             fonts-noto-core \
             fonts-noto-cjk \
             fonts-noto-mono \
+            espeak-ng \
+            gstreamer1.0-libav \
+            gstreamer1.0-plugins-bad \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-ugly \
             ninja-build \
             pkg-config \
             libgtk-3-dev \
+            libgstreamer1.0-dev \
             libglib2.0-dev \
             libpango1.0-dev \
             libhandy-1-dev \
@@ -244,6 +252,9 @@ jobs:
         if: ${{ !cancelled() && steps.release-build.outcome == 'success' }}
         run: xvfb-run -a env GDK_BACKEND=x11 bash tools/test_gtk_accent_host.sh
 
+      - name: Verify native audio EOF retains the ended state
+        if: ${{ !cancelled() && steps.release-build.outcome == 'success' }}
+        run: bash tools/test_audio_player_host.sh
 
       - name: Exercise demand-driven native visualization lifecycle
         if: ${{ !cancelled() && steps.release-build.outcome == 'success' && steps.web-sandbox.outcome == 'success' }}
@@ -396,7 +407,22 @@ jobs:
           xvfb-run -a -s '-screen 0 1600x1100x24' \
             bash -euo pipefail <<'TESTS'
           export BUSYMARK_NATIVE_DIALOG_TEST_DISPLAY="$DISPLAY"
-          exec flutter test --concurrency=2
+          # Start Chromium before the other widget suites compete for the
+          # runner. Every discovered test file still runs in exactly one batch.
+          browser_test=test/src/html_export_options_test.dart
+          test -f "$browser_test"
+          shopt -s globstar nullglob dotglob
+          remaining=()
+          for file in test/**/*_test.dart; do
+            if [[ -f "$file" && "$file" != "$browser_test" ]]; then
+              remaining+=("$file")
+            fi
+          done
+          test "${#remaining[@]}" -gt 0
+          browser_status=0
+          flutter test --concurrency=2 "$browser_test" || browser_status=$?
+          flutter test --concurrency=2 "${remaining[@]}"
+          exit "$browser_status"
           TESTS
 
       - name: Preserve compiled visualization report

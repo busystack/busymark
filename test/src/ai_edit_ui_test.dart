@@ -7,6 +7,7 @@ import 'package:busymark/src/ai/ai_provider.dart';
 import 'package:busymark/src/ai/ai_provider_registry.dart';
 import 'package:busymark/src/ai/ai_providers.dart';
 import 'package:busymark/src/ai/ai_secret_store.dart';
+import 'package:busymark/src/app/app_router.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/busymark_design.dart';
@@ -22,8 +23,91 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 void main() {
+  testWidgets(
+    'missing AI configuration opens Settings and preserves the document',
+    (tester) async {
+      final settings = AppSettings.defaults();
+      final container = ProviderContainer(
+        overrides: [
+          localSettingsStoreProvider.overrideWithValue(
+            _MemorySettingsStore(settings.toJson()),
+          ),
+          workspaceControllerProvider.overrideWith(_RemoteWorkspace.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      final initial = container.read(workspaceControllerProvider);
+      final workspace =
+          container.read(workspaceControllerProvider.notifier)
+              as _RemoteWorkspace;
+      final document = initial.activeBuffer!.copyWith(
+        text: 'My unsaved changes',
+      );
+      workspace.restore(initial.copyWith(documentBuffers: [document]));
+      final router = GoRouter(
+        initialLocation: '/workspace',
+        routes: [
+          GoRoute(
+            path: '/workspace',
+            builder: (context, _) => Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) => Column(
+                  children: [
+                    Text(ref.watch(workspaceControllerProvider).activeText),
+                    ElevatedButton(
+                      onPressed: () =>
+                          unawaited(chooseBusyMarkAiProvider(context, ref)),
+                      child: const Text('Open AI'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: settingsRoutePath,
+            builder: (context, state) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => context.go(
+                  SettingsReturnTarget.fromSettingsUri(state.uri).location,
+                ),
+                child: const Text('Return from Settings'),
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            routerConfig: router,
+            localizationsDelegates: busyMarkLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open AI'));
+      await tester.pumpAndSettle();
+      expect(find.text('Close'), findsOneWidget);
+      await tester.tap(find.text('Open AI Settings'));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.queryParameters, {
+        'returnTo': 'workspace',
+        'page': 'ai',
+      });
+      await tester.tap(find.text('Return from Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('My unsaved changes'), findsOneWidget);
+      expect(find.byType(BusyMarkDialogShell), findsNothing);
+    },
+  );
+
   for (final rich in [false, true]) {
     testWidgets(
       'remote ${rich ? "WYSIWYG" : "source"} AI proposal applies with logical identity',
@@ -233,7 +317,30 @@ void main() {
     await tester.tap(find.text('Open AI'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(BusyMarkModalEditorScaffold), findsOneWidget);
+    final dialog = tester.widget<BusyMarkDialogShell>(
+      find.byType(BusyMarkDialogShell),
+    );
+    expect(dialog.actions, hasLength(2));
+    final generate = find.widgetWithText(
+      BusyMarkDialogButton,
+      'Generate proposal',
+    );
+    expect(tester.widget<BusyMarkDialogButton>(generate).onPressed, isNull);
+    final instruction = find.byKey(const ValueKey('ai-edit-instruction'));
+    final instructionField = find.descendant(
+      of: instruction,
+      matching: find.byType(EditableText),
+    );
+    expect(
+      tester.widget<EditableText>(instructionField).focusNode.hasFocus,
+      isTrue,
+    );
+    expect(
+      tester.getTopLeft(instruction).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('ai-edit-provider'))).dy,
+      ),
+    );
     final providerSelector = tester.widget<BusyMarkComboRow<AiProviderKind>>(
       find.byKey(const ValueKey('ai-edit-provider')),
     );
@@ -280,31 +387,56 @@ void main() {
     expect(find.byType(BusyMarkComboRow<AiEditContextKind>), findsOneWidget);
     expect(find.byType(DropdownButtonFormField), findsNothing);
     expect(find.byType(ExpansionTile), findsNothing);
-    expect(find.text('What may change'), findsOneWidget);
-    expect(find.text('Context shared with AI'), findsOneWidget);
     expect(find.text('Review exact content'), findsNothing);
-    expect(find.text('Content to change'), findsNothing);
-    expect(find.text('Content sent to AI'), findsNothing);
-    expect(find.text('Text to refine.'), findsNWidgets(2));
-    final changeSelector = tester.getTopLeft(
-      find.byKey(const ValueKey('ai-edit-target')),
+    expect(
+      find.byKey(const ValueKey('ai-shared-content-preview')),
+      findsOneWidget,
     );
-    final changeContent = tester.getTopLeft(
-      find.byKey(const ValueKey('ai-content-to-change')),
+    expect(find.text('Text to refine.'), findsOneWidget);
+    expect(find.text(source), findsNothing);
+
+    final contextSelector = find.byKey(const ValueKey('ai-edit-context'));
+    tester
+        .widget<BusyMarkComboRow<AiEditContextKind>>(contextSelector)
+        .onSelected(AiEditContextKind.document);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('ai-shared-content-preview')),
+      findsNothing,
     );
-    final contextSelector = tester.getTopLeft(
-      find.byKey(const ValueKey('ai-edit-context')),
+    expect(find.byKey(const ValueKey('ai-content-to-change')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ai-content-sent-to-ai')), findsOneWidget);
+    expect(find.text('Text to refine.'), findsOneWidget);
+    expect(find.text(source), findsOneWidget);
+    expect(
+      find.textContaining('will receive ${source.length} characters'),
+      findsOneWidget,
     );
-    final sharedContent = tester.getTopLeft(
-      find.byKey(const ValueKey('ai-content-sent-to-ai')),
+    expect(
+      container.read(appSettingsControllerProvider).aiProviderPreference,
+      AiProviderPreference.ollamaLocal,
     );
-    expect(changeSelector.dy, lessThan(changeContent.dy));
-    expect(changeContent.dy, lessThan(contextSelector.dy));
-    expect(contextSelector.dy, lessThan(sharedContent.dy));
-    final bottomSpacing = tester.widget<SizedBox>(
-      find.byKey(const ValueKey('ai-context-disclosure-bottom-spacing')),
+    await tester.enterText(instruction, 'Improve clarity');
+    await tester.pump();
+    expect(
+      tester.getBottomLeft(generate).dy,
+      greaterThan(tester.getBottomLeft(contextSelector).dy),
     );
-    expect(bottomSpacing.height, BusyMarkSpacing.lg);
+    expect(tester.widget<BusyMarkDialogButton>(generate).onPressed, isNotNull);
+
+    await tester.binding.setSurfaceSize(const Size(510, 390));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpAndSettle();
+    expect(generate.hitTestable(), findsOneWidget);
+    final disclosure = find.textContaining(
+      'will receive ${source.length} characters',
+    );
+    expect(
+      tester.getBottomLeft(disclosure).dy,
+      lessThan(tester.getTopLeft(generate).dy),
+    );
+    expect(tester.getBottomLeft(disclosure).dy, lessThan(390));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Refine with AI sends the explicitly selected model', (
@@ -630,7 +762,7 @@ void main() {
     );
     expect(selector.values, [AiEditTargetKind.selection]);
     expect(selector.selected, AiEditTargetKind.selection);
-    expect(find.textContaining('Selected section.'), findsNWidgets(2));
+    expect(find.textContaining('Selected section.'), findsOneWidget);
   });
 
   testWidgets('proposal Apply refuses stale external source content', (

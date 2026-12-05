@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'busymark_design.dart';
@@ -13,6 +13,7 @@ enum BusyMarkMainMenuAction {
   save,
   saveAs,
   export,
+  readAloud,
   fullScreen,
   settings,
   syntaxReference,
@@ -36,6 +37,7 @@ class BusyMarkMainMenuButton extends ConsumerWidget {
     final boundCommands = BusyMarkCommandRegistryScope.maybeOf(context);
     final commands = boundCommands ?? BusyMarkCommandCatalog.metadata;
     BusyMarkCommand command(String id) => commands[id]!;
+    final readAloud = command(BusyMarkCommandIds.readAloud);
     final fullScreen = ref.watch(
       windowControlServiceProvider.select((service) => service.isFullScreen),
     );
@@ -65,6 +67,14 @@ class BusyMarkMainMenuButton extends ConsumerWidget {
           ).shortcut?.gtkAccelerator,
           enabled: canExport,
         ),
+        if (readAloud.canExecute)
+          BusyMarkPopupMenuItem(
+            value: BusyMarkMainMenuAction.readAloud,
+            label: readAloud.label(context),
+            icon: BusyMarkGlyphs.speaker,
+            shortcut: readAloud.shortcut?.label,
+            gtkAccelerator: readAloud.shortcut?.gtkAccelerator,
+          ),
         BusyMarkPopupMenuItem(
           value: BusyMarkMainMenuAction.fullScreen,
           label: command(BusyMarkCommandIds.fullScreen).label(context),
@@ -111,6 +121,7 @@ class BusyMarkMainMenuButton extends ConsumerWidget {
           BusyMarkMainMenuAction.save => BusyMarkCommandIds.save,
           BusyMarkMainMenuAction.saveAs => BusyMarkCommandIds.saveAs,
           BusyMarkMainMenuAction.export => BusyMarkCommandIds.export,
+          BusyMarkMainMenuAction.readAloud => BusyMarkCommandIds.readAloud,
           BusyMarkMainMenuAction.fullScreen => BusyMarkCommandIds.fullScreen,
           BusyMarkMainMenuAction.settings => BusyMarkCommandIds.settings,
           BusyMarkMainMenuAction.syntaxReference =>

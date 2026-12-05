@@ -89,8 +89,10 @@ class MarkdownHtmlExportRequest {
     this.document,
     this.options = const HtmlExportOptions(),
     this.media,
+    this.selectedAudioFiles = const {},
   });
   final DocumentMediaContext? media;
+  final Set<String> selectedAudioFiles;
   final String source, filePath, workspaceRoot, destinationPath;
   final bool overwrite;
   final SaveDestination? authorization;

@@ -954,10 +954,14 @@ void main() {
     expect(headerPopup, contains('nativeMenuService.show('));
     expect(headerPopup, contains('showMenu<T>('));
     expect(headerPopup, contains('BusyMarkHeaderIconButton('));
+    expect(headerPopup, contains('BusyMarkCompactIconButton('));
     expect(
       headerPopup,
-      contains('selected: widget.highlightWhenOpen && (_loading || _open)'),
+      contains(
+        'final selected = widget.highlightWhenOpen && (_loading || _open)',
+      ),
     );
+    expect('selected: selected'.allMatches(headerPopup), hasLength(2));
     expect(headerPopup, contains('requestFocus: true'));
     expect(headerPopup, contains('findRenderObject()'));
     expect(headerPopup, contains('BoxConstraints.tightFor'));

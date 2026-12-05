@@ -1,4 +1,5 @@
 import '../markdown/busymark_document.dart';
+import '../markdown/raw_html_policy.dart';
 import 'text_edit_offsets.dart';
 
 /// Whether two inline wrappers carry the same semantic context independently
@@ -59,14 +60,21 @@ String busyMarkNormalizeTableCellText(String text, {String previousText = ''}) {
 List<BusyInline> busyMarkTableCellInlinesFromBlocks(
   Iterable<BusyBlock> blocks,
 ) {
-  BusyInline normalize(BusyInline inline) =>
-      inline.kind == BusyInlineKind.hardBreak ||
-          inline.kind == BusyInlineKind.softBreak
-      ? const BusyInline(kind: BusyInlineKind.text, text: ' ')
-      : inline.copyWith(
-          text: busyMarkNormalizeTableCellText(inline.text),
-          children: [for (final child in inline.children) normalize(child)],
-        );
+  BusyInline normalize(BusyInline inline) {
+    if (inline.attributes['style'] == htmlInlinePreStyle) return inline;
+    if (inline.kind == BusyInlineKind.hardBreak ||
+        inline.kind == BusyInlineKind.softBreak) {
+      return const BusyInline(kind: BusyInlineKind.text, text: ' ');
+    }
+    final children = inline.children.map(normalize).toList();
+    return inline.copyWith(
+      text: children.isEmpty
+          ? busyMarkNormalizeTableCellText(inline.text)
+          : children.map((child) => child.plainText).join(),
+      children: children,
+    );
+  }
+
   final inlines = <BusyInline>[];
   void append(BusyBlock block) {
     if (inlines.isNotEmpty) {

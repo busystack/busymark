@@ -4143,10 +4143,10 @@ class AppLocalizationsTr extends AppLocalizations {
   String get aiInstruction => 'Talimat';
 
   @override
-  String get aiChangeTarget => 'Neler değişebilir?';
+  String get aiChangeTarget => 'Değiştirilecek içerik';
 
   @override
-  String get aiSharedContext => 'AI ile paylaşılan bağlam';
+  String get aiSharedContext => 'Paylaşılan bağlam';
 
   @override
   String get aiTargetSelection => 'Seçilen içerik';
@@ -4230,20 +4230,16 @@ class AppLocalizationsTr extends AppLocalizations {
   String get aiApiKey => 'API anahtarı';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Sistemin kimlik bilgileri deposunda bir anahtar saklanır';
-
-  @override
   String get aiApiKeyEnterHint => 'Sağlayıcının API anahtarını girin';
 
   @override
   String get aiReplaceApiKey => 'API anahtarını değiştir';
 
   @override
-  String get aiSaveApiKey => 'API anahtarını güvenle kaydet';
+  String get aiSaveApiKey => 'API anahtarı ekle';
 
   @override
-  String get aiRemoveApiKey => 'Kaydedilen API anahtarını kaldır';
+  String get aiRemoveApiKey => 'API anahtarını kaldır';
 
   @override
   String get aiCredentialSaved =>
@@ -4534,6 +4530,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + kaynak klasörü';
+
+  @override
+  String get exportRemoteAudioPlayback =>
+      'Harici HTTPS sesinin oynatılmasına izin ver';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'Harici ses için ağ bağlantısı gerekir. Çevrimdışı dışa aktarımlar bu kayıtlara giden bağlantıları korur.';
 
   @override
   String get exportCustomCss => 'Özel stil sayfası…';
@@ -9073,4 +9077,422 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'Kenar çubuğu panelini göster';
+
+  @override
+  String get audio => 'Ses kaydı';
+
+  @override
+  String get audioRemotePermission =>
+      'Uzak sesin oynatılmasına izin verilsin mi?';
+
+  @override
+  String get audioAllowForDocument => 'Bu belgede izin ver';
+
+  @override
+  String get audioRetry => 'Oynatmayı yeniden dene';
+
+  @override
+  String get audioPause => 'Duraklat';
+
+  @override
+  String get audioPlay => 'Oynat';
+
+  @override
+  String get audioPlaybackFailure =>
+      'Ses oynatılamadı. Dosyayı, bağlantıyı veya kod çözücüyü kontrol edip yeniden deneyin.';
+
+  @override
+  String get audioPosition => 'Oynatma konumu';
+
+  @override
+  String get audioUnmute => 'Sesi aç';
+
+  @override
+  String get audioMute => 'Sesi kapat';
+
+  @override
+  String get audioVolume => 'Ses düzeyi';
+
+  @override
+  String get audioPlaybackRate => 'Oynatma hızı';
+
+  @override
+  String get audioLoop => 'Döngüye al';
+
+  @override
+  String get insertAudio => 'Ses ekle';
+
+  @override
+  String get audioFile => 'Ses dosyası seç';
+
+  @override
+  String get audioUrl => 'Sesin HTTPS adresi';
+
+  @override
+  String get audioStaleTarget => 'Özgün belge değişti. Ses eklenmedi.';
+
+  @override
+  String get audioMarkup => 'HTML ses işaretlemesi';
+
+  @override
+  String get speech => 'Konuşma';
+
+  @override
+  String get readAloud => 'Sesli oku';
+
+  @override
+  String get speechProvider => 'Konuşma sağlayıcısı';
+
+  @override
+  String get speechSystem => 'Sistem konuşması';
+
+  @override
+  String get speechModel => 'Konuşma modeli';
+
+  @override
+  String get speechVoice => 'Ses';
+
+  @override
+  String get speechLanguage => 'Konuşma dili';
+
+  @override
+  String get speechSpeed => 'Sentez hızı';
+
+  @override
+  String get speechPitch => 'Ses perdesi';
+
+  @override
+  String get speechRefresh => 'Motorları ve sesleri bul';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark güvenli kimlik bilgisi hizmetine erişemedi.';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'Konuşma sentezi için geçerli bir API anahtarı girin.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'Konuşma sentezi istemeden önce konuşma ayarlarında sağlayıcının geçerli bir API anahtarını kaydedin.';
+
+  @override
+  String get speechScope => 'Okuma kapsamı';
+
+  @override
+  String get speechSelection => 'Seçim';
+
+  @override
+  String get speechBlock => 'Geçerli blok';
+
+  @override
+  String get speechSection => 'Geçerli bölüm';
+
+  @override
+  String get speechDocument => 'Belgenin tamamı';
+
+  @override
+  String get speechOmissions => 'Atlanan içerik';
+
+  @override
+  String get speechNoText => 'Bu kapsamda sesli okunabilecek metin yok.';
+
+  @override
+  String get speechCloudConsent =>
+      'Gösterilen metin seçili bulut sağlayıcısına gönderilir. İsteği iptal etseniz bile ücret alınabilir.';
+
+  @override
+  String get speechSample => 'Ses örneği oluştur';
+
+  @override
+  String get speechSampleText =>
+      'Bu, kısa bir BusyMark ses örneğidir. Okuma hızı ve ses, seçili konuşma ayarlarına göre belirlenir.';
+
+  @override
+  String get speechUnavailable => 'Seçili konuşma motoru kullanılamıyor.';
+
+  @override
+  String get speechSynthesizing => 'Ses oluşturuluyor';
+
+  @override
+  String get speechSaveAudio => 'Sesi kaydet';
+
+  @override
+  String get speechGenerated => 'Sentezlenmiş anlatım';
+
+  @override
+  String get speechHeadings => 'Başlıkları oku';
+
+  @override
+  String get speechCodeBlocks => 'Kod bloklarını oku';
+
+  @override
+  String get speechInlineCode => 'Satır içi kodu oku';
+
+  @override
+  String get speechTables => 'Tabloları oku';
+
+  @override
+  String get speechQuotes => 'Alıntıları oku';
+
+  @override
+  String get speechImages => 'Görsel açıklamalarını oku';
+
+  @override
+  String get speechFootnotes => 'Dipnotları oku';
+
+  @override
+  String get speechLinks => 'Bağlantılar';
+
+  @override
+  String get speechLinksLabel => 'Bağlantı metinlerini oku';
+
+  @override
+  String get speechLinksUrl => 'Bağlantı metinlerini ve adreslerini oku';
+
+  @override
+  String get speechLinksSkip => 'Bağlantıları atla';
+
+  @override
+  String get speechBlockPause => 'Paragraftan sonra bekleme (milisaniye)';
+
+  @override
+  String get speechSectionPause => 'Başlıktan sonra bekleme (milisaniye)';
+
+  @override
+  String get speechFilename => 'Oluşturulan ses dosyasının adı';
+
+  @override
+  String get speechWav => 'WAV ses dosyası';
+
+  @override
+  String get speechCancelJob => 'Sentezi iptal et';
+
+  @override
+  String get speechStop => 'Okumayı durdur';
+
+  @override
+  String get speechUnknownLocality =>
+      'Seçili sistem sesi bir ağ hizmeti kullanabilir. Gösterilen metni okumasına izin verilsin mi?';
+
+  @override
+  String get speechLocalOnly => 'Yerel konuşma';
+
+  @override
+  String get speechCloud => 'Bulutta konuşma sentezi';
+
+  @override
+  String get speechStyle => 'Ses tarzı';
+
+  @override
+  String get speechPiperModel => 'Piper ses modeli (.onnx)';
+
+  @override
+  String get speechPiperImport => 'Piper modeli seç';
+
+  @override
+  String get speechAudioReady => 'Ses oynatılabilir veya kaydedilebilir.';
+
+  @override
+  String get speechReadComplete => 'Sesli okuma tamamlandı.';
+
+  @override
+  String get speechProgress => 'Sentez ilerlemesi';
+
+  @override
+  String get speechTaskDone => 'Tamamlanmış görev.';
+
+  @override
+  String get speechTaskOpen => 'Tamamlanmamış görev.';
+
+  @override
+  String get speechMathOmitted => 'Matematiksel ifadeler';
+
+  @override
+  String get speechMediaOmitted => 'Mevcut medya';
+
+  @override
+  String get speechHiddenOmitted => 'Gizli veya desteklenmeyen içerik';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'Seçili metnin bir bölümü kaynakla güvenli biçimde eşleştirilemedi.';
+
+  @override
+  String get speechPiperInstall => 'Piper sesi kur';
+
+  @override
+  String get speechPreviousSegment => 'Önceki parça';
+
+  @override
+  String get speechNextSegment => 'Sonraki parça';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'audio öğesinin kapanış etiketi olduğunu ve her source öğesinin doğrudan audio altında yer aldığını kontrol edin.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'audio özniteliğinin değerini kontrol edin. preload için none, metadata veya auto geçerlidir. crossorigin için anonymous veya use-credentials geçerlidir.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside etkileşimli ses işaretlemesini desteklemez. Kaydı kaynaklar klasörüne yerleştirip kayda bir kaynak bağlantısı ekleyin.';
+
+  @override
+  String get audioChooseFile => 'Ses dosyası seç';
+
+  @override
+  String get audioNoteAttachment => 'Ses dosyası nota ek olarak eklenecek.';
+
+  @override
+  String get audioFilePermission => 'Bu ses dosyasına erişime izin ver';
+
+  @override
+  String get audioInvalidUrl =>
+      'Kimlik bilgisi içermeyen geçerli bir HTTPS adresi girin.';
+
+  @override
+  String get audioInvalidMarkup => 'Eksiksiz tek bir HTML audio öğesi girin.';
+
+  @override
+  String get audioCannotResolve =>
+      'Bu ses dosyası belgenin izin verilen klasörünün dışında veya dosyaya erişilemiyor.';
+
+  @override
+  String get audioExternalOpen => 'Sesi harici uygulamada aç';
+
+  @override
+  String get audioShowFolder => 'Klasörde göster';
+
+  @override
+  String get audioRemove => 'Sesi kaldır';
+
+  @override
+  String get speechProviderPricing => 'Sağlayıcının fiyatları';
+
+  @override
+  String get speechBillingUncertain =>
+      'Önceki istek ücretlendirilmiş olabilir. Yeniden denemeden önce sağlayıcıdaki kullanımı kontrol edin.';
+
+  @override
+  String get speechNoUsage => 'Sağlayıcı tam kullanım sayısı bildirmedi.';
+
+  @override
+  String get speechReportedUsage => 'Sağlayıcının bildirdiği kullanım';
+
+  @override
+  String speechInputCharacters(int count) {
+    return 'Girdi karakterleri: $count';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return 'Girdi belirteçleri: $count';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return 'Çıktı belirteçleri: $count';
+  }
+
+  @override
+  String get audioOptions => 'Seçenekler';
+
+  @override
+  String get apiKeyChecking => 'API anahtarı denetleniyor…';
+
+  @override
+  String get apiKeyNotConfigured => 'API anahtarı yapılandırılmadı';
+
+  @override
+  String get apiKeyConfigured => 'API anahtarı yapılandırıldı';
+
+  @override
+  String get apiKeyUnavailable => 'Kayıtlı API anahtarına erişilemiyor';
+
+  @override
+  String get apiKeyShared =>
+      'Yapay zekâ ve konuşma aynı API anahtarını kullanır.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark API anahtarını güvenli bir şekilde kaydedemedi.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark kayıtlı API anahtarını kaldıramadı.';
+
+  @override
+  String get aiOpenSettings => 'Yapay zekâ ayarlarını aç';
+
+  @override
+  String get aiSharedContentPreview =>
+      'Değiştirilecek ve yapay zekâyla paylaşılacak içerik';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Talimat için en fazla $max karakter kullanın.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Okunacak metnin önizlemesi';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Bu konuşma sağlayıcısı yapılandırılmadı.';
+
+  @override
+  String get openSpeechSettings => 'Konuşma ayarlarını aç';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Modeller bulunamadı: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Sesler bulunamadı: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels => 'Uyumlu konuşma modeli bulunamadı.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Kullanılabilir ses yok.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Sağlayıcı keşif isteğine geçersiz bir yanıt verdi.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Sağlayıcı geçersiz sayfalama bilgileri döndürdü.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Keşif isteği zaman aşımına uğradı.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Sağlayıcı API anahtarını reddetti.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Sağlayıcının istek sınırına veya kotasına ulaşıldı.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'Sağlayıcı şu anda kullanılamıyor.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Keşif yanıtı boyut sınırını aştı.';
+
+  @override
+  String get speechProviderChecking => 'Konuşma sağlayıcısı denetleniyor…';
+
+  @override
+  String get speechProviderUnverified => 'Sağlayıcı henüz doğrulanmadı.';
+
+  @override
+  String get speechDiscoveryComplete => 'Konuşma özellikleri bulundu.';
 }

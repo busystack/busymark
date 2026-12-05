@@ -4197,10 +4197,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get aiInstruction => 'Инструкция';
 
   @override
-  String get aiChangeTarget => 'Что можно изменить';
+  String get aiChangeTarget => 'Содержимое для изменения';
 
   @override
-  String get aiSharedContext => 'Контекст, передаваемый ИИ';
+  String get aiSharedContext => 'Передаваемый контекст';
 
   @override
   String get aiTargetSelection => 'Выбранное содержимое';
@@ -4284,20 +4284,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get aiApiKey => 'Ключ API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Ключ сохранён в системном хранилище учётных данных';
-
-  @override
   String get aiApiKeyEnterHint => 'Введите ключ API поставщика';
 
   @override
   String get aiReplaceApiKey => 'Заменить ключ API';
 
   @override
-  String get aiSaveApiKey => 'Безопасно сохранить ключ API';
+  String get aiSaveApiKey => 'Добавить ключ API';
 
   @override
-  String get aiRemoveApiKey => 'Удалить сохранённый ключ API';
+  String get aiRemoveApiKey => 'Удалить ключ API';
 
   @override
   String get aiCredentialSaved =>
@@ -4589,6 +4585,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + папка ресурсов';
+
+  @override
+  String get exportRemoteAudioPlayback =>
+      'Разрешить воспроизведение внешнего аудио по HTTPS';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'Для внешнего аудио нужно подключение к сети. При автономном экспорте сохраняются ссылки на эти записи.';
 
   @override
   String get exportCustomCss => 'Свой файл стилей…';
@@ -9157,4 +9161,425 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'Показать боковую панель';
+
+  @override
+  String get audio => 'Аудиозапись';
+
+  @override
+  String get audioRemotePermission => 'Разрешить загрузку внешнего аудио?';
+
+  @override
+  String get audioAllowForDocument => 'Разрешить в этом документе';
+
+  @override
+  String get audioRetry => 'Повторить воспроизведение';
+
+  @override
+  String get audioPause => 'Пауза';
+
+  @override
+  String get audioPlay => 'Воспроизвести';
+
+  @override
+  String get audioPlaybackFailure =>
+      'Не удалось воспроизвести аудио. Проверьте файл, подключение или кодек и повторите попытку.';
+
+  @override
+  String get audioPosition => 'Позиция воспроизведения';
+
+  @override
+  String get audioUnmute => 'Включить звук';
+
+  @override
+  String get audioMute => 'Выключить звук';
+
+  @override
+  String get audioVolume => 'Громкость';
+
+  @override
+  String get audioPlaybackRate => 'Скорость воспроизведения';
+
+  @override
+  String get audioLoop => 'Повторять';
+
+  @override
+  String get insertAudio => 'Вставить аудио';
+
+  @override
+  String get audioFile => 'Выбрать аудиофайл';
+
+  @override
+  String get audioUrl => 'HTTPS-адрес аудио';
+
+  @override
+  String get audioStaleTarget =>
+      'Исходный документ изменился. Аудио не вставлено.';
+
+  @override
+  String get audioMarkup => 'Разметка аудио HTML';
+
+  @override
+  String get speech => 'Речь';
+
+  @override
+  String get readAloud => 'Читать вслух';
+
+  @override
+  String get speechProvider => 'Поставщик синтеза речи';
+
+  @override
+  String get speechSystem => 'Системный синтез речи';
+
+  @override
+  String get speechModel => 'Модель синтеза речи';
+
+  @override
+  String get speechVoice => 'Голос';
+
+  @override
+  String get speechLanguage => 'Язык речи';
+
+  @override
+  String get speechSpeed => 'Скорость синтеза';
+
+  @override
+  String get speechPitch => 'Высота голоса';
+
+  @override
+  String get speechRefresh => 'Найти движки и голоса';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark не удалось получить доступ к службе защищённого хранения учётных данных.';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'Введите действительный ключ API для синтеза речи.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'Перед запросом синтеза речи сохраните действительный ключ API поставщика в настройках раздела «Речь».';
+
+  @override
+  String get speechScope => 'Область озвучивания';
+
+  @override
+  String get speechSelection => 'Выделение';
+
+  @override
+  String get speechBlock => 'Текущий блок';
+
+  @override
+  String get speechSection => 'Текущий раздел';
+
+  @override
+  String get speechDocument => 'Весь документ';
+
+  @override
+  String get speechOmissions => 'Пропущенное содержимое';
+
+  @override
+  String get speechNoText => 'В этой области нет текста для озвучивания.';
+
+  @override
+  String get speechCloudConsent =>
+      'Показанный текст будет отправлен выбранному облачному поставщику. Запрос может быть платным, даже если его отменить.';
+
+  @override
+  String get speechSample => 'Создать образец голоса';
+
+  @override
+  String get speechSampleText =>
+      'Это короткий голосовой образец BusyMark. Скорость чтения и голос определяются настройками речи.';
+
+  @override
+  String get speechUnavailable => 'Выбранный движок синтеза речи недоступен.';
+
+  @override
+  String get speechSynthesizing => 'Синтез аудио';
+
+  @override
+  String get speechSaveAudio => 'Сохранить аудио';
+
+  @override
+  String get speechGenerated => 'Синтезированная речь';
+
+  @override
+  String get speechHeadings => 'Читать заголовки';
+
+  @override
+  String get speechCodeBlocks => 'Читать блоки кода';
+
+  @override
+  String get speechInlineCode => 'Читать встроенный код';
+
+  @override
+  String get speechTables => 'Читать таблицы';
+
+  @override
+  String get speechQuotes => 'Читать цитаты';
+
+  @override
+  String get speechImages => 'Читать описания изображений';
+
+  @override
+  String get speechFootnotes => 'Читать сноски';
+
+  @override
+  String get speechLinks => 'Ссылки';
+
+  @override
+  String get speechLinksLabel => 'Читать названия ссылок';
+
+  @override
+  String get speechLinksUrl => 'Читать названия и адреса URL';
+
+  @override
+  String get speechLinksSkip => 'Пропускать ссылки';
+
+  @override
+  String get speechBlockPause => 'Пауза после абзаца в миллисекундах';
+
+  @override
+  String get speechSectionPause => 'Пауза после заголовка в миллисекундах';
+
+  @override
+  String get speechFilename => 'Имя файла создаваемого аудио';
+
+  @override
+  String get speechWav => 'Аудио WAV';
+
+  @override
+  String get speechCancelJob => 'Отменить синтез';
+
+  @override
+  String get speechStop => 'Остановить озвучивание';
+
+  @override
+  String get speechUnknownLocality =>
+      'Выбранный системный голос может использовать сетевую службу. Разрешить чтение показанного текста?';
+
+  @override
+  String get speechLocalOnly => 'Локальный синтез речи';
+
+  @override
+  String get speechCloud => 'Облачный синтез речи';
+
+  @override
+  String get speechStyle => 'Стиль голоса';
+
+  @override
+  String get speechPiperModel => 'Модель голоса Piper (.onnx)';
+
+  @override
+  String get speechPiperImport => 'Выбрать модель Piper';
+
+  @override
+  String get speechAudioReady =>
+      'Аудио готово к воспроизведению или сохранению.';
+
+  @override
+  String get speechReadComplete => 'Озвучивание завершено.';
+
+  @override
+  String get speechProgress => 'Ход синтеза';
+
+  @override
+  String get speechTaskDone => 'Задача выполнена.';
+
+  @override
+  String get speechTaskOpen => 'Задача не выполнена.';
+
+  @override
+  String get speechMathOmitted => 'Математические выражения';
+
+  @override
+  String get speechMediaOmitted => 'Существующие медиаданные';
+
+  @override
+  String get speechHiddenOmitted => 'Скрытое или неподдерживаемое содержимое';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'Часть выделенного текста не удалось надёжно сопоставить с исходником.';
+
+  @override
+  String get speechPiperInstall => 'Установить голос Piper';
+
+  @override
+  String get speechPreviousSegment => 'Предыдущий фрагмент';
+
+  @override
+  String get speechNextSegment => 'Следующий фрагмент';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'Проверьте, что у элемента audio есть закрывающий тег и каждый source вложен непосредственно в audio.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'Проверьте значение атрибута audio. Для preload допустимы none, metadata и auto. Для crossorigin допустимы anonymous и use-credentials.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside не поддерживает интерактивную разметку аудио. Поместите запись в папку ресурсов и добавьте ссылку на ресурс.';
+
+  @override
+  String get audioChooseFile => 'Выбрать аудиофайл';
+
+  @override
+  String get audioNoteAttachment =>
+      'Аудиофайл будет добавлен к заметке как вложение.';
+
+  @override
+  String get audioFilePermission => 'Разрешить доступ к этому аудиофайлу';
+
+  @override
+  String get audioInvalidUrl =>
+      'Введите действительный HTTPS-адрес без учётных данных.';
+
+  @override
+  String get audioInvalidMarkup => 'Введите один полный элемент audio HTML.';
+
+  @override
+  String get audioCannotResolve =>
+      'Этот аудиофайл находится вне разрешённой папки документа или недоступен.';
+
+  @override
+  String get audioExternalOpen => 'Открыть аудио во внешнем приложении';
+
+  @override
+  String get audioShowFolder => 'Показать в папке';
+
+  @override
+  String get audioRemove => 'Удалить аудио';
+
+  @override
+  String get speechProviderPricing => 'Тарифы поставщика';
+
+  @override
+  String get speechBillingUncertain =>
+      'Предыдущий запрос мог быть платным. Перед повторной попыткой проверьте расход у поставщика.';
+
+  @override
+  String get speechNoUsage =>
+      'Поставщик не предоставил полных данных о расходе.';
+
+  @override
+  String get speechReportedUsage => 'Данные о расходе от поставщика';
+
+  @override
+  String speechInputCharacters(int count) {
+    return 'Входные символы: $count';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return 'Входные токены: $count';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return 'Выходные токены: $count';
+  }
+
+  @override
+  String get audioOptions => 'Параметры';
+
+  @override
+  String get apiKeyChecking => 'Проверка ключа API…';
+
+  @override
+  String get apiKeyNotConfigured => 'Ключ API не настроен';
+
+  @override
+  String get apiKeyConfigured => 'Ключ API настроен';
+
+  @override
+  String get apiKeyUnavailable =>
+      'Не удалось получить доступ к сохранённому ключу API';
+
+  @override
+  String get apiKeyShared => 'ИИ и озвучивание используют один ключ API.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark не удалось безопасно сохранить ключ API.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark не удалось удалить сохранённый ключ API.';
+
+  @override
+  String get aiOpenSettings => 'Открыть настройки ИИ';
+
+  @override
+  String get aiSharedContentPreview => 'Содержимое для изменения и отправки ИИ';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'В инструкции должно быть не более $max символов.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Предпросмотр озвучиваемого текста';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Этот поставщик озвучивания не настроен.';
+
+  @override
+  String get openSpeechSettings => 'Открыть настройки озвучивания';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Не удалось найти модели: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Не удалось найти голоса: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Совместимые модели озвучивания не найдены.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Нет доступных голосов.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Поставщик вернул недопустимый ответ на запрос списка.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Поставщик вернул недопустимые данные для перехода между страницами.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Время ожидания ответа истекло.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'Поставщик отклонил ключ API.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Достигнут лимит запросов или исчерпана квота поставщика.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'Поставщик сейчас недоступен.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Ответ на запрос списка превысил допустимый размер.';
+
+  @override
+  String get speechProviderChecking => 'Проверка поставщика озвучивания…';
+
+  @override
+  String get speechProviderUnverified => 'Поставщик ещё не проверен.';
+
+  @override
+  String get speechDiscoveryComplete => 'Возможности озвучивания определены.';
 }

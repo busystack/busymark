@@ -115,7 +115,7 @@ List<SpellingInlineProjection> projectSpellingInlineRuns({
       }
       return;
     }
-    final value = logicalText ?? fieldValue;
+    final value = logicalText ?? spellingProseSpaces(fieldValue);
     if (value.isEmpty) return;
     tokenizationContextStart ??= tokenizationContext.length;
     final logicalStart = text.length;
@@ -157,6 +157,7 @@ List<SpellingInlineProjection> projectSpellingInlineRuns({
     }
     switch (inline.kind) {
       case BusyInlineKind.math:
+      case BusyInlineKind.audio:
       case BusyInlineKind.html
           when semanticHtmlInlineTag(inline.attributes) == null ||
               spellingTechnicalHtmlInlineTags.contains(

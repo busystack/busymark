@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html;
 import 'package:markdown/markdown.dart' as md;
 
+import '../support/clipboard_fixtures.dart';
 import '../support/document_history_harness.dart';
 
 BusyMarkPastePlan _resolve(
@@ -61,24 +62,6 @@ String _paste(BusyMarkPastePlan plan) {
 
 const _filePath = '/project/new.md';
 
-const _directedCodeHtml =
-    '<p>All <strong>95 independent checks passed</strong> against commit '
-    '<code dir="ltr">3cfba44</code> with Flutter 3.50.1 and Dart 3.14.0. '
-    'The run included all four corrected SVG observer cases and had zero failures or skips.</p>'
-    '<p>The audit confirmed caret offsets of 7 after plain formula paste and 11 after rich paste. '
-    'It also confirmed that <code dir="ltr">image).png</code> and its title survive '
-    'Markdown regeneration and reparsing.</p>'
-    '<p>All 1,940 tests across the guide’s 31 maintained suites passed, as did the production '
-    'Preview check. The working tree is clean.</p>';
-
-const _directedCodeMarkdown =
-    'All **95 independent checks passed** against commit `3cfba44` with Flutter 3.50.1 and Dart 3.14.0. '
-    'The run included all four corrected SVG observer cases and had zero failures or skips.\n\n'
-    'The audit confirmed caret offsets of 7 after plain formula paste and 11 after rich paste. '
-    'It also confirmed that `image).png` and its title survive Markdown regeneration and reparsing.\n\n'
-    'All 1,940 tests across the guide’s 31 maintained suites passed, as did the production '
-    'Preview check. The working tree is clean.';
-
 BusyDocument _parse(String source, {String path = _filePath}) =>
     const MarkdownParser()
         .parse(filePath: path, source: source, mode: MarkdownMode.gfm)
@@ -111,7 +94,7 @@ String _pasteIntoEditor(BusyMarkPastePlan plan) {
       blockId: document.blocks.single.id,
       selectionStart: 0,
       selectionEnd: 6,
-      blocks: fragment.blocks,
+      blocks: fragment.prepareForPaste(destination: document.blocks).blocks,
     ),
     isNotNull,
   );
@@ -134,14 +117,278 @@ void main() {
 
     group(destination.name, () {
       test(
+        'localized inline semantics keep reconstructed article blocks editable',
+        () {
+          // Synthetic article markup representing the relationships in the
+          // report. The original browser clipboard payload is unavailable.
+          final source = paste(
+            '<section><h2>About <abbr title="Hypertext">HTML</abbr></h2>'
+            '<figure><img src="https://example.test/chart.png" alt="Chart">'
+            '<figcaption>A chart</figcaption></figure>'
+            '<p><a href="https://example.test/read"><em>Read</em></a> '
+            'the <span lang="fr" title="Greeting">notice</span>'
+            '<sup id="return"><a href="#citation">1</a></sup>.</p>'
+            '<ul><li>First <abbr title="World Wide Web">WWW</abbr></li></ul>'
+            '<ol><li id="citation">Reference <a href="#return">back</a></li></ol>'
+            '</section>',
+          );
+          final document = _parse(source);
+          expect(document.blocks.map((block) => block.kind), [
+            BusyBlockKind.heading,
+            BusyBlockKind.htmlBlock,
+            BusyBlockKind.paragraph,
+            BusyBlockKind.unorderedListItem,
+            BusyBlockKind.orderedListItem,
+          ]);
+          expect(
+            document.blocks.where((block) => block.preserveRaw),
+            hasLength(1),
+          );
+          expect(
+            document.blocks[1].rawSource,
+            contains('<figcaption>A chart</figcaption>'),
+          );
+          final heading = const BusyMarkPreviewBuilder()
+              .build(document)
+              .outline
+              .single;
+          expect(
+            (heading.text, heading.level, heading.sourceStartOffset),
+            ('About HTML', 2, source.indexOf('## About')),
+          );
+          expect(document.blocks[2].inlines.first.kind, BusyInlineKind.link);
+          final rendered = html.parseFragment(md.markdownToHtml(source));
+          expect(
+            rendered.querySelector('sup#return a[href="#citation"]')?.text,
+            '1',
+          );
+          expect(rendered.querySelector('li #citation'), isNotNull);
+          expect(rendered.querySelector('li a[href="#return"]')?.text, 'back');
+          expect(
+            rendered.querySelector('span[lang=fr][title=Greeting]')?.text,
+            'notice',
+          );
+        },
+      );
+
+      test('attributed quotation stays in its native blockquote ancestry', () {
+        final document = _parse(
+          paste(
+            '<blockquote><p>Say '
+            '<abbr title="Hypertext">HTML</abbr>.</p></blockquote>',
+          ),
+        );
+        final quote = document.blocks.single;
+        expect(quote.kind, BusyBlockKind.blockquote);
+        expect(quote.preserveRaw, isFalse);
+        final paragraph = quote.children.single;
+        expect(paragraph.kind, BusyBlockKind.paragraph);
+        expect(paragraph.inlines[1].attributes['title'], 'Hypertext');
+        expect(paragraph.plainText, 'Say HTML.');
+      });
+
+      test(
+        'phrasing flow preserves spaces, explicit breaks, and display boundaries',
+        () {
+          for (final (input, expected) in [
+            ('one<span>\n two</span>', ['one two']),
+            (
+              '<p>one<em>\n <a href="guide.md"><span> two </span></a> </em> three</p>',
+              ['one two three'],
+            ),
+            (
+              'one<em><a href="guide.md"><span>two</span></a></em>three',
+              ['onetwothree'],
+            ),
+            (
+              '<p>a\u00a0b\u202fc <em>d\u00a0e\u202ff</em></p>',
+              ['a\u00a0b\u202fc d\u00a0e\u202ff'],
+            ),
+            ('<p>one<br>two<br><br>three</p>', ['one\ntwo', 'three']),
+            (
+              '<div>one<span style="display:block">two</span>three</div>',
+              ['one', 'two', 'three'],
+            ),
+            (
+              '<div>one<div style="display:inline">two</div>three</div>',
+              ['onetwothree'],
+            ),
+          ]) {
+            final result = _parse(paste(input));
+            expect(
+              result.blocks.map((b) => b.plainText),
+              expected,
+              reason: input,
+            );
+            expect(
+              result.blocks.every((b) => b.kind == BusyBlockKind.paragraph),
+              isTrue,
+            );
+          }
+          final pre = _parse(
+            paste(
+              '<p>Lead <span style="white-space: pre"> a\tb\n c  </span> end</p>',
+            ),
+          ).blocks.single;
+          final span = pre.inlines.singleWhere(
+            (i) => i.attributes['style'] != null,
+          );
+          expect(span.kind, BusyInlineKind.html);
+          expect(span.attributes['htmlTag'], 'span');
+          expect(span.plainText, ' a\tb\n c  ');
+          final scoped = _parse(
+            paste(
+              '<html><body style="white-space:pre"><section>'
+              '<!--StartFragment--><p>a\tb\n c  d</p><!--EndFragment-->'
+              '</section></body></html>',
+            ),
+          ).blocks.single;
+          expect(scoped.inlines.single.attributes['style'], 'white-space:pre');
+          expect(scoped.plainText, 'a\tb\n c  d');
+        },
+      );
+
+      test('image placement depends on phrasing flow, including empty alt', () {
+        const image =
+            '<img src="https://example.test/diagram.svg?q=1#wire" title="Diagram" alt="">';
+        for (final input in [
+          'Before $image after',
+          'Before <span>$image</span> after',
+          '<p>Before $image after</p>',
+        ]) {
+          final block = _parse(paste(input)).blocks.single;
+          expect(block.kind, BusyBlockKind.paragraph, reason: input);
+          final inline = block.inlines.singleWhere(
+            (i) => i.kind == BusyInlineKind.image,
+          );
+          expect(inline.text, isEmpty);
+          expect(
+            inline.destination,
+            'https://example.test/diagram.svg?q=1#wire',
+          );
+          expect(inline.attributes['title'], 'Diagram');
+        }
+        expect(_parse(paste(image)).blocks.single.kind, BusyBlockKind.image);
+        expect(
+          _parse(
+            paste('<p>Before</p>$image<p>After</p>'),
+          ).blocks.map((b) => b.kind),
+          [
+            BusyBlockKind.paragraph,
+            BusyBlockKind.image,
+            BusyBlockKind.paragraph,
+          ],
+        );
+        final linked = _parse(
+          paste('<a href="guide.md">$image</a>'),
+        ).blocks.single;
+        expect(linked.kind, BusyBlockKind.image);
+        expect(linked.inlines.single.destination, 'guide.md');
+        expect(linked.inlines.single.children.single.text, isEmpty);
+      });
+
+      test(
+        'headed tables retain attributed cells and headerless tables retain roles',
+        () {
+          final headed = _parse(
+            paste(
+              '<table><tr><th>Term</th><th>Other</th></tr><tr>'
+              '<td><abbr title="A | B">A | B</abbr><br>Two</td><td>X</td></tr></table>',
+            ),
+          ).blocks.single;
+          expect(headed.kind, BusyBlockKind.table);
+          final cell = headed.children.last.children.first;
+          expect(cell.plainText, 'A | B\nTwo');
+          expect(cell.inlines.first.attributes['title'], 'A | B');
+          expect(headed.children.last.children.last.plainText, 'X');
+          final headerless = _parse(
+            paste(
+              '<table><tr><td>7:00</td><td>Train</td></tr>'
+              '<tr><td>8:00</td><td>Bus</td></tr></table>',
+            ),
+          ).blocks.single;
+          expect(headerless.preserveRaw, isTrue);
+          final table = html.parseFragment(headerless.rawSource!);
+          expect(table.querySelectorAll('th'), isEmpty);
+          expect(table.querySelectorAll('td').map((cell) => cell.text), [
+            '7:00',
+            'Train',
+            '8:00',
+            'Bus',
+          ]);
+        },
+      );
+
+      test('document base and cropped scopes precede URL and ID cleanup', () {
+        const content =
+            '<p><a href="../guide?q=2#part">Guide</a> '
+            '<img src="pic.png?q=3#p" alt="Map"> <q cite="./ref#c">Quote</q> '
+            '<a href="/help?lang=fr#nav">Root</a> <a href="?v=4#next">Query</a> '
+            '<a href="//cdn.example.test/guide#x">Network</a> '
+            '<a href="#outside">Outside</a> <q cite="#caf%C3%A9">Local</q>'
+            '<a id="café"></a><a id="unused"></a></p>';
+        final result = paste(
+          '<html lang="fr"><head><base href="https://example.test/dir/page">'
+          '<base href="https://ignored.test/"></head><body title="Selection">'
+          '<!--StartFragment-->$content<!--EndFragment-->'
+          '<p id="outside">Excluded</p></body></html>',
+        );
+        final output = html.parseFragment(
+          const WysiwygClipboardHtml().encode(_capture(_parse(result))),
+        );
+        expect(
+          output.querySelectorAll('a[href]').map((e) => e.attributes['href']),
+          [
+            'https://example.test/guide?q=2#part',
+            'https://example.test/help?lang=fr#nav',
+            'https://example.test/dir/page?v=4#next',
+            'https://cdn.example.test/guide#x',
+            'https://example.test/dir/page#outside',
+          ],
+        );
+        expect(
+          output.querySelector('img')?.attributes['src'],
+          'https://example.test/dir/pic.png?q=3#p',
+        );
+        expect(output.querySelectorAll('q').map((e) => e.attributes['cite']), [
+          'https://example.test/dir/ref#c',
+          '#caf%C3%A9',
+        ]);
+        expect(output.querySelector('[id="café"]'), isNotNull);
+        expect(output.querySelector('#unused'), isNull);
+        expect(output.text, isNot(contains('Excluded')));
+        expect(output.querySelector('[lang=fr][title=Selection]'), isNotNull);
+        final croppedOwner = html.parseFragment(
+          paste(
+            '<html><head><base href="https://example.test/page"></head>'
+            '<body><section id="outside">Excluded<!--StartFragment-->'
+            '<p><a href="#outside" rel="next">Outside</a></p>'
+            '<!--EndFragment--></section></body></html>',
+          ),
+        );
+        expect(croppedOwner.querySelector('[id]'), isNull);
+        expect(
+          croppedOwner.querySelector('a')?.attributes['href'],
+          'https://example.test/page#outside',
+        );
+        final noOrigin = _parse(
+          paste('<p><a href="local.md?v=1#n">Link</a></p>'),
+        );
+        expect(
+          noOrigin.blocks.single.inlines.single.destination,
+          'local.md?v=1#n',
+        );
+      });
+
+      test(
         'external directional code in English prose converts to Markdown',
         () async {
-          final source = html.parseFragment(_directedCodeHtml);
+          final source = html.parseFragment(reconstructedChatCodeHtml);
           final paragraphs = source.children
               .map((paragraph) => paragraph.text)
               .toList();
           final inputs = [
-            _directedCodeHtml,
+            reconstructedChatCodeHtml,
             (source..querySelectorAll('code').last.attributes.remove('dir'))
                 .outerHtml,
           ];
@@ -158,7 +405,7 @@ void main() {
             final output = insert(plan);
             expect(
               output.trimRight(),
-              _directedCodeMarkdown,
+              reconstructedChatCodeMarkdown,
               reason: candidate.fragment.documentBlocks
                   .map(
                     (block) =>
@@ -182,7 +429,10 @@ void main() {
           expect(await writer.controller.saveActive(), isTrue);
           final reopened = await DocumentHistoryHarness.create(path: file.path);
           addTearDown(reopened.dispose);
-          expect(reopened.buffer.text.trimRight(), _directedCodeMarkdown);
+          expect(
+            reopened.buffer.text.trimRight(),
+            reconstructedChatCodeMarkdown,
+          );
           final document = _parse(reopened.buffer.text, path: file.path);
           expect(
             document.blocks.map((block) => block.kind),
@@ -207,41 +457,34 @@ void main() {
       test(
         'redundant inline direction keeps rich formatting and line boundaries',
         () {
-          for (final dir in ['ltr', 'auto']) {
-            final output = paste(
-              '<section dir="$dir"><p dir="$dir">Use '
-              '<strong dir="$dir">bold <code dir="$dir">path  name</code></strong> and '
-              '<em><code dir="auto">flag</code></em> '
-              '<a dir="$dir" href="https://example.test" title="Guide">here</a>. '
-              '<mark dir="$dir">Notice</mark>.</p>'
-              '<p>Next <code>ordinary</code> paragraph.</p></section>',
-            );
-            final rendered = html.parseFragment(md.markdownToHtml(output));
-            expect(output, isNot(contains('dir=')));
-            expect(output, isNot(contains('<p>')));
-            expect(output, isNot(contains('<code')));
-            expect(rendered.querySelectorAll('p'), hasLength(2));
-            expect(rendered.querySelector('strong')?.text, 'bold path  name');
-            expect(rendered.querySelector('strong code')?.text, 'path  name');
-            expect(rendered.querySelector('em code')?.text, 'flag');
-            expect(
-              rendered
-                  .querySelector(
-                    'a[href="https://example.test"][title="Guide"]',
-                  )
-                  ?.text,
-              'here',
-            );
-            expect(rendered.querySelector('mark')?.text, 'Notice');
-            expect(
-              rendered.querySelector('p:last-child code')?.text,
-              'ordinary',
-            );
-            expect(rendered.querySelectorAll('p').map((p) => p.text), [
-              'Use bold path  name and flag here. Notice.',
-              'Next ordinary paragraph.',
-            ]);
-          }
+          final output = paste(
+            '<section dir="ltr"><p dir="ltr">Use '
+            '<strong dir="ltr">bold <code dir="ltr">path  name</code></strong> and '
+            '<em><code dir="ltr">flag</code></em> '
+            '<a dir="ltr" href="https://example.test" title="Guide">here</a>. '
+            '<mark dir="ltr">Notice</mark>.</p>'
+            '<p>Next <code>ordinary</code> paragraph.</p></section>',
+          );
+          final rendered = html.parseFragment(md.markdownToHtml(output));
+          expect(output, isNot(contains('dir=')));
+          expect(output, isNot(contains('<p>')));
+          expect(output, isNot(contains('<code')));
+          expect(rendered.querySelectorAll('p'), hasLength(2));
+          expect(rendered.querySelector('strong')?.text, 'bold path  name');
+          expect(rendered.querySelector('strong code')?.text, 'path  name');
+          expect(rendered.querySelector('em code')?.text, 'flag');
+          expect(
+            rendered
+                .querySelector('a[href="https://example.test"][title="Guide"]')
+                ?.text,
+            'here',
+          );
+          expect(rendered.querySelector('mark')?.text, 'Notice');
+          expect(rendered.querySelector('p:last-child code')?.text, 'ordinary');
+          expect(rendered.querySelectorAll('p').map((p) => p.text), [
+            'Use bold path  name and flag here. Notice.',
+            'Next ordinary paragraph.',
+          ]);
           expect(
             paste(
               '<p>Example\n<code dir="ltr">123</code> text.</p>',
@@ -251,87 +494,100 @@ void main() {
         },
       );
 
-      test(
-        'inline isolation survives RTL, mixed, and directionally uncertain flow',
-        () {
-          for (final (input, selector, text) in [
-            (
-              '<p>Before <code dir="rtl">file !</code> after.</p>',
-              'code[dir=rtl]',
-              'file !',
-            ),
-            (
-              '<div dir="rtl"><p>Before <code dir="ltr">file !</code> after.</p></div>',
-              'div[dir=rtl] code[dir=ltr]',
-              'file !',
-            ),
-            (
-              '<div dir="auto"><p>العربية <code dir="ltr">file !</code></p></div>',
-              'div[dir=auto] code[dir=ltr]',
-              'file !',
-            ),
-            (
-              '<p>Before <code dir="auto">العربية !</code> after.</p>',
-              'code[dir=auto]',
-              'العربية !',
-            ),
-            (
-              '<p>Before <code dir="auto">file العربية !</code> after.</p>',
-              'code[dir=auto]',
-              'file العربية !',
-            ),
-            (
-              '<p>Before العربية <code dir="ltr">file !</code> after.</p>',
-              'code[dir=ltr]',
-              'file !',
-            ),
-            (
-              '<p>Before \u202e text\u202c <em dir="ltr">file !</em> after.</p>',
-              'em[dir=ltr]',
-              'file !',
-            ),
-            (
-              '<p>Before 𐤀 <span dir="ltr">file !</span> after.</p>',
-              'span[dir=ltr]',
-              'file !',
-            ),
-            (
-              '<p>Before <bdo dir="ltr">file !</bdo> after.</p>',
-              'bdo[dir=ltr]',
-              'file !',
-            ),
-            ('<p>Before <bdi>file !</bdi> after.</p>', 'bdi', 'file !'),
-            (
-              '<p>Before <mark dir="rtl">file !</mark> after.</p>',
-              'mark[dir=rtl]',
-              'file !',
-            ),
-            (
-              '<p>Before<br><br><code dir="ltr">123</code></p>',
-              'code[dir=ltr]',
-              '123',
-            ),
-          ]) {
-            final output = html.parseFragment(paste(input));
-            expect(output.querySelector(selector)?.text, text, reason: input);
-          }
-          final output = html.parseFragment(
-            paste(
-              '<section dir="rtl"><p dir="ltr">Before <code dir="ltr">file</code> after.</p></section>',
-            ),
-          );
-          expect(
-            output
-                .querySelector('section[dir=rtl] p[dir=ltr] code')
-                ?.attributes['dir'],
-            isNull,
-          );
-          expect(
-            output.querySelector('section[dir=rtl] p[dir=ltr] code')?.text,
-            'file',
-          );
-        },
-      );
+      test('inline isolation survives RTL, mixed, and directionally uncertain flow', () {
+        for (final (input, selector, text) in [
+          (
+            '<p>Before <code dir="rtl">file !</code> after.</p>',
+            'code[dir=rtl]',
+            'file !',
+          ),
+          (
+            '<div dir="rtl"><p>Before <code dir="ltr">file !</code> after.</p></div>',
+            'div[dir=rtl] code[dir=ltr]',
+            'file !',
+          ),
+          (
+            '<div dir="auto"><p>العربية <code dir="ltr">file !</code></p></div>',
+            'div[dir=auto] code[dir=ltr]',
+            'file !',
+          ),
+          (
+            '<p>Before <code dir="auto">العربية !</code> after.</p>',
+            'code[dir=auto]',
+            'العربية !',
+          ),
+          (
+            '<p>Before <code dir="auto">file العربية !</code> after.</p>',
+            'code[dir=auto]',
+            'file العربية !',
+          ),
+          (
+            '<p>Before العربية <code dir="ltr">file !</code> after.</p>',
+            'code[dir=ltr]',
+            'file !',
+          ),
+          (
+            '<p>Before \u202e text\u202c <em dir="ltr">file !</em> after.</p>',
+            'em[dir=ltr]',
+            'file !',
+          ),
+          (
+            '<p>Before 𐤀 <span dir="ltr">file !</span> after.</p>',
+            'span[dir=ltr]',
+            'file !',
+          ),
+          (
+            '<p>Before <bdo dir="ltr">file !</bdo> after.</p>',
+            'bdo[dir=ltr]',
+            'file !',
+          ),
+          ('<p>Before <bdi>file !</bdi> after.</p>', 'bdi', 'file !'),
+          (
+            '<p>Before <span dir="auto">Latin</span> after.</p>',
+            'span[dir=auto]',
+            'Latin',
+          ),
+          (
+            '<p>Before <span style="direction:ltr;unicode-bidi:isolate">Latin</span> after.</p>',
+            'bdi[dir=ltr]',
+            'Latin',
+          ),
+          (
+            '<p>Before <mark dir="rtl">file !</mark> after.</p>',
+            'mark[dir=rtl]',
+            'file !',
+          ),
+          (
+            '<p>Before<br><br><code dir="ltr">123</code></p>',
+            'code[dir=ltr]',
+            '123',
+          ),
+        ]) {
+          final output = html.parseFragment(paste(input));
+          expect(output.querySelector(selector)?.text, text, reason: input);
+        }
+        final output = html.parseFragment(
+          paste(
+            '<section dir="rtl"><p dir="ltr">Before <code dir="ltr">file</code> after.</p></section>',
+          ),
+        );
+        expect(
+          output
+              .querySelector('section[dir=rtl] p[dir=ltr] code')
+              ?.attributes['dir'],
+          isNull,
+        );
+        expect(
+          output.querySelector('section[dir=rtl] p[dir=ltr] code')?.text,
+          'file',
+        );
+        expect(
+          paste(
+            '<p>Before <span style="direction:rtl">Latin</span> after.</p>',
+          ).trimRight(),
+          'Before Latin after.',
+        );
+      });
 
       test('native fragments retain authored inline direction', () {
         const authored = '<p>Before <code dir="ltr">file</code> after.</p>';
@@ -357,12 +613,28 @@ void main() {
           '<div>not numbered</div><ul dir="auto">$items</ul>',
           '<div dir="auto"><div>not numbered</div><ul>$items</ul></div>',
         ]) {
-          expect(
-            paste(input).trim(),
-            'not numbered\n\n'
-            '${[for (var i = 1; i <= 5; i++) '- Item $i'].join('\n')}',
-            reason: input,
-          );
+          final markdown = paste(input).trim();
+          final blocks = _parse(markdown).blocks;
+          expect(blocks.map((block) => block.kind), [
+            BusyBlockKind.paragraph,
+            ...List.filled(5, BusyBlockKind.unorderedListItem),
+          ], reason: input);
+          expect(blocks.map((block) => block.plainText), [
+            'not numbered',
+            for (var i = 1; i <= 5; i++) 'Item $i',
+          ], reason: input);
+          if (input.contains('dir="auto"')) {
+            expect(
+              html.parseFragment(markdown).querySelector('span[dir="auto"]'),
+              isNotNull,
+            );
+          } else {
+            expect(
+              markdown,
+              'not numbered\n\n'
+              '${[for (var i = 1; i <= 5; i++) '- Item $i'].join('\n')}',
+            );
+          }
         }
       });
 
@@ -511,7 +783,7 @@ void main() {
           ),
           ('<p dir="auto">ABC العربية</p>', 'p[dir=auto]'),
           ('<p dir="ltr">123</p>', 'p[dir=ltr]'),
-          ('<p>One <span dir="rtl">ABC</span></p>', 'p span[dir=rtl]'),
+          ('<p>One <span dir="rtl">ABC</span></p>', 'span[dir=rtl]'),
           ('<p aria-label="Accessible name">Text</p>', 'p[aria-label]'),
           ('<h3 role="heading" aria-level="4">Text</h3>', 'h3[aria-level="4"]'),
           (
@@ -966,8 +1238,9 @@ void main() {
       expect(
         markdown,
         '[Read  \nthis guide](guide.md#install)\n\n'
-        '[![](https://example.test/small)](https://example.test/big)',
+        '[![](https://example.test/small)](https://example.test/big)\n',
       );
+      expect(_parse(markdown).blocks.last.kind, BusyBlockKind.image);
       final rendered = html.parseFragment(md.markdownToHtml(markdown));
       expect(rendered.querySelector('a br'), isNotNull);
       expect(

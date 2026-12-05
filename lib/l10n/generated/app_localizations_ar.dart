@@ -4122,10 +4122,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aiProvider => 'موفّر الذكاء الاصطناعي';
 
   @override
-  String get aiDefaultProvider => 'موفّر الذكاء الاصطناعي الافتراضي';
+  String get aiDefaultProvider => 'الموفّر الافتراضي';
 
   @override
-  String get aiConfigureProvider => 'تهيئة موفّر الذكاء الاصطناعي';
+  String get aiConfigureProvider => 'تهيئة الموفّر';
 
   @override
   String get aiChooseProvider => 'اختر موفّر الذكاء الاصطناعي';
@@ -4168,10 +4168,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aiInstruction => 'التعليمات';
 
   @override
-  String get aiChangeTarget => 'ما الذي يمكن تغييره';
+  String get aiChangeTarget => 'المحتوى المراد تعديله';
 
   @override
-  String get aiSharedContext => 'السياق المُشارك مع الذكاء الاصطناعي';
+  String get aiSharedContext => 'السياق المُشارَك';
 
   @override
   String get aiTargetSelection => 'المحتوى المحدد';
@@ -4265,20 +4265,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aiApiKey => 'مفتاح API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'يوجد مفتاح محفوظ في مخزن بيانات الاعتماد في النظام';
-
-  @override
   String get aiApiKeyEnterHint => 'أدخل مفتاح API للمزوّد';
 
   @override
   String get aiReplaceApiKey => 'استبدال مفتاح API';
 
   @override
-  String get aiSaveApiKey => 'حفظ مفتاح API بأمان';
+  String get aiSaveApiKey => 'إضافة مفتاح API';
 
   @override
-  String get aiRemoveApiKey => 'إزالة مفتاح API المحفوظ';
+  String get aiRemoveApiKey => 'إزالة مفتاح API';
 
   @override
   String get aiCredentialSaved =>
@@ -4567,6 +4563,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + مجلد موارد';
+
+  @override
+  String get exportRemoteAudioPlayback =>
+      'السماح بتشغيل الصوت الخارجي عبر HTTPS';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'يتطلب الصوت الخارجي اتصالًا بالشبكة. تحتفظ التصديرات المعدة للاستخدام دون اتصال بروابط هذه التسجيلات.';
 
   @override
   String get exportCustomCss => 'ورقة أنماط مخصصة…';
@@ -9073,4 +9077,419 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'إظهار اللوحة الجانبية';
+
+  @override
+  String get audio => 'تسجيل صوتي';
+
+  @override
+  String get audioRemotePermission => 'هل تسمح بتشغيل الصوت البعيد؟';
+
+  @override
+  String get audioAllowForDocument => 'السماح في هذا المستند';
+
+  @override
+  String get audioRetry => 'إعادة محاولة التشغيل';
+
+  @override
+  String get audioPause => 'إيقاف مؤقت';
+
+  @override
+  String get audioPlay => 'تشغيل';
+
+  @override
+  String get audioPlaybackFailure =>
+      'تعذّر تشغيل الصوت. تحقّق من الملف أو الاتصال أو برنامج الترميز وحاول مجددًا.';
+
+  @override
+  String get audioPosition => 'موضع التشغيل';
+
+  @override
+  String get audioUnmute => 'إلغاء كتم الصوت';
+
+  @override
+  String get audioMute => 'كتم الصوت';
+
+  @override
+  String get audioVolume => 'مستوى الصوت';
+
+  @override
+  String get audioPlaybackRate => 'سرعة التشغيل';
+
+  @override
+  String get audioLoop => 'تكرار';
+
+  @override
+  String get insertAudio => 'إدراج صوت';
+
+  @override
+  String get audioFile => 'اختيار ملف صوتي';
+
+  @override
+  String get audioUrl => 'عنوان الصوت عبر HTTPS';
+
+  @override
+  String get audioStaleTarget => 'تغيّر المستند الأصلي. لم يُدرج الصوت.';
+
+  @override
+  String get audioMarkup => 'ترميز الصوت في HTML';
+
+  @override
+  String get speech => 'النطق';
+
+  @override
+  String get readAloud => 'القراءة بصوت عالٍ';
+
+  @override
+  String get speechProvider => 'مزود توليد الكلام';
+
+  @override
+  String get speechSystem => 'توليد الكلام في النظام';
+
+  @override
+  String get speechModel => 'نموذج توليد الكلام';
+
+  @override
+  String get speechVoice => 'الصوت';
+
+  @override
+  String get speechLanguage => 'لغة النطق';
+
+  @override
+  String get speechSpeed => 'سرعة توليد الكلام';
+
+  @override
+  String get speechPitch => 'طبقة الصوت';
+
+  @override
+  String get speechRefresh => 'البحث عن محركات وأصوات';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'تعذّر على BusyMark الوصول إلى خدمة بيانات الاعتماد الآمنة.';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'أدخل مفتاح API صالحًا لخدمة توليد الكلام.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'احفظ مفتاح API صالحًا للمزوّد في إعدادات النطق قبل طلب توليد الكلام.';
+
+  @override
+  String get speechScope => 'نطاق القراءة';
+
+  @override
+  String get speechSelection => 'التحديد';
+
+  @override
+  String get speechBlock => 'الكتلة الحالية';
+
+  @override
+  String get speechSection => 'القسم الحالي';
+
+  @override
+  String get speechDocument => 'المستند كله';
+
+  @override
+  String get speechOmissions => 'المحتوى المتجاوز';
+
+  @override
+  String get speechNoText => 'لا يوجد نص قابل للقراءة في هذا النطاق.';
+
+  @override
+  String get speechCloudConsent =>
+      'سيُرسل النص المعروض إلى موفّر الخدمة السحابية المحدد. قد تُحتسب رسوم حتى إذا ألغيت الطلب.';
+
+  @override
+  String get speechSample => 'إنشاء عينة صوت';
+
+  @override
+  String get speechSampleText =>
+      'هذه عينة صوت قصيرة من BusyMark. تحدد إعدادات النطق المختارة سرعة القراءة والصوت.';
+
+  @override
+  String get speechUnavailable => 'محرك توليد الكلام المحدد غير متاح.';
+
+  @override
+  String get speechSynthesizing => 'جارٍ توليد الصوت';
+
+  @override
+  String get speechSaveAudio => 'حفظ الصوت';
+
+  @override
+  String get speechGenerated => 'قراءة مولّدة';
+
+  @override
+  String get speechHeadings => 'قراءة العناوين';
+
+  @override
+  String get speechCodeBlocks => 'قراءة كتل الشيفرة';
+
+  @override
+  String get speechInlineCode => 'قراءة الشيفرة المضمّنة';
+
+  @override
+  String get speechTables => 'قراءة الجداول';
+
+  @override
+  String get speechQuotes => 'قراءة الاقتباسات';
+
+  @override
+  String get speechImages => 'قراءة أوصاف الصور';
+
+  @override
+  String get speechFootnotes => 'قراءة الحواشي';
+
+  @override
+  String get speechLinks => 'الروابط';
+
+  @override
+  String get speechLinksLabel => 'قراءة نصوص الروابط';
+
+  @override
+  String get speechLinksUrl => 'قراءة نصوص الروابط وعناوينها';
+
+  @override
+  String get speechLinksSkip => 'تجاوز الروابط';
+
+  @override
+  String get speechBlockPause => 'مدة التوقف بعد الفقرة بالمللي ثانية';
+
+  @override
+  String get speechSectionPause => 'مدة التوقف بعد العنوان بالمللي ثانية';
+
+  @override
+  String get speechFilename => 'اسم ملف الصوت المولّد';
+
+  @override
+  String get speechWav => 'ملف صوت WAV';
+
+  @override
+  String get speechCancelJob => 'إلغاء توليد الكلام';
+
+  @override
+  String get speechStop => 'إيقاف القراءة';
+
+  @override
+  String get speechUnknownLocality =>
+      'قد يستخدم صوت النظام المحدد خدمة عبر الشبكة. هل تسمح له بقراءة النص المعروض؟';
+
+  @override
+  String get speechLocalOnly => 'توليد الكلام محليًا';
+
+  @override
+  String get speechCloud => 'توليد الكلام سحابيًا';
+
+  @override
+  String get speechStyle => 'أسلوب الصوت';
+
+  @override
+  String get speechPiperModel => 'نموذج صوت Piper (.onnx)';
+
+  @override
+  String get speechPiperImport => 'اختيار نموذج Piper';
+
+  @override
+  String get speechAudioReady => 'الصوت جاهز للتشغيل أو الحفظ.';
+
+  @override
+  String get speechReadComplete => 'انتهت القراءة.';
+
+  @override
+  String get speechProgress => 'تقدم توليد الكلام';
+
+  @override
+  String get speechTaskDone => 'مهمة مكتملة.';
+
+  @override
+  String get speechTaskOpen => 'مهمة غير مكتملة.';
+
+  @override
+  String get speechMathOmitted => 'التعبيرات الرياضية';
+
+  @override
+  String get speechMediaOmitted => 'الوسائط الموجودة';
+
+  @override
+  String get speechHiddenOmitted => 'محتوى مخفي أو غير مدعوم';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'تعذّر تحديد موضع بعض النص المحدد في المصدر بأمان.';
+
+  @override
+  String get speechPiperInstall => 'تثبيت صوت Piper';
+
+  @override
+  String get speechPreviousSegment => 'المقطع السابق';
+
+  @override
+  String get speechNextSegment => 'المقطع التالي';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'تحقّق من وجود وسم إغلاق لعنصر audio ومن إدراج كل عنصر source مباشرةً داخل audio.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'تحقّق من قيمة سمة audio. يقبل preload القيم none أو metadata أو auto. يقبل crossorigin القيمتين anonymous أو use-credentials.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'لا يدعم Writerside ترميز الصوت التفاعلي. ضع التسجيل في مجلد الموارد وأضف رابطًا إليه.';
+
+  @override
+  String get audioChooseFile => 'اختيار ملف صوتي';
+
+  @override
+  String get audioNoteAttachment => 'سيُضاف الملف الصوتي كمرفق في الملاحظة.';
+
+  @override
+  String get audioFilePermission => 'السماح بالوصول إلى هذا الملف الصوتي';
+
+  @override
+  String get audioInvalidUrl =>
+      'أدخل عنوان HTTPS صالحًا لا يتضمن بيانات اعتماد.';
+
+  @override
+  String get audioInvalidMarkup => 'أدخل عنصر صوت HTML كاملًا.';
+
+  @override
+  String get audioCannotResolve =>
+      'هذا الملف الصوتي خارج المجلد المسموح للمستند أو أنه غير متاح.';
+
+  @override
+  String get audioExternalOpen => 'فتح الصوت في تطبيق خارجي';
+
+  @override
+  String get audioShowFolder => 'إظهار في المجلد';
+
+  @override
+  String get audioRemove => 'إزالة الصوت';
+
+  @override
+  String get speechProviderPricing => 'أسعار المزود';
+
+  @override
+  String get speechBillingUncertain =>
+      'ربما تسبب الطلب السابق في رسوم. تحقّق من الاستخدام لدى المزود قبل إعادة المحاولة.';
+
+  @override
+  String get speechNoUsage => 'لم يقدّم المزود إحصاءً كاملًا للاستخدام.';
+
+  @override
+  String get speechReportedUsage => 'الاستخدام الذي أبلغ عنه المزود';
+
+  @override
+  String speechInputCharacters(int count) {
+    return 'محارف الإدخال: ⁨$count⁩';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return 'رموز الإدخال: ⁨$count⁩';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return 'رموز الإخراج: ⁨$count⁩';
+  }
+
+  @override
+  String get audioOptions => 'خيارات';
+
+  @override
+  String get apiKeyChecking => 'جارٍ التحقق من مفتاح API…';
+
+  @override
+  String get apiKeyNotConfigured => 'مفتاح API غير مهيأ';
+
+  @override
+  String get apiKeyConfigured => 'مفتاح API مهيأ';
+
+  @override
+  String get apiKeyUnavailable => 'تعذّر الوصول إلى مفتاح API المحفوظ';
+
+  @override
+  String get apiKeyShared =>
+      'يستخدم الذكاء الاصطناعي وتوليد الكلام مفتاح API نفسه.';
+
+  @override
+  String get apiKeySaveFailed => 'تعذّر على BusyMark حفظ مفتاح API بأمان.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'تعذّر على BusyMark إزالة مفتاح API المحفوظ.';
+
+  @override
+  String get aiOpenSettings => 'فتح إعدادات الذكاء الاصطناعي';
+
+  @override
+  String get aiSharedContentPreview =>
+      'المحتوى المراد تعديله ومشاركته مع الذكاء الاصطناعي';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'استخدم $max حرفًا على الأكثر في التعليمة.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'معاينة النص المراد قراءته';
+
+  @override
+  String get speechProviderNotConfigured => 'موفّر توليد الكلام هذا غير مهيّأ.';
+
+  @override
+  String get openSpeechSettings => 'فتح إعدادات توليد الكلام';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'تعذّر اكتشاف النماذج: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'تعذّر اكتشاف الأصوات: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'لم يُعثر على نماذج متوافقة لتوليد الكلام.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'لا توجد أصوات متاحة.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'أعاد الموفّر استجابة غير صالحة لطلب الاكتشاف.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'أعاد الموفّر معلومات غير صالحة عن صفحات النتائج.';
+
+  @override
+  String get speechDiscoveryTimeout => 'انتهت مهلة طلب الاكتشاف.';
+
+  @override
+  String get speechDiscoveryCredentialRejected => 'رفض الموفّر مفتاح API.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'تم بلوغ حدّ طلبات الموفّر أو استنفاد حصته.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'الموفّر غير متاح حاليًا.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'تجاوز رد طلب الاكتشاف الحد الأقصى للحجم.';
+
+  @override
+  String get speechProviderChecking => 'جارٍ التحقق من موفّر توليد الكلام…';
+
+  @override
+  String get speechProviderUnverified => 'لم يتم التحقق من الموفّر بعد.';
+
+  @override
+  String get speechDiscoveryComplete => 'تم اكتشاف إمكانات توليد الكلام.';
 }

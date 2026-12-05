@@ -4173,10 +4173,10 @@ class AppLocalizationsNl extends AppLocalizations {
   String get aiInstruction => 'Instructie';
 
   @override
-  String get aiChangeTarget => 'Wat kan er veranderen';
+  String get aiChangeTarget => 'Te wijzigen inhoud';
 
   @override
-  String get aiSharedContext => 'Context gedeeld met AI';
+  String get aiSharedContext => 'Gedeelde context';
 
   @override
   String get aiTargetSelection => 'Geselecteerde inhoud';
@@ -4266,20 +4266,16 @@ class AppLocalizationsNl extends AppLocalizations {
   String get aiApiKey => 'API-sleutel';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Er wordt een sleutel opgeslagen in het systeemreferentiearchief';
-
-  @override
   String get aiApiKeyEnterHint => 'Voer de API-sleutel van de provider in';
 
   @override
   String get aiReplaceApiKey => 'Vervang de API-sleutel';
 
   @override
-  String get aiSaveApiKey => 'API-sleutel veilig opslaan';
+  String get aiSaveApiKey => 'API-sleutel toevoegen';
 
   @override
-  String get aiRemoveApiKey => 'Opgeslagen API-sleutel verwijderen';
+  String get aiRemoveApiKey => 'API-sleutel verwijderen';
 
   @override
   String get aiCredentialSaved =>
@@ -4577,6 +4573,14 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + middelenmap';
+
+  @override
+  String get exportRemoteAudioPlayback =>
+      'Externe audio via HTTPS afspelen toestaan';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'Voor externe audio is een netwerkverbinding nodig. Offline exportbestanden behouden de links naar die opnamen.';
 
   @override
   String get exportCustomCss => 'Aangepast stijlblad…';
@@ -9148,4 +9152,429 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'Zijbalkpaneel tonen';
+
+  @override
+  String get audio => 'Geluidsopname';
+
+  @override
+  String get audioRemotePermission => 'Externe audio toestaan?';
+
+  @override
+  String get audioAllowForDocument => 'Toestaan in dit document';
+
+  @override
+  String get audioRetry => 'Opnieuw proberen af te spelen';
+
+  @override
+  String get audioPause => 'Pauzeren';
+
+  @override
+  String get audioPlay => 'Afspelen';
+
+  @override
+  String get audioPlaybackFailure =>
+      'De audio kon niet worden afgespeeld. Controleer het bestand, de verbinding of de codec en probeer het opnieuw.';
+
+  @override
+  String get audioPosition => 'Afspeelpositie';
+
+  @override
+  String get audioUnmute => 'Geluid inschakelen';
+
+  @override
+  String get audioMute => 'Dempen';
+
+  @override
+  String get audioVolume => 'Geluidsvolume';
+
+  @override
+  String get audioPlaybackRate => 'Afspeelsnelheid';
+
+  @override
+  String get audioLoop => 'Herhalen';
+
+  @override
+  String get insertAudio => 'Audio invoegen';
+
+  @override
+  String get audioFile => 'Audiobestand kiezen';
+
+  @override
+  String get audioUrl => 'HTTPS-adres van de audio';
+
+  @override
+  String get audioStaleTarget =>
+      'Het oorspronkelijke document is gewijzigd. De audio is niet ingevoegd.';
+
+  @override
+  String get audioMarkup => 'HTML-audiomarkering';
+
+  @override
+  String get speech => 'Spraaksynthese';
+
+  @override
+  String get readAloud => 'Voorlezen';
+
+  @override
+  String get speechProvider => 'Spraaksyntheseprovider';
+
+  @override
+  String get speechSystem => 'Spraaksynthese van het systeem';
+
+  @override
+  String get speechModel => 'Spraaksynthesemodel';
+
+  @override
+  String get speechVoice => 'Stem';
+
+  @override
+  String get speechLanguage => 'Taal voor spraaksynthese';
+
+  @override
+  String get speechSpeed => 'Synthesesnelheid';
+
+  @override
+  String get speechPitch => 'Toonhoogte';
+
+  @override
+  String get speechRefresh => 'Spraakengines en stemmen zoeken';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark kreeg geen toegang tot de beveiligde service voor aanmeldgegevens.';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'Voer een geldige API-sleutel voor spraaksynthese in.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'Sla een geldige API-sleutel van de provider op in de spraakinstellingen voordat je spraaksynthese aanvraagt.';
+
+  @override
+  String get speechScope => 'Voorleesbereik';
+
+  @override
+  String get speechSelection => 'Selectie';
+
+  @override
+  String get speechBlock => 'Huidig blok';
+
+  @override
+  String get speechSection => 'Huidige sectie';
+
+  @override
+  String get speechDocument => 'Volledig document';
+
+  @override
+  String get speechOmissions => 'Overgeslagen inhoud';
+
+  @override
+  String get speechNoText => 'In dit bereik staat geen tekst om voor te lezen.';
+
+  @override
+  String get speechCloudConsent =>
+      'De getoonde tekst wordt naar de gekozen cloudaanbieder gestuurd. Ook als je annuleert, kunnen er kosten gelden.';
+
+  @override
+  String get speechSample => 'Stemvoorbeeld genereren';
+
+  @override
+  String get speechSampleText =>
+      'Dit is een kort stemvoorbeeld van BusyMark. De voorleessnelheid en de stem volgen de gekozen instellingen voor spraaksynthese.';
+
+  @override
+  String get speechUnavailable =>
+      'De geselecteerde spraakengine is niet beschikbaar.';
+
+  @override
+  String get speechSynthesizing => 'Audio wordt gegenereerd';
+
+  @override
+  String get speechSaveAudio => 'Audio opslaan';
+
+  @override
+  String get speechGenerated => 'Voorgelezen met een synthetische stem';
+
+  @override
+  String get speechHeadings => 'Koppen voorlezen';
+
+  @override
+  String get speechCodeBlocks => 'Codeblokken voorlezen';
+
+  @override
+  String get speechInlineCode => 'Code in de tekst voorlezen';
+
+  @override
+  String get speechTables => 'Tabellen voorlezen';
+
+  @override
+  String get speechQuotes => 'Citaten voorlezen';
+
+  @override
+  String get speechImages => 'Afbeeldingsbeschrijvingen voorlezen';
+
+  @override
+  String get speechFootnotes => 'Voetnoten voorlezen';
+
+  @override
+  String get speechLinks => 'Koppelingen';
+
+  @override
+  String get speechLinksLabel => 'Linkteksten voorlezen';
+
+  @override
+  String get speechLinksUrl => 'Linkteksten en URL\'s voorlezen';
+
+  @override
+  String get speechLinksSkip => 'Links overslaan';
+
+  @override
+  String get speechBlockPause => 'Alineapauze in milliseconden';
+
+  @override
+  String get speechSectionPause => 'Pauze bij een kop in milliseconden';
+
+  @override
+  String get speechFilename => 'Bestandsnaam voor gegenereerde audio';
+
+  @override
+  String get speechWav => 'WAV-audiobestand';
+
+  @override
+  String get speechCancelJob => 'Spraaksynthese annuleren';
+
+  @override
+  String get speechStop => 'Stoppen met voorlezen';
+
+  @override
+  String get speechUnknownLocality =>
+      'De geselecteerde systeemstem kan een netwerkdienst gebruiken. Mag deze stem de getoonde tekst voorlezen?';
+
+  @override
+  String get speechLocalOnly => 'Lokale spraaksynthese';
+
+  @override
+  String get speechCloud => 'Spraaksynthese in de cloud';
+
+  @override
+  String get speechStyle => 'Spreekstijl';
+
+  @override
+  String get speechPiperModel => 'Piper-stemmodel (.onnx)';
+
+  @override
+  String get speechPiperImport => 'Piper-model kiezen';
+
+  @override
+  String get speechAudioReady =>
+      'De audio is klaar om af te spelen of op te slaan.';
+
+  @override
+  String get speechReadComplete => 'Voorlezen voltooid.';
+
+  @override
+  String get speechProgress => 'Voortgang van de spraaksynthese';
+
+  @override
+  String get speechTaskDone => 'Voltooide taak.';
+
+  @override
+  String get speechTaskOpen => 'Openstaande taak.';
+
+  @override
+  String get speechMathOmitted => 'Wiskundige formules';
+
+  @override
+  String get speechMediaOmitted => 'Bestaande media';
+
+  @override
+  String get speechHiddenOmitted => 'Verborgen of niet-ondersteunde inhoud';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'Een deel van de geselecteerde tekst kon niet eenduidig aan de bron worden gekoppeld.';
+
+  @override
+  String get speechPiperInstall => 'Een Piper-stem installeren';
+
+  @override
+  String get speechPreviousSegment => 'Vorig tekstdeel';
+
+  @override
+  String get speechNextSegment => 'Volgend tekstdeel';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'Controleer of het audio-element een sluittag heeft en elk source-element direct in het audio-element staat.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'Controleer de waarde van het audio-attribuut. Preload accepteert none, metadata of auto. Crossorigin accepteert anonymous of use-credentials.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside ondersteunt geen interactieve audiomarkering. Plaats de opname in de bronnenmap en voeg een koppeling naar de opname toe.';
+
+  @override
+  String get audioChooseFile => 'Audiobestand kiezen';
+
+  @override
+  String get audioNoteAttachment =>
+      'Het audiobestand wordt als bijlage aan de notitie toegevoegd.';
+
+  @override
+  String get audioFilePermission => 'Toegang tot dit audiobestand toestaan';
+
+  @override
+  String get audioInvalidUrl =>
+      'Voer een geldige HTTPS-URL in zonder inloggegevens.';
+
+  @override
+  String get audioInvalidMarkup => 'Voer één volledig HTML-audio-element in.';
+
+  @override
+  String get audioCannotResolve =>
+      'Dit audiobestand staat buiten de toegestane documentmap of is niet beschikbaar.';
+
+  @override
+  String get audioExternalOpen => 'Audio in een andere toepassing openen';
+
+  @override
+  String get audioShowFolder => 'Tonen in map';
+
+  @override
+  String get audioRemove => 'Audio verwijderen';
+
+  @override
+  String get speechProviderPricing => 'Tarieven van de aanbieder';
+
+  @override
+  String get speechBillingUncertain =>
+      'De vorige aanvraag kan kosten hebben veroorzaakt. Controleer het verbruik bij de aanbieder voordat je het opnieuw probeert.';
+
+  @override
+  String get speechNoUsage =>
+      'De aanbieder heeft geen volledige verbruikscijfers geleverd.';
+
+  @override
+  String get speechReportedUsage => 'Door de aanbieder gemeld verbruik';
+
+  @override
+  String speechInputCharacters(int count) {
+    return '$count invoertekens';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return '$count invoertokens';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return '$count uitvoertokens';
+  }
+
+  @override
+  String get audioOptions => 'Opties';
+
+  @override
+  String get apiKeyChecking => 'API-sleutel controleren…';
+
+  @override
+  String get apiKeyNotConfigured => 'API-sleutel niet ingesteld';
+
+  @override
+  String get apiKeyConfigured => 'API-sleutel ingesteld';
+
+  @override
+  String get apiKeyUnavailable => 'Geen toegang tot de opgeslagen API-sleutel';
+
+  @override
+  String get apiKeyShared =>
+      'AI en spraaksynthese gebruiken dezelfde API-sleutel.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark kon de API-sleutel niet veilig opslaan.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark kon de opgeslagen API-sleutel niet verwijderen.';
+
+  @override
+  String get aiOpenSettings => 'AI-instellingen openen';
+
+  @override
+  String get aiSharedContentPreview =>
+      'Inhoud om te wijzigen en te delen met AI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Gebruik maximaal $max tekens voor de instructie.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Voorbeeld van de voor te lezen tekst';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Deze spraaksyntheseprovider is niet ingesteld.';
+
+  @override
+  String get openSpeechSettings => 'Spraakinstellingen openen';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Modellen ophalen mislukt: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Stemmen ophalen mislukt: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Geen compatibele spraaksynthesemodellen gevonden.';
+
+  @override
+  String get speechDiscoveryNoVoices => 'Er zijn geen stemmen beschikbaar.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'De provider gaf een ongeldig antwoord op de zoekopdracht.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'De provider gaf ongeldige pagineringsinformatie.';
+
+  @override
+  String get speechDiscoveryTimeout => 'De zoekopdracht duurde te lang.';
+
+  @override
+  String get speechDiscoveryCredentialRejected =>
+      'De provider heeft de API-sleutel geweigerd.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'De aanvraaglimiet of het quotum van de provider is bereikt.';
+
+  @override
+  String get speechDiscoveryUnavailable =>
+      'De provider is momenteel niet beschikbaar.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Het antwoord overschreed de maximale grootte.';
+
+  @override
+  String get speechProviderChecking => 'Spraaksyntheseprovider controleren…';
+
+  @override
+  String get speechProviderUnverified =>
+      'De provider is nog niet geverifieerd.';
+
+  @override
+  String get speechDiscoveryComplete => 'Spraaksynthesefuncties gevonden.';
 }

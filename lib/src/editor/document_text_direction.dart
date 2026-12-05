@@ -36,8 +36,11 @@ TextDirection? _firstStrongTextDirection(String text) {
 ({String open, String close})? busyMarkInlineDirectionControls(
   Map<String, String> attributes,
 ) {
-  final direction = attributes['dir'];
-  if (attributes['htmlTag'] == null || direction == null) return null;
+  final direction =
+      attributes['dir'] ?? (attributes['htmlTag'] == 'bdi' ? 'auto' : null);
+  if (direction == null || !const {'ltr', 'rtl', 'auto'}.contains(direction)) {
+    return null;
+  }
   if (attributes['htmlTag'] == 'bdo' && direction != 'auto') {
     return (
       open: direction == 'rtl' ? '\u2067\u202e' : '\u2066\u202d',

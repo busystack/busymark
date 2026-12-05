@@ -7,6 +7,8 @@ import '../nextcloud_notes/application/notes_navigation.dart';
 import '../nextcloud_notes/presentation/notes_workspace_ui.dart';
 import '../nextcloud_notes/presentation/nextcloud_settings.dart';
 import '../references/reference_controller.dart';
+import '../editor/document_audio_view.dart';
+import '../speech/speech_dialog.dart';
 import 'dart:async';
 import '../core/debug_log.dart';
 import '../editor/editor_text_context_menu.dart';
@@ -46,6 +48,7 @@ import 'busymark_search_field.dart';
 import 'busymark_glyphs.dart';
 import 'busymark_toast.dart';
 import 'system_accent.dart';
+import 'native_close_frame_drain.dart';
 import 'window_control_service.dart';
 import 'git_dismissal.dart';
 import 'document_view_availability.dart';
@@ -140,6 +143,8 @@ final _busyMarkDefaultCommandRegistryProvider =
             BusyMarkCommandIds.sidebarToc,
             BusyMarkCommandIds.sidebarOutline,
             BusyMarkCommandIds.sidebarGit,
+            BusyMarkCommandIds.insertAudio,
+            BusyMarkCommandIds.readAloud,
           ])
             id: () => ref
                 .read(workspaceNavigationCommandProvider.notifier)
@@ -271,6 +276,26 @@ final _busyMarkDefaultCommandRegistryProvider =
                 .contains(entry.value),
           BusyMarkCommandIds.save: () => saveCommandAvailable(saveAs: false),
           BusyMarkCommandIds.saveAs: () => saveCommandAvailable(saveAs: true),
+          for (final id in [
+            BusyMarkCommandIds.insertAudio,
+            BusyMarkCommandIds.readAloud,
+          ])
+            id: () {
+              final state = ref.read(workspaceControllerProvider);
+              return ref
+                      .read(searchSessionProvider.notifier)
+                      .workspaceVisible &&
+                  ref.read(localHistoryControllerProvider).selectedRevision ==
+                      null &&
+                  ref
+                          .read(sharedGitReviewProvider)[state.workspace?.id]
+                          ?.activeId ==
+                      null &&
+                  busyMarkCanUseDocumentSpeech(
+                    state,
+                    inserting: id == BusyMarkCommandIds.insertAudio,
+                  );
+            },
           BusyMarkCommandIds.export: () =>
               ref.read(searchSessionProvider.notifier).workspaceVisible &&
               canExportWorkspace(ref.read(workspaceControllerProvider)),
@@ -757,6 +782,7 @@ class _BusyMarkWindowLifecycleState
   late final AppLifecycleListener _notesLifecycle;
   late final GoRouter _notesRouter;
   late final VoidCallback _unregisterMessageGuard;
+  late final NativeCloseFrameDrain _closeFrameDrain;
   bool _closing = false;
 
   @override
@@ -768,6 +794,7 @@ class _BusyMarkWindowLifecycleState
         .register(_mayDismissMessageDrafts);
     _notesRouter = ref.read(appRouterProvider);
     _notesRouter.routeInformationProvider.addListener(_notesRouteChanged);
+    _closeFrameDrain = ref.read(nativeCloseFrameDrainProvider);
     _notesLifecycle = AppLifecycleListener(
       onStateChange: (state) {
         final controller = ref.read(workspaceControllerProvider.notifier);
@@ -800,9 +827,12 @@ class _BusyMarkWindowLifecycleState
 
   @override
   Widget build(BuildContext context) {
-    return AbsorbPointer(
-      absorbing: _closing,
-      child: ExcludeFocus(excluding: _closing, child: widget.child),
+    return TickerMode(
+      enabled: !_closing,
+      child: AbsorbPointer(
+        absorbing: _closing,
+        child: ExcludeFocus(excluding: _closing, child: widget.child),
+      ),
     );
   }
 
@@ -848,7 +878,11 @@ class _BusyMarkWindowLifecycleState
     final controller = ref.read(workspaceControllerProvider.notifier);
     await controller.waitForWorkspaceOpening();
     if (!mounted || !context.mounted) return;
-    if (!await confirmNotesSettingsDeparture(context) ||
+    final dialogDismissals = <Future<void>>[];
+    if (!await confirmNotesSettingsDeparture(
+          context,
+          captureDismissal: dialogDismissals.add,
+        ) ||
         !mounted ||
         !context.mounted) {
       return;
@@ -866,6 +900,7 @@ class _BusyMarkWindowLifecycleState
     }
     var reviewedDocuments = controller.captureWindowCloseAuthorization();
     var settling = false;
+    var workspaceFrozen = false;
 
     bool messagesAreCurrent() {
       for (final session in drafts.liveSessions()) {
@@ -883,7 +918,17 @@ class _BusyMarkWindowLifecycleState
       return true;
     }
 
+    bool closeIsAuthorized() =>
+        workspaceFrozen &&
+        mounted &&
+        context.mounted &&
+        messagesAreCurrent() &&
+        controller.isWindowCloseAuthorizationCurrent(reviewedDocuments);
+
     Future<bool> beginClose() async {
+      // Navigator.pop delivers consent before the route's exit animation.
+      // Wait for the close dialogs to leave before muting their tickers.
+      await Future.wait(dialogDismissals);
       // Metadata can await I/O after consent. Veto newly unsaved message
       // revisions as well as changes to the reviewed document openings.
       await drafts.flush();
@@ -893,19 +938,23 @@ class _BusyMarkWindowLifecycleState
           !controller.isWindowCloseAuthorizationCurrent(reviewedDocuments)) {
         return false;
       }
-      setState(() => _closing = true);
-      await WidgetsBinding.instance.endOfFrame;
-      return mounted &&
+      // A quiet tree can stay as it is. The native Linux close suspends
+      // frame submission after persistence and media work have settled.
+      if (_closeFrameDrain.shouldMuteTickers) setState(() => _closing = true);
+      workspaceFrozen =
+          mounted &&
           context.mounted &&
           messagesAreCurrent() &&
           controller.freezeWindowClose(reviewedDocuments);
+      return workspaceFrozen;
     }
 
     try {
       await _windowControlService.handleCloseRequest(
         hasUnsavedChanges: workspace.hasUnsavedChanges,
         confirmCloseWithUnsavedChanges: settings.confirmCloseWithUnsavedChanges,
-        showCloseDialog: () => _showWindowCloseDialog(context),
+        showCloseDialog: () =>
+            _showWindowCloseDialog(context, dialogDismissals.add),
         saveChanges: () async {
           if (!mounted ||
               !controller.isWindowCloseAuthorizationCurrent(
@@ -923,7 +972,7 @@ class _BusyMarkWindowLifecycleState
         },
         beforeClose: () async {
           settling = true;
-          await controller.markCleanShutdown();
+          await controller.markCleanShutdown(beginClose: beginClose);
         },
         discardChanges: () {
           settling = true;
@@ -932,7 +981,15 @@ class _BusyMarkWindowLifecycleState
             beginClose: beginClose,
           );
         },
-        finalCloseGuard: () async => _closing || await beginClose(),
+        finalCloseGuard: () async {
+          if (!workspaceFrozen) return false;
+          await Future.wait([
+            settleDocumentAudioForWindowClose(),
+            settleSpeechDialogsForWindowClose(),
+          ]);
+          return closeIsAuthorized();
+        },
+        revalidateClose: closeIsAuthorized,
       );
     } finally {
       if (mounted && !_windowControlService.isClosing && settling) {
@@ -985,11 +1042,15 @@ class _BusyMarkWindowLifecycleState
         : null;
   }
 
-  Future<WindowCloseAction?> _showWindowCloseDialog(BuildContext context) {
+  Future<WindowCloseAction?> _showWindowCloseDialog(
+    BuildContext context,
+    ValueChanged<Future<void>> captureDismissal,
+  ) {
     final l10n = AppLocalizations.of(context);
     final dirtyBuffers = ref.read(workspaceControllerProvider).dirtyBuffers;
     return showBusyMarkModalDialog<WindowCloseAction>(
       context,
+      captureDismissal: captureDismissal,
       builder: (context) => BusyMarkDialogShell(
         title: l10n.closeUnsavedChangesTitle,
         maxWidth: BusyMarkSizes.dialog,

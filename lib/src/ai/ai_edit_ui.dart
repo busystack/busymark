@@ -6,11 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../app/app_router.dart';
 import '../app/app_settings.dart';
 import '../app/busymark_dialogs.dart';
 import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
 import '../app/localization.dart';
+import '../workspace/presentation/settings_screen.dart' show SettingsPage;
 import '../workspace/workspace_controller.dart';
 import 'ai_configuration.dart';
 import 'ai_coordinator.dart';
@@ -31,13 +33,17 @@ Future<AiEditApplication?> showBusyMarkAiEdit(
     availableProviders = await _availableAiProviders(ref, settings);
   } on AiException catch (error) {
     if (context.mounted) {
-      await _showAiMessage(context, error.message);
+      await _showAiMessage(context, error.message, offerSettings: true);
     }
     return null;
   }
   if (availableProviders.isEmpty) {
     if (context.mounted) {
-      await _showAiMessage(context, context.l10n.aiConfigureFirst);
+      await _showAiMessage(
+        context,
+        context.l10n.aiConfigureFirst,
+        offerSettings: true,
+      );
     }
     return null;
   }
@@ -48,16 +54,15 @@ Future<AiEditApplication?> showBusyMarkAiEdit(
   final initialProvider = availableProviders.contains(defaultProvider)
       ? defaultProvider!
       : availableProviders.first;
-  final configuration =
-      await showBusyMarkModalEditorDialog<_AiEditConfiguration>(
-        context,
-        builder: (dialogContext) => _AiEditConfigurationDialog(
-          snapshot: snapshot,
-          fixedTarget: fixedTarget,
-          availableProviders: availableProviders,
-          initialProvider: initialProvider,
-        ),
-      );
+  final configuration = await showBusyMarkModalDialog<_AiEditConfiguration>(
+    context,
+    builder: (dialogContext) => _AiEditConfigurationDialog(
+      snapshot: snapshot,
+      fixedTarget: fixedTarget,
+      availableProviders: availableProviders,
+      initialProvider: initialProvider,
+    ),
+  );
   if (configuration == null || !context.mounted) {
     return null;
   }
@@ -105,7 +110,11 @@ Future<String?> showBusyMarkAiProposal(
   final settings = ref.read(appSettingsControllerProvider);
   final defaultProvider = settings.defaultAiProviderKind;
   if (defaultProvider == null) {
-    await _showAiMessage(context, context.l10n.aiConfigureFirst);
+    await _showAiMessage(
+      context,
+      context.l10n.aiConfigureFirst,
+      offerSettings: true,
+    );
     return null;
   }
   final selectedProvider = providerKind ?? defaultProvider;
@@ -113,6 +122,7 @@ Future<String?> showBusyMarkAiProposal(
     await _showAiMessage(
       context,
       context.l10n.aiCloudConsentRequired(selectedProvider.displayName),
+      offerSettings: true,
     );
     return null;
   }
@@ -123,7 +133,11 @@ Future<String?> showBusyMarkAiProposal(
       modelCandidates ??
       settings.modelCandidatesFor(invocation.feature, provider);
   if (resolvedModelCandidates.isEmpty) {
-    await _showAiMessage(context, context.l10n.aiConfigureFirst);
+    await _showAiMessage(
+      context,
+      context.l10n.aiConfigureFirst,
+      offerSettings: true,
+    );
     return null;
   }
   try {
@@ -131,7 +145,7 @@ Future<String?> showBusyMarkAiProposal(
       AiPolicy.validateLocalOllamaEndpoint(settings.aiOllamaEndpoint);
     }
   } on AiException catch (error) {
-    await _showAiMessage(context, error.message);
+    await _showAiMessage(context, error.message, offerSettings: true);
     return null;
   }
   if (!context.mounted) {
@@ -194,13 +208,17 @@ Future<AiProviderKind?> chooseBusyMarkAiProvider(
     availableProviders = await _availableAiProviders(ref, settings);
   } on AiException catch (error) {
     if (context.mounted) {
-      await _showAiMessage(context, error.message);
+      await _showAiMessage(context, error.message, offerSettings: true);
     }
     return null;
   }
   if (availableProviders.isEmpty) {
     if (context.mounted) {
-      await _showAiMessage(context, context.l10n.aiConfigureFirst);
+      await _showAiMessage(
+        context,
+        context.l10n.aiConfigureFirst,
+        offerSettings: true,
+      );
     }
     return null;
   }
@@ -261,8 +279,12 @@ Future<List<AiProviderKind>> _availableAiProviders(
   ];
 }
 
-Future<void> _showAiMessage(BuildContext context, String message) {
-  return showBusyMarkModalDialog<void>(
+Future<void> _showAiMessage(
+  BuildContext context,
+  String message, {
+  bool offerSettings = false,
+}) async {
+  final openSettings = await showBusyMarkModalDialog<bool>(
     context,
     builder: (dialogContext) => BusyMarkDialogShell(
       title: context.l10n.ai,
@@ -271,12 +293,21 @@ Future<void> _showAiMessage(BuildContext context, String message) {
           label: context.l10n.close,
           onPressed: () => Navigator.pop(dialogContext),
         ),
+        if (offerSettings)
+          BusyMarkDialogButton(
+            label: context.l10n.aiOpenSettings,
+            suggested: true,
+            onPressed: () => Navigator.pop(dialogContext, true),
+          ),
       ],
       children: [
         BusyMarkStatusBox(message: message, kind: BusyMarkStatusKind.warning),
       ],
     ),
   );
+  if (openSettings == true && context.mounted) {
+    openBusyMarkSettingsPage(context, SettingsPage.ai);
+  }
 }
 
 class _AiEditConfiguration {
@@ -387,29 +418,68 @@ class _AiEditConfigurationDialogState
   Widget build(BuildContext context) {
     final resolvedTarget = _resolvedTarget;
     final providerKind = _provider;
-    return BusyMarkModalEditorScaffold(
-      title: context.l10n.aiRefineWithAi,
-      cancelLabel: context.l10n.cancel,
-      saveLabel: context.l10n.aiGenerateProposal,
-      onCancel: () => Navigator.pop(context),
-      onSave: _controller.text.trim().isEmpty || _resolvedTarget == null
+    final l10n = context.l10n;
+    final instruction = _controller.text.trim();
+    final instructionLimit =
+        AiFeature.editDocument.spec.maxInstructionCharacters;
+    final instructionTooLong = instruction.length > instructionLimit;
+    return BusyMarkDialogShell(
+      title: l10n.aiRefineWithAi,
+      maxWidth: BusyMarkSizes.dialogWide,
+      footer: resolvedTarget == null
           ? null
-          : () => Navigator.pop(
-              context,
-              _AiEditConfiguration(
-                instruction: _controller.text.trim(),
-                resolvedTarget: _resolvedTarget!,
-                provider: _provider,
-                modelCandidates: _selectedModelCandidates,
-              ),
+          : Text(
+              l10n.aiContextDisclosure(resolvedTarget.input.length),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
+      actions: [
+        BusyMarkDialogButton(
+          label: l10n.cancel,
+          onPressed: () => Navigator.pop(context),
+        ),
+        BusyMarkDialogButton(
+          label: l10n.aiGenerateProposal,
+          suggested: true,
+          onPressed:
+              instruction.isEmpty ||
+                  instructionTooLong ||
+                  resolvedTarget == null
+              ? null
+              : () => Navigator.pop(
+                  context,
+                  _AiEditConfiguration(
+                    instruction: instruction,
+                    resolvedTarget: resolvedTarget,
+                    provider: providerKind,
+                    modelCandidates: _selectedModelCandidates,
+                  ),
+                ),
+        ),
+      ],
       children: [
+        BusyMarkGroupedSurface(
+          child: BusyMarkGroupedTextEntry(
+            key: const ValueKey('ai-edit-instruction'),
+            label: l10n.aiInstruction,
+            controller: _controller,
+            autofocus: true,
+            minLines: 4,
+            maxLines: 8,
+            textStyle: Theme.of(context).textTheme.bodyMedium,
+            keyboardType: TextInputType.multiline,
+            textInputAction: TextInputAction.newline,
+            errorText: instructionTooLong
+                ? l10n.aiInstructionTooLong(instructionLimit)
+                : null,
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
         BusyMarkGroupedList(
           filled: true,
           children: [
             BusyMarkComboRow<AiProviderKind>(
               key: const ValueKey('ai-edit-provider'),
-              title: context.l10n.aiProvider,
+              title: l10n.aiProvider,
               values: widget.availableProviders,
               selected: _provider,
               labelFor: (provider) => _providerLabel(context, provider),
@@ -417,24 +487,14 @@ class _AiEditConfigurationDialogState
             ),
             BusyMarkComboRow<String>(
               key: const ValueKey('ai-edit-model'),
-              title: context.l10n.aiModel,
+              title: l10n.aiModel,
               values: [_automaticModel, ..._modelsByProvider[providerKind]!],
               selected: _modelSelectionByProvider[providerKind]!,
               labelFor: (model) =>
-                  model.isEmpty ? context.l10n.aiAutomaticRouting : model,
+                  model.isEmpty ? l10n.aiAutomaticRouting : model,
               onSelected: (model) => setState(
                 () => _modelSelectionByProvider[providerKind] = model,
               ),
-            ),
-            BusyMarkGroupedTextEntry(
-              key: const ValueKey('ai-edit-instruction'),
-              label: context.l10n.aiInstruction,
-              controller: _controller,
-              autofocus: true,
-              minLines: 3,
-              maxLines: 6,
-              textInputAction: TextInputAction.newline,
-              onChanged: (_) => setState(() {}),
             ),
           ],
         ),
@@ -443,7 +503,7 @@ class _AiEditConfigurationDialogState
           children: [
             BusyMarkComboRow<AiEditTargetKind>(
               key: const ValueKey('ai-edit-target'),
-              title: context.l10n.aiChangeTarget,
+              title: l10n.aiChangeTarget,
               values: _availableTargets,
               selected: _target,
               labelFor: (value) => _targetLabel(context, value),
@@ -452,21 +512,9 @@ class _AiEditConfigurationDialogState
                 _resolveChoices();
               },
             ),
-            if (resolvedTarget != null)
-              Semantics(
-                container: true,
-                label: context.l10n.aiContentToChange,
-                child: Padding(
-                  key: const ValueKey('ai-content-to-change'),
-                  padding: const EdgeInsets.all(BusyMarkSpacing.md),
-                  child: _AiContentPreview(
-                    content: resolvedTarget.replacementOriginal,
-                  ),
-                ),
-              ),
             BusyMarkComboRow<AiEditContextKind>(
               key: const ValueKey('ai-edit-context'),
-              title: context.l10n.aiSharedContext,
+              title: l10n.aiSharedContext,
               values: _availableContexts,
               selected: _context,
               labelFor: (value) => _contextLabel(context, value),
@@ -475,33 +523,33 @@ class _AiEditConfigurationDialogState
                 _resolveChoices();
               },
             ),
-            if (resolvedTarget != null)
-              Semantics(
-                container: true,
-                label: context.l10n.aiContentSentToAi,
-                child: Padding(
-                  key: const ValueKey('ai-content-sent-to-ai'),
-                  padding: const EdgeInsets.all(BusyMarkSpacing.md),
-                  child: _AiContentPreview(content: resolvedTarget.input),
-                ),
-              ),
           ],
         ),
-        const SizedBox(height: BusyMarkSpacing.md),
-        if (_resolutionError case final error?)
-          BusyMarkStatusBox(message: error, kind: BusyMarkStatusKind.warning)
-        else if (resolvedTarget != null) ...[
-          BusyMarkStatusBox(
-            message: context.l10n.aiContextDisclosure(
-              resolvedTarget.input.length,
-            ),
-            kind: BusyMarkStatusKind.information,
-          ),
+        if (_resolutionError case final error?) ...[
+          const SizedBox(height: BusyMarkSpacing.md),
+          BusyMarkStatusBox(message: error, kind: BusyMarkStatusKind.warning),
+        ] else if (resolvedTarget != null) ...[
+          if (resolvedTarget.sharesReplacementRange)
+            _AiEditPreviewSection(
+              key: const ValueKey('ai-shared-content-preview'),
+              title: l10n.aiSharedContentPreview,
+              content: resolvedTarget.input,
+            )
+          else ...[
+            if (resolvedTarget.replacementOriginal.isNotEmpty)
+              _AiEditPreviewSection(
+                key: const ValueKey('ai-content-to-change'),
+                title: l10n.aiContentToChange,
+                content: resolvedTarget.replacementOriginal,
+              ),
+            if (resolvedTarget.input.isNotEmpty)
+              _AiEditPreviewSection(
+                key: const ValueKey('ai-content-sent-to-ai'),
+                title: l10n.aiContentSentToAi,
+                content: resolvedTarget.input,
+              ),
+          ],
         ],
-        const SizedBox(
-          key: ValueKey('ai-context-disclosure-bottom-spacing'),
-          height: BusyMarkSpacing.lg,
-        ),
       ],
     );
   }
@@ -622,6 +670,29 @@ class _AiEditConfigurationDialogState
   }
 }
 
+class _AiEditPreviewSection extends StatelessWidget {
+  const _AiEditPreviewSection({
+    super.key,
+    required this.title,
+    required this.content,
+  });
+
+  final String title;
+  final String content;
+
+  @override
+  Widget build(BuildContext context) => BusyMarkGroupedList(
+    title: title,
+    filled: true,
+    children: [
+      Padding(
+        padding: const EdgeInsets.all(BusyMarkSpacing.md),
+        child: _AiContentPreview(content: content),
+      ),
+    ],
+  );
+}
+
 class _AiProviderChoiceDialog extends StatefulWidget {
   const _AiProviderChoiceDialog({
     required this.availableProviders,
@@ -729,22 +800,18 @@ class _AiContentPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 140),
-          child: SingleChildScrollView(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: SelectableText(
-                content.isEmpty ? '\u2014' : content,
-                style: _monospaceStyle(context),
-              ),
-            ),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 160),
+      child: SingleChildScrollView(
+        primary: false,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SelectableText(
+            content.isEmpty ? '\u2014' : content,
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -926,10 +993,7 @@ class _AiProposalDialogState extends ConsumerState<_AiProposalDialog> {
         else if (!_complete)
           Row(
             children: [
-              const SizedBox.square(
-                dimension: BusyMarkSizes.iconSm,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+              const BusyMarkProgressIndicator(compact: true),
               const SizedBox(width: BusyMarkSpacing.sm),
               Text(context.l10n.aiGenerating),
             ],

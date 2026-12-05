@@ -4150,10 +4150,10 @@ class AppLocalizationsId extends AppLocalizations {
   String get aiInstruction => 'Petunjuk';
 
   @override
-  String get aiChangeTarget => 'Apa yang mungkin berubah';
+  String get aiChangeTarget => 'Konten yang akan diubah';
 
   @override
-  String get aiSharedContext => 'Konteks dibagikan dengan AI';
+  String get aiSharedContext => 'Konteks yang dibagikan';
 
   @override
   String get aiTargetSelection => 'Konten yang dipilih';
@@ -4237,20 +4237,16 @@ class AppLocalizationsId extends AppLocalizations {
   String get aiApiKey => 'Kunci API';
 
   @override
-  String get aiApiKeyStoredHint =>
-      'Kunci disimpan di penyimpanan kredensial sistem';
-
-  @override
   String get aiApiKeyEnterHint => 'Masukkan kunci API penyedia';
 
   @override
   String get aiReplaceApiKey => 'Ganti kunci API';
 
   @override
-  String get aiSaveApiKey => 'Simpan kunci API dengan aman';
+  String get aiSaveApiKey => 'Tambahkan kunci API';
 
   @override
-  String get aiRemoveApiKey => 'Hapus kunci API yang disimpan';
+  String get aiRemoveApiKey => 'Hapus kunci API';
 
   @override
   String get aiCredentialSaved =>
@@ -4541,6 +4537,14 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get exportAssetsDirectory => 'HTML + folder aset';
+
+  @override
+  String get exportRemoteAudioPlayback =>
+      'Izinkan pemutaran audio HTTPS eksternal';
+
+  @override
+  String get exportRemoteAudioPlaybackNote =>
+      'Pemutaran audio eksternal memerlukan koneksi jaringan. Hasil ekspor luring tetap menyertakan tautan ke rekaman tersebut.';
 
   @override
   String get exportCustomCss => 'Lembar gaya khusus…';
@@ -9085,4 +9089,428 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get gitUiShowSidebarPanel => 'Tampilkan panel bilah sisi';
+
+  @override
+  String get audio => 'Media audio';
+
+  @override
+  String get audioRemotePermission => 'Izinkan audio dari sumber jarak jauh?';
+
+  @override
+  String get audioAllowForDocument => 'Izinkan di dokumen ini';
+
+  @override
+  String get audioRetry => 'Coba putar audio lagi';
+
+  @override
+  String get audioPause => 'Jeda';
+
+  @override
+  String get audioPlay => 'Putar';
+
+  @override
+  String get audioPlaybackFailure =>
+      'Audio tidak dapat diputar. Periksa berkas, koneksi, atau kodek, lalu coba lagi.';
+
+  @override
+  String get audioPosition => 'Posisi pemutaran';
+
+  @override
+  String get audioUnmute => 'Aktifkan suara';
+
+  @override
+  String get audioMute => 'Bisukan';
+
+  @override
+  String get audioVolume => 'Volume suara';
+
+  @override
+  String get audioPlaybackRate => 'Kecepatan pemutaran';
+
+  @override
+  String get audioLoop => 'Putar berulang';
+
+  @override
+  String get insertAudio => 'Sisipkan audio';
+
+  @override
+  String get audioFile => 'Pilih berkas audio';
+
+  @override
+  String get audioUrl => 'URL HTTPS untuk audio';
+
+  @override
+  String get audioStaleTarget =>
+      'Dokumen asal telah berubah. Audio tidak disisipkan.';
+
+  @override
+  String get audioMarkup => 'Markah HTML untuk audio';
+
+  @override
+  String get speech => 'Sintesis suara';
+
+  @override
+  String get readAloud => 'Bacakan';
+
+  @override
+  String get speechProvider => 'Penyedia layanan suara';
+
+  @override
+  String get speechSystem => 'Suara sistem';
+
+  @override
+  String get speechModel => 'Model suara';
+
+  @override
+  String get speechVoice => 'Jenis suara';
+
+  @override
+  String get speechLanguage => 'Bahasa pembacaan';
+
+  @override
+  String get speechSpeed => 'Kecepatan sintesis';
+
+  @override
+  String get speechPitch => 'Nada';
+
+  @override
+  String get speechRefresh => 'Cari mesin dan suara';
+
+  @override
+  String get speechCredentialStoreUnavailable =>
+      'BusyMark tidak dapat mengakses layanan kredensial aman.';
+
+  @override
+  String get speechCredentialKeyInvalid =>
+      'Masukkan kunci API yang valid untuk sintesis suara.';
+
+  @override
+  String get speechCredentialKeyRequired =>
+      'Simpan kunci API yang valid dari penyedia di pengaturan suara sebelum meminta sintesis suara.';
+
+  @override
+  String get speechScope => 'Cakupan pembacaan';
+
+  @override
+  String get speechSelection => 'Bagian yang dipilih';
+
+  @override
+  String get speechBlock => 'Blok saat ini';
+
+  @override
+  String get speechSection => 'Bagian saat ini';
+
+  @override
+  String get speechDocument => 'Seluruh dokumen';
+
+  @override
+  String get speechOmissions => 'Konten yang dilewati';
+
+  @override
+  String get speechNoText =>
+      'Tidak ada teks yang dapat dibacakan dalam cakupan ini.';
+
+  @override
+  String get speechCloudConsent =>
+      'Teks yang ditampilkan dikirim ke penyedia layanan awan yang dipilih. Biaya mungkin tetap dikenakan jika permintaan dibatalkan.';
+
+  @override
+  String get speechSample => 'Buat sampel suara';
+
+  @override
+  String get speechSampleText =>
+      'Ini adalah sampel suara singkat BusyMark. Kecepatan baca dan suara mengikuti pengaturan yang dipilih.';
+
+  @override
+  String get speechUnavailable => 'Mesin suara yang dipilih tidak tersedia.';
+
+  @override
+  String get speechSynthesizing => 'Sedang menyintesis audio';
+
+  @override
+  String get speechSaveAudio => 'Simpan audio';
+
+  @override
+  String get speechGenerated => 'Narasi hasil sintesis';
+
+  @override
+  String get speechHeadings => 'Bacakan judul bagian';
+
+  @override
+  String get speechCodeBlocks => 'Bacakan blok kode';
+
+  @override
+  String get speechInlineCode => 'Bacakan kode sebaris';
+
+  @override
+  String get speechTables => 'Bacakan tabel';
+
+  @override
+  String get speechQuotes => 'Bacakan kutipan';
+
+  @override
+  String get speechImages => 'Bacakan deskripsi gambar';
+
+  @override
+  String get speechFootnotes => 'Bacakan catatan kaki';
+
+  @override
+  String get speechLinks => 'Tautan';
+
+  @override
+  String get speechLinksLabel => 'Bacakan teks tautan';
+
+  @override
+  String get speechLinksUrl => 'Bacakan teks dan URL tautan';
+
+  @override
+  String get speechLinksSkip => 'Lewati tautan';
+
+  @override
+  String get speechBlockPause => 'Jeda antarapagraf (milidetik)';
+
+  @override
+  String get speechSectionPause => 'Jeda setelah judul bagian (milidetik)';
+
+  @override
+  String get speechFilename => 'Nama berkas audio yang dihasilkan';
+
+  @override
+  String get speechWav => 'Berkas audio WAV';
+
+  @override
+  String get speechCancelJob => 'Batalkan sintesis';
+
+  @override
+  String get speechStop => 'Hentikan pembacaan';
+
+  @override
+  String get speechUnknownLocality =>
+      'Suara sistem yang dipilih mungkin menggunakan layanan jaringan. Izinkan suara tersebut membacakan teks yang ditampilkan?';
+
+  @override
+  String get speechLocalOnly => 'Sintesis suara lokal';
+
+  @override
+  String get speechCloud => 'Sintesis suara melalui layanan awan';
+
+  @override
+  String get speechStyle => 'Gaya suara';
+
+  @override
+  String get speechPiperModel => 'Model suara Piper (.onnx)';
+
+  @override
+  String get speechPiperImport => 'Pilih model Piper';
+
+  @override
+  String get speechAudioReady => 'Audio siap diputar atau disimpan.';
+
+  @override
+  String get speechReadComplete => 'Pembacaan selesai.';
+
+  @override
+  String get speechProgress => 'Progres sintesis';
+
+  @override
+  String get speechTaskDone => 'Tugas selesai.';
+
+  @override
+  String get speechTaskOpen => 'Tugas belum selesai.';
+
+  @override
+  String get speechMathOmitted => 'Konten matematika';
+
+  @override
+  String get speechMediaOmitted => 'Media yang sudah ada';
+
+  @override
+  String get speechHiddenOmitted => 'Konten tersembunyi atau tidak didukung';
+
+  @override
+  String get speechSelectionUnmapped =>
+      'Sebagian teks yang dipilih tidak dapat dipetakan secara aman ke sumbernya.';
+
+  @override
+  String get speechPiperInstall => 'Pasang suara Piper';
+
+  @override
+  String get speechPreviousSegment => 'Segmen sebelumnya';
+
+  @override
+  String get speechNextSegment => 'Segmen berikutnya';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidStructure =>
+      'Pastikan elemen audio memiliki tag penutup dan setiap elemen source merupakan anak langsung dari audio.';
+
+  @override
+  String get diagnosticMarkdownAudioInvalidAttribute =>
+      'Periksa nilai atribut audio. Nilai preload yang diterima adalah none, metadata, atau auto. Nilai crossorigin yang diterima adalah anonymous atau use-credentials.';
+
+  @override
+  String get diagnosticWritersideAudioUnsupported =>
+      'Writerside tidak mendukung markah audio interaktif. Tempatkan rekaman dalam direktori sumber daya lalu tambahkan tautannya.';
+
+  @override
+  String get audioChooseFile => 'Pilih berkas audio';
+
+  @override
+  String get audioNoteAttachment =>
+      'Berkas audio akan ditambahkan sebagai lampiran catatan.';
+
+  @override
+  String get audioFilePermission => 'Izinkan akses ke berkas audio ini';
+
+  @override
+  String get audioInvalidUrl =>
+      'Masukkan URL HTTPS yang valid tanpa kredensial.';
+
+  @override
+  String get audioInvalidMarkup =>
+      'Masukkan satu elemen audio HTML yang lengkap.';
+
+  @override
+  String get audioCannotResolve =>
+      'Berkas audio ini berada di luar folder yang diizinkan untuk dokumen atau tidak tersedia.';
+
+  @override
+  String get audioExternalOpen => 'Buka audio di aplikasi eksternal';
+
+  @override
+  String get audioShowFolder => 'Tampilkan di folder';
+
+  @override
+  String get audioRemove => 'Hapus audio';
+
+  @override
+  String get speechProviderPricing => 'Tarif penyedia';
+
+  @override
+  String get speechBillingUncertain =>
+      'Permintaan sebelumnya mungkin dikenai biaya. Periksa penggunaan pada penyedia sebelum memutuskan untuk mencoba lagi.';
+
+  @override
+  String get speechNoUsage =>
+      'Penyedia tidak memberikan jumlah penggunaan yang lengkap.';
+
+  @override
+  String get speechReportedUsage => 'Penggunaan yang dilaporkan penyedia';
+
+  @override
+  String speechInputCharacters(int count) {
+    return '$count karakter masukan';
+  }
+
+  @override
+  String speechInputTokens(int count) {
+    return '$count token masukan';
+  }
+
+  @override
+  String speechOutputTokens(int count) {
+    return '$count token keluaran';
+  }
+
+  @override
+  String get audioOptions => 'Opsi';
+
+  @override
+  String get apiKeyChecking => 'Memeriksa kunci API…';
+
+  @override
+  String get apiKeyNotConfigured => 'Kunci API belum dikonfigurasi';
+
+  @override
+  String get apiKeyConfigured => 'Kunci API sudah dikonfigurasi';
+
+  @override
+  String get apiKeyUnavailable =>
+      'Kunci API yang tersimpan tidak dapat diakses';
+
+  @override
+  String get apiKeyShared =>
+      'AI dan layanan suara menggunakan kunci API yang sama.';
+
+  @override
+  String get apiKeySaveFailed =>
+      'BusyMark tidak dapat menyimpan kunci API dengan aman.';
+
+  @override
+  String get apiKeyRemoveFailed =>
+      'BusyMark tidak dapat menghapus kunci API yang tersimpan.';
+
+  @override
+  String get aiOpenSettings => 'Buka Pengaturan AI';
+
+  @override
+  String get aiSharedContentPreview =>
+      'Konten yang akan diubah dan dibagikan dengan AI';
+
+  @override
+  String aiInstructionTooLong(int max) {
+    return 'Gunakan maksimal $max karakter untuk instruksi.';
+  }
+
+  @override
+  String get speechNarrationPreview => 'Pratinjau teks yang akan dibacakan';
+
+  @override
+  String get speechProviderNotConfigured =>
+      'Penyedia layanan suara ini belum dikonfigurasi.';
+
+  @override
+  String get openSpeechSettings => 'Buka Pengaturan Suara';
+
+  @override
+  String speechModelDiscoveryIssue(String reason) {
+    return 'Gagal menemukan model: $reason';
+  }
+
+  @override
+  String speechVoiceDiscoveryIssue(String reason) {
+    return 'Gagal menemukan pilihan suara: $reason';
+  }
+
+  @override
+  String get speechDiscoveryNoModels =>
+      'Tidak ditemukan model sintesis suara yang kompatibel.';
+
+  @override
+  String get speechDiscoveryNoVoices =>
+      'Tidak ada pilihan suara yang tersedia.';
+
+  @override
+  String get speechDiscoveryInvalidResponse =>
+      'Penyedia mengirim respons pencarian yang tidak valid.';
+
+  @override
+  String get speechDiscoveryPagination =>
+      'Penyedia mengirim informasi halaman hasil yang tidak valid.';
+
+  @override
+  String get speechDiscoveryTimeout => 'Waktu pencarian habis.';
+
+  @override
+  String get speechDiscoveryCredentialRejected => 'Penyedia menolak kunci API.';
+
+  @override
+  String get speechDiscoveryRateLimit =>
+      'Batas permintaan atau kuota penyedia telah tercapai.';
+
+  @override
+  String get speechDiscoveryUnavailable => 'Penyedia sedang tidak tersedia.';
+
+  @override
+  String get speechDiscoveryResponseTooLarge =>
+      'Respons pencarian melebihi batas ukuran.';
+
+  @override
+  String get speechProviderChecking => 'Memeriksa penyedia layanan suara…';
+
+  @override
+  String get speechProviderUnverified => 'Penyedia belum diverifikasi.';
+
+  @override
+  String get speechDiscoveryComplete => 'Kemampuan sintesis suara terdeteksi.';
 }

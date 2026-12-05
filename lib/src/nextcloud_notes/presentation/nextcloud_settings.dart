@@ -455,7 +455,10 @@ class _ServerNotesSettingsState extends ConsumerState<_ServerNotesSettings> {
 
 /// Every settings departure uses the same decision, including native Back and
 /// programmatic route exits. Keep the provider alive until the decision settles.
-Future<bool> confirmNotesSettingsDeparture(BuildContext context) async {
+Future<bool> confirmNotesSettingsDeparture(
+  BuildContext context, {
+  ValueChanged<Future<void>>? captureDismissal,
+}) async {
   final container = ProviderScope.containerOf(context, listen: false);
   if (!container.exists(notesSettingsProvider)) return true;
   final settings = container.read(notesSettingsProvider);
@@ -463,6 +466,7 @@ Future<bool> confirmNotesSettingsDeparture(BuildContext context) async {
   if (!settings.dirty) return true;
   final decision = await showBusyMarkModalDialog<String>(
     context,
+    captureDismissal: captureDismissal,
     builder: (context) => BusyMarkDialogShell(
       title: context.l10n.notesSettingsLeave,
       actions: [

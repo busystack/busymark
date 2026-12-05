@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../clipboard/clipboard_insertion.dart';
 import '../clipboard/clipboard_models.dart';
@@ -197,6 +198,33 @@ class BusyMarkClipboardPasteResolver {
           ? null
           : WysiwygClipboardFragment.decode(encoded);
       if (nativeFragment != null) {
+        final audioRequiresOwnership = nativeFragment.audioReferences.where((
+          reference,
+        ) {
+          final uri = Uri.tryParse(reference);
+          return uri != null &&
+              !uri.hasAuthority &&
+              (uri.scheme.isEmpty || uri.scheme == 'busymark-attachment');
+        });
+        if (audioRequiresOwnership.isNotEmpty) {
+          final canReuseFile =
+              snapshot.sessionOwned && p.isAbsolute(nativeFragment.sourcePath);
+          if (!snapshot.mediaComplete ||
+              audioRequiresOwnership.any(
+                (reference) =>
+                    !nativeFragment.mediaPaths.containsKey(reference) ||
+                    (!canReuseFile &&
+                        snapshot.mediaBytes[reference]?.isNotEmpty != true),
+              )) {
+            return const BusyMarkPastePlan([]);
+          }
+          return BusyMarkPastePlan([
+            BusyMarkStructuredPasteCandidate(
+              fragment: nativeFragment,
+              source: BusyMarkStructuredClipboardSource.richFragment,
+            ),
+          ]);
+        }
         candidates.add(
           BusyMarkStructuredPasteCandidate(
             fragment: nativeFragment,
@@ -290,6 +318,7 @@ bool _hasUsableClipboardBlockContent(BusyBlock block) {
   if (block.plainText.isNotEmpty ||
       block.kind == BusyBlockKind.image ||
       block.kind == BusyBlockKind.video ||
+      block.kind == BusyBlockKind.audio ||
       block.kind == BusyBlockKind.thematicBreak ||
       block.kind == BusyBlockKind.table ||
       block.inlines.any(_hasUsableClipboardInlineContent)) {
@@ -300,6 +329,7 @@ bool _hasUsableClipboardBlockContent(BusyBlock block) {
 
 bool _hasUsableClipboardInlineContent(BusyInline inline) =>
     inline.kind == BusyInlineKind.image ||
+    inline.kind == BusyInlineKind.audio ||
     inline.children.any(_hasUsableClipboardInlineContent);
 
 String? _available(String? value) =>

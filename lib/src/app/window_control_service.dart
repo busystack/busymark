@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'native_close_frame_drain.dart';
+
 enum WindowCloseAction { cancel, discard, save }
 
 abstract interface class NativeWindowController {
@@ -46,6 +48,13 @@ class WindowManagerNativeWindowController implements NativeWindowController {
 
   @override
   Future<void> close() {
+    // The Linux platform handler releases the GtkApplication/window ownership
+    // before ending its main loop. Going back through window_manager here
+    // dispatches a second GTK close event after the close guard has already
+    // authorized shutdown.
+    if (defaultTargetPlatform == TargetPlatform.linux) {
+      return SystemNavigator.pop();
+    }
     return _ignoreMissingPlugin(windowManager.close);
   }
 
@@ -69,10 +78,14 @@ class WindowManagerNativeWindowController implements NativeWindowController {
 }
 
 class WindowControlService extends ChangeNotifier {
-  WindowControlService({required NativeWindowController nativeWindow})
-    : _nativeWindow = nativeWindow;
+  WindowControlService({
+    required NativeWindowController nativeWindow,
+    NativeCloseFrameDrain? frameDrain,
+  }) : _nativeWindow = nativeWindow,
+       _frameDrain = frameDrain;
 
   final NativeWindowController _nativeWindow;
+  final NativeCloseFrameDrain? _frameDrain;
   WindowListener? _listener;
   Future<void> Function()? _onCloseRequest;
   Future<void>? _pendingCloseRequest;
@@ -135,6 +148,7 @@ class WindowControlService extends ChangeNotifier {
     Future<void> Function()? beforeClose,
     Future<bool> Function()? discardChanges,
     Future<bool> Function()? finalCloseGuard,
+    bool Function()? revalidateClose,
   }) async {
     Future<void> finish() async {
       if (_disposed) return;
@@ -142,7 +156,7 @@ class WindowControlService extends ChangeNotifier {
         await _nativeWindow.setPreventClose(true);
         return;
       }
-      await closeWindow();
+      await closeWindow(revalidateClose: revalidateClose);
     }
 
     if (_disposed || _closeInProgress) {
@@ -175,14 +189,25 @@ class WindowControlService extends ChangeNotifier {
     }
   }
 
-  Future<void> closeWindow() async {
+  Future<void> closeWindow({bool Function()? revalidateClose}) async {
     if (_disposed || _closeInProgress) {
       return;
     }
     _closeInProgress = true;
-    try {
+
+    Future<bool> closeIfAuthorized() async {
+      if (_disposed || revalidateClose?.call() == false) return false;
       await _nativeWindow.setPreventClose(false);
-      if (!_disposed) await _nativeWindow.close();
+      if (_disposed) return false;
+      await _nativeWindow.close();
+      return true;
+    }
+
+    try {
+      final drain = _frameDrain;
+      _closeInProgress = drain == null
+          ? await closeIfAuthorized()
+          : await drain.closeAfterDraining(closeIfAuthorized);
     } on Object {
       _closeInProgress = false;
       if (!_disposed) await _nativeWindow.setPreventClose(true);
@@ -255,14 +280,27 @@ class _BusyMarkWindowListener with WindowListener {
   }
 }
 
+final nativeCloseFrameDrainProvider = Provider<NativeCloseFrameDrain>((ref) {
+  final drain = NativeCloseFrameDrain(source: FlutterNativeCloseFrameSource())
+    ..start();
+  ref.onDispose(drain.dispose);
+  return drain;
+});
+
 final nativeWindowControllerProvider = Provider<NativeWindowController>(
   (ref) => const WindowManagerNativeWindowController(),
 );
 
 final windowControlServiceProvider =
     ChangeNotifierProvider<WindowControlService>((ref) {
+      final nativeWindow = ref.watch(nativeWindowControllerProvider);
       final service = WindowControlService(
-        nativeWindow: ref.watch(nativeWindowControllerProvider),
+        nativeWindow: nativeWindow,
+        frameDrain:
+            defaultTargetPlatform == TargetPlatform.linux &&
+                nativeWindow is WindowManagerNativeWindowController
+            ? ref.watch(nativeCloseFrameDrainProvider)
+            : null,
       );
       return service;
     });

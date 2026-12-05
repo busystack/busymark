@@ -1,5 +1,6 @@
 import '../core/diagnostic.dart';
 import '../core/source_span.dart';
+import 'audio_media.dart';
 import 'markdown_model.dart';
 import '../writerside/writerside_document.dart';
 
@@ -111,6 +112,7 @@ class BusyDocument {
     this.source,
     this.imageSource,
     this.authoredXml,
+    this.resolvedWritersideXml = false,
   });
 
   final String filePath;
@@ -125,6 +127,7 @@ class BusyDocument {
 
   /// The unresolved authored XML tree. Presentation resolution never owns saves.
   final WritersideDocument? authoredXml;
+  final bool resolvedWritersideXml;
   bool get isXmlTopic => authoredXml != null;
   bool get isWriterside =>
       isXmlTopic || mode == MarkdownMode.writersideMarkdown;
@@ -150,6 +153,7 @@ class BusyDocument {
       source: source ?? this.source,
       imageSource: imageSource ?? this.imageSource,
       authoredXml: authoredXml ?? this.authoredXml,
+      resolvedWritersideXml: resolvedWritersideXml,
     );
   }
 }
@@ -166,6 +170,7 @@ enum BusyBlockKind {
   thematicBreak,
   image,
   video,
+  audio,
   table,
   htmlBlock,
   writersideAdmonition,
@@ -186,6 +191,7 @@ class BusyBlock {
     this.rawSource,
     this.sourceSpan,
     this.posterSpan,
+    this.audio,
     this.preserveRaw = false,
     this.isSourceOnly = false,
     this.isGenerated = false,
@@ -201,17 +207,23 @@ class BusyBlock {
   final String? rawSource;
   final SourceSpan? sourceSpan;
   final SourceSpan? posterSpan;
+  final BusyAudio? audio;
   final bool preserveRaw;
   final bool isSourceOnly;
   final bool isGenerated;
   final bool isSourceProtected;
   final bool dirty;
 
+  /// The text and inline object positions used by the Editor.
   String get plainText => inlines.map((inline) => inline.plainText).join();
+
+  String get plainTextWithFallback =>
+      inlines.map((inline) => inline.plainTextWithFallback).join();
 
   bool get isAtomicSelectionBlock =>
       kind == BusyBlockKind.image ||
       kind == BusyBlockKind.video ||
+      kind == BusyBlockKind.audio ||
       kind == BusyBlockKind.table ||
       kind == BusyBlockKind.thematicBreak ||
       preserveRaw && rawSource?.isNotEmpty == true;
@@ -225,6 +237,7 @@ class BusyBlock {
     String? rawSource,
     SourceSpan? sourceSpan,
     SourceSpan? posterSpan,
+    BusyAudio? audio,
     bool clearPosterSpan = false,
     bool? preserveRaw,
     bool? isSourceOnly,
@@ -241,6 +254,7 @@ class BusyBlock {
       rawSource: rawSource ?? this.rawSource,
       sourceSpan: sourceSpan ?? this.sourceSpan,
       posterSpan: clearPosterSpan ? null : posterSpan ?? this.posterSpan,
+      audio: audio ?? this.audio,
       preserveRaw: preserveRaw ?? this.preserveRaw,
       isSourceOnly: isSourceOnly ?? this.isSourceOnly,
       isGenerated: isGenerated ?? this.isGenerated,
@@ -260,6 +274,7 @@ enum BusyInlineKind {
   code,
   link,
   image,
+  audio,
   softBreak,
   hardBreak,
   html,
@@ -271,12 +286,18 @@ enum BusyInlineKind {
   unknown,
 }
 
+/// An inline player occupies a single UTF-16 position in the semantic field.
+/// Its authored fallback remains available as children for HTML and export.
+const busyMarkInlineAudioPlaceholder = '\uFFFC';
+
 class BusyInline {
   const BusyInline({
     required this.kind,
     required this.text,
     this.destination,
     this.imageSpan,
+    this.sourceSpan,
+    this.audio,
     this.children = const [],
     this.attributes = const {},
   });
@@ -285,15 +306,23 @@ class BusyInline {
   final String text;
   final String? destination;
   final SourceSpan? imageSpan;
+  final SourceSpan? sourceSpan;
+  final BusyAudio? audio;
   final List<BusyInline> children;
   final Map<String, String> attributes;
 
   String get plainText {
+    if (audio != null) return busyMarkInlineAudioPlaceholder;
     if (children.isNotEmpty) {
       return children.map((inline) => inline.plainText).join();
     }
     return text;
   }
+
+  /// Text for labels and plain-text export, where there are no editable atoms.
+  String get plainTextWithFallback => children.isEmpty
+      ? text
+      : children.map((inline) => inline.plainTextWithFallback).join();
 
   BusyInline copyWith({
     BusyInlineKind? kind,
@@ -302,6 +331,8 @@ class BusyInline {
     List<BusyInline>? children,
     Map<String, String>? attributes,
     SourceSpan? imageSpan,
+    SourceSpan? sourceSpan,
+    BusyAudio? audio,
     bool clearImageSpan = false,
   }) {
     return BusyInline(
@@ -309,6 +340,8 @@ class BusyInline {
       text: text ?? this.text,
       destination: destination ?? this.destination,
       imageSpan: clearImageSpan ? null : imageSpan ?? this.imageSpan,
+      sourceSpan: sourceSpan ?? this.sourceSpan,
+      audio: audio ?? this.audio,
       children: children ?? this.children,
       attributes: attributes ?? this.attributes,
     );

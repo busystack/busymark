@@ -1889,13 +1889,14 @@ final class _MarkdownProseScanner {
     SpellingSourceContext? sourceContext,
   }) {
     if (logical.isEmpty) return;
+    final prose = spellingProseSpaces(logical);
     _tokenizationContextStart ??= _tokenizationContext.length;
     final logicalStart = _text.length;
-    _text.write(logical);
-    _tokenizationContext.write(tokenizationLogical ?? logical);
+    _text.write(prose);
+    _tokenizationContext.write(tokenizationLogical ?? prose);
     _atoms.add(
       SpellingSourceAtom(
-        logicalText: logical,
+        logicalText: prose,
         logicalStart: logicalStart,
         logicalEnd: _text.length,
         sourceStart: sourceStart,
@@ -2343,7 +2344,7 @@ bool _coversSourceRange(int start, int end, List<_SourceInterval> intervals) {
 final RegExp _entity = RegExp(
   r'&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});',
 );
-final RegExp _htmlWhitespaceText = RegExp(r'^\s+$');
+final RegExp _htmlWhitespaceText = RegExp(r'^[\t\n\f\r ]+$');
 final RegExp _autolink = RegExp(r'^<[A-Za-z][A-Za-z0-9+.-]*:[^ <>]*>$');
 final RegExp _emailAutolink = RegExp(r'^<[^ <>@]+@[^ <>@]+>$');
 final RegExp _humanAttribute = RegExp(

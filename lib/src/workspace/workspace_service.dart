@@ -2416,6 +2416,30 @@ class WorkspaceService {
       ) ??
       false;
 
+  Future<BusyDocument?> buildNarrationDocument(
+    Workspace workspace,
+    DocumentBuffer buffer,
+  ) async {
+    final context = resolveWorkspaceDocumentContext(workspace, buffer);
+    if (context.isWritersideOwned) {
+      return _buildWritersideDocument(
+        workspace,
+        context,
+        buffer.text,
+        forNarration: true,
+      );
+    }
+    if (context.kind != DocumentKind.markdown) return null;
+    final parsed = await markdownParser.parseAsync(
+      filePath: context.parserPath,
+      source: buffer.text,
+      mode: context.markdownMode,
+      workspaceRoot: workspace.filesystemRootPath,
+      validateLocalReferences: false,
+    );
+    return parsed.busyDocument;
+  }
+
   PreviewDocument? buildDocumentPreview(
     Workspace workspace,
     DocumentBuffer buffer,
@@ -2530,8 +2554,9 @@ class WorkspaceService {
   BusyDocument? _buildWritersideDocument(
     Workspace workspace,
     WorkspaceDocumentContext context,
-    String source,
-  ) {
+    String source, {
+    bool forNarration = false,
+  }) {
     final module = context.writersideModule;
     final originalTopic = context.writersideTopic;
     final active = context.diskPath;
@@ -2584,6 +2609,7 @@ class WorkspaceService {
     return writersideDocumentRenderer.toBusyDocument(
       resolved.document,
       title: resolved.title ?? topic.title ?? topic.fileName,
+      forNarration: forNarration,
     );
   }
 
