@@ -49,6 +49,11 @@ the **Linux (desktop)** device. The configuration runs `lib/main.dart` with
 `--device-id=linux`. BusyMark has no Android application module; Android entries
 in Flutter's transitive plugin dependencies do not add an Android target.
 
+The Linux build needs Node.js 22 or newer with npm to bundle the offline
+visualization engines. If Android Studio's PATH lacks a supported version, the
+build checks the installed nvm default. Set the default to your installed
+version with `nvm alias default <version>`.
+
 If Flutter imports produce many missing-type errors after using a temporary SDK,
 run `flutter pub get --enforce-lockfile` with the configured SDK, then reload the
 project so the IDE refreshes its package roots. Generated `.dart_tool` and IDE

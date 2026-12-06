@@ -115,7 +115,7 @@ void main() {
       expect(fetch, contains('sha256sum --check --status'));
       expect(fetch, contains('npm ci'));
       expect(fetch, contains('--ignore-scripts'));
-      expect(fetch, contains('NODE_MAJOR < 22'));
+      expect(fetch, contains('NODE_MAJOR >= 22'));
       expect(fetch, contains('THIRD_PARTY_NOTICES.md'));
       expect(fetch, contains(r'mermaid/-/mermaid-${MERMAID_VERSION}.tgz'));
       expect(fetch, contains('verify_published_package.py'));

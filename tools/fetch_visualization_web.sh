@@ -62,11 +62,23 @@ if [[ -f "${OUTPUT_DIR}/VERSION" ]] &&
   exit 0
 fi
 
-command -v node >/dev/null
-command -v npm >/dev/null
-NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-if (( NODE_MAJOR < 22 )); then
-  echo "BusyMark visualization assets require Node.js 22 or newer." >&2
+node_is_supported() {
+  local NODE_MAJOR
+  NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null)" || return 1
+  (( NODE_MAJOR >= 22 )) && command -v npm >/dev/null
+}
+
+# Desktop IDEs may start without the shell initialization that puts nvm on PATH.
+if ! node_is_supported; then
+  NVM_SCRIPT="${NVM_DIR:-${HOME}/.nvm}/nvm.sh"
+  if [[ -r "${NVM_SCRIPT}" ]] &&
+     NVM_NODE="$(source "${NVM_SCRIPT}" --no-use && nvm which default)"; then
+    export PATH="${NVM_NODE%/*}:${PATH}"
+  fi
+fi
+
+if ! node_is_supported; then
+  echo "BusyMark visualization assets require Node.js 22 or newer and npm. Add them to PATH or select an installed Node.js 22 or newer with 'nvm alias default'." >&2
   exit 1
 fi
 
