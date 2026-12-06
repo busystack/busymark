@@ -23,10 +23,9 @@ import '../../app/localization.dart';
 import '../../workspace/workspace_controller.dart';
 import '../../workspace/workspace_model.dart';
 import '../../workspace/workspace_safety.dart';
-import 'git_controller.dart';
+import 'git_workspace_status.dart';
 import 'git_workspace_eligibility.dart';
-import '../data/git_shared_gateway.dart';
-import '../domain/git_models.dart' show GitStatusSnapshot;
+import '../../workspace/workspace_file_monitor.dart';
 
 // Git feedback has one shared renderer. This bridge owns only host lifetime.
 const busyMarkGitNotify = shared.showGitNotification;
@@ -69,62 +68,101 @@ class BusyMarkGitWorkspaceScope extends ConsumerStatefulWidget {
 
 class _BusyMarkGitWorkspaceScopeState
     extends ConsumerState<BusyMarkGitWorkspaceScope> {
-  final _sessions = <String, Future<shared.GitSession>>{};
-  final _owned = <shared.GitSession>[];
-  final _eligibleRepositories = <String>{};
-  final _statusListeners = <shared.GitSession, VoidCallback>{};
-  var _discoveryCancellation = shared.GitCancellation();
-  var _generation = 0;
-  Future<shared.RepositoryId?>? _discovery;
+  var _cancellation = shared.GitCancellation();
+  Future<shared.GitSession?>? _opening;
+  shared.GitSession? _session;
   shared.GitClient? _client;
+  StreamSubscription<WorkspaceFileMonitorEvent>? _workspaceEvents;
+  late final GitWorkspaceStatus _status;
   late VoidCallback _unregisterDraftFlush;
+
+  bool get _current => _isCurrent(_cancellation);
+
+  bool _isCurrent(shared.GitCancellation lifetime) =>
+      mounted &&
+      !lifetime.isCancelled &&
+      gitWorkspaceIdentity(ref.read(workspaceControllerProvider).workspace) ==
+          gitWorkspaceIdentity(widget.workspace);
 
   @override
   void initState() {
     super.initState();
-    _registerDraftFlush();
+    _status = ref.read(gitWorkspaceStatusProvider.notifier);
+    _startWorkspace();
   }
 
-  void _registerDraftFlush() {
+  @override
+  void didUpdateWidget(covariant BusyMarkGitWorkspaceScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (gitWorkspaceIdentity(oldWidget.workspace) !=
+        gitWorkspaceIdentity(widget.workspace)) {
+      _retireWorkspace(oldWidget.workspace);
+      _cancellation = shared.GitCancellation();
+      _startWorkspace();
+    }
+  }
+
+  void _startWorkspace() {
+    final lifetime = _cancellation;
     _unregisterDraftFlush = ref
         .read(busyMarkGitDraftFlushProvider)
-        .register(_flushDrafts, sessions: () => List.of(_owned));
+        .register(_flushDrafts, sessions: () => [?_session]);
+    if (!canAttachGitWorkspace(widget.workspace)) return;
+    _workspaceEvents = ref.read(workspaceFileMonitorProvider).events.listen((
+      event,
+    ) {
+      if (_isCurrent(lifetime) &&
+          _session == null &&
+          (p.equals(event.path, widget.workspace.rootPath) ||
+              p.isWithin(widget.workspace.rootPath, event.path))) {
+        unawaited(_discoverInBackground());
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_isCurrent(lifetime)) unawaited(_discoverInBackground());
+    });
+  }
+
+  Future<void> _discoverInBackground() async {
+    try {
+      await open();
+    } on GitWorkspaceRootRequired {
+      // The active Git sidebar presents the root requirement.
+    } on shared.GitException {
+      // The active Git sidebar presents discovery errors and retry.
+    }
   }
 
   Future<void> _flushDrafts() async {
     final store = ref.read(sharedGitDraftStoreProvider);
-    for (final session in List.of(_owned)) {
-      await session.flushMessageDrafts();
-    }
+    await _session?.flushMessageDrafts();
     if (store is shared.GitFlushableDraftStore) {
       await (store as shared.GitFlushableDraftStore).flush();
     }
   }
 
   shared.GitHost get _host {
-    final generation = _generation;
+    final lifetime = _cancellation;
     return busyMarkGitHost(
       context,
       ref,
       widget.workspace,
-      isMounted: () => mounted && generation == _generation,
+      isMounted: () => _isCurrent(lifetime),
+      gitSession: () => _isCurrent(lifetime) ? _session : null,
     );
   }
 
   shared.GitClient get client => _client ??= _createClient();
 
   shared.GitClient _createClient() {
-    final generation = _generation;
+    final lifetime = _cancellation;
     final host = _host;
     return ref.read(sharedGitClientFactoryProvider)(
       authorize: (repository) =>
-          mounted &&
-          generation == _generation &&
-          _eligibleRepositories.contains(repository.key) &&
-          ref
-              .read(appSettingsControllerProvider)
-              .trustsGitWorkspace(repository.root),
-      prompts: (prompt, cancellation) => !mounted || generation != _generation
+          _isCurrent(lifetime) &&
+          _session?.repository == repository &&
+          _trusted(repository),
+      prompts: (prompt, cancellation) => !_isCurrent(lifetime)
           ? Future.value(null)
           : shared.presentGitPrompt(
               context,
@@ -135,166 +173,89 @@ class _BusyMarkGitWorkspaceScopeState
     );
   }
 
+  bool _trusted(shared.RepositoryId repository) => ref
+      .read(appSettingsControllerProvider)
+      .trustsGitWorkspace(repository.root);
+
   Future<shared.GitSession?> open({shared.RepositoryId? repository}) async {
-    if (!mounted || widget.workspace.isRemote) return null;
-    final generation = _generation, workspace = widget.workspace;
-    if (repository == null) {
-      final discovery = _discovery ??= client.discover(
-        workspace.rootPath,
-        cancellation: _discoveryCancellation,
-      );
-      try {
-        repository = await discovery;
-      } finally {
-        if (identical(_discovery, discovery)) _discovery = null;
-      }
+    if (!_current || !canAttachGitWorkspace(widget.workspace)) return null;
+    final lifetime = _cancellation;
+    shared.GitSession? session;
+    try {
+      session = await (_opening ??= _attach(lifetime).whenComplete(() {
+        if (!lifetime.isCancelled) _opening = null;
+      }));
+    } on Object {
+      if (!_isCurrent(lifetime)) return null;
+      rethrow;
     }
-    if (!mounted || generation != _generation || repository == null) {
-      return null;
+    if (!_isCurrent(lifetime)) return null;
+    if (repository != null && repository != session?.repository) {
+      throw const shared.GitException(shared.GitErrorCode.staleReview);
     }
+    return session;
+  }
+
+  Future<shared.GitSession?> _attach(shared.GitCancellation lifetime) async {
+    if (_session case final session?) return session;
+    final workspace = widget.workspace;
+    final repository = await client.discover(
+      workspace.rootPath,
+      cancellation: lifetime,
+    );
+    if (!_isCurrent(lifetime) || repository == null) return null;
     await requireGitWorkspaceRoot(
       workspace.rootPath,
       repository.root,
       bare: repository.bare,
     );
-    if (!mounted || generation != _generation) return null;
-    final target = repository;
-    _eligibleRepositories.add(target.key);
-    final attachment = _sessions.putIfAbsent(target.key, () async {
-      await ref
-          .read(gitControllerProvider.notifier)
-          .associateSharedRepository(workspace, target);
-      if (!mounted || generation != _generation) {
-        throw const shared.GitException(shared.GitErrorCode.cancelled);
-      }
-      final session = shared.GitSession(
-        client: client,
-        repository: target,
-        host: _host,
-      );
-      _owned.add(session);
-      session.feature.synchronizeHostTabs(
-        ref.read(sharedGitReviewProvider)[workspace.id] ??
-            const shared.GitReviewTabs(),
-      );
-      _bindStatus(workspace, target, session);
-      await session.start();
-      if (!mounted || generation != _generation) {
-        throw const shared.GitException(shared.GitErrorCode.cancelled);
-      }
-      return session;
-    });
-    try {
-      return await attachment;
-    } on Object {
-      if (identical(_sessions[target.key], attachment)) {
-        _sessions.remove(target.key);
-      }
-      rethrow;
-    }
+    if (!_isCurrent(lifetime)) return null;
+    final session = _session = shared.GitSession(
+      client: client,
+      repository: repository,
+      host: _host,
+    );
+    session.feature.synchronizeHostTabs(
+      ref.read(sharedGitReviewProvider)[workspace.id] ??
+          const shared.GitReviewTabs(),
+    );
+    session.addListener(_publishStatus);
+    await session.start();
+    return _isCurrent(lifetime) ? session : null;
   }
 
-  @override
-  void didUpdateWidget(covariant BusyMarkGitWorkspaceScope oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.workspace.id != widget.workspace.id ||
-        oldWidget.workspace.isRemote != widget.workspace.isRemote ||
-        !widget.workspace.isRemote &&
-            oldWidget.workspace.rootPath != widget.workspace.rootPath) {
-      // Navigation can complete before the next frame and reuse this State.
-      // Retire old message owners before clearing them, as disposal does.
-      _unregisterDraftFlush();
-      _releaseAttachments();
-      _registerDraftFlush();
-      _discoveryCancellation = shared.GitCancellation();
-    }
+  void _publishStatus() {
+    if (!_current) return;
+    final session = _session!;
+    final snapshot = session.snapshot;
+    _status.publish(
+      _cancellation,
+      widget.workspace,
+      snapshot?.repository == session.repository &&
+              session.failure?.code != shared.GitErrorCode.staleReview
+          ? snapshot
+          : null,
+    );
   }
 
-  void _bindStatus(
-    Workspace workspace,
-    shared.RepositoryId repository,
-    shared.GitSession session,
-  ) {
-    final generation = _generation;
-    shared.GitSnapshot? projected;
-    GitStatusSnapshot? projection;
-    Future<GitStatusSnapshot?> current() async {
-      final snapshot = session.snapshot;
-      if (snapshot == null) return null;
-      if (!identical(projected, snapshot)) {
-        projected = snapshot;
-        projection = GitCliGateway.projectSharedStatus(snapshot);
-      }
-      return projection;
-    }
-
-    final controller = ref.read(gitControllerProvider.notifier);
-    if (!controller.bindSharedStatusSource(
-      workspace,
-      repository,
-      owner: session,
-      current: current,
-      stage: (paths, unstage) async {
-        if (!mounted || generation != _generation || session.isDisposed) return;
-        final reviewed = session.snapshot;
-        if (reviewed == null) {
-          throw const shared.GitException(shared.GitErrorCode.disconnected);
-        }
-        final result = await session.stagePaths(
-          paths.map(shared.RepoPath.text).toList(),
-          reviewed: reviewed,
-          unstage: unstage,
-        );
-        if (result?.error case final error?) throw error;
-        await controller.refreshFromSharedSnapshot();
-      },
-      refresh: () async {
-        await session.refresh();
-        if (session.failure case final failure?) throw failure;
-        final status = await current();
-        if (status == null) {
-          throw const shared.GitException(shared.GitErrorCode.disconnected);
-        }
-        return status;
-      },
-    )) {
-      return;
-    }
-    _statusReleases.add(() => controller.releaseSharedStatusSource(session));
-    shared.GitSnapshot? observed;
-    void changed() {
-      if (!mounted || generation != _generation) return;
-      if (session.snapshot == null || identical(observed, session.snapshot)) {
-        return;
-      }
-      observed = session.snapshot;
-      unawaited(controller.refreshFromSharedSnapshot());
-    }
-
-    _statusListeners[session] = changed;
-    session.addListener(changed);
+  Future<void> _restrictInspection(shared.GitSession session) async {
+    session.restrictInspection();
+    // A read already in flight may have captured authorized inspection.
+    if (session.refreshing) await session.refresh();
+    if (_current && identical(session, _session)) await session.refresh();
   }
 
-  final _statusReleases = <void Function()>[];
-
-  void _releaseAttachments() {
-    _generation++;
-    _discoveryCancellation.cancel();
-    for (final entry in _statusListeners.entries) {
-      entry.key.removeListener(entry.value);
-    }
-    _statusListeners.clear();
-    for (final release in _statusReleases) {
-      release();
-    }
-    _statusReleases.clear();
-    for (final session in _owned) {
-      session.dispose();
-    }
-    _owned.clear();
-    _sessions.clear();
-    _eligibleRepositories.clear();
-    _discovery = null;
+  void _retireWorkspace(Workspace workspace) {
+    _unregisterDraftFlush();
+    final lifetime = _cancellation;
+    lifetime.cancel();
+    unawaited(_workspaceEvents?.cancel());
+    _workspaceEvents = null;
+    scheduleMicrotask(() => _status.publish(lifetime, workspace, null));
+    _session?.removeListener(_publishStatus);
+    _session?.dispose();
+    _session = null;
+    _opening = null;
     final retired = _client;
     _client = null;
     if (retired is shared.BackgroundGitClient) unawaited(retired.close());
@@ -302,24 +263,42 @@ class _BusyMarkGitWorkspaceScopeState
 
   @override
   void dispose() {
-    _unregisterDraftFlush();
-    _releaseAttachments();
+    _retireWorkspace(widget.workspace);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     ref.listen(sharedGitReviewProvider, (_, tabs) {
-      for (final session in _owned) {
-        session.feature.synchronizeHostTabs(
-          tabs[widget.workspace.id] ?? const shared.GitReviewTabs(),
-        );
+      _session?.feature.synchronizeHostTabs(
+        tabs[widget.workspace.id] ?? const shared.GitReviewTabs(),
+      );
+    });
+    ref.listen(appSettingsControllerProvider, (previous, next) {
+      final session = _session;
+      if (session != null &&
+          previous?.trustsGitWorkspace(session.repository.root) == true &&
+          !next.trustsGitWorkspace(session.repository.root)) {
+        unawaited(_restrictInspection(session));
       }
     });
     return shared.GitHostScope(
       host: _host,
       child: _BusyMarkGitAttachmentScope(owner: this, child: widget.child),
     );
+  }
+}
+
+Future<void> refreshBusyMarkGitWorkspace(BuildContext context) async {
+  try {
+    final session = await BusyMarkGitWorkspaceScope._of(context).open();
+    if (context.mounted && session != null && !session.isDisposed) {
+      await session.refresh();
+    }
+  } on GitWorkspaceRootRequired {
+    // Workspace refresh does not require Git attachment.
+  } on shared.GitException {
+    // Discovery errors are presented in the Git sidebar.
   }
 }
 
@@ -338,39 +317,86 @@ class _BusyMarkGitAttachmentScope extends InheritedWidget {
 /// Commit has ever been visited. It never creates another operation owner.
 Future<void> stageBusyMarkFiles(
   BuildContext context,
-  WidgetRef ref,
-  List<String> paths,
+  shared.RepositoryId repository,
+  List<shared.RepoPath> paths,
 ) async {
   if (!context.mounted) return;
+  final scope = BusyMarkGitWorkspaceScope._of(context);
+  final lifetime = scope._cancellation;
   try {
-    final session = await BusyMarkGitWorkspaceScope._of(context).open();
-    if (!context.mounted || session == null || session.isDisposed) return;
-    final controller = ref.read(gitControllerProvider.notifier);
-    await controller.refreshFromSharedSnapshot();
-    if (context.mounted && !session.isDisposed) {
-      await controller.stageFiles(paths);
+    final session = await scope.open(repository: repository);
+    final reviewed = session?.snapshot;
+    if (!context.mounted ||
+        session == null ||
+        reviewed == null ||
+        session.isDisposed ||
+        reviewed.repository != repository) {
+      return;
     }
+    if (!scope._trusted(repository)) {
+      busyMarkGitNotify(context, message: context.l10n.gitTrustRequiredTitle);
+      return;
+    }
+    final result = await session.stagePaths(paths, reviewed: reviewed);
+    if (result?.error case final error?) throw error;
   } on GitWorkspaceRootRequired {
     if (context.mounted) {
       busyMarkGitNotify(
         context,
         message: context.l10n.gitWorkspaceRootRequired,
+      );
+    }
+  } on shared.GitException catch (error) {
+    if (context.mounted && scope._isCurrent(lifetime)) {
+      busyMarkGitNotify(
+        context,
+        message: error.code == shared.GitErrorCode.staleReview
+            ? context
+                  .l10n
+                  .gitUiTheReviewedIndexOrWorkingContentChangedRefreshThisComparison
+            : context.l10n.gitErrorCommandFailed,
       );
     }
   }
 }
 
-Future<void> showBusyMarkSharedGitAction(
-  BuildContext context,
-  WidgetRef ref,
-  String action, {
-  String? absolutePath,
-}) async {
-  final workspace = ref.read(workspaceControllerProvider).workspace;
-  if (workspace == null || !context.mounted) return;
-  shared.GitSession? session;
+shared.RepoPath? busyMarkRepoPath(
+  shared.RepositoryId repository,
+  String absolutePath,
+) {
+  if (!p.isWithin(repository.root, absolutePath)) return null;
   try {
-    session = await BusyMarkGitWorkspaceScope._of(context).open();
+    return shared.RepoPath.text(
+      p.split(p.relative(absolutePath, from: repository.root)).join('/'),
+    );
+  } on ArgumentError {
+    return null;
+  }
+}
+
+Future<void> showBusyMarkFileHistory(
+  BuildContext context,
+  String absolutePath,
+) async {
+  if (!context.mounted) return;
+  try {
+    final session = await BusyMarkGitWorkspaceScope._of(context).open();
+    final repository = session?.repository;
+    if (!context.mounted ||
+        session == null ||
+        repository == null ||
+        session.snapshot?.repository != repository) {
+      return;
+    }
+    final path = busyMarkRepoPath(repository, absolutePath);
+    if (path == null) return;
+    await session.host.present<void>(
+      context,
+      context.l10n.gitHostGitLog,
+      shared.GitFileHistoryView(session: session, path: path),
+      expanded: true,
+      reviewSelection: true,
+    );
   } on GitWorkspaceRootRequired {
     if (context.mounted) {
       busyMarkGitNotify(
@@ -378,66 +404,6 @@ Future<void> showBusyMarkSharedGitAction(
         message: context.l10n.gitWorkspaceRootRequired,
       );
     }
-    return;
-  }
-  if (!context.mounted || session == null) return;
-  final repository = session.repository;
-  if (!context.mounted || session.snapshot == null) return;
-  final ui = shared.GitWorkflowUi(context, session);
-  switch (action) {
-    case 'fileHistory':
-      if (absolutePath == null || !p.isWithin(repository.root, absolutePath)) {
-        return;
-      }
-      await session.host.present<void>(
-        context,
-        context.l10n.gitHostGitLog,
-        shared.GitFileHistoryView(
-          session: session,
-          path: shared.RepoPath.text(
-            p.relative(absolutePath, from: repository.root),
-          ),
-        ),
-        expanded: true,
-        reviewSelection: true,
-      );
-    case 'diff':
-      if (absolutePath == null || !p.isWithin(repository.root, absolutePath)) {
-        return;
-      }
-      ref
-          .read(sharedGitReviewProvider.notifier)
-          .open(
-            workspace.id,
-            SharedGitReview(
-              repository,
-              reviewToken: session.snapshot!.token,
-              comparison: shared.GitComparison(
-                shared.RepoPath.text(
-                  p.relative(absolutePath, from: repository.root),
-                ),
-                const shared.ContentVersion.index(),
-                const shared.ContentVersion.working(),
-              ),
-            ),
-          );
-    case 'branches':
-      await ui.branches();
-    case 'fetch':
-      await ui.present(
-        context.l10n.gitHostFetch,
-        shared.GitFetchView(session: session),
-      );
-    case 'pull':
-      await ui.pull();
-    case 'push':
-      await ui.push();
-    case 'more':
-      await ui.more(
-        showBranches: false,
-        includeRefresh: true,
-        showBranchOperations: false,
-      );
   }
 }
 
@@ -592,6 +558,7 @@ shared.GitHost busyMarkGitHost(
   WidgetRef ref,
   Workspace workspace, {
   required bool Function() isMounted,
+  shared.GitSession? Function()? gitSession,
 }) {
   final drafts = ref.read(sharedGitDraftStoreProvider);
   var reconcileWorkingFiles = true;
@@ -699,9 +666,12 @@ shared.GitHost busyMarkGitHost(
       }
       var mayReplaceFiles = request.replacesWorkingFiles;
       if (request is shared.CommitIndex) {
-        final client = ref.read(sharedGitClientFactoryProvider)(
-          authorize: (_) => true,
-        );
+        final session = gitSession?.call();
+        final client = session?.client;
+        if (session?.repository != repository ||
+            client is! shared.GitWorkflowClient) {
+          return false;
+        }
         final options = await (client as shared.GitWorkflowClient).inspect(
           repository,
           const shared.GitInspection(shared.GitInspectionKind.commitOptions),
@@ -741,11 +711,6 @@ shared.GitHost busyMarkGitHost(
               .read(workspaceControllerProvider.notifier)
               .refreshWorkspaceFromDiskPreservingOpenTabs();
         }
-        // Project the reconciled result for authoring commands. A second full
-        // query would keep competing with typing and opening the next diff.
-        unawaited(
-          ref.read(gitControllerProvider.notifier).refreshFromSharedSnapshot(),
-        );
       }
     },
     chooseDirectory: (_) => getDirectoryPath(),
@@ -802,18 +767,56 @@ shared.GitHost busyMarkGitHost(
         : null,
     draftMessage: (repository) async {
       if (!isMounted()) return null;
-      final controller = ref.read(gitControllerProvider.notifier);
-      final diff = await controller.stagedDiffForAi();
-      if (diff == null || !isMounted() || !context.mounted) return null;
+      final session = gitSession?.call();
+      final reviewed = session?.snapshot;
+      final client = session?.client;
+      if (session == null ||
+          reviewed?.repository != repository ||
+          !reviewed!.changes.any((change) => change.staged) ||
+          client is! shared.GitPatchClient) {
+        return null;
+      }
+      final patches = client as shared.GitPatchClient;
+      bool current() =>
+          isMounted() &&
+          !session.isDisposed &&
+          identical(gitSession?.call(), session) &&
+          context.mounted &&
+          ref
+              .read(appSettingsControllerProvider)
+              .trustsGitWorkspace(repository.root);
+      Future<shared.GitPatch?> readPatch() async {
+        if (!current()) return null;
+        try {
+          // Cached diff resolves live HEAD and index, including unborn HEAD.
+          final patch = await patches.patch(
+            repository,
+            const shared.GitDiffSpec(
+              shared.ContentVersion.absent(),
+              shared.ContentVersion.index(),
+            ),
+          );
+          return current() ? patch : null;
+        } on shared.GitException catch (error) {
+          if (current()) session.reportFailure(error);
+          return null;
+        }
+      }
+
+      final patch = await readPatch();
+      if (patch == null || !context.mounted || !current()) return null;
+      final input = utf8.decode(patch.bytes, allowMalformed: true);
+      if (input.trim().isEmpty) return null;
+      final fingerprint = shared.fingerprint(patch.bytes);
       final provider = await chooseBusyMarkAiProvider(context, ref);
-      if (provider == null || !isMounted() || !context.mounted) return null;
+      if (provider == null || !context.mounted || !current()) return null;
       return showBusyMarkAiProposal(
         context,
         ref,
         AiEditInvocation(
           feature: AiFeature.draftCommitMessage,
           scope: AiScope.gitDiff,
-          input: diff.patch,
+          input: input,
           replacementOriginal: '',
           sourceRevision: 0,
           targetId: 'git-commit:${repository.key}',
@@ -822,8 +825,12 @@ shared.GitHost busyMarkGitHost(
           enforceDocumentRevision: false,
         ),
         providerKind: provider,
-        validateBeforeApply: () =>
-            controller.stagedDiffMatches(diff.fingerprint),
+        validateBeforeApply: () async {
+          final latest = await readPatch();
+          return latest != null &&
+              current() &&
+              shared.fingerprint(latest.bytes) == fingerprint;
+        },
         staleMessage: context.l10n.gitAiStagedChangesChanged,
       );
     },
@@ -853,21 +860,6 @@ class _BusyMarkSharedGitSidebarState
   bool _loading = false, _noRepository = false, _rootRequired = false;
   int _generation = 0;
   @override
-  void didUpdateWidget(covariant BusyMarkSharedGitSidebar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.workspace.id != widget.workspace.id ||
-        oldWidget.workspace.filesystemRootPath !=
-            widget.workspace.filesystemRootPath) {
-      _generation++;
-      _session = null;
-      _loading = false;
-      _noRepository = false;
-      _rootRequired = false;
-      _failure = null;
-    }
-  }
-
-  @override
   void dispose() {
     _generation++;
     super.dispose();
@@ -892,6 +884,7 @@ class _BusyMarkSharedGitSidebarState
       }
       setState(() {
         _session = session;
+        _noRepository = false;
         _loading = false;
       });
     } on GitWorkspaceRootRequired {
@@ -934,6 +927,11 @@ class _BusyMarkSharedGitSidebarState
         onRefresh: () => unawaited(_attach()),
       );
     }
+    if (_noRepository && ref.watch(gitWorkspaceSnapshotProvider) != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_attach());
+      });
+    }
     if (_noRepository) {
       return SingleChildScrollView(
         child: Column(
@@ -944,21 +942,9 @@ class _BusyMarkSharedGitSidebarState
               BusyMarkGitActionButton(
                 role: BusyMarkGitActionRole.standard,
                 onPressed: () async {
-                  final host = busyMarkGitHost(
-                    context,
-                    ref,
-                    widget.workspace,
-                    isMounted: () => mounted,
-                  );
-                  final engine = ref.read(sharedGitClientFactoryProvider)(
-                    authorize: (_) => false,
-                    prompts: (prompt, cancellation) => shared.presentGitPrompt(
-                      context,
-                      host.present,
-                      prompt,
-                      cancellation,
-                    ),
-                  );
+                  final scope = BusyMarkGitWorkspaceScope._of(context);
+                  final host = scope._host;
+                  final engine = scope.client;
                   final created = await host.present<shared.RepositoryId>(
                     context,
                     initialize

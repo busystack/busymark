@@ -3,7 +3,12 @@ import 'package:path/path.dart' as p;
 import 'package:busystack_git/busystack_git.dart' as shared;
 
 import '../../core/anchored_path_guard.dart';
-import '../domain/git_models.dart';
+import '../../workspace/workspace_model.dart';
+
+bool canAttachGitWorkspace(Workspace? workspace) => switch (workspace?.kind) {
+  WorkspaceKind.markdownFolder || WorkspaceKind.writersideModule => true,
+  _ => false,
+};
 
 /// BusyMark attaches Git to the opened working-tree root, never an ancestor.
 /// Discovery still belongs to the controlled shared engine (including gitfiles,
@@ -29,14 +34,8 @@ Future<String> requireGitWorkspaceRoot(
   return anchor.rootPath;
 }
 
-final class GitWorkspaceRootRequired extends GitFailure {
-  const GitWorkspaceRootRequired(this.repositoryRoot)
-    : super(
-        code: GitFailureCode.invalidPath,
-        userMessageKey: 'gitWorkspaceRootRequired',
-        rawMessage: repositoryRoot,
-        commandName: 'discover',
-      );
+final class GitWorkspaceRootRequired implements Exception {
+  const GitWorkspaceRootRequired(this.repositoryRoot);
 
   final String repositoryRoot;
 }

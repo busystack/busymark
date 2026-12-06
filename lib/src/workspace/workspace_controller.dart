@@ -9588,7 +9588,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               diagnostics: refreshed.diagnostics,
               markdown: refreshed.markdown,
             )
-          : refreshed;
+          : refreshed.copyWith(openedAt: workspace.openedAt);
       final existingFiles = {
         for (final file in refreshed.files) file.absolutePath: file,
       };

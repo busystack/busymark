@@ -346,6 +346,7 @@ class Workspace {
   final WritersideProject? writersideProject;
 
   Workspace copyWith({
+    DateTime? openedAt,
     Object? activeFilePath = _copyWithUnset,
     List<String>? openFilePaths,
     List<DocumentFile>? files,
@@ -373,7 +374,7 @@ class Workspace {
       id: id,
       rootPath: filesystemRootPath,
       kind: kind,
-      openedAt: openedAt,
+      openedAt: openedAt ?? this.openedAt,
       activeFilePath: nextActiveFilePath,
       openFilePaths: openFilePaths ?? this.openFilePaths,
       files: files ?? this.files,

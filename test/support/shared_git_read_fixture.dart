@@ -1,5 +1,3 @@
-import 'package:busymark/src/git/application/git_controller.dart';
-import 'package:busymark/src/git/domain/git_models.dart';
 import 'package:busystack_git/busystack_git.dart' as shared;
 
 /// Deterministic read transport for application-shell tests. Real command,
@@ -12,36 +10,19 @@ class SharedGitReadFixture
     this.commits = const [],
     this.fileHistory = const [],
   });
-  final GitState state;
+  shared.GitSnapshot? state;
   final List<shared.GitCommit> commits;
   final List<shared.Json> fileHistory;
-  int statusReads = 0, watchSubscriptions = 0;
+  int statusReads = 0, watchSubscriptions = 0, watchCancellations = 0;
   String get snapshotToken => 'shell-fixture';
-  shared.RepositoryId? get repository {
-    final info = state.repositoryInfo;
-    return info == null
-        ? null
-        : shared.RepositoryId(
-            root: info.rootPath,
-            gitDir: info.gitDirPath,
-            commonDir: info.gitDirPath,
-            objectFormat: 'sha1',
-          );
+  shared.RepositoryId? get repository => state?.repository;
+  void Function()? _emitUpdate;
+
+  void replaceStatus(shared.GitSnapshot snapshot) {
+    state = snapshot;
+    _emitUpdate?.call();
   }
 
-  String statusCode(GitFileChangeStatus status) => switch (status) {
-    GitFileChangeStatus.unmodified => '.',
-    GitFileChangeStatus.modified => 'M',
-    GitFileChangeStatus.added => 'A',
-    GitFileChangeStatus.deleted => 'D',
-    GitFileChangeStatus.renamed => 'R',
-    GitFileChangeStatus.copied => 'C',
-    GitFileChangeStatus.typeChanged => 'T',
-    GitFileChangeStatus.unmerged => 'U',
-    GitFileChangeStatus.untracked => '?',
-    GitFileChangeStatus.ignored => '!',
-    GitFileChangeStatus.unknown => '.',
-  };
   @override
   Future<shared.RepositoryId?> discover(
     String localPath, {
@@ -69,17 +50,7 @@ class SharedGitReadFixture
       upstream: null,
       ahead: 0,
       behind: 0,
-      changes: [
-        for (final file in state.statusSnapshot?.files ?? <GitFileStatus>[])
-          shared.GitChange(
-            path: shared.RepoPath.text(file.repoRelativePath),
-            originalPath: file.originalRepoRelativePath == null
-                ? null
-                : shared.RepoPath.text(file.originalRepoRelativePath!),
-            index: file.untracked ? '?' : statusCode(file.indexStatus),
-            worktree: statusCode(file.workTreeStatus),
-          ),
-      ],
+      changes: state?.changes ?? const [],
       operation: const shared.RepositoryOperation(shared.GitOperationKind.none),
       observedAt: DateTime.utc(2026),
     );
@@ -160,7 +131,42 @@ class SharedGitReadFixture
     void Function(shared.GitProgress)? onProgress,
   }) => throw StateError('Unexpected shell creation.');
   @override
-  Stream<void> watch(shared.RepositoryId repository) => Stream<void>.multi((_) {
-    watchSubscriptions++;
-  });
+  Stream<void> watch(shared.RepositoryId repository) =>
+      Stream<void>.multi((updates) {
+        watchSubscriptions++;
+        _emitUpdate = () => updates.add(null);
+        updates.onCancel = () {
+          watchCancellations++;
+          _emitUpdate = null;
+        };
+      });
 }
+
+shared.RepositoryId testGitRepository(String root) => shared.RepositoryId(
+  root: root,
+  gitDir: '$root/.git',
+  commonDir: '$root/.git',
+  objectFormat: 'sha1',
+);
+
+shared.GitSnapshot testGitSnapshot(
+  shared.RepositoryId repository, [
+  List<shared.GitChange> changes = const [],
+]) => shared.GitSnapshot(
+  repository: repository,
+  token: 'test-snapshot',
+  indexToken: 'test-index',
+  changes: changes,
+  operation: const shared.RepositoryOperation(shared.GitOperationKind.none),
+  observedAt: DateTime.utc(2026),
+);
+
+shared.GitChange testGitChange(
+  String path, {
+  String index = '.',
+  String worktree = 'M',
+}) => shared.GitChange(
+  path: shared.RepoPath.text(path),
+  index: index,
+  worktree: worktree,
+);

@@ -23,7 +23,7 @@ import 'package:material_ui/material_ui.dart';
 import 'localization.dart';
 import '../export/workspace_export_ui.dart';
 import '../clipboard/clipboard_history_controller.dart';
-import '../git/application/git_controller.dart';
+import '../git/application/git_workspace_eligibility.dart';
 import '../platform/gtk_animation_settings_service.dart';
 import '../platform/gtk_header_icon_service.dart';
 import '../local_history/local_history_controller.dart';
@@ -257,7 +257,9 @@ final _busyMarkDefaultCommandRegistryProvider =
               ref.read(workspaceControllerProvider).activeBuffer != null,
           BusyMarkCommandIds.sidebarGit: () =>
               ref.read(searchSessionProvider.notifier).workspaceVisible &&
-              ref.read(gitControllerProvider).repositoryInfo != null,
+              canAttachGitWorkspace(
+                ref.read(workspaceControllerProvider).workspace,
+              ),
           for (final id in [
             BusyMarkCommandIds.elementProperties,
             BusyMarkCommandIds.references,

@@ -78,6 +78,7 @@ import '../../core/diagnostic_localizations.dart';
 import '../../core/path_utils.dart' show slugForHeading;
 
 import '../../core/source_span.dart';
+import '../../comparison/external_document_comparison.dart';
 import '../../comparison/source_comparison.dart';
 import '../../core/uri_utils.dart';
 import '../../editor/document_callout.dart';
@@ -105,10 +106,7 @@ import '../../editor/writerside_video_view.dart';
 import '../../editor/document_audio_view.dart';
 import '../../feedback/presentation/feedback_dialog.dart';
 import '../../export/workspace_export_ui.dart';
-import '../../git/application/git_controller.dart';
-import '../../git/domain/git_models.dart';
-import '../../git/presentation/git_diff_viewer.dart';
-import '../../git/application/shared_git_decorations.dart';
+import '../../git/application/git_workspace_status.dart';
 import '../../markdown/busymark_document.dart';
 import '../../markdown/document_outline.dart';
 import '../outline_navigation.dart';
@@ -558,7 +556,6 @@ class _WorkspaceScreenContents extends ConsumerWidget {
         )
         ? preferredViewMode
         : DocumentViewModePreference.source;
-    final gitState = ref.watch(gitControllerProvider);
     final sharedGitTabs =
         ref.watch(sharedGitReviewProvider)[workspace.id] ??
         const SharedGitTabs();
@@ -620,7 +617,6 @@ class _WorkspaceScreenContents extends ConsumerWidget {
             _shouldShowEditorTabs(state, localHistoryState))
           _EditorTabStrip(
             state: state,
-            gitState: gitState,
             localHistoryState: localHistoryState,
             onClose: (entry) => unawaited(
               closeWorkspaceTab(context, ref, workspace: workspace, tab: entry),
@@ -656,6 +652,7 @@ class _WorkspaceScreenContents extends ConsumerWidget {
                   child: ExcludeFocus(
                     excluding: sharedGitTabs.activeId != review.id,
                     child: BusyMarkSharedGitReview(
+                      key: ValueKey(gitWorkspaceIdentity(workspace)),
                       workspace: workspace,
                       review: review,
                     ),
@@ -715,18 +712,6 @@ class _WorkspaceScreenContents extends ConsumerWidget {
         );
       }
     });
-    ref.listen<WorkspaceState>(workspaceControllerProvider, (previous, next) {
-      final nextWorkspace = next.workspace;
-      if (nextWorkspace == null) {
-        return;
-      }
-      ref.read(gitControllerProvider.notifier).attachWorkspace(nextWorkspace);
-    });
-    if (gitState.attachedWorkspace?.id != workspace.id) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref.read(gitControllerProvider.notifier).attachWorkspace(workspace);
-      });
-    }
     final comparison = sharedGitTabs.active?.comparison;
     final title = comparison != null
         ? sharedGitTabs.active!.title(context)
@@ -1424,6 +1409,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
                   (selectedTab != _SidebarTab.git &&
                       selectedTab != _SidebarTab.gitLog),
               child: BusyMarkSharedGitSidebar(
+                key: ValueKey(gitWorkspaceIdentity(widget.workspace)),
                 onSelectView: (view) => _selectTab(
                   view == shared.GitSidebarView.log
                       ? _SidebarTab.gitLog
@@ -1561,12 +1547,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
         return;
       }
     }
-    await showBusyMarkSharedGitAction(
-      context,
-      ref,
-      'fileHistory',
-      absolutePath: file.absolutePath,
-    );
+    await showBusyMarkFileHistory(context, file.absolutePath);
     if (!mounted) {
       return;
     }
@@ -2035,7 +2016,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     );
     await controller.refreshWorkspaceFromDiskPreservingOpenTabs();
     await controller.validateActive();
-    await ref.read(gitControllerProvider.notifier).refresh();
+    if (mounted && currentRequest()) await refreshBusyMarkGitWorkspace(context);
     ref
         .read(searchSessionProvider.notifier)
         .refresh(ref.read(workspaceControllerProvider));
@@ -3267,14 +3248,12 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
 
   @override
   Widget build(BuildContext context) {
-    final tree = _buildFileTree(
-      widget.workspace.files,
-      widget.workspace.directories,
-    );
+    final tree = _buildFileTree(widget.workspace);
     final entries = _visibleFileTreeEntries(tree, _expandedPaths);
-    final vcsDecorations = busyMarkFileTreeDecorations(
-      ref.watch(gitControllerProvider.select((state) => state.statusSnapshot)),
-    );
+    final snapshot = ref.watch(gitWorkspaceSnapshotProvider);
+    final vcsDecorations = snapshot == null
+        ? null
+        : shared.GitFileTreeDecorations.fromSnapshot(snapshot);
     if (widget.workspace.files.isEmpty &&
         widget.workspace.directories.isEmpty) {
       return _SidebarEmptyState(
@@ -3399,12 +3378,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
               }
 
               final decoration = vcsDecorations?.forUri(
-                Uri.file(
-                  p.join(
-                    widget.workspace.filesystemRootPath ?? '',
-                    node.relativePath,
-                  ),
-                ).toString(),
+                Uri.file(menuPath).toString(),
                 directory: node.isFolder,
               );
               return BusyMarkSidebarTreeRow(
@@ -3464,7 +3438,10 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     final canPaste =
         cutEntry != null &&
         _canPasteFileTreeEntry(cutEntry.path, path, isFolder);
-    final gitRelativePath = _gitRelativePathForFileTreeEntry(ref, path);
+    final repository = ref.read(gitWorkspaceSnapshotProvider)?.repository;
+    final gitRelativePath = repository == null
+        ? null
+        : busyMarkRepoPath(repository, path);
     final canUseGitFileActions = gitRelativePath != null;
     final action = await _showFileTreeMenu(
       context,
@@ -3568,10 +3545,8 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
         }
       case _FileTreeAction.addToGit:
         final relativePath = gitRelativePath;
-        if (relativePath == null) {
-          return;
-        }
-        await stageBusyMarkFiles(context, ref, [relativePath]);
+        if (repository == null || relativePath == null) return;
+        await stageBusyMarkFiles(context, repository, [relativePath]);
       case _FileTreeAction.copyName:
         await _copyToClipboard(name);
       case _FileTreeAction.copyPath:
@@ -3609,7 +3584,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
 
   _FileTreeEntry? _fileTreeEntryForPath(String path) {
     final entries = _visibleFileTreeEntries(
-      _buildFileTree(widget.workspace.files, widget.workspace.directories),
+      _buildFileTree(widget.workspace),
       _expandedPaths,
     );
     for (final entry in entries) {
@@ -3699,18 +3674,9 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
   }
 
   Iterable<String> _directoryAncestorPaths(String absoluteDirectory) {
-    final relative = p
-        .normalize(
-          p.relative(
-            absoluteDirectory,
-            from: (widget.workspace.filesystemRootPath ?? ''),
-          ),
-        )
-        .replaceAll(r'\', '/');
-    if (relative == '.' || relative.isEmpty || relative.startsWith('../')) {
-      return const [];
-    }
-    final parts = p.posix.split(relative);
+    final root = widget.workspace.filesystemRootPath;
+    if (root == null || !p.isWithin(root, absoluteDirectory)) return const [];
+    final parts = p.split(p.relative(absoluteDirectory, from: root));
     final paths = <String>[];
     for (var index = 1; index <= parts.length; index += 1) {
       paths.add(p.posix.joinAll(parts.take(index)));
@@ -3899,21 +3865,12 @@ bool _canPasteFileTreeEntry(
   return true;
 }
 
-String? _gitRelativePathForFileTreeEntry(WidgetRef ref, String absolutePath) {
-  final repository = ref.read(gitControllerProvider).repositoryInfo;
-  if (repository == null) {
-    return null;
-  }
-  final root = p.normalize(repository.rootPath);
-  final path = p.normalize(absolutePath);
-  if (!p.equals(root, path) && !p.isWithin(root, path)) {
-    return null;
-  }
-  final relative = p.relative(path, from: root).replaceAll(r'\', '/');
-  if (relative.isEmpty || relative == '.') {
-    return null;
-  }
-  return relative;
+shared.RepoPath? _gitRelativePathForFileTreeEntry(
+  WidgetRef ref,
+  String absolutePath,
+) {
+  final repository = ref.read(gitWorkspaceSnapshotProvider)?.repository;
+  return repository == null ? null : busyMarkRepoPath(repository, absolutePath);
 }
 
 Future<String?> _showFileNameDialog(
@@ -4099,21 +4056,31 @@ class _FileTreeEntry {
   final int depth;
 }
 
-List<_FileTreeNode> _buildFileTree(
-  List<DocumentFile> files,
-  List<WorkspaceDirectory> directories,
+List<String> _fileTreePathParts(
+  Workspace workspace,
+  String absolutePath,
+  String relativePath,
 ) {
+  final root = workspace.filesystemRootPath;
+  if (root != null && p.isWithin(root, absolutePath)) {
+    return p.split(p.relative(absolutePath, from: root));
+  }
+  return relativePath.split('/').where((part) => part.isNotEmpty).toList();
+}
+
+List<_FileTreeNode> _buildFileTree(Workspace workspace) {
   final root = _MutableFileTreeNode(name: '', relativePath: '');
-  final sortedDirectories = [...directories]
+  final sortedDirectories = [...workspace.directories]
     ..sort((a, b) => a.relativePath.compareTo(b.relativePath));
-  final sortedFiles = [...files]
+  final sortedFiles = [...workspace.files]
     ..sort((a, b) => a.relativePath.compareTo(b.relativePath));
 
   for (final directory in sortedDirectories) {
-    final parts = directory.relativePath
-        .split('/')
-        .where((part) => part.isNotEmpty)
-        .toList();
+    final parts = _fileTreePathParts(
+      workspace,
+      directory.absolutePath,
+      directory.relativePath,
+    );
     var parent = root;
     for (var index = 0; index < parts.length; index++) {
       final name = parts[index];
@@ -4126,10 +4093,11 @@ List<_FileTreeNode> _buildFileTree(
   }
 
   for (final file in sortedFiles) {
-    final parts = file.relativePath
-        .split('/')
-        .where((part) => part.isNotEmpty)
-        .toList();
+    final parts = _fileTreePathParts(
+      workspace,
+      file.absolutePath,
+      file.relativePath,
+    );
     var parent = root;
     for (var index = 0; index < parts.length; index++) {
       final name = parts[index];
@@ -4191,7 +4159,11 @@ List<_FileTreeEntry> _visibleFileTreeEntries(
 Set<String> _initialExpandedFileTreePaths(Workspace workspace) {
   final expanded = <String>{};
   for (final file in workspace.files) {
-    final parts = file.relativePath.split('/').where((part) => part.isNotEmpty);
+    final parts = _fileTreePathParts(
+      workspace,
+      file.absolutePath,
+      file.relativePath,
+    );
     if (parts.length > 1) {
       expanded.add(parts.first);
     }
@@ -4206,21 +4178,15 @@ Set<String> _activeFileAncestorPaths(Workspace workspace) {
     return const {};
   }
 
-  String? relativePath;
-  for (final file in workspace.files) {
-    if (file.absolutePath == activeFilePath) {
-      relativePath = file.relativePath;
-      break;
-    }
-  }
-  if (relativePath == null) {
-    return const {};
-  }
-
-  final parts = relativePath
-      .split('/')
-      .where((part) => part.isNotEmpty)
-      .toList();
+  final file = workspace.files
+      .where((file) => file.absolutePath == activeFilePath)
+      .firstOrNull;
+  if (file == null) return const {};
+  final parts = _fileTreePathParts(
+    workspace,
+    file.absolutePath,
+    file.relativePath,
+  );
   final ancestors = <String>{};
   for (var index = 0; index < parts.length - 1; index++) {
     ancestors.add(parts.take(index + 1).join('/'));
@@ -8854,14 +8820,12 @@ bool _shouldShowEditorTabs(
 class _EditorTabStrip extends ConsumerWidget {
   const _EditorTabStrip({
     required this.state,
-    required this.gitState,
     required this.localHistoryState,
     required this.onClose,
     required this.onShowMenu,
   });
 
   final WorkspaceState state;
-  final GitState gitState;
   final LocalHistoryState localHistoryState;
   final void Function(WorkspaceTabEntry) onClose;
   final void Function(WorkspaceTabEntry, Offset) onShowMenu;
@@ -10193,7 +10157,8 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                 buffer: activeBuffer,
                 onCompare: activeBuffer.diskVersionText == null
                     ? null
-                    : () => _showExternalFileComparison(context, activeBuffer),
+                    : () =>
+                          showExternalDocumentComparison(context, activeBuffer),
                 onReload: activeBuffer.filePath == null
                     ? null
                     : () => unawaited(
@@ -11909,84 +11874,6 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         from: topic.fileName,
         elementId: selected.name,
         origin: selected.moduleId == moduleId ? null : selected.moduleId,
-      ),
-    );
-  }
-
-  Future<void> _showExternalFileComparison(
-    BuildContext context,
-    DocumentBuffer buffer,
-  ) async {
-    final diskText = buffer.diskVersionText;
-    if (diskText == null) {
-      return;
-    }
-    final path = buffer.filePath ?? buffer.displayName;
-    final diskLines = diskText.split('\n');
-    final mineLines = buffer.text.split('\n');
-    final lines = <GitDiffLine>[
-      for (final (index, line) in diskLines.indexed)
-        GitDiffLine(
-          kind: GitDiffLineKind.removed,
-          content: line,
-          oldLineNumber: index + 1,
-        ),
-      for (final (index, line) in mineLines.indexed)
-        GitDiffLine(
-          kind: GitDiffLineKind.added,
-          content: line,
-          newLineNumber: index + 1,
-        ),
-    ];
-    final diff = GitDiff(
-      title: context.l10n.externalChangesTitle(p.basename(path)),
-      rawPatch: '',
-      hasBinaryFiles: false,
-      files: [
-        GitDiffFile(
-          oldPath: path,
-          newPath: path,
-          status: GitDiffFileStatus.modified,
-          binary: false,
-          additions: mineLines.length,
-          deletions: diskLines.length,
-          hunks: [
-            GitDiffHunk(
-              oldStart: 1,
-              oldCount: diskLines.length,
-              newStart: 1,
-              newCount: mineLines.length,
-              heading: '',
-              lines: lines,
-            ),
-          ],
-        ),
-      ],
-    );
-    await showBusyMarkModalDialog<void>(
-      context,
-      builder: (context) => BusyMarkDialogShell(
-        title: diff.title,
-        maxWidth: BusyMarkSizes.dialogWide,
-        actions: [
-          BusyMarkDialogButton(
-            label: context.l10n.close,
-            onPressed: () => Navigator.pop(context),
-          ),
-        ],
-        children: [
-          SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.65,
-            child: GitDiffViewer(
-              diff: diff,
-              hasUnsavedEditorChanges: false,
-              showHeader: false,
-              showFileActions: false,
-              onOpenFile: (_) {},
-              onClose: () {},
-            ),
-          ),
-        ],
       ),
     );
   }
