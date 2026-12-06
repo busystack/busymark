@@ -304,6 +304,7 @@ export BUSYMARK_INPUT_DISPLAY="$DISPLAY" BUSYMARK_INPUT_XAUTHORITY="$XAUTHORITY"
 for attempt in {1..40}; do
   BUSYMARK_INPUT_WINDOW="$(awk '/ x11 output [0-9]+x[0-9]+, window id [0-9]+$/ { print $NF }' "$output/weston.log")"
   if [[ "$BUSYMARK_INPUT_WINDOW" =~ ^[0-9]+$ ]] \
+      && timeout 3s xdotool windowmap --sync "$BUSYMARK_INPUT_WINDOW" \
       && timeout 3s xwininfo -id "$BUSYMARK_INPUT_WINDOW" >"$output/wayland-input-window.txt" 2>/dev/null \
       && grep -Fq 'Map State: IsViewable' "$output/wayland-input-window.txt"; then
     break
