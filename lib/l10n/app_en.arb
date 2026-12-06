@@ -4131,7 +4131,7 @@
   },
   "gitUiDate": "Date…",
   "@gitUiDate": {
-    "description": "Git Log toolbar button that opens a calendar date range filter."
+    "description": "Shared Git interface: Date…"
   },
   "gitUiMessageFilter": "Message filter",
   "@gitUiMessageFilter": {
@@ -4159,7 +4159,7 @@
   },
   "gitUiDateFilter": "Date filter…",
   "@gitUiDateFilter": {
-    "description": "Git Log calendar date range filter label when active and title of the date range dialog."
+    "description": "Shared Git interface: Date filter…"
   },
   "gitUiResetFilters": "Reset filters",
   "@gitUiResetFilters": {

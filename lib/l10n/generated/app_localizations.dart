@@ -11290,7 +11290,7 @@ abstract class AppLocalizations {
   /// **'Path…'**
   String get gitUiPath;
 
-  /// Git Log toolbar button that opens a calendar date range filter.
+  /// Shared Git interface: Date…
   ///
   /// In en, this message translates to:
   /// **'Date…'**
@@ -11332,7 +11332,7 @@ abstract class AppLocalizations {
   /// **'Path'**
   String get gitUiPath2;
 
-  /// Git Log calendar date range filter label when active and title of the date range dialog.
+  /// Shared Git interface: Date filter…
   ///
   /// In en, this message translates to:
   /// **'Date filter…'**
