@@ -3969,7 +3969,7 @@
   "gitUiMessage2": "Повідомлення",
   "gitUiAuthor2": "Автор",
   "gitUiPath2": "Шлях",
-  "gitUiDateFilter": "Фільтр дати...",
+  "gitUiDateFilter": "Фільтр за датою…",
   "gitUiResetFilters": "Скинути фільтри",
   "gitUiRefreshLog": "Оновити журнал",
   "gitUiGoToCommitReference": "Перейти до надсилання/ надсилання...",

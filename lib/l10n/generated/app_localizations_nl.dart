@@ -6639,7 +6639,7 @@ class AppLocalizationsNl extends AppLocalizations {
   String get gitUiPath => 'Pad...';
 
   @override
-  String get gitUiDate => 'Afspraakje...';
+  String get gitUiDate => 'Datum…';
 
   @override
   String get gitUiMessageFilter => 'Berichtfilter';

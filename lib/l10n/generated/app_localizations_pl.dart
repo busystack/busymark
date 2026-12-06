@@ -6643,7 +6643,7 @@ class AppLocalizationsPl extends AppLocalizations {
   String get gitUiPath => 'Ścieżka...';
 
   @override
-  String get gitUiDate => 'Randka...';
+  String get gitUiDate => 'Data…';
 
   @override
   String get gitUiMessageFilter => 'Filtr wiadomości';

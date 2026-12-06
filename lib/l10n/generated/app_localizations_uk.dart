@@ -6678,7 +6678,7 @@ class AppLocalizationsUk extends AppLocalizations {
   String get gitUiPath2 => 'Шлях';
 
   @override
-  String get gitUiDateFilter => 'Фільтр дати...';
+  String get gitUiDateFilter => 'Фільтр за датою…';
 
   @override
   String get gitUiResetFilters => 'Скинути фільтри';

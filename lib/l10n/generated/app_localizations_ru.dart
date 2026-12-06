@@ -6651,7 +6651,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get gitUiPath => 'Путь...';
 
   @override
-  String get gitUiDate => 'Свидание...';
+  String get gitUiDate => 'Дата…';
 
   @override
   String get gitUiMessageFilter => 'Фильтр сообщений';
@@ -6672,7 +6672,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get gitUiPath2 => 'Путь';
 
   @override
-  String get gitUiDateFilter => 'Фильтр даты...';
+  String get gitUiDateFilter => 'Фильтр по дате…';
 
   @override
   String get gitUiResetFilters => 'Перезагрузить фильтры';
