@@ -49,6 +49,11 @@ the **Linux (desktop)** device. The configuration runs `lib/main.dart` with
 `--device-id=linux`. BusyMark has no Android application module; Android entries
 in Flutter's transitive plugin dependencies do not add an Android target.
 
+The Linux build needs Node.js 22 or newer with npm to bundle the offline
+visualization engines. If Android Studio's PATH lacks a supported version, the
+build checks the installed nvm default. Set the default to your installed
+version with `nvm alias default <version>`.
+
 If Flutter imports produce many missing-type errors after using a temporary SDK,
 run `flutter pub get --enforce-lockfile` with the configured SDK, then reload the
 project so the IDE refreshes its package roots. Generated `.dart_tool` and IDE
@@ -65,7 +70,7 @@ Standalone smoke checks use disposable D-Bus sessions to retire desktop helpers.
 
 `Flutter Linux` automatically runs bounded GTK/WebKit, compiled visualization/PDF,
 dictionary installation/offline restart, Wayland and strict-Snap build/install
-checks for PRs and pushes to `main` and `release/v0.8.0`. A push to the
+checks for PRs and pushes to `main` and `release/v0.8.1`. A push to the
 release branch also runs the full `Linux native acceptance` stress campaign
 for the exact pushed commit. The workflow can be dispatched with stress
 enabled for hundred-close, compiled document/media and debug/profile campaigns.

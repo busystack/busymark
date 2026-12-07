@@ -58,19 +58,15 @@ const presentationMounts = <String, Set<String>>{
     'BusyMarkGitWorkspaceScope',
     'BusyMarkSharedGitReview',
     'BusyMarkSharedGitSidebar',
-    'showBusyMarkSharedGitAction',
+    'showBusyMarkFileHistory',
     'busyMarkPresentGitTabMenu',
     'stageBusyMarkFiles',
-    // Document-versus-disk recovery and Files VCS decoration are host duties.
-    'GitDiffViewer',
-    'busyMarkVcsFileColorForGitStatus',
-    'busyMarkVcsFileColorForChangeStatus',
-    'busyMarkFileTreeDecorations',
+    'busyMarkRepoPath',
+    'refreshBusyMarkGitWorkspace',
   },
 };
 
 bool isGitPresentationLibrary(String relative) =>
-    relative.startsWith('src/git/presentation/') ||
     relative.startsWith('src/git/application/shared_git_');
 
 class Boundary extends RecursiveAstVisitor<void> {
@@ -89,9 +85,9 @@ class Boundary extends RecursiveAstVisitor<void> {
     final enclosing = owner?.enclosingElement;
     final symbol = enclosing is InterfaceElement ? enclosing.name : owner?.name;
     final shared = uri.startsWith('package:busystack_git_flutter/');
-    final adapter =
-        uri.startsWith('package:busymark/src/git/application/shared_git_') ||
-        uri.startsWith('package:busymark/src/git/presentation/');
+    final adapter = uri.startsWith(
+      'package:busymark/src/git/application/shared_git_',
+    );
     if (shared && !(mounts[path]?.contains(symbol) ?? false) ||
         adapter && !(presentationMounts[path]?.contains(symbol) ?? false)) {
       errors.add(
@@ -210,8 +206,8 @@ Future<void> main(List<String> args) async {
         !isGitPresentationLibrary(
           'src/git/application/shared_git_presentation.dart',
         ) ||
-        !isGitPresentationLibrary(
-          'src/git/presentation/git_diff_viewer.dart',
+        isGitPresentationLibrary(
+          'src/comparison/external_document_comparison.dart',
         )) {
       throw StateError('Git presentation boundary changed');
     }
@@ -228,7 +224,7 @@ Future<void> main(List<String> args) async {
         'adapter': "import 'package:busymark/src/git/application/shared_git_presentation.dart' as g; const hidden = g.BusyMarkGitPresentation();",
         'good': "import 'package:busymark/src/app/busymark_design.dart'; const good = BusyMarkSidebarHeader(title: 'Files');",
         'decoration_style': "import 'package:busystack_git_flutter/busystack_git_flutter.dart' as g; final style = g.gitTreeDecorationStyle;",
-        'decoration_data': "import 'package:busystack_git_flutter/busystack_git_flutter.dart' as g; import 'package:busymark/src/git/application/shared_git_decorations.dart'; g.GitTreeDecoration? decoration; g.GitFileTreeDecorations? decorations; final adapt = busyMarkFileTreeDecorations;",
+        'decoration_data': "import 'package:busystack_git_flutter/busystack_git_flutter.dart' as g; g.GitTreeDecoration? decoration; final fromSnapshot = g.GitFileTreeDecorations.fromSnapshot;",
         'material_direct': "import 'package:material_ui/material_ui.dart' as m; Object play() => m.Slider(value: 0.5, onChanged: (_) {});",
         'material_alias': "import 'package:material_ui/material_ui.dart' as m; typedef Renamed = m.TextButton; const bad = Renamed.new;",
         'material_route': "import 'package:material_ui/material_ui.dart' as m; final bad = m.showDialog<void>;",

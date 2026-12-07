@@ -29,10 +29,10 @@ void main() {
       'linux/io.busystack.busymark.metainfo.xml',
     ).readAsStringSync();
 
-    expect(pubspec, contains(RegExp(r'^version: 0\.8\.0$', multiLine: true)));
+    expect(pubspec, contains(RegExp(r'^version: 0\.8\.1$', multiLine: true)));
     expect(
       snapcraft,
-      contains(RegExp(r'^version: "v0\.8\.0"$', multiLine: true)),
+      contains(RegExp(r'^version: "v0\.8\.1"$', multiLine: true)),
     );
     expect(snapcraft, contains(RegExp(r'^grade: stable$', multiLine: true)));
     expect(
@@ -62,7 +62,7 @@ void main() {
         ),
       ),
     );
-    expect(metainfo, contains('<release version="v0.8.0"'));
+    expect(metainfo, contains('<release version="v0.8.1"'));
     expect(pubspec, isNot(contains('0.6.11')));
     expect(snapcraft, isNot(contains('0.6.11')));
   });
@@ -115,7 +115,7 @@ void main() {
       expect(fetch, contains('sha256sum --check --status'));
       expect(fetch, contains('npm ci'));
       expect(fetch, contains('--ignore-scripts'));
-      expect(fetch, contains('NODE_MAJOR < 22'));
+      expect(fetch, contains('NODE_MAJOR >= 22'));
       expect(fetch, contains('THIRD_PARTY_NOTICES.md'));
       expect(fetch, contains(r'mermaid/-/mermaid-${MERMAID_VERSION}.tgz'));
       expect(fetch, contains('verify_published_package.py'));

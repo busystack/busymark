@@ -3985,7 +3985,7 @@
   "gitUiMessage2": "پیام",
   "gitUiAuthor2": "نویسنده",
   "gitUiPath2": "مسیر",
-  "gitUiDateFilter": "تاریخ فیلتر",
+  "gitUiDateFilter": "فیلتر بر اساس تاریخ…",
   "gitUiResetFilters": "فیلترهای بازسازی",
   "gitUiRefreshLog": "تمیز کردن رگ",
   "gitUiGoToCommitReference": "به یاد داشته باشید که در این مورد / ارجاع ...",

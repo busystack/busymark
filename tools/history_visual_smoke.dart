@@ -21,8 +21,6 @@ import 'package:busymark/src/clipboard/clipboard_insertion.dart';
 import 'package:busymark/src/clipboard/clipboard_history_panel.dart';
 import 'package:busymark/src/clipboard/clipboard_models.dart';
 import 'package:busymark/src/comparison/source_comparison.dart';
-import 'package:busymark/src/git/application/git_controller.dart';
-import 'package:busymark/src/git/data/git_shared_gateway.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/local_history/local_history_panel.dart';
@@ -130,7 +128,6 @@ Future<void> main(List<String> arguments) async {
       initialSystemAccentColorProvider.overrideWithValue(
         busyMarkDefaultAccentColor,
       ),
-      gitRepositoryGatewayProvider.overrideWithValue(const GitCliGateway()),
       localSettingsStoreProvider.overrideWithValue(
         _MemorySettingsStore(settings.toJson()),
       ),

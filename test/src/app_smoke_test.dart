@@ -69,10 +69,9 @@ import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';
 import 'package:busymark/src/markdown/busymark_document.dart';
 import 'package:busymark/src/feedback/presentation/feedback_dialog.dart';
 import 'package:busymark/src/export/export_options_editor.dart';
-import 'package:busymark/src/git/application/git_controller.dart';
+import 'package:busymark/src/git/application/git_workspace_status.dart';
 import 'package:busymark/src/git/application/shared_git_integration.dart';
 import 'package:busystack_git_flutter/busystack_git_flutter.dart' as shared;
-import 'package:busymark/src/git/domain/git_models.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_panel.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
@@ -998,7 +997,7 @@ void main() {
       expect({
         for (final e in menus.entries) e['label']: e['mnemonic'],
       }, expected);
-      expect(container.read(gitControllerProvider).repositoryInfo, isNull);
+      expect(container.read(gitWorkspaceSnapshotProvider), isNull);
       expect(menus.enabled('Commit'), isTrue);
       expect(menus.enabled('Git Log'), isTrue);
       expect(menus.enabled('Files'), isTrue);
@@ -8770,8 +8769,8 @@ code
     bool descendantWorkspace = false,
     bool switchingWorkspace = false,
     bool delayDiscovery = false,
-    bool repositoryDiscovered = true,
     bool hasRepository = true,
+    shared.GitException? discoveryError,
     bool nestedRepository = false,
     WorkspaceKind kind = WorkspaceKind.markdownFolder,
   }) async {
@@ -8797,9 +8796,10 @@ code
     Directory(repositoryRoot).createSync(recursive: true);
     final gitState = _gitDiffState(repositoryRoot);
     final sharedClient = _SearchableGitReadFixture(
-      hasRepository ? gitState : const GitState(),
+      hasRepository ? gitState : null,
     );
     if (delayDiscovery) sharedClient.discoveryGate = Completer<void>();
+    sharedClient.discoveryError = discoveryError;
     final container = ProviderContainer(
       overrides: [
         ..._smokeAccentOverrides.skip(git ? 2 : 0),
@@ -8823,13 +8823,6 @@ code
         ),
         workspaceServiceProvider.overrideWithValue(service),
         startupPathProvider.overrideWithValue(workspaceRoot),
-        if (git)
-          gitControllerProvider.overrideWith(
-            () => _PresetGitController(
-              gitState,
-              initiallyDiscovered: repositoryDiscovered,
-            ),
-          ),
       ],
     );
     if (git && trustGit) {
@@ -8920,7 +8913,6 @@ code
             openGitComparisons: false,
             trustGit: false,
             delayDiscovery: true,
-            repositoryDiscovered: false,
             kind: kind,
           );
           final container = fixture.container;
@@ -8930,8 +8922,8 @@ code
           final buffer = container
               .read(workspaceControllerProvider)
               .activeBuffer;
-          expect(container.read(gitControllerProvider).repositoryInfo, isNull);
-          expect(fixture.sharedClient.discoveryEntered.isCompleted, isFalse);
+          expect(container.read(gitWorkspaceSnapshotProvider), isNull);
+          expect(fixture.sharedClient.discoveryEntered.isCompleted, isTrue);
           final menus = NativeMenuProbe(tester);
           await tester.tap(
             find.byKey(const ValueKey('workspace-sidebar-view-menu')),
@@ -8945,7 +8937,7 @@ code
             () => fixture.sharedClient.discoveryEntered.isCompleted,
             operation: 'start $view discovery through the Sidebar selector',
           );
-          expect(container.read(gitControllerProvider).repositoryInfo, isNull);
+          expect(container.read(gitWorkspaceSnapshotProvider), isNull);
           expect(find.byType(shared.GitFeatureSidebar), findsNothing);
           fixture.sharedClient.discoveryGate!.complete();
           await pumpUntil(
@@ -9034,14 +9026,16 @@ code
               git: true,
               openGitComparisons: false,
               trustGit: false,
-              repositoryDiscovered: false,
               hasRepository: outcome != 'non-Git',
+              discoveryError: outcome == 'failure'
+                  ? const shared.GitException(shared.GitErrorCode.disconnected)
+                  : null,
               descendantWorkspace: outcome == 'ancestor',
               nestedRepository: outcome == 'nested',
               kind: kind,
             );
             expect(
-              fixture.container.read(gitControllerProvider).repositoryInfo,
+              fixture.container.read(gitWorkspaceSnapshotProvider),
               isNull,
             );
             if (outcome == 'failure') {
@@ -9099,11 +9093,13 @@ code
         git: true,
         openGitComparisons: false,
         trustGit: false,
+        hasRepository: false,
       );
+      fixture.sharedClient.state = _gitDiffState(fixture.service.rootPath);
       fixture.sharedClient.discoveryError = const shared.GitException(
         shared.GitErrorCode.disconnected,
       );
-      await _executeViewCommand(tester, BusyMarkCommandIds.sidebarGit);
+      await _chooseNativeSidebar(tester, l10n.gitCommit);
       await pumpUntil(
         tester,
         () => find.byType(shared.GitFailurePanel).evaluate().isNotEmpty,
@@ -9139,7 +9135,7 @@ code
         openGitComparisons: false,
         descendantWorkspace: true,
       );
-      await _executeViewCommand(tester, BusyMarkCommandIds.sidebarGit);
+      await _chooseNativeSidebar(tester, l10n.gitCommit);
       await pumpUntil(
         tester,
         () => find.text(l10n.gitWorkspaceRootRequired).evaluate().isNotEmpty,
@@ -9204,7 +9200,7 @@ code
         );
         addTearDown(() => next.deleteSync(recursive: true));
         File('${next.path}/Intro.md').writeAsStringSync('# Next\n');
-        await _executeViewCommand(tester, BusyMarkCommandIds.sidebarGit);
+        await _chooseNativeSidebar(tester, l10n.gitCommit);
         await pumpUntil(
           tester,
           () => fixture.sharedClient.discoveryEntered.isCompleted,
@@ -9397,30 +9393,9 @@ code
       addTearDown(() => temp.deleteSync(recursive: true));
       final file = File('${temp.path}/Intro.md')
         ..writeAsStringSync('# Intro.md\n');
-      final base = _gitSidebarShortcutState(temp.path);
-      final fileStatus = _gitDiffState(temp.path).statusSnapshot!.files.single;
-      final gitState = base.copyWith(
-        statusSnapshot: GitStatusSnapshot(
-          repositoryInfo: base.repositoryInfo!,
-          files: [
-            GitFileStatus(
-              repoRelativePath: fileStatus.repoRelativePath,
-              absolutePath: fileStatus.absolutePath,
-              indexStatus: GitFileChangeStatus.modified,
-              workTreeStatus: GitFileChangeStatus.modified,
-              category: GitFileStatusCategory.modified,
-              staged: true,
-              unstaged: true,
-              untracked: false,
-              deleted: false,
-              renamed: false,
-              copied: false,
-              conflicted: false,
-              ignored: false,
-            ),
-          ],
-        ),
-      );
+      final gitState = testGitSnapshot(testGitRepository(temp.path), [
+        testGitChange('README.md', index: 'M'),
+      ]);
       final client = _ComparisonTabReadFixture(gitState);
       final container = ProviderContainer(
         overrides: [
@@ -9445,9 +9420,6 @@ code
             _TabbedWorkspaceService(rootPath: temp.path, paths: [file.path]),
           ),
           startupPathProvider.overrideWithValue(temp.path),
-          gitControllerProvider.overrideWith(
-            () => _PresetGitController(gitState),
-          ),
         ],
       );
       addTearDown(container.dispose);
@@ -9684,9 +9656,6 @@ code
             _TabbedWorkspaceService(rootPath: temp.path, paths: [file.path]),
           ),
           startupPathProvider.overrideWithValue(temp.path),
-          gitControllerProvider.overrideWith(
-            () => _PresetGitController(gitState),
-          ),
         ],
       );
       addTearDown(container.dispose);
@@ -11112,7 +11081,6 @@ code
       );
       final historyState = _gitFileHistoryDiffState(temp.path);
       final client = _HistoryComparisonReadFixture(historyState);
-      final gitController = _PresetGitController(historyState);
       final settingsStore = _MemorySettingsStore()
         ..value = AppSettings.defaults()
             .copyWith(documentViewMode: DocumentViewModePreference.split)
@@ -11129,7 +11097,6 @@ code
           localSettingsStoreProvider.overrideWithValue(settingsStore),
           workspaceServiceProvider.overrideWithValue(service),
           startupPathProvider.overrideWithValue(temp.path),
-          gitControllerProvider.overrideWith(() => gitController),
         ],
       );
       addTearDown(container.dispose);
@@ -11327,22 +11294,12 @@ code
       rootPath: temp.path,
       paths: [readme.path],
     );
-    final gitController = _PresetGitController(
-      const GitState(
-        availability: GitAvailability(
-          available: true,
-          executablePath: '/usr/bin/git',
-          version: '2.50.0',
-        ),
-      ),
-    );
     final container = ProviderContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
         workspaceServiceProvider.overrideWithValue(service),
         startupPathProvider.overrideWithValue(temp.path),
-        gitControllerProvider.overrideWith(() => gitController),
       ],
     );
     addTearDown(container.dispose);
@@ -11375,8 +11332,6 @@ code
     nativeMenus.close();
     await tester.pumpAndSettle();
 
-    expect(gitController.loadedFileHistoryPath, isNull);
-    expect(gitController.stagedPaths, isEmpty);
     expect(nativeMenus.isOpen, isFalse);
   });
 
@@ -11394,8 +11349,8 @@ code
           rootPath: temp.path,
           paths: [document.path],
         );
-        final gitController = _PresetGitController(
-          _gitSidebarShortcutState(temp.path),
+        final gitClient = _shellGitClient(
+          testGitSnapshot(testGitRepository(temp.path)),
         );
         final directory = Directory('${temp.path}/drafts');
         Completer<Directory>? finalWriteDirectory;
@@ -11408,7 +11363,10 @@ code
         final native = _FakeNativeWindowController();
         final container = ProviderContainer(
           overrides: [
-            ..._smokeAccentOverrides.skip(1),
+            ..._smokeAccentOverrides.skip(2),
+            sharedGitClientFactoryProvider.overrideWithValue(
+              ({required authorize, prompts}) => gitClient,
+            ),
             sharedGitDraftStoreProvider.overrideWithValue(store),
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore(),
@@ -11416,7 +11374,6 @@ code
             workspaceServiceProvider.overrideWithValue(service),
             workspaceControllerProvider.overrideWith(() => workspaceController),
             startupPathProvider.overrideWithValue(temp.path),
-            gitControllerProvider.overrideWith(() => gitController),
             nativeWindowControllerProvider.overrideWithValue(native),
           ],
         );
@@ -11614,7 +11571,7 @@ code
 
   for (final fail in [false, true]) {
     testWidgets(
-      'actual same-State workspace replacement retains draft failure=$fail',
+      'workspace replacement before a frame retains the old Git draft failure=$fail',
       (tester) async {
         final temp = Directory.systemTemp.createTempSync(
           'busymark_replaced_draft_',
@@ -11657,9 +11614,6 @@ code
               _SwitchingTabbedWorkspaceService(first.path),
             ),
             startupPathProvider.overrideWithValue(first.path),
-            gitControllerProvider.overrideWith(
-              () => _SwitchingGitController(first.path),
-            ),
             nativeWindowControllerProvider.overrideWithValue(native),
           ],
         );
@@ -11670,15 +11624,10 @@ code
             child: const BusyMarkApp(),
           ),
         );
-        await pumpUntil(
-          tester,
-          () {
-            final state = container.read(workspaceControllerProvider);
-            return state.workspace != null && !state.isLoading;
-          },
-          operation:
-              'open first actual workspace before same-State replacement',
-        );
+        await pumpUntil(tester, () {
+          final state = container.read(workspaceControllerProvider);
+          return state.workspace != null && !state.isLoading;
+        }, operation: 'open first workspace before replacement');
         await tester.pumpAndSettle();
         await container
             .read(appSettingsControllerProvider.notifier)
@@ -11724,9 +11673,8 @@ code
           );
         }
         final registry = container.read(busyMarkGitDraftFlushProvider);
-        // Complete normal workspace navigation without rendering its transient
-        // null workspace. The unkeyed production scope must receive an update,
-        // rather than relying on disposal happening on an intermediate frame.
+        // Complete navigation before rendering the next frame so the old
+        // workspace can only retire when the new attachment replaces it.
         await container
             .read(appSettingsControllerProvider.notifier)
             .trustGitWorkspace(second.path);
@@ -11762,7 +11710,7 @@ code
           expect(
             registry.liveSessions(),
             contains(old),
-            reason: 'same-State A to B must retain the pending old owner',
+            reason: 'Workspace replacement must retain the pending old owner',
           );
         }
         var flushed = false;
@@ -11773,13 +11721,13 @@ code
         await pumpUntil(
           tester,
           () => flushed,
-          operation: 'drain writes after same-State workspace replacement',
+          operation: 'drain writes after workspace replacement',
         );
         expect(old.hasUnpersistedMessageDrafts, fail);
         expect(
           registry.liveSessions().contains(old),
           fail,
-          reason: 'same-State replacement must retain a failed old owner',
+          reason: 'Workspace replacement must retain a failed old owner',
         );
         await tester.runAsync(() async {
           expect(
@@ -11892,7 +11840,7 @@ code
         final native = _FakeNativeWindowController();
         final container = ProviderContainer(
           overrides: [
-            ..._smokeAccentOverrides.skip(1),
+            ..._smokeAccentOverrides.skip(2),
             sharedGitDraftStoreProvider.overrideWithValue(store),
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore()
@@ -11907,8 +11855,9 @@ code
               ),
             ),
             startupPathProvider.overrideWithValue(temp.path),
-            gitControllerProvider.overrideWith(
-              () => _PresetGitController(_gitSidebarShortcutState(temp.path)),
+            sharedGitClientFactoryProvider.overrideWithValue(
+              ({required authorize, prompts}) =>
+                  _shellGitClient(_gitSidebarShortcutState(temp.path)),
             ),
             nativeWindowControllerProvider.overrideWithValue(native),
           ],
@@ -12066,12 +12015,14 @@ code
           .toJson();
     final container = ProviderContainer(
       overrides: [
-        ..._smokeAccentOverrides,
+        _smokeAccentOverrides.first,
+        ..._smokeAccentOverrides.skip(2),
         localSettingsStoreProvider.overrideWithValue(settings),
         workspaceServiceProvider.overrideWithValue(service),
         startupPathProvider.overrideWithValue(temp.path),
-        gitControllerProvider.overrideWith(
-          () => _PresetGitController(_gitSidebarShortcutState(temp.path)),
+        sharedGitClientFactoryProvider.overrideWithValue(
+          ({required authorize, prompts}) =>
+              _shellGitClient(_gitSidebarShortcutState(temp.path)),
         ),
       ],
     );
@@ -12104,6 +12055,13 @@ code
       greaterThan(BusyMarkSizes.sidebarWidth),
     );
     final buffer = container.read(workspaceControllerProvider).activeBuffer!;
+    final openedAt = container
+        .read(workspaceControllerProvider)
+        .workspace!
+        .openedAt;
+    final session = tester
+        .widget<shared.GitCommitView>(find.byType(shared.GitCommitView))
+        .session;
     service.openedAt = DateTime(2026, 2);
     expect(
       await tester.runAsync(
@@ -12116,9 +12074,14 @@ code
     await tester.pumpAndSettle();
     expect(
       container.read(workspaceControllerProvider).workspace!.openedAt,
-      service.openedAt,
+      openedAt,
     );
-    expect(find.byType(shared.GitCommitView), findsOneWidget);
+    expect(
+      tester
+          .widget<shared.GitCommitView>(find.byType(shared.GitCommitView))
+          .session,
+      same(session),
+    );
     expect(
       tester.widget<LinuxPageFrame>(frame).sidebarWidth,
       busyMarkGitSidebarMinimumWidth(tester.element(frame)),
@@ -12167,8 +12130,8 @@ code
       rootPath: temp.path,
       paths: [first.path, second.path],
     );
-    final gitController = _PresetGitController(
-      _gitSidebarShortcutState(temp.path),
+    final gitClient = _shellGitClient(
+      testGitSnapshot(testGitRepository(temp.path)),
     );
     final settingsStore = _MemorySettingsStore()
       ..value = AppSettings.defaults()
@@ -12176,11 +12139,14 @@ code
           .toJson();
     final container = ProviderContainer(
       overrides: [
-        ..._smokeAccentOverrides,
+        _smokeAccentOverrides.first,
+        ..._smokeAccentOverrides.skip(2),
+        sharedGitClientFactoryProvider.overrideWithValue(
+          ({required authorize, prompts}) => gitClient,
+        ),
         localSettingsStoreProvider.overrideWithValue(settingsStore),
         workspaceServiceProvider.overrideWithValue(service),
         startupPathProvider.overrideWithValue(temp.path),
-        gitControllerProvider.overrideWith(() => gitController),
       ],
     );
     addTearDown(container.dispose);
@@ -12451,7 +12417,7 @@ code
       commitWidget.session.host.icons[shared.GitGlyph.history],
       BusyMarkGlyphs.history,
     );
-    expect(gitController.branchLoadCount, 0);
+    expect(gitClient.watchSubscriptions, 1);
     final messageField = find.descendant(
       of: commitView,
       matching: find.byType(EditableText),
@@ -13188,13 +13154,13 @@ code
     );
     final container = ProviderContainer(
       overrides: [
-        ..._smokeAccentOverrides,
+        _smokeAccentOverrides.first,
+        ..._smokeAccentOverrides.skip(2),
         localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
         workspaceControllerProvider.overrideWith(() => controller),
-        gitControllerProvider.overrideWith(
-          () => _PresetGitController(
-            _gitSidebarShortcutState(workspace.rootPath),
-          ),
+        sharedGitClientFactoryProvider.overrideWithValue(
+          ({required authorize, prompts}) =>
+              _shellGitClient(_gitSidebarShortcutState(workspace.rootPath)),
         ),
       ],
     );
@@ -13571,6 +13537,104 @@ code
     await tester.pumpAndSettle();
   });
 
+  testWidgets(
+    'Files stages an exact path through the existing workspace session',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync('busymark-files-stage-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      const name = r'notes\draft.md';
+      final file = File(p.join(root.path, name))..writeAsStringSync('# Draft');
+      final repository = testGitRepository(root.path);
+      final client = _FilesStagingFixture(
+        testGitSnapshot(repository, [testGitChange(name)]),
+      );
+      final settings = _MemorySettingsStore()
+        ..value = AppSettings.defaults()
+            .copyWith(trustedGitWorkspacePaths: [root.path])
+            .toJson();
+      var clientsCreated = 0;
+      final container = ProviderContainer(
+        overrides: [
+          _smokeAccentOverrides.first,
+          ..._smokeAccentOverrides.skip(2),
+          localSettingsStoreProvider.overrideWithValue(settings),
+          workspaceServiceProvider.overrideWithValue(
+            _TabbedWorkspaceService(rootPath: root.path, paths: [file.path]),
+          ),
+          startupPathProvider.overrideWithValue(root.path),
+          sharedGitClientFactoryProvider.overrideWithValue(({
+            required authorize,
+            prompts,
+          }) {
+            clientsCreated++;
+            client.authorize = authorize;
+            return client;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const BusyMarkApp(),
+        ),
+      );
+      await pumpUntil(
+        tester,
+        () =>
+            client.watchSubscriptions == 1 &&
+            !container.read(workspaceControllerProvider).isLoading,
+        operation: 'start Files status and repository monitoring',
+      );
+      expect(find.byType(shared.GitFeatureSidebar), findsNothing);
+      expect(client.statusReads, 1);
+      final row = find.byWidgetPredicate(
+        (widget) =>
+            widget is BusyMarkSidebarTreeRow &&
+            widget.gitDecoration?.status == shared.GitFileStatus.modified,
+      );
+      final menus = NativeMenuProbe(tester);
+      await tester.tap(row, buttons: kSecondaryMouseButton);
+      await tester.pump();
+      await menus.choose(l10n.addToGit, settle: false);
+      await pumpUntil(
+        tester,
+        () =>
+            client.staged?.paths.isNotEmpty == true &&
+            container
+                    .read(gitWorkspaceSnapshotProvider)
+                    ?.changes
+                    .single
+                    .staged ==
+                true,
+        operation: 'stage the reviewed Files path',
+      );
+      expect(client.staged!.paths.single, shared.RepoPath.text(name));
+      expect(client.staged!.expectedSnapshot, client.snapshotToken);
+      expect(client.staged!.contentTokens, {
+        shared.RepoPath.text(name).key: 'workingTree',
+      });
+      await _chooseNativeSidebar(tester, l10n.gitCommit);
+      await pumpUntil(
+        tester,
+        () => find.byType(shared.GitCommitView).evaluate().isNotEmpty,
+        operation: 'open Commit with the Files session',
+      );
+      expect(client.watchSubscriptions, 1);
+      expect(clientsCreated, 1);
+      final session = tester
+          .widget<shared.GitCommitView>(find.byType(shared.GitCommitView))
+          .session;
+      expect(
+        session.snapshot,
+        same(container.read(gitWorkspaceSnapshotProvider)),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(client.watchCancellations, 1);
+    },
+    skip: !Platform.isLinux,
+  );
+
   testWidgets('Files view colors entries by Git status', (tester) async {
     final temp = Directory.systemTemp.createTempSync('busymark_file_vcs_');
     addTearDown(() {
@@ -13580,58 +13644,27 @@ code
     final readme = File('${temp.path}/README.md')..writeAsStringSync('# R\n');
     final api = File('${docs.path}/api.md')..writeAsStringSync('# API\n');
     final draft = File('${temp.path}/draft.md')..writeAsStringSync('# D\n');
-    final repository = GitRepositoryInfo(
-      rootPath: temp.path,
-      gitDirPath: '${temp.path}/.git',
-    );
+    final repository = testGitRepository(temp.path);
     final service = _TabbedWorkspaceService(
       rootPath: temp.path,
       paths: [readme.path, api.path, draft.path],
     );
+    final gitClient = _shellGitClient(
+      testGitSnapshot(repository, [
+        testGitChange('README.md'),
+        testGitChange('docs/api.md', index: 'A', worktree: '.'),
+        testGitChange('draft.md', index: '?', worktree: '?'),
+      ]),
+    );
     final container = ProviderContainer(
       overrides: [
-        ..._smokeAccentOverrides,
+        _smokeAccentOverrides.first,
+        ..._smokeAccentOverrides.skip(2),
         localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
         workspaceServiceProvider.overrideWithValue(service),
         startupPathProvider.overrideWithValue(temp.path),
-        gitControllerProvider.overrideWith(
-          () => _PresetGitController(
-            GitState(
-              availability: const GitAvailability(
-                available: true,
-                executablePath: '/usr/bin/git',
-                version: '2.50.0',
-              ),
-              repositoryInfo: repository,
-              statusSnapshot: GitStatusSnapshot(
-                repositoryInfo: repository,
-                files: [
-                  _gitStatusFile(
-                    repository,
-                    'README.md',
-                    category: GitFileStatusCategory.modified,
-                  ),
-                  _gitStatusFile(
-                    repository,
-                    'docs/api.md',
-                    category: GitFileStatusCategory.added,
-                    indexStatus: GitFileChangeStatus.added,
-                    workTreeStatus: GitFileChangeStatus.unmodified,
-                    staged: true,
-                    unstaged: false,
-                  ),
-                  _gitStatusFile(
-                    repository,
-                    'draft.md',
-                    category: GitFileStatusCategory.untracked,
-                    indexStatus: GitFileChangeStatus.untracked,
-                    workTreeStatus: GitFileChangeStatus.untracked,
-                    untracked: true,
-                  ),
-                ],
-              ),
-            ),
-          ),
+        sharedGitClientFactoryProvider.overrideWithValue(
+          ({required authorize, prompts}) => gitClient,
         ),
       ],
     );
@@ -13648,6 +13681,11 @@ code
       final state = container.read(workspaceControllerProvider);
       return state.workspace != null && !state.isLoading;
     }, operation: 'finish workspace startup');
+    await pumpUntil(
+      tester,
+      () => container.read(gitWorkspaceSnapshotProvider) != null,
+      operation: 'load shared status in Files',
+    );
     await tester.pumpAndSettle();
 
     _expectTextWithVcsColor(tester, 'README.md', shared.GitFileStatus.modified);
@@ -13680,60 +13718,28 @@ code
       final api = File('${docs.path}/named-export-presets.md')
         ..writeAsStringSync('# API\n');
       final draft = File('${temp.path}/draft.md')..writeAsStringSync('# D\n');
-      final repository = GitRepositoryInfo(
-        rootPath: temp.path,
-        gitDirPath: '${temp.path}/.git',
-      );
+      final repository = testGitRepository(temp.path);
       final service = _TabbedWorkspaceService(
         rootPath: temp.path,
         paths: [readme.path, api.path, draft.path],
       );
+      final gitClient = _shellGitClient(
+        testGitSnapshot(repository, [
+          testGitChange('README.md'),
+          testGitChange('topics/named-export-presets.md'),
+          testGitChange('topics/releasev051.md', worktree: 'D'),
+          testGitChange('draft.md', index: '?', worktree: '?'),
+        ]),
+      );
       final container = ProviderContainer(
         overrides: [
-          ..._smokeAccentOverrides,
+          _smokeAccentOverrides.first,
+          ..._smokeAccentOverrides.skip(2),
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           workspaceServiceProvider.overrideWithValue(service),
           startupPathProvider.overrideWithValue(temp.path),
-          gitControllerProvider.overrideWith(
-            () => _PresetGitController(
-              GitState(
-                availability: const GitAvailability(
-                  available: true,
-                  executablePath: '/usr/bin/git',
-                  version: '2.50.0',
-                ),
-                repositoryInfo: repository,
-                statusSnapshot: GitStatusSnapshot(
-                  repositoryInfo: repository,
-                  files: [
-                    _gitStatusFile(
-                      repository,
-                      'README.md',
-                      category: GitFileStatusCategory.modified,
-                    ),
-                    _gitStatusFile(
-                      repository,
-                      'topics/named-export-presets.md',
-                      category: GitFileStatusCategory.modified,
-                    ),
-                    _gitStatusFile(
-                      repository,
-                      'topics/releasev051.md',
-                      category: GitFileStatusCategory.deleted,
-                      workTreeStatus: GitFileChangeStatus.deleted,
-                    ),
-                    _gitStatusFile(
-                      repository,
-                      'draft.md',
-                      category: GitFileStatusCategory.untracked,
-                      indexStatus: GitFileChangeStatus.untracked,
-                      workTreeStatus: GitFileChangeStatus.untracked,
-                      untracked: true,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          sharedGitClientFactoryProvider.overrideWithValue(
+            ({required authorize, prompts}) => gitClient,
           ),
         ],
       );
@@ -13750,6 +13756,11 @@ code
         final state = container.read(workspaceControllerProvider);
         return state.workspace != null && !state.isLoading;
       }, operation: 'finish workspace startup');
+      await pumpUntil(
+        tester,
+        () => container.read(gitWorkspaceSnapshotProvider) != null,
+        operation: 'load shared status in Files',
+      );
       await tester.pumpAndSettle();
 
       final rowFinder = find.ancestor(
@@ -13770,17 +13781,15 @@ code
         shared.GitFileStatus.modified,
       );
       expect(find.text('releasev051.md'), findsNothing);
-      final status = container.read(gitControllerProvider).statusSnapshot!;
+      final status = container.read(gitWorkspaceSnapshotProvider)!;
       expect(
-        status.files.singleWhere((file) => file.deleted).repoRelativePath,
+        status.changes
+            .singleWhere((file) => file.worktree == 'D')
+            .path
+            .utf8Path,
         'topics/releasev051.md',
       );
-      final controller =
-          container.read(gitControllerProvider.notifier)
-              as _PresetGitController;
-      controller.replaceStatus(
-        GitStatusSnapshot(repositoryInfo: repository, files: const []),
-      );
+      gitClient.replaceStatus(testGitSnapshot(repository));
       await tester.pumpAndSettle();
       expect(
         tester.widget<BusyMarkSidebarTreeRow>(rowFinder.first).gitDecoration,
@@ -25525,23 +25534,6 @@ Future<void> _replaceWorkspaceWithoutFrame(
   if (failure != null) Error.throwWithStackTrace(failure!, failureStack!);
 }
 
-class _SwitchingGitController extends _PresetGitController {
-  _SwitchingGitController(String firstRoot)
-    : super(_gitSidebarShortcutState(firstRoot));
-
-  @override
-  Future<void> associateSharedRepository(
-    Workspace workspace,
-    shared.RepositoryId repository,
-  ) async {
-    expect(repository.root, workspace.rootPath);
-    expect(repository.gitDir, '${workspace.rootPath}/.git');
-    state = _gitSidebarShortcutState(
-      workspace.rootPath,
-    ).copyWith(attachedWorkspace: workspace);
-  }
-}
-
 class _SwitchingSharedGitReadFixture extends SharedGitReadFixture {
   _SwitchingSharedGitReadFixture(String firstRoot)
     : super(_gitSidebarShortcutState(firstRoot), commits: [_sidebarCommit]);
@@ -25680,34 +25672,6 @@ void _expectTextWithVcsColor(
       return widget is Text && widget.style?.color == expected;
     }),
     isNotEmpty,
-  );
-}
-
-GitFileStatus _gitStatusFile(
-  GitRepositoryInfo repository,
-  String repoRelativePath, {
-  required GitFileStatusCategory category,
-  GitFileChangeStatus indexStatus = GitFileChangeStatus.unmodified,
-  GitFileChangeStatus workTreeStatus = GitFileChangeStatus.modified,
-  bool staged = false,
-  bool unstaged = true,
-  bool untracked = false,
-  bool conflicted = false,
-}) {
-  return GitFileStatus(
-    repoRelativePath: repoRelativePath,
-    absolutePath: '${repository.rootPath}/$repoRelativePath',
-    indexStatus: indexStatus,
-    workTreeStatus: workTreeStatus,
-    category: category,
-    staged: staged,
-    unstaged: unstaged,
-    untracked: untracked,
-    deleted: category == GitFileStatusCategory.deleted,
-    renamed: category == GitFileStatusCategory.renamed,
-    copied: category == GitFileStatusCategory.copied,
-    conflicted: conflicted,
-    ignored: category == GitFileStatusCategory.ignored,
   );
 }
 
@@ -25978,54 +25942,7 @@ class _DeferredWorkspaceSearchService extends WorkspaceService {
   }
 }
 
-class _PresetGitController extends GitController {
-  _PresetGitController(this.initialState, {this.initiallyDiscovered = true});
-
-  final GitState initialState;
-  final bool initiallyDiscovered;
-  String? loadedFileHistoryPath;
-  List<String> stagedPaths = const [];
-  int branchLoadCount = 0;
-  int compareWithCurrentCount = 0;
-  int commitComparisonCount = 0;
-
-  @override
-  GitState build() => initiallyDiscovered ? initialState : const GitState();
-
-  void replaceStatus(GitStatusSnapshot status) {
-    state = state.copyWith(statusSnapshot: status);
-  }
-
-  @override
-  void attachWorkspace(Workspace workspace) {
-    state = state.copyWith(attachedWorkspace: workspace);
-  }
-
-  @override
-  Future<void> refresh() async {}
-
-  @override
-  Future<void> associateSharedRepository(
-    Workspace workspace,
-    shared.RepositoryId repository,
-  ) async {
-    // This controller owns a synthetic repository, alongside its mocked
-    // attach/refresh methods. Keep real filesystem discovery out of fake time;
-    // real association and metadata replacement have separate Git regressions.
-    expect(repository.root, initialState.repositoryInfo!.rootPath);
-    expect(repository.gitDir, initialState.repositoryInfo!.gitDirPath);
-    if (!initiallyDiscovered) {
-      state = initialState.copyWith(attachedWorkspace: workspace);
-    }
-  }
-
-  @override
-  Future<void> stageFiles(List<String> repoRelativePaths) async {
-    stagedPaths = repoRelativePaths;
-  }
-}
-
-GitState _gitFileHistoryDiffState(String rootPath) =>
+shared.GitSnapshot _gitFileHistoryDiffState(String rootPath) =>
     _gitSidebarShortcutState(rootPath);
 final _historyCommit = shared.GitCommit(
   oid: shared.GitOid('45a2b81a41822ad4171f62205ef996f5752a3bbd'),
@@ -26049,59 +25966,18 @@ final shared.Json _historyEntry = {
   'pathInParent': shared.RepoPath.text('README.md').toJson(),
 };
 
-GitState _gitDiffState(String rootPath) {
-  final repository = GitRepositoryInfo(
-    rootPath: rootPath,
-    gitDirPath: '$rootPath/.git',
-  );
-  return GitState(
-    availability: const GitAvailability(
-      available: true,
-      executablePath: '/usr/bin/git',
-      version: '2.50.0',
-    ),
-    repositoryInfo: repository,
-    statusSnapshot: GitStatusSnapshot(
-      repositoryInfo: repository,
-      files: [
-        GitFileStatus(
-          repoRelativePath: 'README.md',
-          absolutePath: '$rootPath/README.md',
-          indexStatus: GitFileChangeStatus.unmodified,
-          workTreeStatus: GitFileChangeStatus.modified,
-          category: GitFileStatusCategory.modified,
-          staged: false,
-          unstaged: true,
-          untracked: false,
-          deleted: false,
-          renamed: false,
-          copied: false,
-          conflicted: false,
-          ignored: false,
-        ),
-      ],
-    ),
-  );
-}
+shared.GitSnapshot _gitDiffState(String rootPath) =>
+    testGitSnapshot(testGitRepository(rootPath), [testGitChange('README.md')]);
 
-GitState _gitSidebarShortcutState(String rootPath) {
-  final repository = GitRepositoryInfo(
-    rootPath: rootPath,
-    gitDirPath: '$rootPath/.git',
-  );
-  return GitState(
-    availability: const GitAvailability(
-      available: true,
-      executablePath: '/usr/bin/git',
-      version: '2.50.0',
-    ),
-    repositoryInfo: repository,
-    statusSnapshot: GitStatusSnapshot(
-      repositoryInfo: repository,
-      files: const [],
-    ),
-  );
-}
+shared.GitSnapshot _gitSidebarShortcutState(String rootPath) =>
+    testGitSnapshot(testGitRepository(rootPath));
+
+SharedGitReadFixture _shellGitClient(shared.GitSnapshot? snapshot) =>
+    SharedGitReadFixture(
+      snapshot,
+      commits: [_sidebarCommit],
+      fileHistory: [_historyEntry],
+    );
 
 Future<({String bundle, String storage})> _createSettingsSpellingFixture(
   Directory temporary,
@@ -26491,18 +26367,8 @@ class _FakeNativeWindowController implements NativeWindowController {
 // GTK/portal event behavior are covered by the focused Linux accent tests.
 final _smokeAccentOverrides = [
   sharedGitDraftStoreProvider.overrideWith((_) => shared.MemoryGitDraftStore()),
-  sharedGitClientFactoryProvider.overrideWith(
-    (ref) => ({required authorize, prompts}) {
-      final controller = ref.read(gitControllerProvider.notifier);
-      final state = controller is _PresetGitController
-          ? controller.initialState
-          : ref.read(gitControllerProvider);
-      return SharedGitReadFixture(
-        state,
-        commits: [_sidebarCommit],
-        fileHistory: [_historyEntry],
-      );
-    },
+  sharedGitClientFactoryProvider.overrideWithValue(
+    ({required authorize, prompts}) => _shellGitClient(null),
   ),
   linuxGtkAccentSourceProvider.overrideWithValue(
     const _UnavailableAccentSource(),
@@ -26549,6 +26415,34 @@ class _SearchableGitReadFixture extends SharedGitReadFixture {
           : '# After\nneedle comparison\n',
     ),
   );
+}
+
+class _FilesStagingFixture extends _SearchableGitReadFixture {
+  _FilesStagingFixture(super.state);
+
+  late bool Function(shared.RepositoryId) authorize;
+  shared.StagePaths? staged;
+
+  @override
+  Future<shared.GitOutcome> mutate(
+    shared.RepositoryId repository,
+    shared.GitMutation request, {
+    shared.GitCancellation? cancellation,
+    void Function(shared.GitProgress)? onProgress,
+  }) async {
+    expect(authorize(repository), isTrue);
+    staged = request as shared.StagePaths;
+    final change = shared.GitChange(
+      path: staged!.paths.single,
+      index: 'M',
+      worktree: '.',
+    );
+    state = testGitSnapshot(repository, [change]);
+    return shared.GitOutcome(
+      phase: shared.GitOperationPhase.completed,
+      snapshot: await status(repository),
+    );
+  }
 }
 
 class _UnavailableAccentSource implements LinuxAccentSource {

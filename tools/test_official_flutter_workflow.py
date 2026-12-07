@@ -298,7 +298,7 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
     def test_pull_requests_cover_the_integrated_release_and_main(self):
         triggers = self.workflow.get('on', self.workflow.get(True))
         for event in ['pull_request', 'push']:
-            self.assertTrue({'main', 'release/v0.8.0'}.issubset(triggers[event]['branches']))
+            self.assertTrue({'main', 'release/v0.8.1'}.issubset(triggers[event]['branches']))
         for event in ['pull_request', 'push']:
             self.assertNotIn('paths', triggers[event])
             self.assertNotIn('paths-ignore', triggers[event])
@@ -316,7 +316,7 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
         self.assertNotIn('needs', caller)
         self.assertNotIn('continue-on-error', caller)
         self.assertEqual(caller['with']['run-stress'],
-                         "${{ github.ref == 'refs/heads/release/v0.8.0' }}")
+                         "${{ github.ref == 'refs/heads/release/v0.8.1' }}")
         triggers = self.native.get('on', self.native.get(True))
         setting = triggers['workflow_call']['inputs']['run-stress']
         self.assertEqual(setting['type'], 'boolean')

@@ -6632,7 +6632,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get gitUiPath2 => 'مسیر';
 
   @override
-  String get gitUiDateFilter => 'تاریخ فیلتر';
+  String get gitUiDateFilter => 'فیلتر بر اساس تاریخ…';
 
   @override
   String get gitUiResetFilters => 'فیلترهای بازسازی';

@@ -6617,7 +6617,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get gitUiPath2 => 'المسار';
 
   @override
-  String get gitUiDateFilter => 'تاريخ المرشّح...';
+  String get gitUiDateFilter => 'التصفية حسب التاريخ…';
 
   @override
   String get gitUiResetFilters => 'إعادة تعيين المرشحات';

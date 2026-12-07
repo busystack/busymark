@@ -5475,7 +5475,7 @@
   "gitUiMessage": "说明…",
   "gitUiAuthor": "作者…",
   "gitUiPath": "路径...",
-  "gitUiDate": "约会...",
+  "gitUiDate": "日期…",
   "gitUiMessageFilter": "信件过滤器",
   "gitUiAuthorFilter": "作者过滤器",
   "gitUiPathFilter": "路径过滤器",

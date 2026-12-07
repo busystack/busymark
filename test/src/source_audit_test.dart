@@ -1465,7 +1465,10 @@ void main() {
     expect(workspace, contains('YaruIcons.folder_open'));
     expect(workspace, contains('YaruIcons.folder'));
     expect(workspace, contains('busyMarkRowHoverColor(context)'));
-    expect(workspace, contains('busyMarkFileTreeDecorations('));
+    expect(
+      workspace,
+      contains('shared.GitFileTreeDecorations.fromSnapshot(snapshot)'),
+    );
     expect(workspace, isNot(contains('_dominantVcsFileColor')));
     expect(workspace, isNot(contains('_vcsFileColorPriority')));
     expect(workspace, contains('gitDecoration: decoration'));
@@ -1526,7 +1529,7 @@ void main() {
     expect(workspace, contains('deleteWorkspaceEntity('));
     expect(
       workspace,
-      contains('stageBusyMarkFiles(context, ref, [relativePath])'),
+      contains('stageBusyMarkFiles(context, repository, [relativePath])'),
     );
     expect(workspace, isNot(contains('stageFiles([')));
     expect(workspace, contains('label: context.l10n.copyName'));
@@ -1537,7 +1540,7 @@ void main() {
     expect(workspace, isNot(contains('_fileHistoryFile')));
     expect(workspace, isNot(contains('onBack: _closeFileHistory')));
     expect(workspace, contains('label: context.l10n.fileHistory'));
-    expect(workspace, contains('showBusyMarkSharedGitAction('));
+    expect(workspace, contains('showBusyMarkFileHistory('));
     final gitIntegration = File(
       'lib/src/git/application/shared_git_integration.dart',
     ).readAsStringSync();
@@ -1546,22 +1549,11 @@ void main() {
       contains('final result = await session.stagePaths('),
     );
     expect(gitIntegration, contains('reviewed: reviewed'));
-    expect(gitIntegration, contains('controller.refreshFromSharedSnapshot()'));
-    final gitController = File(
-      'lib/src/git/application/git_controller.dart',
-    ).readAsStringSync();
-    final stagingAdapter = gitController.substring(
-      gitController.indexOf('Future<void> stageFiles('),
-      gitController.indexOf('Future<GitStagedDiffSnapshot?> stagedDiffForAi('),
-    );
+    expect(gitIntegration, contains('scope.open(repository: repository)'));
     expect(
-      stagingAdapter,
-      contains('source.stage(List.unmodifiable(paths), unstage)'),
+      gitIntegration,
+      contains('shared.GitFileHistoryView(session: session, path: path)'),
     );
-    expect(stagingAdapter, isNot(contains('_gateway.')));
-    expect(gitIntegration, contains("case 'fileHistory':"));
-    expect(gitIntegration, contains('shared.GitFileHistoryView('));
-    expect(gitIntegration, contains('path: shared.RepoPath.text'));
     expect(
       gitIntegration,
       contains('p.relative(absolutePath, from: repository.root)'),

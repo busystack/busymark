@@ -6272,7 +6272,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gitUiPath => '路径...';
 
   @override
-  String get gitUiDate => '约会...';
+  String get gitUiDate => '日期…';
 
   @override
   String get gitUiMessageFilter => '信件过滤器';
@@ -15361,7 +15361,7 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get gitUiPath => '路径...';
 
   @override
-  String get gitUiDate => '约会...';
+  String get gitUiDate => '日期…';
 
   @override
   String get gitUiMessageFilter => '信件过滤器';

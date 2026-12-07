@@ -510,7 +510,7 @@ void main() {
       }
     }
   }
-  for (final locale in ['en', 'de', 'ja', 'ar']) {
+  for (final locale in ['en', 'de', 'ja', 'ar', 'ru']) {
     testWidgets(
       'native date editing validates saves clears cancels and reopens $locale',
       (tester) async {
@@ -549,7 +549,13 @@ void main() {
           BusyMarkGitActionButton,
           labels.saveButtonLabel,
         );
+        if (locale == 'ru') {
+          expect(find.widgetWithText(git.GitButton, 'Дата…'), findsOneWidget);
+        }
         await openDates();
+        if (locale == 'ru') {
+          expect(find.text('Фильтр по дате'), findsOneWidget);
+        }
         expect(
           tester.widget<BusyMarkGitActionButton>(save()).onPressed,
           isNull,
@@ -577,7 +583,7 @@ void main() {
         );
         final first = DateTime(2026, 1, 2), last = DateTime(2026, 1, 5);
         final keyboardDates = switch (locale) {
-          'de' => ('02.01.2026', '05.01.2026'),
+          'de' || 'ru' => ('02.01.2026', '05.01.2026'),
           'ja' => ('2026/01/02', '2026/01/05'),
           'ar' => ('02/01/2026', '05/01/2026'),
           _ => ('01/02/2026', '01/05/2026'),
@@ -612,6 +618,12 @@ void main() {
           client.historyFilters.last.until,
           last.add(const Duration(days: 1)),
         );
+        if (locale == 'ru') {
+          expect(
+            find.widgetWithText(git.GitButton, 'Фильтр по дате…'),
+            findsOneWidget,
+          );
+        }
         final reads = client.historyFilters.length;
         await openDates();
         expect(

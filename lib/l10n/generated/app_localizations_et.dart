@@ -6580,7 +6580,7 @@ class AppLocalizationsEt extends AppLocalizations {
   String get gitUiPath => 'Asukoht...';
 
   @override
-  String get gitUiDate => 'Kohting...';
+  String get gitUiDate => 'Kuupäev…';
 
   @override
   String get gitUiMessageFilter => 'Kirjafilter';
@@ -6601,7 +6601,7 @@ class AppLocalizationsEt extends AppLocalizations {
   String get gitUiPath2 => 'Asukoht';
 
   @override
-  String get gitUiDateFilter => 'Kuupäev filter...';
+  String get gitUiDateFilter => 'Kuupäevafilter…';
 
   @override
   String get gitUiResetFilters => 'Lähtesta filtrid';

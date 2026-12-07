@@ -4,11 +4,11 @@ on:
   pull_request:
     branches:
       - main
-      - release/v0.8.0
+      - release/v0.8.1
   push:
     branches:
       - main
-      - release/v0.8.0
+      - release/v0.8.1
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
   native-product:
     uses: ./.github/workflows/flutter-linux-native.yml
     with:
-      run-stress: ${{ github.ref == 'refs/heads/release/v0.8.0' }}
+      run-stress: ${{ github.ref == 'refs/heads/release/v0.8.1' }}
 
   writerside-conformance:
     runs-on: ubuntu-26.04

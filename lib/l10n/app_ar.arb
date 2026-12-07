@@ -3955,7 +3955,7 @@
   "gitUiMessage2": "الرسالة",
   "gitUiAuthor2": "المؤلف",
   "gitUiPath2": "المسار",
-  "gitUiDateFilter": "تاريخ المرشّح...",
+  "gitUiDateFilter": "التصفية حسب التاريخ…",
   "gitUiResetFilters": "إعادة تعيين المرشحات",
   "gitUiRefreshLog": "تحديث السجل",
   "gitUiGoToCommitReference": "انتقل إلى الالتزام / المرجع ...",

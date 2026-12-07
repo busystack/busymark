@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:busymark/src/git/application/git_workspace_eligibility.dart';
-import 'package:busymark/src/git/data/git_shared_gateway.dart';
+import 'package:busystack_git/busystack_git.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../../../busystack_git/test/support/repository_fixture.dart';
 
@@ -11,22 +11,30 @@ void main() {
   setUp(() async => fixture = await RepositoryFixture.create());
   tearDown(() async => fixture.close());
 
+  Future<RepositoryId?> attach(String path) async {
+    final repository = await fixture.engine.discover(path);
+    if (repository != null) {
+      await requireGitWorkspaceRoot(
+        path,
+        repository.root,
+        bare: repository.bare,
+      );
+    }
+    return repository;
+  }
+
   test(
     'root and equivalent spellings accepted; independently opened descendant rejected',
     () async {
       await fixture.commit('docs/a.md', utf8.encode('one\n'), 'initial');
-      final gateway = GitCliGateway(engine: fixture.engine);
       final root = fixture.repository.root;
-      expect(
-        (await gateway.detectRepository(root))!.identityKey,
-        fixture.repository.key,
-      );
-      expect((await gateway.detectRepository('$root/docs/..'))!.rootPath, root);
+      expect((await attach(root))!.key, fixture.repository.key);
+      expect((await attach('$root/docs/..'))!.root, root);
       final alias = Link('${fixture.directory.path}/alias');
       await alias.create(root);
-      expect((await gateway.detectRepository(alias.path))!.rootPath, root);
+      expect((await attach(alias.path))!.root, root);
       await expectLater(
-        gateway.detectRepository('$root/docs'),
+        attach('$root/docs'),
         throwsA(
           isA<GitWorkspaceRootRequired>().having(
             (e) => e.repositoryRoot,
@@ -51,11 +59,10 @@ void main() {
       await fixture.commit('a.md', utf8.encode('one\n'), 'initial');
       final worktree = '${fixture.directory.path}/linked';
       await fixture.git(['worktree', 'add', '-b', 'linked', worktree]);
-      final gateway = GitCliGateway(engine: fixture.engine);
-      final linked = (await gateway.detectRepository(worktree))!;
+      final linked = (await attach(worktree))!;
       expect(await File('$worktree/.git').exists(), isTrue);
-      expect(linked.rootPath, worktree);
-      expect(linked.identityKey, isNot(fixture.repository.key));
+      expect(linked.root, worktree);
+      expect(linked.key, isNot(fixture.repository.key));
       await fixture.git([
         '-c',
         'protocol.file.allow=always',
@@ -64,13 +71,11 @@ void main() {
         fixture.root.path,
         'module',
       ]);
-      final module = (await gateway.detectRepository(
-        '${fixture.root.path}/module',
-      ))!;
-      expect(await File('${module.rootPath}/.git').exists(), isTrue);
-      expect(module.rootPath, '${fixture.root.path}/module');
-      expect(module.identityKey, isNot(fixture.repository.key));
-      expect(module.identityKey, isNot(linked.identityKey));
+      final module = (await attach('${fixture.root.path}/module'))!;
+      expect(await File('${module.root}/.git').exists(), isTrue);
+      expect(module.root, '${fixture.root.path}/module');
+      expect(module.key, isNot(fixture.repository.key));
+      expect(module.key, isNot(linked.key));
     },
   );
 
@@ -79,21 +84,14 @@ void main() {
     await fixture.git(['init', '--bare', path]);
     final discovered = (await fixture.engine.discover(path))!;
     expect(discovered.bare, isTrue);
-    await expectLater(
-      GitCliGateway(engine: fixture.engine).detectRepository(path),
-      throwsA(isA<GitWorkspaceRootRequired>()),
-    );
+    await expectLater(attach(path), throwsA(isA<GitWorkspaceRootRequired>()));
   });
   test('unborn root accepted; ordinary folder remains uninitialized', () async {
-    final gateway = GitCliGateway(engine: fixture.engine);
-    expect(
-      (await gateway.detectRepository(fixture.root.path))!.rootPath,
-      fixture.root.path,
-    );
+    expect((await attach(fixture.root.path))!.root, fixture.root.path);
     final empty = await Directory(
       '${fixture.directory.path}/ordinary',
     ).create();
-    expect(await gateway.detectRepository(empty.path), isNull);
+    expect(await attach(empty.path), isNull);
     expect(await Directory('${empty.path}/.git').exists(), isFalse);
   });
 }
