@@ -29,10 +29,16 @@ void main() {
       'linux/io.busystack.busymark.metainfo.xml',
     ).readAsStringSync();
 
-    expect(pubspec, contains(RegExp(r'^version: 0\.8\.1$', multiLine: true)));
+    final version = RegExp(
+      r'^version: (\d+\.\d+\.\d+)$',
+      multiLine: true,
+    ).firstMatch(pubspec)?.group(1);
+    expect(version, isNotNull);
     expect(
       snapcraft,
-      contains(RegExp(r'^version: "v0\.8\.1"$', multiLine: true)),
+      contains(
+        RegExp('^version: "v${RegExp.escape(version!)}"\$', multiLine: true),
+      ),
     );
     expect(snapcraft, contains(RegExp(r'^grade: stable$', multiLine: true)));
     expect(
@@ -62,7 +68,7 @@ void main() {
         ),
       ),
     );
-    expect(metainfo, contains('<release version="v0.8.2"'));
+    expect(metainfo, contains('<release version="v$version"'));
     expect(pubspec, isNot(contains('0.6.11')));
     expect(snapcraft, isNot(contains('0.6.11')));
   });

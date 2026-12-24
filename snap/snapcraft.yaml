@@ -112,6 +112,7 @@ parts:
       rsync -a --delete \
         --exclude=/.git/ --exclude=/.build/ --exclude=/.dart_tool/ \
         --exclude=/build/ --exclude=/linux/flutter/ephemeral/ \
+        --exclude='pubspec_overrides.yaml' \
         --exclude=/.craft/ --exclude=/parts/ --exclude=/stage/ --exclude=/prime/ \
         --exclude='/*.snap' \
         "$CRAFT_PROJECT_DIR/" "$CRAFT_PART_SRC/"
@@ -165,15 +166,10 @@ parts:
       rm -rf "$CRAFT_PART_BUILD/build"
       rm -rf "$CRAFT_PART_BUILD/.dart_tool"
       rm -rf "$CRAFT_PART_BUILD/linux/flutter/ephemeral"
-      # Archive extractions belong to Snapcraft's managed part directory.
-      # Recreate them when source pins change between builds.
-      rm -rf "$CRAFT_PART_BUILD/../busystack_git" \
-        "$CRAFT_PART_BUILD/../busystack_git_flutter"
       export FLUTTER_ROOT="$CRAFT_STAGE/flutter-sdk"
       export PATH="$FLUTTER_ROOT/bin:$PATH"
       export CI=true
       pkg-config --modversion gtk+-3.0 webkit2gtk-4.1 gstreamer-1.0
-      python3 tools/checkout_shared_dependencies.py
       flutter pub get --enforce-lockfile
       flutter build linux --release --no-pub --verbose \
         --target lib/main.dart

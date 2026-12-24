@@ -27,8 +27,7 @@ The bounded follow-up below records the later source revisions and new results.
 The official Flutter 3.47.5 / Dart 3.13.4 SDK and all dependency locks remain
 unchanged. The shared engine remains pinned to
 `7d8e55d8034aeb85cddac1c0f498b0f3cc33105b`; the shared UI remains pinned to
-`0a2434964ea44fbd9d8c06e73cc3b0fc7c7642e8`. Their archives were materialized and
-checked with `tools/checkout_shared_dependencies.py --check`. No shared source,
+`0a2434964ea44fbd9d8c06e73cc3b0fc7c7642e8`. Their legacy source archives were verified during this historical run. No shared source,
 third-party software, archive, consumer pin or dependency version was changed.
 
 ## Resolution of every finding

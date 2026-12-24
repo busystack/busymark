@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 from tools.git_native_build_receipt import sources
+from tools.test_git_native_build_receipt import create_resolved_git_inputs
 from tools.verify_flutter_test_corpus import verify
 
 
@@ -19,20 +20,20 @@ class CorpusQualificationTest(unittest.TestCase):
         self.workspace = Path(self.temporary.name)
         self.root = self.workspace/'busymark'
         env = dict(os.environ, GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1')
-        for name in ['busymark', 'busystack_git_flutter', 'busystack_git']:
-            repo = self.workspace/name
-            (repo/'lib').mkdir(parents=True)
-            (repo/'lib/example.dart').write_text('const example = 1;\n')
-            if name == 'busymark':
-                (repo/'test/support').mkdir(parents=True)
-                (repo/'test/support/fixture.txt').write_text('native fixture')
-                for filename in ['a_test.dart', 'b_test.dart']:
-                    (repo/'test'/filename).write_text('void main() {}\n')
-            for args in [['init', '-b', 'main'], ['add', '.'],
-                         ['-c', 'user.name=Unit fixture', '-c', 'user.email=unit@example.invalid',
-                          '-c', 'commit.gpgSign=false', 'commit', '-m', 'Unit fixture']]:
-                subprocess.run(['git', '-C', str(repo), *args], env=env, check=True,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.packages = create_resolved_git_inputs(self.workspace)
+        repo = self.root
+        (repo/'lib').mkdir()
+        (repo/'lib/example.dart').write_text('const example = 1;\n')
+        (repo/'test/support').mkdir(parents=True)
+        (repo/'test/support/fixture.txt').write_text('native fixture')
+        (repo/'.gitignore').write_text('.dart_tool/\n')
+        for filename in ['a_test.dart', 'b_test.dart']:
+            (repo/'test'/filename).write_text('void main() {}\n')
+        for args in [['init', '-b', 'main'], ['add', '.'],
+                     ['-c', 'user.name=Unit fixture', '-c', 'user.email=unit@example.invalid',
+                      '-c', 'commit.gpgSign=false', 'commit', '-m', 'Unit fixture']]:
+            subprocess.run(['git', '-C', str(repo), *args], env=env, check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.flutter = self.workspace/'official-flutter'
         self.flutter.write_text('unit fixture path only; never executed')
         self.log = self.workspace/'unit-fixture.log'
@@ -65,7 +66,7 @@ class CorpusQualificationTest(unittest.TestCase):
             with self.assertRaises(ValueError): self.qualify(data)
 
     def test_changed_production_or_entry_file_is_rejected(self):
-        for path in [self.root/'test/a_test.dart', self.workspace/'busystack_git_flutter/lib/example.dart']:
+        for path in [self.root/'test/a_test.dart', self.packages['busystack_git_flutter']/'lib/source.dart']:
             before = path.read_text()
             path.write_text('changed')
             with self.assertRaises(ValueError): self.qualify()

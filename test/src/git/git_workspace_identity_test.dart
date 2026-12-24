@@ -6,8 +6,8 @@ import 'package:busystack_git/busystack_git.dart' as shared;
 import 'package:flutter_test/flutter_test.dart';
 // The source-complete sibling layout supplies the same isolated Git fixture
 // used by the engine; application tests never inherit the user's Git config.
-import '../../../../busystack_git/test/support/repository_fixture.dart';
-import '../../../../busystack_git/test/support/isolated_runner.dart';
+import '../../../.dart_tool/resolved_git/busystack_git/test/support/repository_fixture.dart';
+import '../../../.dart_tool/resolved_git/busystack_git/test/support/isolated_runner.dart';
 
 void main() {
   late RepositoryFixture f;

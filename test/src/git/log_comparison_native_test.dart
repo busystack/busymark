@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaru/yaru.dart';
-import '../../../../busystack_git_flutter/test/support/presentation_fixture.dart'
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/test/support/presentation_fixture.dart'
     show FixtureClient, repo;
 
 class _ReviewClient extends FixtureClient implements git.GitWorkflowClient {

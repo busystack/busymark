@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.git_native_build_receipt import sources
+from tools.git_native_build_receipt import GIT_PACKAGES, HASH_VERSION, sources
 
 
 def verify(receipt_path, root, flutter):
@@ -27,12 +27,18 @@ def verify(receipt_path, root, flutter):
     if set(current) != set(data['sources']):
         raise ValueError('Production source binding is incomplete')
     for name, old in data['sources'].items():
-        if old.get('hashVersion') != 2 or not old.get('productionFileCount') or old['sha256'] != current[name]['sha256']:
+        if old.get('hashVersion') != HASH_VERSION or not old.get('productionFileCount') or old['sha256'] != current[name]['sha256']:
             raise ValueError('Production source changed: '+name)
         # Includes imported test helpers, fixtures and native test inputs, not
         # just the discovered entry files. Documentation/tool-only commits may
         # follow the run; its actual test and production inputs may not change.
-        component = root.parent/name
+        if name in GIT_PACKAGES:
+            # sources() requires the exact lockfile revision and a clean Git
+            # checkout, including the imported shared test fixtures.
+            if old.get('revision') != current[name]['revision']:
+                raise ValueError('Shared package revision changed: ' + name)
+            continue
+        component = root
         paths = ['test', 'lib', 'bin', 'linux', 'native', 'pubspec.yaml', 'pubspec.lock']
         subprocess.run(['git', 'diff', '--quiet', old['revision'], '--', *paths],
                        cwd=component, check=True)

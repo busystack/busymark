@@ -8,7 +8,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/error/error.dart';
 
-import '../../../../busystack_git_flutter/tool/check_native_presentation.dart'
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/tool/check_native_presentation.dart'
     as shared;
 
 // Only this mixed authoring/workspace file needs scope selection. Entire Git
@@ -228,8 +228,9 @@ Future<void> selfTest(Directory mark) async {
   final temp = Directory.systemTemp.createTempSync('git-workspace-audit-');
   try {
     Directory('${temp.path}/.dart_tool').createSync();
-    File('${temp.path}/.dart_tool/package_config.json')
-        .writeAsStringSync(jsonEncode(config));
+    File(
+      '${temp.path}/.dart_tool/package_config.json',
+    ).writeAsStringSync(jsonEncode(config));
     final design = File('${temp.path}/lib/src/app/busymark_design.dart');
     design.parent.createSync(recursive: true);
     design.writeAsStringSync('''

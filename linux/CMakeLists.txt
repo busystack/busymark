@@ -235,7 +235,19 @@ busymark_clean_default_bundle()
 set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}/lib")
 set(BUSYSTACK_GIT_HELPER_INSTALL_DIR libexec/busymark)
-add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../busystack_git/native" "${CMAKE_BINARY_DIR}/busystack_git")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(PACKAGE_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/../.dart_tool/package_config.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PACKAGE_CONFIG}")
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/package_root.py"
+          busystack_git --config "${PACKAGE_CONFIG}"
+  RESULT_VARIABLE BUSYSTACK_GIT_RESOLUTION
+  OUTPUT_VARIABLE BUSYSTACK_GIT_ROOT
+  OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT BUSYSTACK_GIT_RESOLUTION STREQUAL "0")
+  message(FATAL_ERROR "Could not resolve busystack_git. Run flutter pub get first.")
+endif()
+add_subdirectory("${BUSYSTACK_GIT_ROOT}/native" "${CMAKE_BINARY_DIR}/busystack_git")
 
 install(PROGRAMS "${TYPST_EXECUTABLE}"
   DESTINATION "${CMAKE_INSTALL_PREFIX}/libexec/busymark"

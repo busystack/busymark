@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:busystack_git/busystack_git.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../../busystack_git/test/support/repository_fixture.dart';
+import '../../../.dart_tool/resolved_git/busystack_git/test/support/repository_fixture.dart';
 
 void main() {
   late RepositoryFixture fixture;

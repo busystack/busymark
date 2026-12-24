@@ -8,7 +8,7 @@ import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/error/error.dart';
 
-import '../../../../busystack_git_flutter/tool/check_native_presentation.dart'
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/tool/check_native_presentation.dart'
     as native;
 
 String? constructed(InstanceCreationExpression node) =>
@@ -284,15 +284,19 @@ Future<void> selfTest(Directory mark) async {
 Future<void> main(List<String> args) async {
   final mark = args.contains('--root')
       ? Directory(
-          Directory(args[args.indexOf('--root') + 1])
-              .resolveSymbolicLinksSync(),
+          Directory(
+            args[args.indexOf('--root') + 1],
+          ).resolveSymbolicLinksSync(),
         )
       : Directory(
-          Directory.fromUri(Platform.script.resolve('../../../'))
-              .resolveSymbolicLinksSync(),
+          Directory.fromUri(
+            Platform.script.resolve('../../../'),
+          ).resolveSymbolicLinksSync(),
         );
   if (args.contains('--self-test')) return selfTest(mark);
-  final shared = Directory('${mark.parent.path}/busystack_git_flutter');
+  final shared = Directory(
+    '${mark.path}/.dart_tool/resolved_git/busystack_git_flutter',
+  );
   final design = '${mark.path}/lib/src/app/busymark_design.dart';
   final workspace =
       '${mark.path}/lib/src/workspace/presentation/workspace_screen.dart';

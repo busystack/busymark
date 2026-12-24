@@ -1014,13 +1014,13 @@ void main() {
       'lib/src/git/application/shared_git_integration.dart',
     ).readAsStringSync();
     final sharedFeature = File(
-      '../busystack_git_flutter/lib/src/feature.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/feature.dart',
     ).readAsStringSync();
     final sharedWorkflow = File(
-      '../busystack_git_flutter/lib/src/workflow_ui.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/workflow_ui.dart',
     ).readAsStringSync();
     final sharedCommit = File(
-      '../busystack_git_flutter/lib/src/commit_view.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/commit_view.dart',
     ).readAsStringSync();
     final outlineMenu = RegExp(
       r'enum _OutlineDocumentAction[\s\S]*?'
@@ -1152,14 +1152,13 @@ void main() {
     expect(workspace, isNot(contains('tooltip: context.l10n.openInFiles')));
     expect(sharedCommit, contains('GitLogHeader('));
     expect(sharedCommit, contains('title: GitMessages.commit'));
-    final nativeGitHeader =
-        RegExp(r'Widget logHeader[\s\S]*?Widget historyLayout')
-            .firstMatch(
-              File(
-                '../busystack_git_flutter/lib/src/linux_native.dart',
-              ).readAsStringSync(),
-            )!
-            .group(0)!;
+    final nativeGitHeader = RegExp(r'Widget logHeader[\s\S]*?Widget historyLayout')
+        .firstMatch(
+          File(
+            '.dart_tool/resolved_git/busystack_git_flutter/lib/src/linux_native.dart',
+          ).readAsStringSync(),
+        )!
+        .group(0)!;
     expect(nativeGitHeader, contains('NativeSidebarHeader('));
     expect(
       nativeGitHeader,
@@ -1207,13 +1206,13 @@ void main() {
       'lib/src/git/application/shared_git_integration.dart',
     ).readAsStringSync();
     final feature = File(
-      '../busystack_git_flutter/lib/src/feature.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/feature.dart',
     ).readAsStringSync();
     final commit = File(
-      '../busystack_git_flutter/lib/src/commit_view.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/commit_view.dart',
     ).readAsStringSync();
     final native = File(
-      '../busystack_git_flutter/lib/src/linux_native.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/linux_native.dart',
     ).readAsStringSync();
     expect(integration, contains('shared.GitFeatureSidebar('));
     expect(integration, contains('shared.GitReviewSurface('));
@@ -2035,7 +2034,7 @@ void main() {
         'lib/src/workspace/presentation/workspace_screen.dart',
       ).readAsStringSync(),
       File(
-        '../busystack_git_flutter/lib/src/historical_change_tree.dart',
+        '.dart_tool/resolved_git/busystack_git_flutter/lib/src/historical_change_tree.dart',
       ).readAsStringSync(),
       File('lib/src/editor/wysiwyg/wysiwyg_editor.dart').readAsStringSync(),
     ];

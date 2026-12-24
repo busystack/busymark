@@ -125,43 +125,29 @@ jobs:
         id: flutter-packages
         if: ${{ !cancelled() && steps.flutter-sdk.outcome == 'success' }}
         run: |
-          python3 tools/checkout_shared_dependencies.py
-          python3 ../busystack_git/tool/build_runtime.py --build-dir "$RUNNER_TEMP/git-native"
+          flutter pub get --enforce-lockfile
+          python3 tools/prepare_git_test_support.py
+          engine=$(python3 tools/package_root.py busystack_git)
+          python3 "$engine/tool/build_runtime.py" --build-dir "$RUNNER_TEMP/git-native"
           echo "BUSYSTACK_GIT_EXECUTABLE=$RUNNER_TEMP/git-native/git-runtime/bin/git" >> "$GITHUB_ENV"
           echo "BUSYSTACK_TEST_GIT=$RUNNER_TEMP/git-native/git-runtime/bin/git" >> "$GITHUB_ENV"
           echo "BUSYSTACK_TEST_GIT_256=$RUNNER_TEMP/git-native/git-runtime/bin/git" >> "$GITHUB_ENV"
           echo "BUSYSTACK_GIT_HELPER_PATH=$RUNNER_TEMP/git-native/busystack-git-helper" >> "$GITHUB_ENV"
-          flutter pub get --enforce-lockfile
 
       - name: Verify shared Git runtime and engine
         if: ${{ !cancelled() && steps.flutter-packages.outcome == 'success' }}
-        working-directory: ../busystack_git
         run: |
+          engine=$(python3 tools/package_root.py busystack_git)
+          verification_root=$(mktemp -d "$RUNNER_TEMP/git-engine.XXXXXX")
+          cp -a "$engine"/. "$verification_root"
+          cd "$verification_root"
           dart pub get --enforce-lockfile
           dart run tool/check_git.dart
           dart test
 
       - name: Verify shared Git desktop views
         if: ${{ !cancelled() && steps.flutter-packages.outcome == 'success' }}
-        working-directory: ../busystack_git_flutter
-        run: |
-          # Keep the archive shared with other consumers intact. Only this
-          # SDK's standalone test resolution needs the two lockfile changes.
-          original_lock=$(mktemp)
-          cp pubspec.lock "$original_lock"
-          trap 'mv -- "$original_lock" pubspec.lock' EXIT
-          patch --batch --forward --fuzz=0 pubspec.lock "$GITHUB_WORKSPACE/tool/shared_git_flutter_sdk_lock.patch"
-          flutter pub get --enforce-lockfile
-          dart run tool/test_native_presentation_audit.dart
-          dart run tool/check_native_presentation.dart lib/src ../busymark/lib/src/git \
-            --host-source ../busymark/lib/src/git/application/shared_git_presentation.dart \
-            --host-root BusyMarkGitPresentation \
-            --host-root BusyMarkGitDialogShell
-          (cd ../busymark/tools/git_ui_audit && dart pub get --offline --enforce-lockfile && dart run bin/check.dart --self-test && dart run bin/check.dart && dart run bin/check_design_boundary.dart --self-test && dart run bin/check_design_boundary.dart && dart run bin/check_sidebar.dart --self-test && dart run bin/check_sidebar.dart)
-          flutter test
-          cmake -S linux/native -B "$RUNNER_TEMP/git-accessibility" -G Ninja
-          cmake --build "$RUNNER_TEMP/git-accessibility"
-          dbus-run-session -- xvfb-run -a ctest --test-dir "$RUNNER_TEMP/git-accessibility" --output-on-failure
+        run: tools/check_git_presentation.sh --shared-suite
 
       - name: Test native artifact and full-corpus qualification
         if: ${{ !cancelled() && steps.flutter-packages.outcome == 'success' }}
@@ -182,7 +168,8 @@ jobs:
       - name: Generate localizations
         if: ${{ !cancelled() && steps.flutter-packages.outcome == 'success' }}
         run: |
-          python3 ../busystack_git_flutter/tool/sync_host_localizations.py \
+          ui=$(python3 tools/package_root.py busystack_git_flutter)
+          python3 "$ui/tool/sync_host_localizations.py" \
             --arb lib/l10n/app_en.arb \
             --adapter lib/src/git/application/shared_git_localizations.dart \
             --class-name AppLocalizations \
