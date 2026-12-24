@@ -62,7 +62,7 @@ void main() {
         ),
       ),
     );
-    expect(metainfo, contains('<release version="v0.8.1"'));
+    expect(metainfo, contains('<release version="v0.8.2"'));
     expect(pubspec, isNot(contains('0.6.11')));
     expect(snapcraft, isNot(contains('0.6.11')));
   });
