@@ -10852,10 +10852,6 @@ String _withFinalNewlinePolicy(String text, bool hasFinalNewline) {
   return text.replaceFirst(RegExp(r'\n+$'), '');
 }
 
-extension _ControllerFirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}
-
 bool _sameFileSnapshot(
   WorkspaceFileSnapshot? first,
   WorkspaceFileSnapshot? second,

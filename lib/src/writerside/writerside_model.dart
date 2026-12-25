@@ -715,8 +715,3 @@ String decodeWritersideReferenceComponent(String value) {
     return value;
   }
 }
-
-extension _FirstOrNull<T> on List<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-  T? get singleOrNull => length == 1 ? single : null;
-}

@@ -536,7 +536,3 @@ bool _isEscapedMarkdownCharacter(String source, int offset) {
   }
   return slashCount.isOdd;
 }
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}

@@ -2017,10 +2017,6 @@ Future<void> _deleteDirectoryBestEffort(Directory directory) async {
   }
 }
 
-extension<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}
-
 void _requireCaptureStillAccepted(LocalHistoryCaptureRequest request) {
   if (!_captureStillAccepted(request)) {
     throw const LocalHistoryCaptureCancelled();

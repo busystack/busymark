@@ -506,8 +506,4 @@ const _codeLanguages = [
   'python',
 ];
 
-extension _LastOrNull<T> on List<T> {
-  T? get lastOrNull => isEmpty ? null : last;
-}
-
 const _imageExtensions = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'};

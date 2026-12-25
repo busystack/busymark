@@ -308,9 +308,3 @@ double? busyMarkVideoDimension(String? value) {
   final parsed = number == null ? null : double.tryParse(number);
   return parsed == null || parsed <= 0 ? null : parsed;
 }
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-
-  T? get lastOrNull => isEmpty ? null : last;
-}

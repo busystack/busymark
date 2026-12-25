@@ -229,7 +229,3 @@ List<Diagnostic> writersideWebFileNameDiagnostics(
   }
   return sortDiagnostics(diagnostics);
 }
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}

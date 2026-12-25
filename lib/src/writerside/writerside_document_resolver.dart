@@ -1354,7 +1354,3 @@ Set<String> _tokens(String? value) => {
   for (final token in value?.split(',') ?? const <String>[])
     if (token.trim().isNotEmpty) token.trim(),
 };
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}

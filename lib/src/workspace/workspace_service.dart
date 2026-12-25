@@ -2908,7 +2908,3 @@ class _StagedBatchTextWrite {
   final WorkspaceFileSnapshot expectedSnapshot;
   final List<int> bytes;
 }
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}

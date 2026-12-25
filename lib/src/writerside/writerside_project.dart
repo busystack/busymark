@@ -1659,10 +1659,6 @@ String _renamedReferenceValue(
   return newName;
 }
 
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}
-
 /// Every dependency replacement gets a fresh semantic pass for every topic,
 /// including references from modules other than the one that changed.
 List<WritersideModule> _resolveProjectModules(List<WritersideModule> modules) {

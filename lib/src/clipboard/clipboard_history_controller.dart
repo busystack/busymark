@@ -285,7 +285,3 @@ class ClipboardHistoryController extends Notifier<ClipboardHistoryState> {
     }
   }
 }
-
-extension<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}

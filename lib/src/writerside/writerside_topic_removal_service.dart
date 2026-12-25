@@ -2969,7 +2969,3 @@ final RegExp _xmlAnchorPattern = RegExp(
 final RegExp _writersideVariableReference = RegExp(
   r'(?<!\\)%([A-Za-z_][A-Za-z0-9_.-]*)%',
 );
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}
