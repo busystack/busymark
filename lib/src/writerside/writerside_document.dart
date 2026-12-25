@@ -76,6 +76,14 @@ class WritersideDocument {
   Iterable<WritersideElementNode> get elements =>
       walk().whereType<WritersideElementNode>();
 
+  Iterable<WritersideMarkdownBlockNode> get _headings => nodes
+      .whereType<WritersideMarkdownBlockNode>()
+      .where((node) => node.block.kind == BusyBlockKind.heading);
+
+  WritersideMarkdownBlockNode? get markdownTitleHeading => _headings
+      .where((node) => node.block.attributes['level'] == '1')
+      .firstOrNull;
+
   /// Topic title children have a different owner from chapter title children.
   /// Native Markdown headings establish that boundary without an XML root.
   Iterable<WritersideElementNode> get topicTitleElements {
@@ -84,13 +92,8 @@ class WritersideDocument {
           .whereType<WritersideElementNode>()
           .where((e) => e.name == 'title');
     }
-    final headings = nodes.whereType<WritersideMarkdownBlockNode>().where(
-      (n) => n.block.kind == BusyBlockKind.heading,
-    );
-    final topic = headings
-        .where((n) => n.block.attributes['level'] == '1')
-        .firstOrNull;
-    final chapter = headings
+    final topic = markdownTitleHeading;
+    final chapter = _headings
         .where(
           (n) => topic == null || n.span.startOffset > topic.span.startOffset,
         )
@@ -474,8 +477,4 @@ bool _sameNodeList(
     }
   }
   return true;
-}
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }

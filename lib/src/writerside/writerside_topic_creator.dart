@@ -7,6 +7,7 @@ import '../core/anchored_path_guard.dart';
 import '../core/busymark_exception.dart';
 import '../core/path_utils.dart';
 import 'writerside_model.dart';
+import 'writerside_text.dart';
 import 'writerside_topic_file_name.dart';
 
 enum WritersideTopicCreatePlacement { root, sibling, child }
@@ -758,52 +759,15 @@ class WritersideTopicCreator {
 
   String _topicSource(WritersideTopicFormat format, String id, String title) {
     return switch (format) {
-      WritersideTopicFormat.markdown => '# ${_markdownHeadingText(title)}\n\n',
+      WritersideTopicFormat.markdown =>
+        '${writersideMarkdownHeading(title)}\n\n',
       WritersideTopicFormat.xml =>
         '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<topic xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd" '
             'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
-            'title="${_xmlAttribute(title)}" id="${_xmlAttribute(id)}">\n'
+            'title="${escapeWritersideXmlAttribute(title)}" id="${escapeWritersideXmlAttribute(id)}">\n'
             '  <p>Start writing here.</p>\n'
             '</topic>\n',
     };
-  }
-
-  String _markdownHeadingText(String value) {
-    final normalized = value.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return normalized.replaceAllMapped(RegExp(r'[&<>%\[\]()!`*_{}#\\=:]'), (
-      match,
-    ) {
-      return switch (match.group(0)!) {
-        '&' => '&amp;',
-        '<' => '&lt;',
-        '>' => '&gt;',
-        '%' => '&#37;',
-        '[' => '&#91;',
-        ']' => '&#93;',
-        '(' => '&#40;',
-        ')' => '&#41;',
-        '!' => '&#33;',
-        '`' => '&#96;',
-        '*' => '&#42;',
-        '_' => '&#95;',
-        '{' => '&#123;',
-        '}' => '&#125;',
-        '#' => '&#35;',
-        '\\' => '&#92;',
-        '=' => '&#61;',
-        ':' => '&#58;',
-        _ => match.group(0)!,
-      };
-    });
-  }
-
-  String _xmlAttribute(String value) {
-    return value
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&apos;');
   }
 }

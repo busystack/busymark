@@ -8,6 +8,7 @@ import '../core/linux_atomic_file_api.dart';
 import '../core/linux_file_identity.dart';
 import '../core/path_utils.dart';
 import '../core/save_destination.dart';
+import 'writerside_text.dart';
 
 class WritersideProjectCreateRequest {
   const WritersideProjectCreateRequest({
@@ -169,7 +170,7 @@ class WritersideProjectCreator {
         instanceName: validated.instanceName,
         topicFileName: validated.topicFileName,
       ),
-      topic: _startTopic(title: validated.topicTitle),
+      topic: '${writersideMarkdownHeading(validated.topicTitle)}\n',
     };
     String? publishedRootId;
     try {
@@ -523,8 +524,8 @@ class WritersideProjectCreator {
     required String moduleName,
     required String treeFileName,
   }) {
-    final escapedModuleName = _xmlAttribute(moduleName);
-    final escapedTreeFileName = _xmlAttribute(treeFileName);
+    final escapedModuleName = escapeWritersideXmlAttribute(moduleName);
+    final escapedTreeFileName = escapeWritersideXmlAttribute(treeFileName);
     return '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<!DOCTYPE ihp SYSTEM "https://resources.jetbrains.com/writerside/1.0/ihp.dtd">\n'
         '<ihp version="2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"\n'
@@ -542,59 +543,14 @@ class WritersideProjectCreator {
     required String instanceName,
     required String topicFileName,
   }) {
-    final escapedInstanceId = _xmlAttribute(instanceId);
-    final escapedInstanceName = _xmlAttribute(instanceName);
-    final escapedTopicFileName = _xmlAttribute(topicFileName);
+    final escapedInstanceId = escapeWritersideXmlAttribute(instanceId);
+    final escapedInstanceName = escapeWritersideXmlAttribute(instanceName);
+    final escapedTopicFileName = escapeWritersideXmlAttribute(topicFileName);
     return '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<!DOCTYPE instance-profile SYSTEM "https://resources.jetbrains.com/writerside/1.0/product-profile.dtd">\n'
         '<instance-profile id="$escapedInstanceId" name="$escapedInstanceName" start-page="$escapedTopicFileName">\n'
         '  <toc-element topic="$escapedTopicFileName"/>\n'
         '</instance-profile>\n';
-  }
-
-  String _startTopic({required String title}) {
-    return '# ${_markdownHeadingText(title)}\n';
-  }
-
-  String _markdownHeadingText(String value) {
-    final normalized = value.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (normalized.isEmpty) {
-      return '';
-    }
-    return normalized.replaceAllMapped(RegExp(r'[&<>%\[\]()!`*_{}#\\=:]'), (
-      match,
-    ) {
-      return switch (match.group(0)!) {
-        '&' => '&amp;',
-        '<' => '&lt;',
-        '>' => '&gt;',
-        '%' => '&#37;',
-        '[' => '&#91;',
-        ']' => '&#93;',
-        '(' => '&#40;',
-        ')' => '&#41;',
-        '!' => '&#33;',
-        '`' => '&#96;',
-        '*' => '&#42;',
-        '_' => '&#95;',
-        '{' => '&#123;',
-        '}' => '&#125;',
-        '#' => '&#35;',
-        '\\' => '&#92;',
-        '=' => '&#61;',
-        ':' => '&#58;',
-        _ => match.group(0)!,
-      };
-    });
-  }
-
-  String _xmlAttribute(String value) {
-    return value
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&apos;');
   }
 }
 

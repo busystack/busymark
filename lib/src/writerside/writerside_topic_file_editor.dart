@@ -16,6 +16,7 @@ import 'writerside_model.dart';
 import 'writerside_module_service.dart';
 import 'writerside_project.dart';
 import 'writerside_schema.dart';
+import 'writerside_text.dart';
 import 'writerside_topic_file_name.dart';
 import 'writerside_web_file_name.dart';
 
@@ -1010,7 +1011,7 @@ class WritersideTopicFileEditor {
           if (htmlAttributeQuotes[spanKey] case final quote?) {
             replacement = _escapeHtmlAttributeValue(replacement, quote);
           } else if (xmlAttributeSpans.contains(spanKey)) {
-            replacement = _escapeXmlAttributeValue(replacement);
+            replacement = escapeWritersideXmlAttribute(replacement);
           } else if (markdownDestinationSpans.contains(spanKey)) {
             replacement = _renamedMarkdownReferenceSource(
               decodedOriginal: reference.value,
@@ -1678,19 +1679,12 @@ class WritersideTopicFileEditor {
       '${normalizePath(reference.filePath)}:'
       '${reference.span.startOffset}:${reference.span.endOffset}';
 
-  String _escapeXmlAttributeValue(String value) => value
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&apos;');
-
   String _escapeHtmlAttributeValue(
     String value,
     WritersideHtmlAttributeQuote quote,
   ) {
     if (quote != WritersideHtmlAttributeQuote.unquoted) {
-      return _escapeXmlAttributeValue(value);
+      return escapeWritersideXmlAttribute(value);
     }
     final escaped = StringBuffer();
     for (final rune in value.runes) {

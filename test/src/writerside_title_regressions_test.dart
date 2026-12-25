@@ -86,6 +86,35 @@ void main() {
     );
   }
 
+  for (final title in [
+    '%product%',
+    'Foo ~~strike~~',
+    'C# {demo}',
+    'Ruby ==value==',
+    'A & "B"',
+  ]) {
+    test(
+      'Markdown title stays literal after saving and reopening "$title"',
+      () async {
+        final root = await fixture('# Old\n\nBody.\n');
+        final current = await session(root);
+        await save(current, WritersideTitleEdit(title: title));
+        final reopened = await service.openPath(root.path);
+        final topic = reopened.writersideModule!.topics.single;
+        expect(topic.title, title);
+        expect(topic.document.source, endsWith('\n\nBody.\n'));
+        expect(
+          reopened.diagnostics.map((d) => d.code),
+          isNot(contains('writerside.variable.unresolved')),
+        );
+        expect(
+          reopened.diagnostics.map((d) => d.code),
+          isNot(contains('markdown.attribute.malformed')),
+        );
+      },
+    );
+  }
+
   test(
     'instance and TOC title changes preserve qualified owners and unrelated attributes',
     () async {

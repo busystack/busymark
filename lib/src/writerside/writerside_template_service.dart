@@ -9,11 +9,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/atomic_file_writer.dart';
-import '../markdown/busymark_document.dart';
 import '../markdown/markdown_parser.dart';
-import 'writerside_document.dart';
 import 'writerside_model.dart';
 import 'writerside_parsers.dart';
+import 'writerside_text.dart';
 
 final writersideTemplateServiceProvider = Provider(
   (ref) => WritersideTemplateService(),
@@ -326,26 +325,22 @@ class WritersideTemplateService {
   }
 
   static String _escapeXml10(String text) =>
-      String.fromCharCodes(
-            text.runes.where(
-              (rune) =>
-                  rune == 9 ||
-                  rune == 10 ||
-                  rune == 13 ||
-                  (rune >= 0x20 && rune <= 0xd7ff) ||
-                  (rune >= 0xe000 && rune <= 0xfffd) ||
-                  (rune >= 0x10000 && rune <= 0x10ffff),
-            ),
-          )
-          .replaceAll('&', '&amp;')
-          .replaceAll('<', '&lt;')
-          .replaceAll('>', '&gt;')
-          .replaceAll('"', '&quot;')
-          .replaceAll("'", '&apos;')
-          .replaceAllMapped(
-            RegExp('[\u007f-\u0084\u0086-\u009f]'),
-            (match) => '&#${match[0]!.codeUnitAt(0)};',
-          );
+      escapeWritersideXmlAttribute(
+        String.fromCharCodes(
+          text.runes.where(
+            (rune) =>
+                rune == 9 ||
+                rune == 10 ||
+                rune == 13 ||
+                (rune >= 0x20 && rune <= 0xd7ff) ||
+                (rune >= 0xe000 && rune <= 0xfffd) ||
+                (rune >= 0x10000 && rune <= 0x10ffff),
+          ),
+        ),
+      ).replaceAllMapped(
+        RegExp('[\u007f-\u0084\u0086-\u009f]'),
+        (match) => '&#${match[0]!.codeUnitAt(0)};',
+      );
 
   static String _adaptTgdp(WritersideTemplate template, String title) {
     var source = template.source.replaceAllMapped(RegExp(r'\{[^}]+\}'), (
@@ -405,14 +400,7 @@ class WritersideTemplateService {
       source: source,
       topicsRoot: '.',
     );
-    final heading = topic.document.nodes
-        .whereType<WritersideMarkdownBlockNode>()
-        .where(
-          (node) =>
-              node.block.kind == BusyBlockKind.heading &&
-              node.block.attributes['level'] == '1',
-        )
-        .firstOrNull;
+    final heading = topic.document.markdownTitleHeading;
     if (heading != null) {
       edits.removeWhere(
         (edit) =>
@@ -426,12 +414,7 @@ class WritersideTemplateService {
       edits.add((
         start: heading.span.startOffset,
         end: heading.span.endOffset,
-        value:
-            '# $title${raw.endsWith('\r\n')
-                ? '\r\n'
-                : raw.endsWith('\n')
-                ? '\n'
-                : ''}',
+        value: writersideMarkdownHeading(title, original: raw),
       ));
     }
     edits.sort((a, b) => b.start.compareTo(a.start));

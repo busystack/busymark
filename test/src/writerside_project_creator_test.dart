@@ -166,6 +166,7 @@ void main() {
     final parent = await tempParent();
     final titles = [
       '%product%',
+      'C# {demo} ~~strike~~',
       '[Bad](missing.md)',
       'Bad\n# Other',
       '<script>alert(1)</script>',
@@ -186,6 +187,7 @@ void main() {
       final module = await moduleService.load(result.rootPath);
 
       expect(source, startsWith('# '));
+      expect(module.topics.single.title, title.replaceAll('\n', ' '));
       expect(
         module.diagnostics.map((item) => item.code),
         isNot(

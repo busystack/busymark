@@ -174,6 +174,12 @@ void main() {
       id: 'new',
     );
     expect(result, startsWith('# New\n'));
+    final literal = WritersideTemplateService.generate(
+      template.copyWith(source: '# Old {id="keep"}\r\n\r\nBody\r\n'),
+      title: '%product%',
+      id: 'new',
+    );
+    expect(literal, '# &#37;product&#37; {id="keep"}\r\n\r\nBody\r\n');
     expect(result, contains('{(Project)} {style="note"}'));
     expect(
       result,

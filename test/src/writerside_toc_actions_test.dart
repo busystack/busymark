@@ -112,7 +112,7 @@ void main() {
       );
       expect(
         result.topicSource,
-        contains('# New \\*title\\* \\<text\\> {id="keep"}'),
+        contains('# New &#42;title&#42; &lt;text&gt; {id="keep"}'),
       );
       expect(
         result.topicSource,
