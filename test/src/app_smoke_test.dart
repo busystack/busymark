@@ -6425,6 +6425,26 @@ void main() {
       matching: find.byType(BusyMarkActionRow),
     );
     expect(sourceCodeRow, findsOneWidget);
+    final lockedLibraries = RegExp(
+      r'^  (busystack_\w+):\n(?:    [^\n]+\n)*?    version: "([^"]+)"$',
+      multiLine: true,
+    ).allMatches(File('pubspec.lock').readAsStringSync());
+    expect(lockedLibraries, hasLength(2));
+    for (final library in lockedLibraries) {
+      final row = find.widgetWithText(
+        BusyMarkActionRow,
+        '${library[1]} · v${library[2]}',
+      );
+      expect(row, findsOneWidget);
+      expect(
+        tester.widget<BusyMarkActionRow>(row).subtitle,
+        'https://github.com/busystack/${library[1]}',
+      );
+      expect(
+        tester.getTopLeft(row).dy,
+        greaterThan(tester.getTopLeft(sourceCodeRow).dy),
+      );
+    }
     expect(
       find.descendant(
         of: sourceCodeRow,

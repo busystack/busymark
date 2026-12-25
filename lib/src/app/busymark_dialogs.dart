@@ -1974,6 +1974,12 @@ class _SyntaxReferenceValue extends StatelessWidget {
 class _BusyMarkAboutDialog extends StatelessWidget {
   const _BusyMarkAboutDialog();
 
+  // The package versions are the Git releases locked in pubspec.lock.
+  static const _sharedLibraries = {
+    'busystack_git': '0.1.1',
+    'busystack_git_flutter': '0.3.0',
+  };
+
   @override
   Widget build(BuildContext context) {
     final colors = BusyMarkSurfaceColors.of(context);
@@ -2024,6 +2030,21 @@ class _BusyMarkAboutDialog extends StatelessWidget {
                 trailing: const Icon(BusyMarkGlyphs.externalLink),
                 onTap: () => unawaited(_openBusyMarkRepository()),
               ),
+              ..._sharedLibraries.entries.map((library) {
+                final url = 'https://github.com/busystack/${library.key}';
+                return BusyMarkActionRow(
+                  title: '${library.key} · v${library.value}',
+                  subtitle: url,
+                  leading: const Icon(BusyMarkGlyphs.code),
+                  trailing: const Icon(BusyMarkGlyphs.externalLink),
+                  onTap: () => unawaited(
+                    launchUrl(
+                      Uri.parse(url),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
+                );
+              }),
             ],
           ),
         ],
