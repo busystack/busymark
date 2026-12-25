@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'spelling_catalog.dart';
+import 'spelling_publication.dart';
 
 const int maximumSpellingAffixBytes = 16 * 1024 * 1024;
 const int maximumSpellingDictionaryBytes = 256 * 1024 * 1024;
@@ -64,8 +64,6 @@ final class SpellingDictionaryPairInstaller {
     this.onCommitted,
     this.onReplacementMoved,
   });
-
-  static final Map<String, Future<void>> _publicationTails = {};
 
   /// Observes the commit point after the staged directory becomes the
   /// published installation. The callback must not throw.
@@ -154,7 +152,7 @@ final class SpellingDictionaryPairInstaller {
         flush: true,
       );
       cancellationGuard?.call();
-      return await withPublicationLock(destination.path, () async {
+      return await withSpellingPublicationLock(destination.path, () async {
         cancellationGuard?.call();
         if (await destination.exists() && !replaceExisting) {
           throw FileSystemException(
@@ -214,48 +212,6 @@ final class SpellingDictionaryPairInstaller {
     }
   }
 
-  Future<T> withPublicationLock<T>(
-    String destinationPath,
-    Future<T> Function() publish,
-  ) async {
-    final previous = _publicationTails[destinationPath] ?? Future<void>.value();
-    final completed = Completer<void>();
-    _publicationTails[destinationPath] = completed.future;
-    try {
-      await previous;
-      final lock = await File(
-        '$destinationPath.lock',
-      ).open(mode: FileMode.append);
-      try {
-        final stopwatch = Stopwatch()..start();
-        while (true) {
-          try {
-            await lock.lock(FileLock.exclusive);
-            break;
-          } on FileSystemException catch (error) {
-            if (error.osError?.errorCode != 11 ||
-                stopwatch.elapsed >= const Duration(seconds: 30)) {
-              rethrow;
-            }
-            await Future<void>.delayed(const Duration(milliseconds: 10));
-          }
-        }
-        try {
-          return await publish();
-        } finally {
-          await lock.unlock();
-        }
-      } finally {
-        await lock.close();
-      }
-    } finally {
-      completed.complete();
-      if (identical(_publicationTails[destinationPath], completed.future)) {
-        _publicationTails.remove(destinationPath);
-      }
-    }
-  }
-
   Future<void> remove({
     required SpellingDictionaryInstallation installation,
     required String installationRoot,
@@ -266,7 +222,7 @@ final class SpellingDictionaryPairInstaller {
       throw StateError('Dictionary removal escaped its storage root.');
     }
     final directory = Directory(target);
-    await withPublicationLock(target, () async {
+    await withSpellingPublicationLock(target, () async {
       if (!await directory.exists()) return;
       final manifest = File(p.join(target, 'manifest.json'));
       if (!await manifest.exists()) {
@@ -303,7 +259,7 @@ final class SpellingDictionaryPairInstaller {
       throw StateError('Dictionary removal escaped its storage root.');
     }
     final directory = Directory(target);
-    await withPublicationLock(target, () async {
+    await withSpellingPublicationLock(target, () async {
       if (!await directory.exists()) return;
       if (installation.sourceIdentity == null ||
           await spellingInstallationDirectoryIdentity(directory) !=
@@ -436,6 +392,3 @@ Future<void> _validateDictionaryRecords(File file, int declaredRecords) async {
     );
   }
 }
-
-String safeSpellingResourceName(String value) =>
-    value.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
