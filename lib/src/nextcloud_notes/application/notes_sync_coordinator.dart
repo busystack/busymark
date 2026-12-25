@@ -42,19 +42,20 @@ class NotesSyncCoordinator {
   final void Function(Object, StackTrace)? onError;
   static const pollInterval = Duration(seconds: 60);
   static const focusCoalescing = Duration(seconds: 10);
-  static const retryIntervals = [5, 10, 20, 40, 80, 160];
+  static const retryIntervals = NotesRepository.retryIntervals;
   String? _account;
   bool _visible = true;
   bool _disposed = false;
   int _generation = 0;
   Future<void>? _running;
-  String? _runningAccount;
+  int? _runningGeneration;
   bool _followup = false;
   bool _manual = false;
   bool _writes = false;
   bool _capabilities = false;
   bool _readWasOffline = false;
   int _accountRetryCount = 0;
+  DateTime? _accountRetryAt;
   DateTime? _completed;
   NotesScheduledTask? _poll;
   NotesScheduledTask? _retry;
@@ -72,6 +73,7 @@ class NotesSyncCoordinator {
     _writes = false;
     _capabilities = false;
     _completed = null;
+    _accountRetryAt = null;
     _accountRetryCount = 0;
     _readWasOffline = false;
     _armPoll();
@@ -92,14 +94,6 @@ class NotesSyncCoordinator {
 
   Future<void> request(NotesSyncTrigger trigger) {
     if (_disposed || _account == null) return Future.value();
-    if (_running != null && _runningAccount != _account) {
-      final generation = _generation;
-      return _running!.then(
-        (_) => generation == _generation && !_disposed
-            ? request(trigger)
-            : Future<void>.value(),
-      );
-    }
     if ((trigger == NotesSyncTrigger.focus ||
             trigger == NotesSyncTrigger.poll) &&
         !_visible) {
@@ -123,7 +117,7 @@ class NotesSyncCoordinator {
       NotesSyncTrigger.manual,
       NotesSyncTrigger.recovery,
     }.contains(trigger);
-    if (_running != null) {
+    if (_running != null && _runningGeneration == _generation) {
       if (writes) {
         _followup = true;
       }
@@ -131,24 +125,30 @@ class NotesSyncCoordinator {
     }
     final id = _account!;
     final generation = _generation;
-    _runningAccount = id;
+    _runningGeneration = generation;
     late final Future<void> task;
-    task = _run(id, generation).whenComplete(() {
+    task = _run(id, generation, _running).whenComplete(() {
       if (identical(_running, task)) {
         _running = null;
-        _runningAccount = null;
+        _runningGeneration = null;
       }
-      if (_disposed) return;
-      if (generation == _generation) {
-        _armRetry();
-        _armPoll();
-      }
+      if (!_disposed && generation == _generation) _armPoll();
     });
     _running = task;
     return task;
   }
 
-  Future<void> _run(String id, int generation) async {
+  Future<void> _run(String id, int generation, Future<void>? previous) async {
+    if (previous != null) {
+      // A reactivated account may have the same ID. Wait for its old pass to
+      // leave the repository before starting this generation's own request.
+      try {
+        await previous;
+      } on Object {
+        // The previous caller receives its own error.
+      }
+      if (_disposed || generation != _generation) return;
+    }
     try {
       await _runPasses(id, generation);
     } on NotesException catch (error) {
@@ -156,6 +156,9 @@ class NotesSyncCoordinator {
         await repository.reportSynchronizationFailure(id, error);
       }
     }
+    // An unexpected storage failure can leave a past deadline unchanged.
+    // Only a completed pass may arm another immediate retry.
+    if (!_disposed && generation == _generation) _armRetry();
   }
 
   Future<void> _runPasses(String id, int generation) async {
@@ -169,7 +172,9 @@ class NotesSyncCoordinator {
       _capabilities = false;
       if (manual) {
         _accountRetryCount = 0;
+        _accountRetryAt = null;
         await repository.retryWrites(id);
+        if (_disposed || generation != _generation) return;
       }
       await repository.synchronize(
         id,
@@ -186,10 +191,12 @@ class NotesSyncCoordinator {
       if (error?.code == NotesFailureCode.network) _readWasOffline = true;
       if (error == null) {
         _completed = clock();
+        _accountRetryCount = 0;
+        _accountRetryAt = null;
         if (_readWasOffline) {
           _readWasOffline = false;
-          _accountRetryCount = 0;
           await repository.recoverNetworkWrites(id);
+          if (_disposed || generation != _generation) return;
           _writes = true;
           _capabilities = true;
           _followup = true;
@@ -202,59 +209,56 @@ class NotesSyncCoordinator {
   void _armPoll() {
     if (_disposed || !_visible || _account == null || _poll != null) return;
     final generation = _generation;
-    _poll = schedule(pollInterval, () {
+    late final NotesScheduledTask poll;
+    poll = schedule(pollInterval, () {
+      if (_disposed || generation != _generation || _poll != poll) return;
       _poll = null;
-      if (_disposed || generation != _generation) return;
       // Authenticated collection reads are also bounded connectivity probes.
       _background(
         _readWasOffline ? NotesSyncTrigger.recovery : NotesSyncTrigger.poll,
       );
       _armPoll();
     });
+    _poll = poll;
   }
 
   void _armRetry() {
+    _retry?.cancel();
+    _retry = null;
     final id = _account;
-    if (_disposed || id == null || _retry != null) return;
-    final accountFailure = repository.accountError(id);
-    final accountRetry =
-        accountFailure?.retryable == true &&
-        _accountRetryCount < retryIntervals.length;
-    final retryable = repository.hasRetryableWork(id);
-    if (!accountRetry && !retryable) return;
-    final counts =
-        repository.notes
-            .where(
-              (n) =>
-                  n.accountId == id &&
-                  n.failureCode != null &&
-                  n.retryCount > 0 &&
-                  n.retryCount <= 6 &&
-                  {
-                    NotesFailureCode.network,
-                    NotesFailureCode.server,
-                    NotesFailureCode.locked,
-                    NotesFailureCode.throttled,
-                  }.contains(n.failureCode),
-            )
-            .map((n) => n.retryCount - 1)
-            .toList()
-          ..sort();
-    final attempt = accountRetry
-        ? _accountRetryCount++
-        : counts.firstOrNull ?? 0;
-    var delay = Duration(seconds: retryIntervals[attempt.clamp(0, 5)]);
-    final deadline = repository.writeDeadline(id);
-    if (deadline != null && deadline.difference(clock()) > delay) {
-      delay = deadline.difference(clock());
-    }
-    final generation = _generation;
-    _retry = schedule(delay, () {
-      _retry = null;
-      if (!_disposed && generation == _generation) {
-        _background(NotesSyncTrigger.retry);
+    if (_disposed || id == null) return;
+    final failure = repository.accountError(id);
+    final now = clock();
+    DateTime? due;
+    if (failure != null) {
+      if (!failure.retryable || _accountRetryCount >= retryIntervals.length) {
+        return;
       }
-    });
+      _accountRetryAt ??= now.add(
+        Duration(seconds: retryIntervals[_accountRetryCount]),
+      );
+      due = _accountRetryAt!;
+      final deadline = failure.retryNotBefore;
+      if (deadline != null && deadline.isAfter(due)) due = deadline;
+    } else {
+      due = repository.nextWriteRetry(id);
+    }
+    if (due == null) return;
+    final generation = _generation;
+    late final NotesScheduledTask retry;
+    retry = schedule(
+      due.isAfter(now) ? due.difference(now) : Duration.zero,
+      () {
+        if (_disposed || generation != _generation || _retry != retry) return;
+        _retry = null;
+        if (failure != null) {
+          _accountRetryCount++;
+          _accountRetryAt = null;
+        }
+        _background(NotesSyncTrigger.retry);
+      },
+    );
+    _retry = retry;
   }
 
   void _background(NotesSyncTrigger trigger) {

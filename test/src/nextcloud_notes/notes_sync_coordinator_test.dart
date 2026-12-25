@@ -90,6 +90,202 @@ void main() {
   }
 
   test(
+    'unrelated edits publish immediately without consuming locked retries',
+    () async {
+      var locked = 0;
+      var published = 0;
+      var other = serverNote(2);
+      final c = await open(
+        MockClient((req) async {
+          if (req.method == 'GET') {
+            return http.Response(jsonEncode([serverNote(1), other]), 200);
+          }
+          expect(req.method, 'PUT');
+          if (req.url.path.endsWith('/1')) {
+            locked++;
+            return http.Response('{}', 423);
+          }
+          published++;
+          other = {
+            ...other,
+            ...jsonDecode(req.body) as Map,
+            'etag': 'updated-$published',
+          };
+          return http.Response(jsonEncode(other), 200);
+        }),
+      );
+      await c.request(NotesSyncTrigger.opening);
+      String id(int number) =>
+          repository!.notes.firstWhere((n) => n.serverId == number).localId;
+      await repository!.save(id(1), content: 'locked edit');
+      await c.request(NotesSyncTrigger.localChange);
+      for (var i = 0; i < 6; i++) {
+        await repository!.save(id(2), content: 'unrelated edit $i');
+        await c.request(NotesSyncTrigger.localChange);
+        expect(published, i + 1);
+        expect(locked, 1);
+      }
+      expect(repository!.noteById(id(1))!.retryCount, 1);
+      await advance(c, const Duration(seconds: 5));
+      expect(locked, 2);
+    },
+  );
+
+  test(
+    'retrying one note leaves the other note on its original schedule',
+    () async {
+      final writes = <int>[];
+      final c = await open(
+        MockClient((request) async {
+          if (request.method == 'GET') {
+            return http.Response(
+              jsonEncode([serverNote(1), serverNote(2)]),
+              200,
+            );
+          }
+          writes.add(int.parse(request.url.pathSegments.last));
+          return http.Response('{}', 423);
+        }),
+      );
+      await c.request(NotesSyncTrigger.opening);
+      for (final note in repository!.notes) {
+        await repository!.save(
+          note.localId,
+          content: 'edited ${note.serverId}',
+        );
+      }
+      await c.request(NotesSyncTrigger.localChange);
+      expect(writes, unorderedEquals([1, 2]));
+      writes.clear();
+      timers.advance(const Duration(seconds: 3));
+      final second = repository!.notes.singleWhere((n) => n.serverId == 2);
+      await repository!.retryWrites(second.accountId, localId: second.localId);
+      await c.request(NotesSyncTrigger.localChange);
+      expect(writes, [2]);
+      await advance(c, const Duration(seconds: 2));
+      expect(writes, [2, 1]);
+      await advance(c, const Duration(seconds: 3));
+      expect(writes, [2, 1, 2]);
+    },
+  );
+
+  test(
+    'earliest eligible write wins across restart and manual retry',
+    () async {
+      final writes = <int>[];
+      final transport = MockClient((req) async {
+        if (req.method == 'GET') {
+          return http.Response(jsonEncode([serverNote(1), serverNote(2)]), 200);
+        }
+        final id = int.parse(req.url.pathSegments.last);
+        writes.add(id);
+        if (id == 1) {
+          return http.Response('{}', 429, headers: {'Retry-After': '600'});
+        }
+        return http.Response('{}', 423);
+      });
+      var c = await open(transport);
+      await c.request(NotesSyncTrigger.opening);
+      NextcloudNote note(int id) =>
+          repository!.notes.firstWhere((n) => n.serverId == id);
+      final start = timers.now;
+      for (final id in [1, 2]) {
+        await repository!.save(note(id).localId, content: 'local edit $id');
+        await c.request(NotesSyncTrigger.localChange);
+      }
+      expect(writes, [1, 2]);
+      expect(repository!.canRetry(note(1)), isFalse);
+      expect(repository!.canRetry(note(2)), isTrue);
+      DateTime retryTime() =>
+          timers.tasks.where((t) => !t.cancelled).single.deadline;
+      c.setVisible(false);
+      expect(retryTime(), start.add(const Duration(seconds: 5)));
+      timers.advance(const Duration(seconds: 4));
+      c.dispose();
+      await repository!.dispose();
+      c = await open(transport);
+      c.setVisible(false);
+      await c.request(NotesSyncTrigger.opening);
+      expect(writes, [1, 2]);
+      expect(retryTime(), start.add(const Duration(seconds: 5)));
+      timers.advance(const Duration(seconds: 1));
+      await repository!.synchronize(testAccount().id);
+      expect(writes, [1, 2, 2]);
+      await c.request(NotesSyncTrigger.manual);
+      expect(writes, [1, 2, 2, 2]);
+      expect(retryTime(), timers.now.add(const Duration(seconds: 5)));
+      expect(note(1).retryNotBefore, start.add(const Duration(minutes: 10)));
+    },
+  );
+
+  test('rearming an account retry preserves its deadline and budget', () async {
+    var gets = 0;
+    var failed = true;
+    final c = await open(
+      MockClient((request) async {
+        gets++;
+        return failed ? http.Response('{}', 503) : http.Response('[]', 200);
+      }),
+    );
+    final start = timers.now;
+    await c.request(NotesSyncTrigger.opening);
+    timers.advance(const Duration(seconds: 3));
+    await c.request(NotesSyncTrigger.localChange);
+    DateTime firstTimer() => timers.tasks
+        .where((t) => !t.cancelled)
+        .map((t) => t.deadline)
+        .reduce((a, b) => a.isBefore(b) ? a : b);
+    expect(firstTimer(), start.add(const Duration(seconds: 5)));
+    await advance(c, const Duration(seconds: 2));
+    expect(gets, 3);
+    expect(firstTimer(), start.add(const Duration(seconds: 15)));
+    failed = false;
+    await advance(c, const Duration(seconds: 10));
+    expect(firstTimer(), start.add(NotesSyncCoordinator.pollInterval));
+    failed = true;
+    await c.request(NotesSyncTrigger.localChange);
+    expect(firstTimer(), timers.now.add(const Duration(seconds: 5)));
+  });
+
+  test('manual refresh waits for the reactivated account generation', () async {
+    final started = Completer<void>(), release = Completer<void>();
+    final refreshing = Completer<void>(), finish = Completer<void>();
+    var gets = 0;
+    final c = await open(
+      MockClient((req) async {
+        gets++;
+        if (gets == 1) {
+          started.complete();
+          await release.future;
+        } else if (gets == 2) {
+          refreshing.complete();
+          await finish.future;
+        }
+        return http.Response(jsonEncode([serverNote(1)]), 200);
+      }),
+    );
+    final first = c.request(NotesSyncTrigger.opening);
+    await started.future;
+    c.setActiveAccount(null);
+    c.setActiveAccount(testAccount().id);
+    var completed = false;
+    final manual = c
+        .request(NotesSyncTrigger.manual)
+        .then((_) => completed = true);
+    final joined = c.request(NotesSyncTrigger.localChange);
+    expect(gets, 1);
+    release.complete();
+    await first;
+    await Future.any([refreshing.future, manual]);
+    expect(completed, isFalse);
+    expect(gets, 2);
+    finish.complete();
+    await Future.wait([manual, joined]);
+    expect(completed, isTrue);
+    expect(gets, 2);
+  });
+
+  test(
     'healthy read publishes fresh durable work without releasing exhausted writes',
     () async {
       var puts = 0;
@@ -129,7 +325,9 @@ void main() {
         repository!.notes.single.localId,
         content: 'locked edit',
       );
-      for (var i = 0; i < 7; i++) {
+      await repository!.synchronize(testAccount().id);
+      for (final seconds in NotesSyncCoordinator.retryIntervals) {
+        timers.now = timers.now.add(Duration(seconds: seconds));
         await repository!.synchronize(testAccount().id);
       }
       expect(puts, 7);
@@ -268,8 +466,13 @@ void main() {
         content: 'locked local edit',
       );
       await c.request(NotesSyncTrigger.localChange);
-      for (final seconds in NotesSyncCoordinator.retryIntervals) {
-        await advance(c, Duration(seconds: seconds));
+      var expected = 1;
+      for (final seconds in [5, 10, 20, 40, 80, 160]) {
+        await advance(c, Duration(seconds: seconds - 1));
+        await c.request(NotesSyncTrigger.localChange);
+        expect(puts, expected);
+        await advance(c, const Duration(seconds: 1));
+        expect(puts, ++expected);
       }
       expect(puts, 7);
       expect(repository!.notes.single.retryCount, 7);

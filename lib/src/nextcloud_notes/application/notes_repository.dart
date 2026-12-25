@@ -175,41 +175,65 @@ class NotesRepository {
     }
   }
 
-  bool _writeEligible(NextcloudNote note) =>
-      note.retryCount <= 6 &&
-      (note.retryNotBefore == null || !clock().isBefore(note.retryNotBefore!));
-  bool hasRetryableWork(String id) => notes.any(
-    (n) =>
-        n.accountId == id &&
-        n.hasPendingChanges &&
-        !_isBlocked(n) &&
-        (n.retryCount > 0 || n.retryNotBefore?.isAfter(clock()) == true) &&
-        n.retryCount <= 6,
+  static const retryIntervals = [5, 10, 20, 40, 80, 160];
+
+  static DateTime? _later(DateTime? a, DateTime? b) =>
+      a == null || (b != null && b.isAfter(a)) ? b : a;
+
+  DateTime? _accountDeadline(String id) => _later(
+    _accounts[id]?.throttleNotBefore,
+    accountError(id)?.retryNotBefore,
   );
-  DateTime? writeDeadline(String id) {
-    final deadlines = notes
-        .where(
-          (n) =>
-              n.accountId == id &&
-              n.hasPendingChanges &&
-              !_isBlocked(n) &&
-              n.retryCount <= 6,
-        )
-        .map((n) => n.retryNotBefore)
-        .whereType<DateTime>()
-        .toList();
-    final accountDeadline =
-        _accounts[id]?.throttleNotBefore ?? accountError(id)?.retryNotBefore;
-    if (accountDeadline != null) deadlines.add(accountDeadline);
-    deadlines.sort();
-    return deadlines.lastOrNull;
+
+  bool canRetry(NextcloudNote note) {
+    final deadline = _later(
+      _accountDeadline(note.accountId),
+      note.retryNotBefore,
+    );
+    return deadline == null || !clock().isBefore(deadline);
   }
 
-  Future<void> retryWrites(String id) => _mutate(() async {
+  DateTime? _writeDeadline(NextcloudNote note) =>
+      _later(note.automaticRetryAt, note.retryNotBefore);
+
+  bool _writeEligible(NextcloudNote note) =>
+      note.retryCount <= retryIntervals.length &&
+      _writeDeadline(note)?.isAfter(clock()) != true;
+
+  bool hasRetryableWork(String id) => nextWriteRetry(id) != null;
+
+  DateTime? nextWriteRetry(String id) {
+    final account = _accounts[id];
+    if (account == null ||
+        !_currentAccount(id, accountGeneration(id)) ||
+        !account.apiSupported ||
+        account.settingsAttempt != null ||
+        _settingsTransitions.contains(id)) {
+      return null;
+    }
+    DateTime? earliest;
+    for (final note in _notes.values) {
+      if (note.accountId != id ||
+          !note.hasPendingChanges ||
+          _isBlocked(note) ||
+          _deletingNotes.contains(note.localId) ||
+          note.retryCount > retryIntervals.length ||
+          (note.retryCount == 0 && note.retryNotBefore == null)) {
+        continue;
+      }
+      // Older records may have a retry count but no stored client deadline.
+      final due = _writeDeadline(note) ?? clock();
+      if (earliest == null || due.isBefore(earliest)) earliest = due;
+    }
+    return earliest == null ? null : _later(earliest, _accountDeadline(id));
+  }
+
+  Future<void> retryWrites(String id, {String? localId}) => _mutate(() async {
     final reset = notes
         .where(
           (n) =>
               n.accountId == id &&
+              (localId == null || n.localId == localId) &&
               n.failureCode != null &&
               {
                 NotesFailureCode.network,
@@ -1438,9 +1462,7 @@ class NotesRepository {
         _settingsTransitions.contains(accountId)) {
       return;
     }
-    final deadline =
-        _accounts[accountId]?.throttleNotBefore ??
-        _accountErrors[accountId]?.retryNotBefore;
+    final deadline = _accountDeadline(accountId);
     if (deadline != null && clock().isBefore(deadline)) {
       _accountErrors[accountId] = NotesException(
         NotesFailureCode.throttled,
@@ -1504,7 +1526,8 @@ class NotesRepository {
         _accounts[accountId]?.apiSupported != true) {
       return;
     }
-    // One pass, bounded retries through deliberate refresh, never a lock spin loop.
+    // Recheck eligibility before sending. An earlier write can take long
+    // enough for a local edit or another state transition to intervene.
     final pendingIds = _notes.values
         .where(
           (n) =>
@@ -2216,6 +2239,12 @@ class NotesRepository {
         failureCode: error.code,
         failureScope: error.scope,
         retryNotBefore: error.retryNotBefore,
+        automaticRetryAt:
+            error.retryable && current.retryCount < retryIntervals.length
+            ? clock().toUtc().add(
+                Duration(seconds: retryIntervals[current.retryCount]),
+              )
+            : null,
         retryCount: error.retryable
             ? current.retryCount + 1
             : current.retryCount,

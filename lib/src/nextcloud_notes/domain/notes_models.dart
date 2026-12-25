@@ -556,6 +556,7 @@ class NextcloudNote {
     this.failureCode,
     this.failureScope,
     this.retryNotBefore,
+    this.automaticRetryAt,
     this.retryCount = 0,
     this.deletionEvidence,
   });
@@ -589,7 +590,12 @@ class NextcloudNote {
   final int? localActivityMicros;
   final NotesFailureCode? failureCode;
   final NotesRequestScope? failureScope;
+
+  /// The server's deadline survives manual retries and local corrections.
   final DateTime? retryNotBefore;
+
+  /// Client backoff belongs to this revision's retry budget.
+  final DateTime? automaticRetryAt;
   final int retryCount;
   final String? deletionEvidence;
   int get activityMicros => localActivityMicros == null
@@ -629,6 +635,7 @@ class NextcloudNote {
     Object? failureCode = _unchanged,
     Object? failureScope = _unchanged,
     Object? retryNotBefore = _unchanged,
+    Object? automaticRetryAt = _unchanged,
     int? retryCount,
     Object? deletionEvidence = _unchanged,
   }) => NextcloudNote(
@@ -672,6 +679,11 @@ class NextcloudNote {
     retryNotBefore: identical(retryNotBefore, _unchanged)
         ? this.retryNotBefore
         : retryNotBefore as DateTime?,
+    automaticRetryAt: retryCount == 0
+        ? null
+        : identical(automaticRetryAt, _unchanged)
+        ? this.automaticRetryAt
+        : automaticRetryAt as DateTime?,
     retryCount: retryCount ?? this.retryCount,
     deletionEvidence: identical(deletionEvidence, _unchanged)
         ? this.deletionEvidence
@@ -709,6 +721,8 @@ class NextcloudNote {
     'failureCode': failureCode?.name,
     'failureScope': failureScope?.name,
     'retryNotBefore': retryNotBefore?.toIso8601String(),
+    if (automaticRetryAt != null)
+      'automaticRetryAt': automaticRetryAt!.toIso8601String(),
     'retryCount': retryCount,
     'deletionEvidence': deletionEvidence,
   };
@@ -756,6 +770,9 @@ class NextcloudNote {
         ? null
         : NotesRequestScope.values.byName(json['failureScope'] as String),
     retryNotBefore: DateTime.tryParse(json['retryNotBefore'] as String? ?? ''),
+    automaticRetryAt: DateTime.tryParse(
+      json['automaticRetryAt'] as String? ?? '',
+    ),
     retryCount: json['retryCount'] as int? ?? 0,
     deletionEvidence: json['deletionEvidence'] as String?,
   );

@@ -1212,8 +1212,7 @@ class NextcloudNoteStatus extends ConsumerWidget {
     final repository = ref.watch(nextcloudNotesRepositoryProvider).value;
     final note = repository?.noteById(localId);
     if (note == null) return const SizedBox.shrink();
-    final deadline = repository!.writeDeadline(note.accountId);
-    final canRetry = deadline == null || !DateTime.now().isBefore(deadline);
+    final canRetry = repository!.canRetry(note);
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: BusyMarkSpacing.md,
@@ -1265,18 +1264,8 @@ class NextcloudNoteStatus extends ConsumerWidget {
                   child: Text(context.l10n.compare),
                 ),
               if (note.syncState == NoteSyncState.locked ||
-                  note.syncState == NoteSyncState.offline)
-                BusyMarkPushButton.standard(
-                  onPressed: !canRetry
-                      ? null
-                      : () => unawaited(
-                          ref
-                              .read(workspaceControllerProvider.notifier)
-                              .refreshNextcloudNotes(),
-                        ),
-                  child: Text(context.l10n.visualizationRetry),
-                ),
-              if (note.syncState == NoteSyncState.rejected ||
+                  note.syncState == NoteSyncState.offline ||
+                  note.syncState == NoteSyncState.rejected ||
                   note.syncState == NoteSyncState.storageFull)
                 BusyMarkPushButton.standard(
                   onPressed: !canRetry
@@ -1284,7 +1273,7 @@ class NextcloudNoteStatus extends ConsumerWidget {
                       : () => unawaited(
                           ref
                               .read(workspaceControllerProvider.notifier)
-                              .retryRejectedNextcloudNote(localId),
+                              .retryNextcloudNote(note),
                         ),
                   child: Text(context.l10n.visualizationRetry),
                 ),

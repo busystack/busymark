@@ -1163,12 +1163,18 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<void> retryRejectedNextcloudNote(String localId) async {
+  Future<void> retryNextcloudNote(NextcloudNote note) async {
     try {
       final repository = await _ensureNotesRepository();
-      await repository.retryRejectedNote(localId);
-      final note = repository.noteById(localId);
-      if (note != null) _scheduleRemoteSync(note.accountId);
+      if (note.syncState == NoteSyncState.locked ||
+          note.syncState == NoteSyncState.offline) {
+        await repository.retryWrites(note.accountId, localId: note.localId);
+      } else {
+        await repository.retryRejectedNote(note.localId);
+      }
+      if (state.workspace?.nextcloudAccountId == note.accountId) {
+        _scheduleRemoteSync(note.accountId);
+      }
     } on Object catch (error) {
       _reportNextcloudFailure(error);
     }
