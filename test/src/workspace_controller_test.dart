@@ -3444,6 +3444,8 @@ CommonMark paragraph.
     expect(service.savedTexts, isEmpty);
     expect(controller.state.isDirty, isTrue);
 
+    // An unrelated settings change must not restart the idle deadline.
+    await settingsController.setWordWrap(!settingsController.state.wordWrap);
     await Future<void>.delayed(const Duration(milliseconds: 1200));
 
     expect(service.savedTexts, ['# Draft\n']);
@@ -5369,6 +5371,39 @@ CommonMark paragraph.
     });
   }
 
+  test(
+    'a failed journal publication releases adopted recovery for retry',
+    () async {
+      final sessions = _FailingDocumentSessionStore()
+        ..value = const WorkspaceSessionSnapshot(
+          workspacePath: null,
+          tabs: [],
+          activeBufferId: null,
+        )
+        ..failSave = true;
+      final entry = DocumentRecoveryEntry.fromBuffer(
+        DocumentBuffer.untitled(id: 'draft', name: 'Draft', text: 'unsaved'),
+        workspacePath: null,
+      ).withIdentity(id: 'draft', ownerId: 'previous');
+      final recovery = MemoryDocumentRecoveryStore()
+        ..value = RecoverySnapshot(cleanShutdown: false, entries: [entry]);
+      final harness = await _createControllerHarness(
+        sessionStore: sessions,
+        recoveryStore: recovery,
+      );
+      await expectLater(
+        harness.controller.restorePreviousSession(),
+        throwsStateError,
+      );
+      expect(recovery.value.entries.single.ownerId, 'previous');
+      expect(recovery.value.entries.single.text, 'unsaved');
+      expect(harness.controller.state.workspace, isNull);
+      sessions.failSave = false;
+      expect(await harness.controller.restorePreviousSession(), isTrue);
+      expect(harness.controller.state.activeBuffer?.text, 'unsaved');
+    },
+  );
+
   test('clean marker cannot hide remaining recovery entries', () async {
     final recoveryStore = MemoryDocumentRecoveryStore();
     final sessionStore = MemoryDocumentSessionStore();
@@ -5796,6 +5831,8 @@ class _AppSettingsControllerDriver {
       _notifier.setValidateOnEdit(enabled);
 
   Future<void> setAutoSave(bool enabled) => _notifier.setAutoSave(enabled);
+
+  Future<void> setWordWrap(bool enabled) => _notifier.setWordWrap(enabled);
 
   void dispose() {}
 }

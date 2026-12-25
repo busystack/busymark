@@ -49,9 +49,11 @@ import '../writerside/writerside_topic_file_editor.dart';
 import '../writerside/writerside_toc_editor.dart';
 import '../writerside/writerside_title_editor.dart';
 import 'document_buffer.dart';
+import 'document_write_scheduler.dart';
 import 'remote_image_permissions.dart';
 import 'recovery_persistence.dart';
 import 'session_persistence.dart';
+import 'session_reconciler.dart';
 import 'text_format_metadata.dart';
 import 'workspace_model.dart';
 import 'workspace_message.dart';
@@ -235,8 +237,6 @@ class ValidationOutcome {
 }
 
 class WorkspaceController extends Notifier<WorkspaceState> {
-  static const _autoSaveDelay = Duration(milliseconds: 1500);
-
   late WorkspaceService _service;
   late AppSettingsController _settingsController;
   final remoteImages = RemoteImagePermissions();
@@ -266,9 +266,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   final _pendingFileMonitorEvents = <_QueuedFileMonitorEvent>[];
   Timer? _fileMonitorDrainTimer;
   var _fileMonitorDrainRunning = false;
-  final _autoSaveDebounces = <String, Timer>{};
-  final _bufferWriteQueues = <String, Future<void>>{};
-  Timer? _persistenceDebounce;
+  final _writes = DocumentWriteScheduler();
   Timer? _workspaceRefreshDebounce;
   var _derivedRefreshRunning = false;
   var _derivedRefreshPending = false;
@@ -334,7 +332,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   late Future<RecoverySnapshot> _recoveryStart;
   final _workspaceOpenings = <Future<void>>{};
   var _pathOpenRequest = 0;
-  Future<void> _persistenceWrites = Future.value();
 
   int get editRevision => state.activeBuffer?.revision ?? _editRevision;
 
@@ -401,15 +398,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       _queueFileMonitorEvent,
     );
     _recoveryStart = _recoveryStore.beginRun();
-    ref.listen<AppSettings>(appSettingsControllerProvider, (previous, next) {
-      if (!next.autoSave) {
-        _cancelAllAutoSaves();
-        return;
-      }
-      if (state.dirtyBuffers.any((buffer) => !buffer.isUntitled)) {
-        _scheduleAutoSave();
-      }
-    });
+    ref.listen<bool>(
+      appSettingsControllerProvider.select((settings) => settings.autoSave),
+      (_, enabled) {
+        if (enabled) {
+          _scheduleAutoSave();
+        } else {
+          _writes.cancelAllAutoSaves();
+        }
+      },
+    );
     listenSelf(remoteImages.update);
     ref.onDispose(() {
       remoteImages.dispose();
@@ -419,8 +417,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       _workspaceGeneration++;
       _removalOperationRevision++;
       _cancelPendingDerivedRefresh();
-      _cancelAllAutoSaves();
-      _persistenceDebounce?.cancel();
+      _writes.dispose();
       _workspaceRefreshDebounce?.cancel();
       _fileMonitorDrainTimer?.cancel();
       _pendingFileMonitorEvents.clear();
@@ -784,7 +781,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       _invalidateFileMonitorWorkspace();
       _cancelPendingDerivedRefresh();
-      _cancelAllAutoSaves();
+      _writes.cancelAllAutoSaves();
       final operationRevision = _invalidateActiveDocumentOperations();
       _restoredRecoveryOwnerIdsByBuffer.clear();
       state = WorkspaceState(
@@ -1657,7 +1654,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     await _settingsController.removeRecentAccount(accountId);
     if (state.workspace?.nextcloudAccountId != accountId) return;
     _cancelPendingDerivedRefresh();
-    _cancelAllAutoSaves();
+    _writes.cancelAllAutoSaves();
     _invalidateActiveDocumentOperations();
     _notesCoordinator?.removeAccount(accountId);
     for (final buffer in state.documentBuffers) {
@@ -1697,108 +1694,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
     final recovery = await _recoveryStart;
     final session = await _sessionStore.load();
-    late final List<LocalHistoryPathReconciliation> restoredPathReconciliations;
-    late List<LocalHistoryPendingSaveAs> restoredSaveAsOperations;
-    late List<DocumentSessionEntry> sessionEntries;
+    final reconciler = SessionReconciler(_localHistory, _service);
     _restoringLocalHistorySession = true;
     _restoredRecoveryOwnerIdsByBuffer.clear();
     try {
-      // The controller's initial refresh is intentionally asynchronous. Load
-      // an authoritative snapshot before consuming any durable journal: an
-      // early failure must leave the persisted workspace and its obligations
-      // untouched for the next startup.
-      if (!await _localHistory.refresh()) {
-        return false;
-      }
-      if (session?.pendingLocalHistoryReconciliations.any(
-            (operation) => _localHistoryOperationOwnerIsLiveOtherProcess(
-              operation.operationId,
-            ),
-          ) ??
-          false) {
-        // The owner is still publishing the matching recovery and workspace
-        // paths. Do not consume, mirror, or rewrite its shared session. A
-        // later startup can reconcile the journal after that owner retires.
-        return false;
-      }
-      _localHistory.restoreRetiredPathReconciliationIds(
-        session?.retiredLocalHistoryReconciliationIds ?? const <String>[],
-      );
-      _localHistory.restoreRetiredDurableWorkOwnerIds(
-        session?.retiredLocalHistoryWorkOwnerIds ?? const <String>[],
-      );
-      if (!await _localHistory.restorePendingClearOperations(
-        session?.pendingLocalHistoryClears ??
-            const <LocalHistoryPendingClear>[],
-      )) {
-        return false;
-      }
-      _localHistory.restorePendingSaveAsOperations(
-        session?.pendingLocalHistorySaveAs ??
-            const <LocalHistoryPendingSaveAs>[],
-      );
-      restoredSaveAsOperations = await _resolveRestoredSaveAsOperations(
-        session?.pendingLocalHistorySaveAs ??
-            const <LocalHistoryPendingSaveAs>[],
-      );
-      _localHistory.restoreRetainedDetachedCaptures(
-        session?.retainedLocalHistoryCaptures ??
-            const <LocalHistoryRetainedCapture>[],
-      );
-      restoredPathReconciliations = await _resolveRestoredPathReconciliations(
-        session?.pendingLocalHistoryReconciliations ??
-            const <LocalHistoryPathReconciliation>[],
-        restoredSaveAsOperations,
-      );
-      await _localHistory.restorePendingPathReconciliations(
-        restoredPathReconciliations,
-      );
-      // A committed Save As to a new filesystem path can have a committed
-      // cleanup operation for a stale destination history owner. Publish that
-      // identity-targeted cleanup before resolving the Save As destination;
-      // otherwise the stale owner makes every startup reject the recovery.
-      final originalSessionEntries =
-          session?.tabs ?? const <DocumentSessionEntry>[];
-      for (final operation in restoredSaveAsOperations) {
-        await _localHistory.recoverCommittedSaveAs(
-          operation,
-          sourceRetainsUntitledLineage:
-              _restoredSaveAsSourceRetainsUntitledLineage(
-                operation,
-                originalSessionEntries,
-              ),
-        );
-      }
-      sessionEntries = _reconcileRestoredSessionEntries(
-        originalSessionEntries,
-        restoredPathReconciliations,
-        restoredSaveAsOperations,
-      );
-      for (final association
-          in session?.pendingLocalHistoryAssociations ??
-              const <PendingLocalHistoryAssociation>[]) {
-        _localHistory.restorePendingIdentityPromotion(
-          LocalHistoryPendingIdentityPromotion(
-            bufferId: association.bufferId,
-            documentId: association.documentId,
-            destinationPath: association.destinationPath,
-            displayName: association.displayName,
-            acceptedClearEpoch: association.acceptedClearEpoch,
-            operationOwnerId: association.operationOwnerId,
-          ),
-        );
-      }
-      await _localHistory.flushPendingIdentityPromotions();
-      await _localHistory.flushAll(const []);
-      for (final entry in sessionEntries) {
-        if (entry.localHistoryDocumentId case final documentId?) {
-          _localHistory.restoreBufferDocumentIdentity(
-            bufferId: entry.id,
-            documentId: documentId,
-            path: entry.filePath,
-          );
-        }
-      }
+      final journal = await reconciler.restoreJournal(session);
+      if (journal == null) return false;
       if (session?.nextcloudAccountId case final accountId?) {
         // Restore and settle the durable Local History journal before opening
         // remote tabs. This preserves path/clear obligations even though a
@@ -1806,13 +1707,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         await _persistRestoredLocalHistoryJournal(
           session!,
           workspacePath: null,
-          tabs: sessionEntries,
+          tabs: journal.tabs,
           recoveryEntries: const [],
           persistRecovery: false,
         );
         final restored = await openNextcloudWorkspace(
           accountId,
-          restoredTabs: sessionEntries,
+          restoredTabs: journal.tabs,
           activeBufferId: session.activeBufferId,
         );
         if (restored) await flushPersistence();
@@ -1844,92 +1745,56 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         adoptableRecoveryEntries,
       );
       var recoveryAdoptionsCommitted = false;
-      sessionEntries = _adoptSessionRecoveryOwnership(
-        sessionEntries,
-        recoveryAdoptions,
-      );
-      restoredSaveAsOperations = _adoptSaveAsRecoveryOwnership(
-        restoredSaveAsOperations,
-        recoveryAdoptions,
-      );
-      final recoverEntries = await _reconcileRestoredRecoveryEntries(
-        recoveryAdoptions,
-        session?.tabs ?? const <DocumentSessionEntry>[],
-        restoredPathReconciliations,
-        restoredSaveAsOperations,
-      );
-      var persistedWorkspacePath = _reconcileRestoredSessionPath(
-        session?.workspacePath,
-        restoredPathReconciliations,
-        operationIds:
-            session?.workspaceLocalHistoryReconciliationIds.toSet() ?? const {},
-      );
-      for (final operation in restoredSaveAsOperations) {
-        final destination = operation.destination.path;
-        if (destination == null) continue;
-        final activeEntry = session?.tabs
-            .where((entry) => entry.id == session.activeBufferId)
-            .firstOrNull;
-        final sessionOwnsOperation =
-            activeEntry?.pendingLocalHistorySaveAsOperationId ==
-            operation.operationId;
-        if ((persistedWorkspacePath == null && sessionOwnsOperation) ||
-            (persistedWorkspacePath != null &&
-                sessionOwnsOperation &&
-                operation.source.path != null &&
-                p.equals(persistedWorkspacePath, operation.source.path!))) {
-          persistedWorkspacePath = destination;
-        }
-      }
-      if (session != null) {
-        await _persistRestoredLocalHistoryJournal(
+      var journalPublished = false;
+      try {
+        final (
+          :sessionEntries,
+          :recoverEntries,
+          :persistedWorkspacePath,
+        ) = await reconciler.reconcileRecovery(
           session,
-          workspacePath: persistedWorkspacePath,
-          tabs: sessionEntries,
-          recoveryEntries: recoverEntries,
+          journal,
+          recoveryAdoptions,
         );
-      }
-      final sessionHasRestorableState =
-          session != null &&
-          (persistedWorkspacePath != null ||
-              sessionEntries.isNotEmpty ||
-              _localHistory.pendingIdentityPromotions.isNotEmpty ||
-              _localHistory.pendingPathReconciliations.isNotEmpty ||
-              _localHistory.pendingClearOperations.isNotEmpty ||
-              _localHistory.pendingSaveAsOperations.isNotEmpty ||
-              _localHistory.retainedDetachedCaptures.isNotEmpty);
-      if (!sessionHasRestorableState && recoverEntries.isEmpty) {
-        await _recoveryStore.releaseAdoptions(recoveryAdoptions);
         if (session != null) {
           await _persistRestoredLocalHistoryJournal(
             session,
-            workspacePath: session.workspacePath,
-            tabs: session.tabs,
-            recoveryEntries: const [],
-            persistRecovery: false,
+            workspacePath: persistedWorkspacePath,
+            tabs: sessionEntries,
+            recoveryEntries: recoverEntries,
           );
         }
-        if (recovery.readErrors > 0) {
-          state = state.copyWith(
-            message: WorkspaceMessage(
-              WorkspaceMessageCode.recoveryDamaged,
-              error: recovery.readErrors,
-            ),
-          );
+        journalPublished = true;
+        final sessionHasRestorableState =
+            session != null &&
+            (persistedWorkspacePath != null ||
+                sessionEntries.isNotEmpty ||
+                _localHistory.pendingIdentityPromotions.isNotEmpty ||
+                _localHistory.pendingPathReconciliations.isNotEmpty ||
+                _localHistory.pendingClearOperations.isNotEmpty ||
+                _localHistory.pendingSaveAsOperations.isNotEmpty ||
+                _localHistory.retainedDetachedCaptures.isNotEmpty);
+        if (!sessionHasRestorableState && recoverEntries.isEmpty) {
+          if (recovery.readErrors > 0) {
+            state = state.copyWith(
+              message: WorkspaceMessage(
+                WorkspaceMessageCode.recoveryDamaged,
+                error: recovery.readErrors,
+              ),
+            );
+          }
+          return false;
         }
-        return false;
-      }
-      final workspacePath =
-          persistedWorkspacePath ??
-          recoverEntries
-              .map((entry) => entry.workspacePath)
-              .whereType<String>()
-              .firstOrNull ??
-          recoverEntries
-              .map((entry) => entry.filePath)
-              .whereType<String>()
-              .firstOrNull;
-      try {
+        final workspacePath =
+            persistedWorkspacePath ??
+            recoverEntries
+                .map((entry) => entry.workspacePath)
+                .whereType<String>()
+                .firstOrNull ??
+            recoverEntries
+                .map((entry) => entry.filePath)
+                .whereType<String>()
+                .firstOrNull;
         late final Workspace workspace;
         if (workspacePath == null) {
           workspace = _service.createUntitledMarkdown();
@@ -2121,6 +1986,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         recoveryAdoptionsCommitted = true;
         return true;
       } on Object catch (error, stackTrace) {
+        // Preserve journal errors for the startup error handler. Only a
+        // successfully published journal can need its original tabs restored.
+        if (!journalPublished) rethrow;
         busyMarkDebugLogError(
           '[BusyMark] Session restore failed',
           error,
@@ -2130,7 +1998,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       } finally {
         if (!recoveryAdoptionsCommitted) {
           await _recoveryStore.releaseAdoptions(recoveryAdoptions);
-          if (session != null) {
+          if (journalPublished && session != null) {
             await _persistRestoredLocalHistoryJournal(
               session,
               workspacePath: session.workspacePath,
@@ -2148,508 +2016,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       // or every adoption has been released on failure.
       _restoringLocalHistorySession = false;
     }
-  }
-
-  Future<List<LocalHistoryPathReconciliation>>
-  _resolveRestoredPathReconciliations(
-    Iterable<LocalHistoryPathReconciliation> reconciliations,
-    Iterable<LocalHistoryPendingSaveAs> committedSaveAsOperations,
-  ) async {
-    final resolved = <LocalHistoryPathReconciliation>[];
-    for (final reconciliation in reconciliations) {
-      // A live owner may already have committed the shared-store mutation but
-      // still be publishing newer editor recovery and workspace paths. Leave
-      // its journal in the session merge until that owner acknowledges it;
-      // consuming it here would retire the only durable relationship between
-      // the old recovery path and the committed filesystem operation.
-      if (_localHistoryOperationOwnerIsLiveOtherProcess(
-        reconciliation.operationId,
-      )) {
-        // Startup normally returns before reaching this point. Retain a
-        // conservative guard in case ownership changes during restoration.
-        continue;
-      }
-      if (reconciliation.phase ==
-          LocalHistoryPathReconciliationPhase.committed) {
-        resolved.add(reconciliation);
-        continue;
-      }
-      if (reconciliation.phase ==
-          LocalHistoryPathReconciliationPhase.prepared) {
-        // The execution phase is persisted before the filesystem call, so a
-        // prepared operation from a dead owner is known not to have started.
-        // A different live BusyMark process may still be between its prepared
-        // and executing session writes, so never tombstone that operation.
-        if (_localHistoryOperationOwnerIsDefinitelyDead(
-          reconciliation.operationId,
-        )) {
-          await _localHistory.retirePreparedPathReconciliation(
-            reconciliation.operationId,
-          );
-        } else {
-          resolved.add(reconciliation);
-        }
-        continue;
-      }
-      try {
-        final sourceExists = await _service.pathExists(
-          reconciliation.sourcePath,
-        );
-        final commitEvidence = reconciliation.commitEvidenceOperationId;
-        final committedBySaveAs =
-            commitEvidence != null &&
-            committedSaveAsOperations.any(
-              (operation) => operation.operationId == commitEvidence,
-            );
-        final committed = switch (reconciliation.kind) {
-          LocalHistoryPathReconciliationKind.deletion =>
-            committedBySaveAs || !sourceExists,
-          LocalHistoryPathReconciliationKind.remap =>
-            !sourceExists &&
-                await _service.pathExists(reconciliation.destinationPath!),
-        };
-        if (committed) {
-          resolved.add(
-            reconciliation.withPhase(
-              LocalHistoryPathReconciliationPhase.committed,
-            ),
-          );
-        } else if (sourceExists) {
-          // Execution began but the process stopped before recording its
-          // outcome. A same-path replacement is indistinguishable here, so
-          // retain the namespace block for deliberate recovery.
-          resolved.add(reconciliation);
-        } else {
-          // The namespace is ambiguous (for example, another process already
-          // recreated the source). Keep it blocked for deliberate recovery.
-          resolved.add(reconciliation);
-        }
-      } on Object {
-        resolved.add(reconciliation);
-      }
-    }
-    return List.unmodifiable(resolved);
-  }
-
-  Future<List<LocalHistoryPendingSaveAs>> _resolveRestoredSaveAsOperations(
-    Iterable<LocalHistoryPendingSaveAs> operations,
-  ) async {
-    final committed = <LocalHistoryPendingSaveAs>[];
-    for (final operation in operations) {
-      if (_localHistoryOperationOwnerIsLiveOtherProcess(
-        operation.operationId,
-      )) {
-        _localHistory.leavePendingSaveAsOwnedExternally(operation.operationId);
-        continue;
-      }
-      if (operation.phase == LocalHistoryPathReconciliationPhase.prepared) {
-        if (_localHistoryOperationOwnerIsDefinitelyDead(
-          operation.operationId,
-        )) {
-          await _localHistory.discardPendingSaveAsRecovery(
-            operation.operationId,
-          );
-        }
-        continue;
-      }
-      if (operation.phase == LocalHistoryPathReconciliationPhase.committed) {
-        committed.add(operation);
-        continue;
-      }
-      // `executing` is deliberately retained. The process persisted it before
-      // entering the filesystem call, so neither equal nor different current
-      // destination bytes prove whether the call committed. Guessing here can
-      // steal another process's in-flight journal or publish a false fork.
-    }
-    return List.unmodifiable(committed);
-  }
-
-  bool _localHistoryOperationOwnerIsDefinitelyDead(String operationId) {
-    return _localHistory.operationOwnerIsDefinitelyDead(operationId);
-  }
-
-  bool _localHistoryOperationOwnerIsLiveOtherProcess(String operationId) {
-    return _localHistory.operationOwnerIsLiveOtherProcess(operationId);
-  }
-
-  String? _reconcileRestoredSessionPath(
-    String? path,
-    Iterable<LocalHistoryPathReconciliation> reconciliations, {
-    String? documentId,
-    String? ownerId,
-    Set<String>? operationIds,
-  }) {
-    if (path == null) return null;
-    var result = p.normalize(path);
-    for (final reconciliation in reconciliations) {
-      if (reconciliation.phase !=
-          LocalHistoryPathReconciliationPhase.committed) {
-        continue;
-      }
-      final appliesByOperation =
-          operationIds?.contains(reconciliation.operationId) ?? false;
-      final appliesByDocument =
-          documentId != null && reconciliation.documentIds.contains(documentId);
-      final appliesByOwner =
-          ownerId != null && reconciliation.ownerIds.contains(ownerId);
-      if ((operationIds != null || documentId != null || ownerId != null) &&
-          !appliesByOperation &&
-          !appliesByDocument &&
-          !appliesByOwner) {
-        continue;
-      }
-      switch (reconciliation.kind) {
-        case LocalHistoryPathReconciliationKind.remap:
-          if (p.equals(result, reconciliation.sourcePath)) {
-            result = reconciliation.destinationPath!;
-          } else if (p.isWithin(reconciliation.sourcePath, result)) {
-            result = p.join(
-              reconciliation.destinationPath!,
-              p.relative(result, from: reconciliation.sourcePath),
-            );
-          }
-        case LocalHistoryPathReconciliationKind.deletion:
-          if (p.equals(result, reconciliation.sourcePath) ||
-              reconciliation.recursive &&
-                  p.isWithin(reconciliation.sourcePath, result)) {
-            return null;
-          }
-      }
-    }
-    return result;
-  }
-
-  LocalHistoryPathReconciliation? _committedRestoredDeletion(
-    String path,
-    Iterable<LocalHistoryPathReconciliation> reconciliations, {
-    String? documentId,
-    String? ownerId,
-    Set<String>? operationIds,
-  }) => reconciliations
-      .where(
-        (reconciliation) =>
-            reconciliation.phase ==
-                LocalHistoryPathReconciliationPhase.committed &&
-            reconciliation.kind ==
-                LocalHistoryPathReconciliationKind.deletion &&
-            ((operationIds?.contains(reconciliation.operationId) ?? false) ||
-                documentId != null &&
-                    reconciliation.documentIds.contains(documentId) ||
-                ownerId != null && reconciliation.ownerIds.contains(ownerId)) &&
-            (p.equals(path, reconciliation.sourcePath) ||
-                reconciliation.recursive &&
-                    p.isWithin(reconciliation.sourcePath, path)),
-      )
-      .lastOrNull;
-
-  List<DocumentSessionEntry> _reconcileRestoredSessionEntries(
-    Iterable<DocumentSessionEntry> entries,
-    Iterable<LocalHistoryPathReconciliation> reconciliations,
-    Iterable<LocalHistoryPendingSaveAs> saveAsOperations,
-  ) {
-    final original = entries.toList(growable: false);
-    final saveAs = saveAsOperations.toList(growable: false);
-    return List.unmodifiable([
-      for (final entry in original)
-        if (entry.filePath == null ||
-            _reconcileRestoredSessionPath(
-                  entry.filePath,
-                  reconciliations,
-                  documentId: entry.localHistoryDocumentId,
-                  ownerId: entry.id,
-                  operationIds: entry.localHistoryPathReconciliationIds.toSet(),
-                ) !=
-                null)
-          (() {
-            final operation = saveAs
-                .where(
-                  (operation) =>
-                      operation.operationId ==
-                      entry.pendingLocalHistorySaveAsOperationId,
-                )
-                .lastOrNull;
-            final sourceKeepsUntitled =
-                operation != null &&
-                _restoredSaveAsSourceRetainsUntitledLineage(
-                  operation,
-                  original,
-                );
-            return DocumentSessionEntry(
-              id: entry.id,
-              filePath:
-                  (!sourceKeepsUntitled ? operation?.destination.path : null) ??
-                  _reconcileRestoredSessionPath(
-                    entry.filePath,
-                    reconciliations,
-                    documentId: entry.localHistoryDocumentId,
-                    ownerId: entry.id,
-                    operationIds: entry.localHistoryPathReconciliationIds
-                        .toSet(),
-                  ),
-              untitledName: operation != null && !sourceKeepsUntitled
-                  ? null
-                  : entry.untitledName,
-              editorState: entry.editorState,
-              localHistoryDocumentId: entry.localHistoryDocumentId,
-              pendingLocalHistorySaveAsOperationId: sourceKeepsUntitled
-                  ? null
-                  : entry.pendingLocalHistorySaveAsOperationId,
-              localHistoryPathReconciliationIds:
-                  entry.localHistoryPathReconciliationIds,
-              recoveryOwnerId: entry.recoveryOwnerId,
-              remoteNote: entry.remoteNote,
-            );
-          })(),
-    ]);
-  }
-
-  bool _restoredSaveAsSourceRetainsUntitledLineage(
-    LocalHistoryPendingSaveAs operation,
-    Iterable<DocumentSessionEntry> entries,
-  ) {
-    final destinationPath = operation.destination.path;
-    if (!operation.firstSaveLineageTransition ||
-        !operation.source.untitled ||
-        destinationPath == null) {
-      return false;
-    }
-    final sourceEntry = entries
-        .where(
-          (entry) =>
-              entry.id == operation.bufferId &&
-              entry.pendingLocalHistorySaveAsOperationId ==
-                  operation.operationId,
-        )
-        .firstOrNull;
-    if (sourceEntry == null || sourceEntry.filePath != null) return false;
-    return entries.any(
-      (entry) =>
-          !identical(entry, sourceEntry) &&
-          entry.filePath != null &&
-          p.equals(entry.filePath!, destinationPath),
-    );
-  }
-
-  Future<List<DocumentRecoveryEntry>> _reconcileRestoredRecoveryEntries(
-    Iterable<DocumentRecoveryAdoption> adoptions,
-    Iterable<DocumentSessionEntry> originalSessionEntries,
-    Iterable<LocalHistoryPathReconciliation> reconciliations,
-    Iterable<LocalHistoryPendingSaveAs> saveAsOperations,
-  ) async {
-    final result = <DocumentRecoveryEntry>[];
-    for (final adoption in adoptions) {
-      final entry = adoption.entry;
-      final sessionEntry = originalSessionEntries
-          .where(
-            (candidate) =>
-                candidate.id == adoption.sourceId &&
-                (candidate.recoveryOwnerId == null ||
-                    adoption.sourceOwnerId == null ||
-                    candidate.recoveryOwnerId == adoption.sourceOwnerId),
-          )
-          .firstOrNull;
-      final operationIds =
-          sessionEntry?.localHistoryPathReconciliationIds.toSet() ?? const {};
-      var detachUncapturedDeletionRecovery = false;
-      if (entry.filePath case final recoveryPath?) {
-        final deletion = _committedRestoredDeletion(
-          recoveryPath,
-          reconciliations,
-          documentId: sessionEntry?.localHistoryDocumentId,
-          ownerId: adoption.sourceId,
-          operationIds: operationIds,
-        );
-        if (deletion != null) {
-          final sessionDocumentId = sessionEntry?.localHistoryDocumentId;
-          final evidenceDocumentIds =
-              sessionDocumentId != null &&
-                  deletion.documentIds.contains(sessionDocumentId)
-              ? <String>[sessionDocumentId]
-              : <String>[
-                  for (final target in deletion.targets)
-                    if (p.equals(target.expectedPath, recoveryPath))
-                      target.documentId,
-                ];
-          final safelyCaptured = await _localHistory.hasExactStoredRevision(
-            documentIds: evidenceDocumentIds,
-            source: entry.text,
-            format: entry.format,
-          );
-          if (safelyCaptured) {
-            // The exact recovery payload is already in the deleted lineage.
-            continue;
-          }
-          // The filesystem deletion committed before this newer editor state
-          // reached history. Preserve it as a detached recovery document so
-          // startup cannot discard it or recreate a live owner at the deleted
-          // pathname.
-          detachUncapturedDeletionRecovery = true;
-        }
-      }
-      var workspacePath = _reconcileRestoredRecoveryPath(
-        entry.workspacePath,
-        reconciliations,
-        documentId: sessionEntry?.localHistoryDocumentId,
-        ownerId: adoption.sourceId,
-        operationIds: operationIds,
-      );
-      var filePath = _reconcileRestoredRecoveryPath(
-        entry.filePath,
-        reconciliations,
-        documentId: sessionEntry?.localHistoryDocumentId,
-        ownerId: adoption.sourceId,
-        operationIds: operationIds,
-      );
-      var untitledName = entry.untitledName;
-      var lastSavedText = entry.lastSavedText;
-      var diskSnapshot = entry.diskSnapshot;
-      if (detachUncapturedDeletionRecovery) {
-        filePath = null;
-        untitledName = entry.filePath == null
-            ? entry.untitledName
-            : '${p.basename(entry.filePath!)} (Recovered)';
-        diskSnapshot = null;
-      }
-      final saveAs = saveAsOperations
-          .where(
-            (operation) =>
-                operation.operationId ==
-                    sessionEntry?.pendingLocalHistorySaveAsOperationId ||
-                operation.recoveryOwnerId != null &&
-                    operation.recoveryOwnerId == entry.ownerId &&
-                    operation.bufferId == entry.id,
-          )
-          .lastOrNull;
-      final destination = saveAs?.destination.path;
-      final sourceKeepsUntitled =
-          saveAs != null &&
-          _restoredSaveAsSourceRetainsUntitledLineage(
-            saveAs,
-            originalSessionEntries,
-          );
-      if (saveAs != null && destination != null && !sourceKeepsUntitled) {
-        filePath = destination;
-        workspacePath ??= destination;
-        untitledName = null;
-        lastSavedText = saveAs.destination.source;
-        try {
-          final bytes = await File(destination).readAsBytes();
-          final disk = await _service.loadTextWithSnapshot(destination);
-          final exactDestination = _sameBytes(
-            bytes,
-            saveAs.destination.format.encode(saveAs.destination.source),
-          );
-          if (exactDestination && entry.text == saveAs.destination.source) {
-            // The committed Save As made this formerly dirty/untitled entry
-            // clean. Let the reconciled session tab load B normally.
-            continue;
-          }
-          diskSnapshot = exactDestination ? disk.snapshot : null;
-        } on Object {
-          diskSnapshot = null;
-        }
-      }
-      result.add(
-        DocumentRecoveryEntry(
-          id: entry.id,
-          workspacePath: workspacePath,
-          filePath: filePath,
-          untitledName: untitledName,
-          text: entry.text,
-          lastSavedText: lastSavedText,
-          diskSnapshot: diskSnapshot,
-          format: entry.format,
-          editorState: entry.editorState,
-          revision: entry.revision,
-          ownerId: entry.ownerId,
-        ),
-      );
-    }
-    return List.unmodifiable(result);
-  }
-
-  List<DocumentSessionEntry> _adoptSessionRecoveryOwnership(
-    Iterable<DocumentSessionEntry> entries,
-    Iterable<DocumentRecoveryAdoption> adoptions,
-  ) => List.unmodifiable([
-    for (final entry in entries)
-      if (adoptions
-              .where(
-                (adoption) =>
-                    adoption.sourceId == entry.id &&
-                    (entry.recoveryOwnerId == null ||
-                        adoption.sourceOwnerId == entry.recoveryOwnerId),
-              )
-              .firstOrNull
-          case final adoption?)
-        DocumentSessionEntry(
-          id: adoption.entry.id,
-          filePath: entry.filePath,
-          untitledName: entry.untitledName,
-          editorState: entry.editorState,
-          localHistoryDocumentId: entry.localHistoryDocumentId,
-          pendingLocalHistorySaveAsOperationId:
-              entry.pendingLocalHistorySaveAsOperationId,
-          localHistoryPathReconciliationIds:
-              entry.localHistoryPathReconciliationIds,
-          recoveryOwnerId: adoption.entry.ownerId,
-          remoteNote: entry.remoteNote,
-        )
-      else
-        entry,
-  ]);
-
-  List<LocalHistoryPendingSaveAs> _adoptSaveAsRecoveryOwnership(
-    Iterable<LocalHistoryPendingSaveAs> operations,
-    Iterable<DocumentRecoveryAdoption> adoptions,
-  ) => List.unmodifiable([
-    for (final operation in operations)
-      if (adoptions
-              .where(
-                (adoption) =>
-                    adoption.sourceId == operation.bufferId &&
-                    operation.recoveryOwnerId != null &&
-                    adoption.sourceOwnerId == operation.recoveryOwnerId,
-              )
-              .firstOrNull
-          case final adoption?)
-        operation.withRecoveryIdentity(
-          recoveryOwnerId: adoption.entry.ownerId!,
-          bufferId: adoption.entry.id,
-        )
-      else
-        operation,
-  ]);
-
-  String? _reconcileRestoredRecoveryPath(
-    String? path,
-    Iterable<LocalHistoryPathReconciliation> reconciliations, {
-    String? documentId,
-    String? ownerId,
-    Set<String>? operationIds,
-  }) {
-    if (path == null) return null;
-    var result = p.normalize(path);
-    for (final reconciliation in reconciliations) {
-      if (reconciliation.phase !=
-              LocalHistoryPathReconciliationPhase.committed ||
-          reconciliation.kind != LocalHistoryPathReconciliationKind.remap ||
-          !((operationIds?.contains(reconciliation.operationId) ?? false) ||
-              documentId != null &&
-                  reconciliation.documentIds.contains(documentId) ||
-              ownerId != null && reconciliation.ownerIds.contains(ownerId))) {
-        continue;
-      }
-      if (p.equals(result, reconciliation.sourcePath)) {
-        result = reconciliation.destinationPath!;
-      } else if (p.isWithin(reconciliation.sourcePath, result)) {
-        result = p.join(
-          reconciliation.destinationPath!,
-          p.relative(result, from: reconciliation.sourcePath),
-        );
-      }
-    }
-    return result;
   }
 
   /// Restores startup state when the previous run needs recovery, or when the
@@ -2816,13 +2182,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
 
   void _schedulePersistence() {
     if (_windowCloseFrozen) return;
-    _persistenceDebounce?.cancel();
-    final delay = ref.read(documentPersistenceDelayProvider);
-    if (delay == Duration.zero) {
-      unawaited(retryPersistence());
-      return;
-    }
-    _persistenceDebounce = Timer(delay, () => unawaited(retryPersistence()));
+    _writes.schedulePersistence(
+      ref.read(documentPersistenceDelayProvider),
+      retryPersistence,
+    );
   }
 
   /// Scheduled writes and the banner action report failure in the UI.
@@ -2849,8 +2212,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
 
   Future<void> flushPersistence() {
     if (!ref.mounted) return Future<void>.value();
-    if (_windowCloseFrozen) return _persistenceWrites;
-    _persistenceDebounce?.cancel();
+    if (_windowCloseFrozen) return _writes.persistenceWrites;
+    _writes.cancelPersistence();
     final snapshot = state;
     final pendingHistoryAssociations = [
       for (final promotion in _localHistory.pendingIdentityPromotions)
@@ -2871,9 +2234,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final pendingHistoryClears = _localHistory.pendingClearOperations;
     final pendingHistorySaveAs = _localHistory.pendingSaveAsOperations;
     final retainedHistoryCaptures = _localHistory.retainedDetachedCaptures;
-    final prior = _persistenceWrites.then<void>((_) {}, onError: (_, _) {});
-
-    final write = prior.then((_) async {
+    return _writes.enqueuePersistence(() async {
       await _persistSnapshot(
         snapshot,
         pendingHistoryAssociations: pendingHistoryAssociations,
@@ -2888,8 +2249,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         state = state.copyWith(recoveryWriteFailed: false);
       }
     });
-    _persistenceWrites = write;
-    return write;
   }
 
   Future<void> _persistPendingHistoryReconciliation() async {
@@ -2964,7 +2323,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           buffer.isDirty &&
           !_remoteDurabilityWrites.containsKey(buffer.opening) &&
           !_pendingRemoteDiscards.contains(buffer.id)) {
-        final saved = await _enqueueBufferWrite(buffer.id, () async {
+        final saved = await _writes.enqueueBufferWrite(buffer.id, () async {
           if (!ref.mounted || _pendingRemoteDiscards.contains(buffer.id)) {
             return true;
           }
@@ -3076,7 +2435,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (!await beginClose() || !_windowCloseFrozen) return;
       // A write admitted during the dialog transition or frame drain can
       // still publish recovery. Drain it before writing the clean checkpoint.
-      await _persistenceWrites;
+      await _writes.persistenceWrites;
     }
     if (!ref.mounted ||
         !historySettled ||
@@ -3208,12 +2567,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   bool freezeWindowClose(WindowCloseAuthorization reviewed) {
     if (!isWindowCloseAuthorizationCurrent(reviewed) ||
         _workspaceOpenings.isNotEmpty ||
-        _bufferWriteQueues.isNotEmpty) {
+        _writes.hasPendingWrites) {
       return false;
     }
     _windowCloseFrozen = true;
-    _cancelAllAutoSaves();
-    _persistenceDebounce?.cancel();
+    _writes.cancelAllAutoSaves();
+    _writes.cancelPersistence();
     return true;
   }
 
@@ -3259,7 +2618,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       // A persistence callback admitted before the freeze still owns its
       // write. Let it settle before removing this run's recovery entries.
-      await _persistenceWrites;
+      await _writes.persistenceWrites;
       if (!isWindowCloseAuthorizationCurrent(reviewed)) return false;
       await _recoveryStore.clear();
       return true;
@@ -3271,14 +2630,14 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<void> _settleWritesForShutdown() async {
     await waitForWorkspaceOpening();
     if (!ref.mounted) return;
-    _cancelAllAutoSaves();
-    await _drainBufferWrites();
+    _writes.cancelAllAutoSaves();
+    await _writes.drainBufferWrites();
     if (!ref.mounted) return;
     await _settingsController.flushPersistence();
     // A write that retained a newer dirty revision can schedule another
     // debounce while the queue is draining. Shutdown owns the final save or
     // recovery decision, so do not let that timer outlive it.
-    _cancelAllAutoSaves();
+    _writes.cancelAllAutoSaves();
   }
 
   Future<void> _startMonitoring(Workspace workspace) async {
@@ -4523,7 +3882,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
     _invalidateFileMonitorWorkspace();
     _cancelPendingDerivedRefresh();
-    _cancelAllAutoSaves();
+    _writes.cancelAllAutoSaves();
     _invalidateActiveDocumentOperations();
     _removalOperationRevision++;
     _restoredRecoveryOwnerIdsByBuffer.clear();
@@ -4735,7 +4094,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       _removalOperationRevision++;
       _cancelPendingDerivedRefresh();
-      _cancelAllAutoSaves();
+      _writes.cancelAllAutoSaves();
       operationRevision = _invalidateActiveDocumentOperations();
       _resetSaveTracking();
       _restoredRecoveryOwnerIdsByBuffer.clear();
@@ -4932,7 +4291,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           _invalidateFileMonitorWorkspace();
           _removalOperationRevision++;
           _cancelPendingDerivedRefresh();
-          _cancelAllAutoSaves();
+          _writes.cancelAllAutoSaves();
           publishedRevision = _invalidateActiveDocumentOperations();
           _resetSaveTracking();
           _restoredRecoveryOwnerIdsByBuffer.clear();
@@ -6239,9 +5598,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     // Protective history can flush session persistence while close owns the
     // write queue. Exclude this editor from that flush before taking the queue.
     if (remote && !_pendingRemoteDiscards.add(bufferId)) return false;
-    _cancelAutoSave(bufferId);
+    _writes.cancelAutoSave(bufferId);
     try {
-      return await _enqueueBufferWrite(bufferId, () async {
+      return await _writes.enqueueBufferWrite(bufferId, () async {
         var closed = false;
         try {
           final current = _bufferForSaveBinding(target);
@@ -6372,7 +5731,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
     _cancelPendingDerivedRefresh();
     _removalOperationRevision++;
-    _cancelAllAutoSaves();
+    _writes.cancelAllAutoSaves();
     _invalidateActiveDocumentOperations();
     _resetSaveTracking();
     final List<Diagnostic> diagnostics = switch (workspace.kind) {
@@ -7518,8 +6877,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (buffer == null) {
       return true;
     }
-    _cancelAutoSave(buffer.id);
-    return _autoSaveBufferIfNeeded(buffer.id);
+    _writes.cancelAutoSave(buffer.id);
+    final generation = _workspaceGeneration;
+    return _writes.enqueueBufferWrite(buffer.id, () async {
+      if (generation != _workspaceGeneration) return false;
+      return _autoSaveBufferNow(buffer.id, buffer.opening);
+    });
   }
 
   WorkspaceMessage? saveConflictFor(ActiveDocumentSaveTarget target) {
@@ -7612,9 +6975,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         !isActiveDocumentSaveTargetCurrent(operationTarget)) {
       return false;
     }
-    _cancelAutoSave(operationTarget.bufferId);
+    _writes.cancelAutoSave(operationTarget.bufferId);
     _cancelPendingDerivedRefresh();
-    return _enqueueBufferWrite(operationTarget.bufferId, () async {
+    return _writes.enqueueBufferWrite(operationTarget.bufferId, () async {
       // An earlier queued write may have advanced the known disk snapshot.
       // Re-pin that controller-owned snapshot without changing the text or
       // revision approved by this save request.
@@ -7857,7 +7220,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         normalizationRequiredBufferIds: const [],
       );
     }
-    _cancelAllAutoSaves();
+    _writes.cancelAllAutoSaves();
     final workspace = state.workspace;
     if (workspace == null) return const SaveAllResult();
     final workspaceGeneration = _workspaceGeneration;
@@ -7884,7 +7247,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       writes.add((
         id: buffer.id,
-        result: _enqueueBufferWrite(
+        result: _writes.enqueueBufferWrite(
           buffer.id,
           () => _saveBufferForSaveAll(
             target,
@@ -8046,7 +7409,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       );
       return false;
     }
-    return _enqueueBufferWrite(operationTarget.bufferId, () async {
+    return _writes.enqueueBufferWrite(operationTarget.bufferId, () async {
       final refreshedTarget = _refreshBufferSaveTarget(operationTarget);
       if (refreshedTarget == null ||
           isInScope?.call() == false ||
@@ -8088,7 +7451,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           normalization: mixedLineEndingNormalization,
         );
       }
-      _cancelAutoSave(refreshedTarget.bufferId);
+      _writes.cancelAutoSave(refreshedTarget.bufferId);
       _cancelPendingDerivedRefresh();
       try {
         return await _saveActiveAsNow(
@@ -8833,7 +8196,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (!state.isDirty) {
       return true;
     }
-    _cancelAutoSave(operationTarget.bufferId);
+    _writes.cancelAutoSave(operationTarget.bufferId);
     _cancelPendingDerivedRefresh();
     return _discardBufferChanges(operationTarget);
   }
@@ -8852,7 +8215,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           .firstOrNull;
       if (buffer == null || !buffer.isDirty) continue;
       final target = _captureBufferSaveTarget(workspace, buffer);
-      _cancelAutoSave(buffer.id);
+      _writes.cancelAutoSave(buffer.id);
       _cancelPendingDerivedRefresh();
       final discarded = await _discardBufferChanges(target);
       if (!discarded) return false;
@@ -9012,7 +8375,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     );
     _scheduleAutoSave(restored.id);
     if (restored.isRemote) {
-      return _enqueueBufferWrite(
+      return _writes.enqueueBufferWrite(
         restored.id,
         () => _saveRemoteBufferSnapshot(restored),
       );
@@ -9462,7 +8825,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     // write queue. The protected text belongs in History, not the note outbox.
     if (remote && !_pendingRemoteDiscards.add(bufferId)) return false;
     try {
-      return await _enqueueBufferWrite(
+      return await _writes.enqueueBufferWrite(
         bufferId,
         () => _discardBufferChangesNow(target),
       );
@@ -9623,7 +8986,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _acceptedRefreshRevision = null;
     _invalidateActiveDocumentOperations();
     _cancelPendingDerivedRefresh();
-    _cancelAllAutoSaves();
+    _writes.cancelAllAutoSaves();
     state = state.copyWith(isLoading: true, clearMessage: true);
     try {
       final openTarget = workspace.kind == WorkspaceKind.singleMarkdown
@@ -10398,74 +9761,27 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         ? state.dirtyBuffers
         : state.documentBuffers.where((buffer) => buffer.id == bufferId);
     for (final buffer in targets) {
-      if (!_canAutoSave(buffer)) {
+      if (!buffer.canAutoSave) {
+        _writes.cancelAutoSave(buffer.id);
         continue;
       }
-      _cancelAutoSave(buffer.id);
-      late final Timer timer;
-      timer = Timer(_autoSaveDelay, () {
-        if (identical(_autoSaveDebounces[buffer.id], timer)) {
-          _autoSaveDebounces.remove(buffer.id);
+      final generation = _workspaceGeneration;
+      final opening = buffer.opening;
+      final revision = buffer.revision;
+      final id = buffer.id;
+      _writes.scheduleAutoSave(id, () async {
+        if (generation == _workspaceGeneration) {
+          await _autoSaveBufferNow(id, opening, scheduledRevision: revision);
         }
-        unawaited(_autoSaveBufferIfNeeded(buffer.id));
       });
-      _autoSaveDebounces[buffer.id] = timer;
     }
   }
 
-  bool _canAutoSave(DocumentBuffer buffer) {
-    return buffer.isDirty &&
-        !buffer.isUntitled &&
-        buffer.diskState == DocumentDiskState.present &&
-        !buffer.format.hasMixedLineEndings;
-  }
-
-  void _cancelAutoSave(String bufferId) {
-    _autoSaveDebounces.remove(bufferId)?.cancel();
-  }
-
-  void _cancelAllAutoSaves() {
-    for (final timer in _autoSaveDebounces.values) {
-      timer.cancel();
-    }
-    _autoSaveDebounces.clear();
-  }
-
-  Future<T> _enqueueBufferWrite<T>(
+  Future<bool> _autoSaveBufferNow(
     String bufferId,
-    Future<T> Function() write,
-  ) {
-    final prior = _bufferWriteQueues[bufferId] ?? Future<void>.value();
-    final result = prior.then((_) => write());
-    late final Future<void> tail;
-    tail = result.then<void>((_) {}, onError: (_, _) {}).whenComplete(() {
-      if (identical(_bufferWriteQueues[bufferId], tail)) {
-        _bufferWriteQueues.remove(bufferId);
-      }
-    });
-    _bufferWriteQueues[bufferId] = tail;
-    return result;
-  }
-
-  Future<void> _drainBufferWrites() async {
-    while (_bufferWriteQueues.isNotEmpty) {
-      await Future.wait(_bufferWriteQueues.values.toList(growable: false));
-    }
-  }
-
-  Future<bool> _autoSaveBufferIfNeeded(String bufferId) {
-    final opening = state.documentBuffers
-        .where((buffer) => buffer.id == bufferId)
-        .firstOrNull
-        ?.opening;
-    final generation = _workspaceGeneration;
-    return _enqueueBufferWrite(bufferId, () async {
-      if (generation != _workspaceGeneration) return false;
-      return _autoSaveBufferNow(bufferId, opening);
-    });
-  }
-
-  Future<bool> _autoSaveBufferNow(String bufferId, Object? opening) async {
+    Object opening, {
+    int? scheduledRevision,
+  }) async {
     if (!ref.mounted ||
         _windowCloseFrozen ||
         !_settingsController.state.autoSave) {
@@ -10477,7 +9793,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (target == null || target.opening != opening || !target.isDirty) {
       return true;
     }
-    if (!_canAutoSave(target)) {
+    // An idle deadline belongs to one revision. An explicit flush instead
+    // saves the latest contents of the same opening when its turn arrives.
+    if (scheduledRevision != null && target.revision != scheduledRevision) {
+      _scheduleAutoSave(bufferId);
+      return true;
+    }
+    if (!target.canAutoSave) {
       return false;
     }
     if (target.isRemote) return _saveRemoteBufferSnapshot(target);
@@ -10860,14 +10182,6 @@ bool _sameFileSnapshot(
     return true;
   }
   return first != null && second != null && !first.differsFrom(second);
-}
-
-bool _sameBytes(List<int> left, List<int> right) {
-  if (left.length != right.length) return false;
-  for (var index = 0; index < left.length; index++) {
-    if (left[index] != right[index]) return false;
-  }
-  return true;
 }
 
 bool _isEligibleLocalHistoryPath(String path) {

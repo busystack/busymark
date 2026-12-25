@@ -328,6 +328,12 @@ class DocumentBuffer {
       dirty ||
       (lastSavedFormat != null && !format.sameEncoding(lastSavedFormat!));
 
+  bool get canAutoSave =>
+      isDirty &&
+      !isUntitled &&
+      diskState == DocumentDiskState.present &&
+      !format.hasMixedLineEndings;
+
   DocumentSaveActivity? get currentSaveActivity {
     final activity = saveActivity;
     if (activity == null ||
