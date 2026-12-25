@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:path/path.dart' as p;
 
 import 'path_utils.dart';
+import 'uri_utils.dart';
 
 String? debugLocalImageHomeDirectoryOverride;
 Map<String, String>? debugLocalImageEnvironmentOverride;
@@ -138,7 +139,7 @@ FutureOr<String?> _resolve({
   required LocalMediaIndex? index,
   required bool discover,
 }) {
-  final decoded = _decodeImageDestination(destination.trim());
+  final decoded = decodeMediaPath(destination.trim());
   if (decoded.isEmpty) {
     return null;
   }
@@ -296,16 +297,6 @@ bool _isWithinAnyRoot(String candidate, Iterable<String> roots) {
   return roots.any(
     (root) => p.equals(root, candidate) || p.isWithin(root, candidate),
   );
-}
-
-String _decodeImageDestination(String value) {
-  final suffix = value.indexOf(RegExp(r'[?#]'));
-  final path = suffix == -1 ? value : value.substring(0, suffix);
-  try {
-    return Uri.decodeComponent(path);
-  } on FormatException {
-    return path;
-  }
 }
 
 String _expandHomeDirectory(String value) {

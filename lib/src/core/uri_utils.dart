@@ -14,6 +14,24 @@ Uri? parseSchemedUri(String value) {
 
 bool hasUriScheme(String value) => parseSchemedUri(value) != null;
 
+/// Local document references may contain literal percent signs.
+String decodeReferenceComponent(String value) {
+  try {
+    return Uri.decodeComponent(value);
+  } on FormatException {
+    return value;
+  } on ArgumentError {
+    return value;
+  }
+}
+
+String decodeMediaPath(String destination) {
+  final suffix = destination.indexOf(RegExp(r'[?#]'));
+  return decodeReferenceComponent(
+    suffix == -1 ? destination : destination.substring(0, suffix),
+  );
+}
+
 bool isLaunchableExternalUriScheme(String scheme) {
   return _launchableExternalUriSchemes.contains(scheme.toLowerCase());
 }

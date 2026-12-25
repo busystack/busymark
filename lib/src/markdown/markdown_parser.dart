@@ -1702,55 +1702,23 @@ class MarkdownParser {
   }) {
     final diagnostics = <Diagnostic>[];
     final anchors = headings.map((item) => item.id).toSet();
-    for (final link in links) {
-      final destination = link.destination.trim();
-      if (hasUriScheme(destination)) {
-        continue;
-      }
-      final fragmentIndex = destination.indexOf('#');
-      final targetPath = fragmentIndex == -1
-          ? destination
-          : destination.substring(0, fragmentIndex);
-      final anchor = fragmentIndex == -1
-          ? null
-          : destination.substring(fragmentIndex + 1);
-      final decodedAnchor = anchor == null
-          ? null
-          : _decodeLocalReferenceAnchor(anchor);
-      final target = _resolveLocalLinkTarget(
-        filePath: filePath,
-        workspaceRoot: workspaceRoot,
-        targetPath: targetPath,
+    late final root = _canonicalWorkspaceRootSync(workspaceRoot);
+    final missingTargets = <String, bool>{};
+    for (final link in _localLinks(links)) {
+      final missing =
+          link.path.isNotEmpty &&
+          (missingTargets[link.path] ??= _missingLocalTarget(
+            filePath,
+            link.path,
+            root,
+          ));
+      _checkLink(
+        diagnostics,
+        filePath,
+        link,
+        missing: missing,
+        anchors: link.path.isEmpty ? anchors : null,
       );
-      if (targetPath.isNotEmpty && target.blocksTargetValidation) {
-        diagnostics.add(
-          Diagnostic(
-            code: 'markdown.link.unresolved-target',
-            severity: DiagnosticSeverity.warning,
-            filePath: filePath,
-            args: {'targetPath': targetPath},
-            sourceSpan: link.span,
-          ),
-        );
-        continue;
-      }
-      if (decodedAnchor != null && decodedAnchor.isNotEmpty) {
-        var targetAnchors = anchors;
-        if (targetPath.isNotEmpty) {
-          continue;
-        }
-        if (!targetAnchors.contains(decodedAnchor)) {
-          diagnostics.add(
-            Diagnostic(
-              code: 'markdown.link.unresolved-anchor',
-              severity: DiagnosticSeverity.warning,
-              filePath: filePath,
-              args: {'anchor': anchor},
-              sourceSpan: link.span,
-            ),
-          );
-        }
-      }
     }
     final missing = <String>{
       for (final destination in _localImageDestinations(images))
@@ -1816,114 +1784,63 @@ class MarkdownParser {
   }) async {
     final diagnostics = <Diagnostic>[];
     final anchors = headings.map((item) => item.id).toSet();
-    final hasFileTargets = links.any((link) {
-      final destination = link.destination.trim();
-      return destination.isNotEmpty &&
-          !hasUriScheme(destination) &&
-          !destination.startsWith('#');
-    });
-    final canonicalSelf =
-        (hasFileTargets ? await _canonicalBufferPath(filePath) : null) ??
-        p.normalize(p.absolute(filePath));
+    final localLinks = _localLinks(links).toList();
+    final hasFileTargets = localLinks.any((link) => link.path.isNotEmpty);
+    final root = hasFileTargets
+        ? await _canonicalWorkspaceRoot(workspaceRoot)
+        : null;
     final sources = <String, String>{};
-    for (final entry
-        in hasFileTargets
-            ? sourceOverrides.entries
-            : const <MapEntry<String, String>>[]) {
-      sources[await _canonicalBufferPath(entry.key)] = entry.value;
-    }
-    final targetCache = <String, _LocalLinkTarget>{};
-    final anchorCache = <String, Set<String>>{canonicalSelf: anchors};
-    final bufferedPaths = {canonicalSelf, ...sources.keys};
-    for (final link in links) {
-      final destination = link.destination.trim();
-      if (hasUriScheme(destination)) {
-        continue;
+    final anchorCache = <String, Set<String>>{};
+    if (hasFileTargets) {
+      anchorCache[await _canonicalBufferPath(filePath)] = anchors;
+      for (final entry in sourceOverrides.entries) {
+        sources[await _canonicalBufferPath(entry.key)] = entry.value;
       }
-      final fragmentIndex = destination.indexOf('#');
-      final targetPath = fragmentIndex == -1
-          ? destination
-          : destination.substring(0, fragmentIndex);
-      final anchor = fragmentIndex == -1
-          ? null
-          : destination.substring(fragmentIndex + 1);
-      final decodedAnchor = anchor == null
-          ? null
-          : _decodeLocalReferenceAnchor(anchor);
-      final target = targetCache[targetPath] ??=
-          await _resolveLocalLinkTargetAsync(
-            filePath: filePath,
-            workspaceRoot: workspaceRoot,
-            targetPath: targetPath,
-            bufferedPaths: bufferedPaths,
-          );
-      if (targetPath.isNotEmpty && target.blocksTargetValidation) {
-        diagnostics.add(
-          Diagnostic(
-            code: 'markdown.link.unresolved-target',
-            severity: DiagnosticSeverity.warning,
-            filePath: filePath,
-            args: {'targetPath': targetPath},
-            sourceSpan: link.span,
-          ),
+    }
+    final bufferedPaths = {...anchorCache.keys, ...sources.keys};
+    final targetCache = <String, _LocalLinkTarget>{};
+    for (final link in localLinks) {
+      if (link.path.isEmpty) {
+        _checkLink(
+          diagnostics,
+          filePath,
+          link,
+          missing: false,
+          anchors: anchors,
         );
         continue;
       }
-      if (decodedAnchor == null || decodedAnchor.isEmpty) {
-        continue;
-      }
-      if (targetPath.isEmpty) {
-        if (!anchors.contains(decodedAnchor)) {
-          diagnostics.add(
-            Diagnostic(
-              code: 'markdown.link.unresolved-anchor',
-              severity: DiagnosticSeverity.warning,
-              filePath: filePath,
-              args: {'anchor': anchor},
-              sourceSpan: link.span,
-            ),
+      final target = targetCache[link.path] ??=
+          await _resolveLocalLinkTargetAsync(
+            filePath: filePath,
+            root: root,
+            targetPath: link.path,
+            bufferedPaths: bufferedPaths,
           );
-        }
-        continue;
-      }
-      if (!target.canValidateAnchors || target.path == null) {
-        continue;
-      }
-      try {
-        var targetAnchors = anchorCache[target.path!];
-        if (targetAnchors == null) {
-          final targetSource =
-              sources[target.path!] ?? await File(target.path!).readAsString();
-          targetAnchors = (await parseAsync(
-            filePath: target.path!,
-            source: targetSource,
+      final path = target.anchorPath;
+      var missing = target.missing;
+      if (link.anchor != null &&
+          path != null &&
+          !anchorCache.containsKey(path)) {
+        try {
+          final source = sources[path] ?? await File(path).readAsString();
+          anchorCache[path] = (await parseAsync(
+            filePath: path,
+            source: source,
             workspaceRoot: workspaceRoot,
             validateLocalReferences: false,
           )).anchors;
-          anchorCache[target.path!] = targetAnchors;
+        } on Object {
+          missing = true;
         }
-        if (!targetAnchors.contains(decodedAnchor)) {
-          diagnostics.add(
-            Diagnostic(
-              code: 'markdown.link.unresolved-anchor',
-              severity: DiagnosticSeverity.warning,
-              filePath: filePath,
-              args: {'anchor': anchor},
-              sourceSpan: link.span,
-            ),
-          );
-        }
-      } on Object {
-        diagnostics.add(
-          Diagnostic(
-            code: 'markdown.link.unresolved-target',
-            severity: DiagnosticSeverity.warning,
-            filePath: filePath,
-            args: {'targetPath': targetPath},
-            sourceSpan: link.span,
-          ),
-        );
       }
+      _checkLink(
+        diagnostics,
+        filePath,
+        link,
+        missing: missing,
+        anchors: anchorCache[path],
+      );
     }
     final missing = <String>{};
     final index = mediaIndex ?? LocalMediaIndex();
@@ -1939,117 +1856,107 @@ class MarkdownParser {
     return diagnostics;
   }
 
-  _LocalLinkTarget _resolveLocalLinkTarget({
-    required String filePath,
-    required String? workspaceRoot,
-    required String targetPath,
-  }) {
-    if (targetPath.isEmpty) {
-      return const _LocalLinkTarget.currentDocument();
-    }
-    if (hasUriScheme(targetPath)) {
-      return const _LocalLinkTarget.blocked();
-    }
-    final localTargetPath = _decodeLocalReferencePath(targetPath);
-    final root = _canonicalWorkspaceRootSync(workspaceRoot);
-    if (root == null) {
-      return const _LocalLinkTarget.unvalidated();
-    }
-    final resolved = p.isAbsolute(localTargetPath)
-        ? p.normalize(localTargetPath)
-        : p.normalize(p.join(p.dirname(filePath), localTargetPath));
-    final absoluteTarget = p.normalize(p.absolute(resolved));
-    final canonicalTarget = _canonicalExistingPathSync(absoluteTarget);
-    if (canonicalTarget == null || !_isWithinDirectory(root, canonicalTarget)) {
-      return const _LocalLinkTarget.blocked();
-    }
-    FileSystemEntityType type;
-    try {
-      type = FileSystemEntity.typeSync(canonicalTarget, followLinks: false);
-    } on Object {
-      return const _LocalLinkTarget.blocked();
-    }
-    if (type != FileSystemEntityType.file) {
-      return const _LocalLinkTarget.blocked();
-    }
-    if (!isMarkdownPath(canonicalTarget)) {
-      return _LocalLinkTarget.found(
-        path: canonicalTarget,
-        canValidateAnchors: false,
+  Iterable<_LocalLink> _localLinks(List<MarkdownLink> links) sync* {
+    for (final link in links) {
+      final value = link.destination.trim();
+      if (hasUriScheme(value)) continue;
+      final hash = value.indexOf('#');
+      yield (
+        path: hash == -1 ? value : value.substring(0, hash),
+        anchor: hash == -1 || hash == value.length - 1
+            ? null
+            : value.substring(hash + 1),
+        span: link.span,
       );
     }
-    FileStat stat;
-    try {
-      stat = File(canonicalTarget).statSync();
-    } on Object {
-      return const _LocalLinkTarget.blocked();
+  }
+
+  void _checkLink(
+    List<Diagnostic> diagnostics,
+    String filePath,
+    _LocalLink link, {
+    required bool missing,
+    required Set<String>? anchors,
+  }) {
+    final anchor = link.anchor;
+    if (!missing &&
+        (anchors == null ||
+            anchor == null ||
+            anchors.contains(decodeReferenceComponent(anchor)))) {
+      return;
     }
-    return _LocalLinkTarget.found(
-      path: canonicalTarget,
-      canValidateAnchors: stat.size <= _maxLocalReferenceTargetBytes,
+    diagnostics.add(
+      Diagnostic(
+        code: missing
+            ? 'markdown.link.unresolved-target'
+            : 'markdown.link.unresolved-anchor',
+        severity: DiagnosticSeverity.warning,
+        filePath: filePath,
+        args: missing ? {'targetPath': link.path} : {'anchor': anchor},
+        sourceSpan: link.span,
+      ),
     );
+  }
+
+  String _absoluteLinkPath(String filePath, String target) {
+    final path = decodeReferenceComponent(target);
+    return p.normalize(p.absolute(p.join(p.dirname(filePath), path)));
+  }
+
+  // Synchronous parsing checks file existence and same-document anchors
+  // only. Reading another document belongs to the asynchronous parser.
+  bool _missingLocalTarget(String filePath, String target, String? root) {
+    if (hasUriScheme(target)) return true;
+    if (root == null) return false;
+    final path = _canonicalExistingPathSync(
+      _absoluteLinkPath(filePath, target),
+    );
+    if (path == null || !_isWithinDirectory(root, path)) return true;
+    try {
+      return FileSystemEntity.typeSync(path, followLinks: false) !=
+          FileSystemEntityType.file;
+    } on Object {
+      return true;
+    }
   }
 
   Future<_LocalLinkTarget> _resolveLocalLinkTargetAsync({
     required String filePath,
-    required String? workspaceRoot,
+    required String? root,
     required String targetPath,
-    Set<String> bufferedPaths = const {},
+    required Set<String> bufferedPaths,
   }) async {
-    if (targetPath.isEmpty) {
-      return const _LocalLinkTarget.currentDocument();
-    }
-    if (hasUriScheme(targetPath)) {
-      return const _LocalLinkTarget.blocked();
-    }
-    final localTargetPath = _decodeLocalReferencePath(targetPath);
-    final root = await _canonicalWorkspaceRoot(workspaceRoot);
-    if (root == null) {
-      return const _LocalLinkTarget.unvalidated();
-    }
-    final resolved = p.isAbsolute(localTargetPath)
-        ? p.normalize(localTargetPath)
-        : p.normalize(p.join(p.dirname(filePath), localTargetPath));
-    final absoluteTarget = p.normalize(p.absolute(resolved));
+    if (hasUriScheme(targetPath)) return const _LocalLinkTarget.missing();
+    if (root == null) return const _LocalLinkTarget();
+    final absoluteTarget = _absoluteLinkPath(filePath, targetPath);
     var canonicalTarget = await _canonicalExistingPath(absoluteTarget);
     if (canonicalTarget == null) {
       final bufferPath = await _canonicalBufferPath(absoluteTarget);
       if (bufferedPaths.contains(bufferPath)) canonicalTarget = bufferPath;
     }
     if (canonicalTarget == null || !_isWithinDirectory(root, canonicalTarget)) {
-      return const _LocalLinkTarget.blocked();
+      return const _LocalLinkTarget.missing();
     }
     if (bufferedPaths.contains(canonicalTarget)) {
-      return _LocalLinkTarget.found(
-        path: canonicalTarget,
-        canValidateAnchors: isMarkdownPath(canonicalTarget),
+      return _LocalLinkTarget(
+        anchorPath: isMarkdownPath(canonicalTarget) ? canonicalTarget : null,
       );
     }
-    FileSystemEntityType type;
     try {
-      type = await FileSystemEntity.type(canonicalTarget, followLinks: false);
-    } on Object {
-      return const _LocalLinkTarget.blocked();
-    }
-    if (type != FileSystemEntityType.file) {
-      return const _LocalLinkTarget.blocked();
-    }
-    if (!isMarkdownPath(canonicalTarget)) {
-      return _LocalLinkTarget.found(
-        path: canonicalTarget,
-        canValidateAnchors: false,
+      if (await FileSystemEntity.type(canonicalTarget, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return const _LocalLinkTarget.missing();
+      }
+      if (!isMarkdownPath(canonicalTarget)) return const _LocalLinkTarget();
+      final stat = await File(canonicalTarget).stat();
+      return _LocalLinkTarget(
+        anchorPath: stat.size <= _maxLocalReferenceTargetBytes
+            ? canonicalTarget
+            : null,
       );
-    }
-    FileStat stat;
-    try {
-      stat = await File(canonicalTarget).stat();
     } on Object {
-      return const _LocalLinkTarget.blocked();
+      return const _LocalLinkTarget.missing();
     }
-    return _LocalLinkTarget.found(
-      path: canonicalTarget,
-      canValidateAnchors: stat.size <= _maxLocalReferenceTargetBytes,
-    );
   }
 
   Future<String> _canonicalBufferPath(String path) async {
@@ -2146,62 +2053,15 @@ class _CanonicalHeadingProjection {
   final String? title;
 }
 
-String _decodeLocalReferencePath(String value) {
-  try {
-    return Uri.decodeComponent(value);
-  } on FormatException {
-    return value;
-  }
-}
-
-String _decodeLocalReferenceAnchor(String value) {
-  try {
-    return Uri.decodeComponent(value);
-  } on FormatException {
-    return value;
-  }
-}
+typedef _LocalLink = ({String path, String? anchor, SourceSpan span});
 
 class _LocalLinkTarget {
-  const _LocalLinkTarget._({
-    required this.path,
-    required this.blocksTargetValidation,
-    required this.canValidateAnchors,
-  });
+  const _LocalLinkTarget({this.anchorPath}) : missing = false;
+  const _LocalLinkTarget.missing() : missing = true, anchorPath = null;
 
-  const _LocalLinkTarget.currentDocument()
-    : this._(
-        path: null,
-        blocksTargetValidation: false,
-        canValidateAnchors: true,
-      );
-
-  const _LocalLinkTarget.unvalidated()
-    : this._(
-        path: null,
-        blocksTargetValidation: false,
-        canValidateAnchors: false,
-      );
-
-  const _LocalLinkTarget.blocked()
-    : this._(
-        path: null,
-        blocksTargetValidation: true,
-        canValidateAnchors: false,
-      );
-
-  const _LocalLinkTarget.found({
-    required String path,
-    required bool canValidateAnchors,
-  }) : this._(
-         path: path,
-         blocksTargetValidation: false,
-         canValidateAnchors: canValidateAnchors,
-       );
-
-  final String? path;
-  final bool blocksTargetValidation;
-  final bool canValidateAnchors;
+  final bool missing;
+  // Only readable Markdown targets within the size budget need anchor checks.
+  final String? anchorPath;
 }
 
 class _ScannedBlockSource {

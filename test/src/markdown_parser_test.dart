@@ -1302,6 +1302,77 @@ void main() {
     },
   );
 
+  test(
+    'both parsers retain local link warning arguments and positions',
+    () async {
+      final root = await Directory.systemTemp.createTemp('busymark-links-');
+      addTearDown(() => root.delete(recursive: true));
+      final path = p.join(root.path, 'topic.md');
+      const source =
+          '# Start\n\n[Start](#st%61rt) [Missing section](#missing%20id) '
+          '[A](absent.md) [B](absent.md#part) [Web](https://example.org)\n';
+      final sync = parser.parse(
+        filePath: path,
+        source: source,
+        workspaceRoot: root.path,
+      );
+      final asyncResult = await parser.parseAsync(
+        filePath: path,
+        source: source,
+        workspaceRoot: root.path,
+      );
+      for (final result in [sync, asyncResult]) {
+        final warnings = result.diagnostics.where(
+          (d) =>
+              d.severity == DiagnosticSeverity.warning &&
+              d.code.startsWith('markdown.link.'),
+        );
+        expect(warnings.map((d) => d.code), [
+          'markdown.link.unresolved-anchor',
+          'markdown.link.unresolved-target',
+          'markdown.link.unresolved-target',
+        ]);
+        expect(warnings.map((d) => d.args), [
+          {'anchor': 'missing%20id'},
+          {'targetPath': 'absent.md'},
+          {'targetPath': 'absent.md'},
+        ]);
+        expect(
+          warnings.map((d) => d.sourceSpan?.startOffset),
+          result.links.skip(1).take(3).map((link) => link.span.startOffset),
+        );
+      }
+    },
+  );
+
+  test(
+    'cross-file anchors use unsaved text only during asynchronous validation',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'busymark-link-buffer-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final path = p.join(root.path, 'topic.md');
+      final other = File(p.join(root.path, 'other page.md'));
+      await other.writeAsString('# Old\n');
+      const source = '[A](other%20page.md#new) [B](other%20page.md#old)';
+      final sync = parser.parse(
+        filePath: path,
+        source: source,
+        workspaceRoot: root.path,
+      );
+      expect(sync.diagnostics, isEmpty);
+      final result = await parser.parseAsync(
+        filePath: path,
+        source: source,
+        workspaceRoot: root.path,
+        sourceOverrides: {other.path: '# New\n'},
+      );
+      expect(result.diagnostics.single.code, 'markdown.link.unresolved-anchor');
+      expect(result.diagnostics.single.args, {'anchor': 'old'});
+    },
+  );
+
   test('local link validation stays inside the workspace root', () async {
     final root = await Directory.systemTemp.createTemp('busymark-link-scope-');
     addTearDown(() => root.deleteSync(recursive: true));

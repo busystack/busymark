@@ -2116,16 +2116,10 @@ class MarkdownAstAdapter {
   }
 
   bool _looksLikeImageDestination(String value) {
-    var path = value.split('#').first.split('?').first;
-    try {
-      path = Uri.decodeComponent(path);
-    } on FormatException {
-      // Keep the original path for the extension check.
-    }
     return RegExp(
       r'\.(?:avif|bmp|gif|ico|jpe?g|png|svg|tiff?|webp)$',
       caseSensitive: false,
-    ).hasMatch(path);
+    ).hasMatch(decodeMediaPath(value));
   }
 
   String _encodeImageDestinationWhitespace(String value) {
@@ -2536,8 +2530,4 @@ class _FrontMatter {
   final String raw;
   final int endOffset;
   final Map<String, String> values;
-}
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }
