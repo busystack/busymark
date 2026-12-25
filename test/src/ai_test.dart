@@ -199,6 +199,59 @@ echo safe
   });
 
   group('Ollama provider', () {
+    test(
+      'health requires a completed local generation with the exact reply',
+      () async {
+        var completed = false;
+        final provider = OllamaAiProvider(
+          client: MockClient((request) async {
+            if (request.url.path == '/api/tags') {
+              return http.Response('{"models":[{"name":"local"}]}', 200);
+            }
+            if (request.url.path == '/api/show') {
+              return http.Response('{"capabilities":["completion"]}', 200);
+            }
+            return http.Response(
+              '{"message":{"content":" BUSYMARK_OK "},"done":$completed}',
+              200,
+            );
+          }),
+          endpoint: 'http://127.0.0.1:11434',
+        );
+        final token = AiCancellationToken();
+        addTearDown(token.dispose);
+        await expectLater(
+          provider.checkHealth(
+            model: 'not-installed',
+            cancellationToken: token,
+          ),
+          throwsA(
+            isA<AiException>().having(
+              (e) => e.code,
+              'code',
+              AiFailureCode.invalidConfiguration,
+            ),
+          ),
+        );
+        await expectLater(
+          provider.checkHealth(model: 'local', cancellationToken: token),
+          throwsA(
+            isA<AiException>().having(
+              (e) => e.code,
+              'code',
+              AiFailureCode.validation,
+            ),
+          ),
+        );
+        completed = true;
+        final result = await provider.checkHealth(
+          model: 'local',
+          cancellationToken: token,
+        );
+        expect(result.generationVerified, isTrue);
+      },
+    );
+
     test('lists models and streams chat content and usage', () async {
       late http.Request chatRequest;
       final provider = OllamaAiProvider(

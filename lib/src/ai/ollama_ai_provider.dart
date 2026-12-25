@@ -196,10 +196,10 @@ class OllamaAiProvider implements AiProvider {
     final stopwatch = Stopwatch()..start();
     final request = _chatRequest(
       model: model,
-      systemPrompt: 'Return exactly BUSYMARK_OK and nothing else.',
-      userPrompt: 'Connection test.',
+      systemPrompt: AiGenerationTest.systemPrompt,
+      userPrompt: AiGenerationTest.input,
       stream: false,
-      maxOutputTokens: 16,
+      maxOutputTokens: AiGenerationTest.maxOutputTokens,
       contextTokens: 256,
       cancellationToken: cancellationToken,
       deadline: deadline,
@@ -223,15 +223,12 @@ class OllamaAiProvider implements AiProvider {
     stopwatch.stop();
     final decoded = _decodeObject(bytes, 'generation test');
     final message = decoded['message'];
-    final content = message is Map
-        ? message['content']?.toString().trim() ?? ''
-        : '';
-    if (decoded['done'] != true || content != 'BUSYMARK_OK') {
-      throw const AiException(
-        AiFailureCode.validation,
-        'The selected Ollama model did not pass the editing-generation test.',
-      );
-    }
+    AiGenerationTest.verify(
+      'Ollama',
+      decoded['done'] == true && message is Map
+          ? message['content']?.toString()
+          : null,
+    );
     return AiHealthResult(
       model: details,
       models: [
