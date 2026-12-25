@@ -159,14 +159,14 @@ Future<void> activateSearchResult(
             session.close(restoreFocus: false);
           }
         } else {
-          if (!workspace!.files.any(
-            (f) => f.absolutePath == document.filePath,
-          )) {
+          final path = document.filePath;
+          if (path == null ||
+              workspace!.fileByPath(path)?.absolutePath != path) {
             unavailable();
             return;
           }
           if (await controller.openActiveFile(
-            document.filePath!,
+            path,
             acceptNavigation: currentRequest,
           )) {
             if (!currentRequest()) return;

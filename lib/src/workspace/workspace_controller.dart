@@ -4683,9 +4683,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (documentPath != null &&
           ((workspace.writersideProject == null &&
                   workspace.writersideModule == null) ||
-              !workspace.files.any(
-                (file) => p.equals(file.absolutePath, documentPath),
-              ))) {
+              workspace.fileByPath(documentPath) == null)) {
         throw FileSystemException(
           'Recent document is unavailable',
           documentPath,
@@ -9638,6 +9636,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final refreshedWorkspace = workspace.kind == WorkspaceKind.singleMarkdown
           ? workspace.copyWith(
               files: _mergedDocumentFiles(workspace.files, refreshed.files),
+              mediaIndex: refreshed.mediaIndex,
               diagnostics: refreshed.diagnostics,
               markdown: refreshed.markdown,
             )

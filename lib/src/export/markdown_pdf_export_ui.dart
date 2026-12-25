@@ -49,11 +49,8 @@ bool canExportActiveMarkdown(WorkspaceState state) {
     WorkspaceKind.nextcloudNotes => true,
     WorkspaceKind.markdownFolder =>
       workspace.activeFilePath != null &&
-          workspace.files.any(
-            (file) =>
-                file.absolutePath == workspace.activeFilePath &&
-                file.kind == DocumentKind.markdown,
-          ),
+          workspace.fileByPath(workspace.activeFilePath!)?.kind ==
+              DocumentKind.markdown,
     WorkspaceKind.writersideModule => false,
   };
 }

@@ -10038,6 +10038,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     final imagesDir = widget.imagesDir;
     final paths = <String, String>{};
     final bytes = <String, Uint8List>{};
+    final localMedia = LocalMediaIndex(maxEntries: 1000);
     final resolvedResources = <String, String?>{};
     var remaining = maxRichClipboardOwnershipBytes;
     var complete = true;
@@ -10070,13 +10071,12 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
                       writersideRoot ??
                       p.dirname(fragment.sourcePath),
                 )
-              : resolveLocalMediaPath(
+              : await localMedia.resolve(
                   activeFilePath: fragment.sourcePath,
                   destination: value,
                   workspaceRoot: workspaceRoot,
                   writersideRoot: writersideRoot,
                   imagesDir: imagesDir,
-                  maxRecursiveEntries: 1000,
                 );
         }
         final path = resolvedResources[resource];

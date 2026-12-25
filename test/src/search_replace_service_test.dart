@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 
 import 'package:busymark/src/editor/source/source_search.dart';
@@ -53,6 +54,36 @@ void main() {
     );
     expect(preview!.matches, isEmpty);
     expect(preview.apply(), 'cat');
+  });
+
+  test('workspace preview visits each inventory record once', () async {
+    final dir = await Directory.systemTemp.createTemp(
+      'busymark-preview-inventory-',
+    );
+    addTearDown(() => dir.delete(recursive: true));
+    final files = _CountedFiles([
+      for (final name in ['c.md', 'b.md', 'a.md'])
+        await _documentFile(
+          await File(p.join(dir.path, name)).writeAsString('cat'),
+          dir.path,
+        ),
+    ]);
+    final workspace = Workspace(
+      id: dir.path,
+      rootPath: dir.path,
+      kind: WorkspaceKind.markdownFolder,
+      openedAt: DateTime(2026),
+      files: files,
+      diagnostics: const [],
+    );
+    final preview = await replacementService.previewWorkspace(
+      state: WorkspaceState(workspace: workspace),
+      workspaceService: const WorkspaceService(),
+      options: const SourceSearchOptions(query: 'cat'),
+      replacement: 'dog',
+    );
+    expect(files.reads, files.length);
+    expect(preview.files.map((f) => f.relativePath), ['a.md', 'b.md', 'c.md']);
   });
 
   for (final count in [4999, 5000, 5001]) {
@@ -765,4 +796,23 @@ Future<DocumentFile> _documentFile(File file, String root) async {
     size: stat.size,
     lastModified: stat.modified,
   );
+}
+
+class _CountedFiles extends ListBase<DocumentFile> {
+  _CountedFiles(this.files);
+  final List<DocumentFile> files;
+  int reads = 0;
+  @override
+  int get length => files.length;
+  @override
+  set length(int value) => throw UnsupportedError('read-only');
+  @override
+  DocumentFile operator [](int index) {
+    reads++;
+    return files[index];
+  }
+
+  @override
+  void operator []=(int index, DocumentFile value) =>
+      throw UnsupportedError('read-only');
 }

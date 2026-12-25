@@ -13,6 +13,7 @@ import '../core/debug_log.dart';
 import '../core/diagnostic.dart';
 import '../core/linux_atomic_file_api.dart';
 import '../core/recoverable_file_replacement.dart';
+import '../core/local_image_resolver.dart';
 import '../core/path_utils.dart';
 import '../markdown/busymark_document.dart';
 import '../markdown/document_outline.dart';
@@ -124,6 +125,7 @@ class WorkspaceService {
     this.writersideDocumentResolver = const WritersideDocumentResolver(),
     this.writersideDocumentRenderer = const WritersideDocumentRenderer(),
     this.scanOptions = const WorkspaceScanOptions(),
+    this.directoryLister,
     Future<void> Function(String targetPath)? beforeNewFilePublish,
     this.beforeDisplacedValidation,
     Future<void> Function(String targetPath, int committedCount)?
@@ -148,6 +150,7 @@ class WorkspaceService {
   final WritersideDocumentResolver writersideDocumentResolver;
   final WritersideDocumentRenderer writersideDocumentRenderer;
   final WorkspaceScanOptions scanOptions;
+  final WorkspaceDirectoryLister? directoryLister;
   final bool _useWorkspaceScanOptionsForWriterside;
   final Future<void> Function(String targetPath)? _beforeNewFilePublish;
   final Future<void> Function(String targetPath, int committedCount)?
@@ -187,20 +190,7 @@ class WorkspaceService {
     final canonicalPath = p.normalize(
       await Directory(path).resolveSymbolicLinks(),
     );
-    if (File(p.join(canonicalPath, 'writerside.cfg')).existsSync() ||
-        File(p.join(canonicalPath, 'project.ihp')).existsSync()) {
-      return _openWriterside(canonicalPath, preferredModuleRoot: canonicalPath);
-    }
-    final moduleDiscovery = await _writersideProjectService.discoverModuleRoots(
-      canonicalPath,
-    );
-    if (moduleDiscovery.roots.isNotEmpty) {
-      return _openWriterside(
-        canonicalPath,
-        preferredModuleRoot: moduleDiscovery.roots.first,
-      );
-    }
-    return _openMarkdownFolder(canonicalPath);
+    return _openDirectory(canonicalPath, preferredModuleRoot: canonicalPath);
   }
 
   Future<DocumentFile?> resolveWorkspaceDocument(
@@ -247,7 +237,7 @@ class WorkspaceService {
     authorize: authorize,
     canPublish: canPublish,
     accept: (project, isCurrent) async {
-      final workspace = await _openWriterside(
+      final workspace = await _openDirectory(
         project.rootPath,
         activeFilePath: project.startTopicPath,
       );
@@ -330,7 +320,7 @@ class WorkspaceService {
       reloadModule: () => _loadWritersideModule(module.rootPath),
       validateBeforePublish: validateBeforePublish,
     );
-    return _openWriterside(
+    return _openDirectory(
       module.rootPath,
       activeFilePath: result.firstTopicPath,
     );
@@ -2355,6 +2345,7 @@ class WorkspaceService {
       mode: context.markdownMode,
       workspaceRoot: workspace.filesystemRootPath,
       validateLocalReferences: !buffer.isRemote,
+      mediaIndex: workspace.mediaIndex,
       sourceOverrides: workspace.sourceOverrides,
     );
     return workspace.copyWith(
@@ -2616,7 +2607,9 @@ class WorkspaceService {
   Future<Workspace> _openSingleMarkdown(String filePath) async {
     final load = await loadTextWithSnapshot(filePath);
     final rootPath = p.dirname(filePath);
+    final media = LocalMediaIndex();
     final markdown = await markdownParser.parseAsync(
+      mediaIndex: media,
       filePath: filePath,
       source: load.text,
       workspaceRoot: rootPath,
@@ -2625,6 +2618,7 @@ class WorkspaceService {
       id: filePath,
       rootPath: rootPath,
       kind: WorkspaceKind.singleMarkdown,
+      mediaIndex: media,
       openedAt: DateTime.now(),
       activeFilePath: filePath,
       openFilePaths: [filePath],
@@ -2634,11 +2628,11 @@ class WorkspaceService {
     );
   }
 
-  Future<Workspace> _openMarkdownFolder(String rootPath) async {
-    final scan = await scanWorkspaceEntities(
-      rootPath,
-      options: _workspaceDisplayScanOptions,
-    );
+  Future<Workspace> _openMarkdownFolder(
+    String rootPath,
+    WorkspaceScanResult scan,
+    LocalMediaIndex media,
+  ) async {
     final entities = scan.entities;
     final files = <DocumentFile>[];
     final directories = _workspaceDirectories(entities, rootPath);
@@ -2657,10 +2651,11 @@ class WorkspaceService {
       files.add(document);
       if (isMarkdownPath(entity.path)) {
         final parsed = await _parseMarkdownFileIfSafe(
-          entity,
+          document,
           rootPath,
           diagnostics,
           parsedDocuments,
+          media,
         );
         if (parsed == null) {
           continue;
@@ -2674,6 +2669,7 @@ class WorkspaceService {
       id: rootPath,
       rootPath: rootPath,
       kind: WorkspaceKind.markdownFolder,
+      mediaIndex: media,
       openedAt: DateTime.now(),
       activeFilePath: firstMarkdown?.filePath,
       openFilePaths: firstMarkdown == null
@@ -2686,27 +2682,39 @@ class WorkspaceService {
     );
   }
 
-  Future<Workspace> _openWriterside(
+  Future<Workspace> _openDirectory(
     String rootPath, {
     String? activeFilePath,
     String? preferredModuleRoot,
   }) async {
-    final project = await _writersideProjectService.load(
+    final opened = await _writersideProjectService.openDirectory(
       rootPath,
       preferredModuleRoot: preferredModuleRoot ?? rootPath,
     );
+    // A caller requesting link traversal or a different display budget needs
+    // a distinct inventory. Module discovery must never follow links.
+    final scan =
+        scanOptions.followLinks ||
+            scanOptions.maxTreeEntries !=
+                _writersideProjectService.scanOptions.maxTreeEntries
+        ? await scanWorkspaceEntities(
+            rootPath,
+            options: _workspaceDisplayScanOptions,
+            directoryLister: directoryLister,
+          )
+        : opened.scan;
+    final project = opened.project;
+    if (project == null) {
+      return _openMarkdownFolder(rootPath, scan, opened.media);
+    }
     final module =
         project.activeModule ?? await _loadWritersideModule(rootPath);
-    final scan = await scanWorkspaceEntities(
-      rootPath,
-      options: _workspaceDisplayScanOptions,
-    );
     final entities = scan.entities;
     final files = <DocumentFile>[];
     final directories = _workspaceDirectories(entities, rootPath);
     final diagnostics = <Diagnostic>[
       ...project.diagnostics,
-      ...scan.diagnostics,
+      if (!identical(scan, opened.scan)) ...scan.diagnostics,
     ];
     for (final entity in entities.whereType<File>()) {
       final file = await _safeDocumentFile(entity.path, rootPath, diagnostics);
@@ -2721,6 +2729,7 @@ class WorkspaceService {
     final workspace = Workspace(
       id: rootPath,
       rootPath: rootPath,
+      mediaIndex: opened.media,
       kind: WorkspaceKind.writersideModule,
       openedAt: DateTime.now(),
       activeFilePath: firstTopic,
@@ -2742,6 +2751,7 @@ class WorkspaceService {
   WritersideProjectService get _writersideProjectService =>
       WritersideProjectService(
         moduleService: writersideService,
+        moduleDirectoryLister: directoryLister,
         scanOptions: _useWorkspaceScanOptionsForWriterside
             ? scanOptions
             : writersideService.scanOptions,
@@ -2792,11 +2802,13 @@ class WorkspaceService {
   }
 
   Future<ParsedMarkdownDocument?> _parseMarkdownFileIfSafe(
-    File file,
+    DocumentFile document,
     String workspaceRoot,
     List<Diagnostic> diagnostics,
     int parsedDocuments,
+    LocalMediaIndex media,
   ) async {
+    final file = File(document.absolutePath);
     if (parsedDocuments >= scanOptions.maxParsedDocuments) {
       diagnostics.add(
         Diagnostic(
@@ -2807,8 +2819,7 @@ class WorkspaceService {
       );
       return null;
     }
-    final stat = await file.stat();
-    if (stat.size > scanOptions.maxParsedFileBytes) {
+    if (document.size > scanOptions.maxParsedFileBytes) {
       diagnostics.add(
         Diagnostic(
           code: 'workspace.file.too-large',
@@ -2823,6 +2834,7 @@ class WorkspaceService {
         filePath: file.path,
         source: await file.readAsString(),
         workspaceRoot: workspaceRoot,
+        mediaIndex: media,
       );
     } on Object catch (error) {
       diagnostics.add(

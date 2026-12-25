@@ -3338,7 +3338,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                   final path = _selectedPath;
                   final file = path == null
                       ? null
-                      : _documentFileForPath(widget.workspace, path);
+                      : widget.workspace.fileByPath(path);
                   if (path != null &&
                       _isWritersideTopicFile(widget.workspace, file)) {
                     unawaited(widget.onRenameTopic(path));
@@ -3608,7 +3608,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     if (path == null) {
       return;
     }
-    final file = _documentFileForPath(widget.workspace, path);
+    final file = widget.workspace.fileByPath(path);
     if (_isWritersideTopicFile(widget.workspace, file)) {
       final result = await widget.onRequestTopicRemoval(
         _WritersideTopicRemovalTarget(
@@ -4186,9 +4186,7 @@ Set<String> _activeFileAncestorPaths(Workspace workspace) {
     return const {};
   }
 
-  final file = workspace.files
-      .where((file) => file.absolutePath == activeFilePath)
-      .firstOrNull;
+  final file = workspace.fileByPath(activeFilePath);
   if (file == null) return const {};
   final parts = _fileTreePathParts(
     workspace,
@@ -5174,7 +5172,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
     final topicPath = topic?.filePath;
     final historyFile = topicPath == null
         ? null
-        : _documentFileForPath(widget.workspace, topicPath);
+        : widget.workspace.fileByPath(topicPath);
     final gitRelativePath = topicPath == null
         ? null
         : _gitRelativePathForFileTreeEntry(ref, topicPath);
@@ -8926,7 +8924,9 @@ class _EditorTabStrip extends ConsumerWidget {
     }
     return switch (entry.kind) {
       WorkspaceTabKind.file =>
-        entry.untitledName ?? _relativeDocumentPath(workspace, entry.path),
+        entry.untitledName ??
+            workspace.fileByPath(entry.path)?.relativePath ??
+            _fileNameFromPath(entry.path),
       WorkspaceTabKind.gitDiff => entry.review!.title(context),
       WorkspaceTabKind.localHistory =>
         '${context.l10n.localHistory}: ${entry.path}',
@@ -8940,9 +8940,7 @@ class _EditorTabStrip extends ConsumerWidget {
     if (entry.kind == WorkspaceTabKind.localHistory) {
       return BusyMarkGlyphs.documentHistory;
     }
-    final file = entry.path.isEmpty
-        ? null
-        : _documentFileForPath(workspace, entry.path);
+    final file = entry.path.isEmpty ? null : workspace.fileByPath(entry.path);
     return _documentKindIcon(file?.kind ?? DocumentKind.markdown);
   }
 
@@ -9193,15 +9191,6 @@ _DiffPreviewTone? _diffPreviewToneFromName(String? name) {
   return _DiffPreviewTone.values
       .where((value) => value.name == name)
       .firstOrNull;
-}
-
-DocumentFile? _documentFileForPath(Workspace workspace, String path) {
-  for (final file in workspace.files) {
-    if (file.absolutePath == path) {
-      return file;
-    }
-  }
-  return null;
 }
 
 class _EditorPreviewSplit extends ConsumerStatefulWidget {
@@ -10749,6 +10738,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         ? null
         : resolveWorkspaceDocumentContext(workspace, activeBuffer).parserPath;
     final mediaScope = DocumentMediaScope(
+      localIndex: workspace?.mediaIndex,
       media: remoteRef == null
           ? null
           : media?.context ?? DocumentMediaContext.unavailable,
@@ -15587,9 +15577,7 @@ Future<void> _openPreviewLink(
   final resolvedPath = p.normalize(
     p.join(p.dirname(activeFilePath), targetPath),
   );
-  var file = workspace.files
-      .where((file) => p.normalize(file.absolutePath) == resolvedPath)
-      .firstOrNull;
+  var file = workspace.fileByPath(resolvedPath);
   if (file == null) {
     try {
       file = await ref
@@ -16689,15 +16677,6 @@ class _SidebarNavigationResultRow extends StatelessWidget {
 // Limit the input to Markdown cleanup, whose regexes can backtrack on malformed
 // markup. Keep the match near the beginning so it survives the title's shorter
 // display limit. The two ellipses are included in the 512-code-unit budget.
-
-String _relativeDocumentPath(Workspace workspace, String path) {
-  for (final file in workspace.files) {
-    if (file.absolutePath == path) {
-      return file.relativePath;
-    }
-  }
-  return _fileNameFromPath(path);
-}
 
 String _fileNameFromPath(String path) {
   final normalized = path.replaceAll('\\', '/');

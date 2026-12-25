@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:busymark/src/core/diagnostic.dart';
+import 'package:busymark/src/core/local_image_resolver.dart';
 import 'package:busymark/src/core/path_utils.dart';
 import 'package:busymark/src/markdown/busymark_document.dart';
 import 'package:busymark/src/workspace/document_buffer.dart';
@@ -55,12 +56,14 @@ class CountingModule extends WritersideModuleService {
   Future<WritersideModule> load(
     String rootPath, {
     WorkspaceScanOptions? options,
+    LocalMediaIndex? mediaIndex,
     Map<String, String> sourceOverrides = const {},
   }) {
     loads++;
     return super.load(
       rootPath,
       options: options,
+      mediaIndex: mediaIndex,
       sourceOverrides: sourceOverrides,
     );
   }

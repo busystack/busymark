@@ -110,9 +110,7 @@ Future<void> _openRecentResource(
             ? (current!.writersideProject != null ||
                       current.writersideModule != null) &&
                   p.equals(currentRoot, resource.ownerRoot!)
-            : current!.files.any(
-                (file) => p.equals(file.absolutePath, resource.path),
-              ));
+            : current!.fileByPath(resource.path) != null);
     if (resource.isDocument && sameOwner) {
       opened = await controller.openActiveFile(
         resource.path,

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:busymark/src/core/local_image_resolver.dart';
 import 'package:busymark/src/export/markdown_pdf_export_service.dart';
 import 'package:busymark/src/export/markdown_pdf_models.dart';
 import 'package:busymark/src/export/typst_compiler.dart';
@@ -449,6 +450,7 @@ class _WritersideMarkdownParser extends MarkdownParser {
     String? workspaceRoot,
     bool validateLocalReferences = true,
     Map<String, String> sourceOverrides = const {},
+    LocalMediaIndex? mediaIndex,
   }) {
     return super.parseAsync(
       filePath: filePath,
@@ -457,6 +459,7 @@ class _WritersideMarkdownParser extends MarkdownParser {
       workspaceRoot: workspaceRoot,
       validateLocalReferences: validateLocalReferences,
       sourceOverrides: sourceOverrides,
+      mediaIndex: mediaIndex,
     );
   }
 }

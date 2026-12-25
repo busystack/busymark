@@ -123,14 +123,24 @@ class _BusyMarkWritersideVideoViewState
         ),
       );
     }
-    return _buildVideo(
-      context,
-      resolveWritersideVideoPlaybackSource(
-        source: widget.source,
-        activeFilePath: widget.activeFilePath,
-        workspaceRoot: widget.workspaceRoot,
-        writersideRoot: widget.writersideRoot,
-        imagesDir: widget.imagesDir,
+    final source = widget.source.trim();
+    if (!isLocalWritersideVideoSource(source)) {
+      return _buildVideo(context, resolveWritersideHostedVideoSource(source));
+    }
+    return LocalMediaBuilder(
+      activeFilePath: widget.activeFilePath,
+      destination: source,
+      workspaceRoot: widget.workspaceRoot,
+      writersideRoot: widget.writersideRoot,
+      imagesDir: widget.imagesDir,
+      builder: (path) => _buildVideo(
+        context,
+        path == null
+            ? null
+            : WritersideVideoPlaybackSource(
+                kind: WritersideVideoPlaybackKind.localFile,
+                value: path,
+              ),
       ),
     );
   }

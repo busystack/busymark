@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:path/path.dart' as p;
-
 import '../editor/source/source_document.dart';
 import '../editor/source/source_search.dart';
 import '../workspace/text_format_metadata.dart';
@@ -293,10 +291,9 @@ class SearchReplacementService {
       }
       final files = <WorkspaceReplacementFilePreview>[];
       final issues = <WorkspaceReplacementIssue>[];
-      final candidates = <String, String>{
+      final candidates = <String, DocumentFile>{
         for (final file in workspace.files)
-          if (isSearchableWorkspaceDocument(file))
-            file.absolutePath: file.relativePath,
+          if (isSearchableWorkspaceDocument(file)) file.absolutePath: file,
       };
       var remaining = maximumMatches.clamp(0, 0x7ffffffe).toInt();
       final sortedPaths = candidates.keys.toList()..sort();
@@ -319,10 +316,7 @@ class SearchReplacementService {
           format = buffer.format;
           snapshot = buffer.diskSnapshot;
         } else {
-          final metadata = workspace.files
-              .where((file) => p.equals(file.absolutePath, path))
-              .firstOrNull;
-          if (metadata != null && metadata.size > maximumFileBytes) {
+          if (candidates[path]!.size > maximumFileBytes) {
             issues.add(
               WorkspaceReplacementIssue(
                 kind: WorkspaceReplacementIssueKind.oversized,
@@ -395,7 +389,7 @@ class SearchReplacementService {
           files.add(
             WorkspaceReplacementFilePreview(
               filePath: path,
-              relativePath: candidates[path]!,
+              relativePath: candidates[path]!.relativePath,
               sourceKind: buffer?.isDirty == true
                   ? WorkspaceReplacementSourceKind.dirtyBuffer
                   : WorkspaceReplacementSourceKind.disk,

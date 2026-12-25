@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
@@ -7,21 +9,97 @@ import 'path_utils.dart';
 String? debugLocalImageHomeDirectoryOverride;
 Map<String, String>? debugLocalImageEnvironmentOverride;
 
-String? resolveLocalImagePath({
-  required String activeFilePath,
-  required String destination,
-  String? workspaceRoot,
-  String? writersideRoot,
-  String imagesDir = 'images',
-  int maxRecursiveEntries = 10000,
-}) => resolveLocalMediaPath(
-  activeFilePath: activeFilePath,
-  destination: destination,
-  workspaceRoot: workspaceRoot,
-  writersideRoot: writersideRoot,
-  imagesDir: imagesDir,
-  maxRecursiveEntries: maxRecursiveEntries,
+typedef _ByName = Map<String, List<String>>;
+
+_ByName _groupPaths(List<String> paths) {
+  final result = <String, List<String>>{};
+  for (final path in paths..sort()) {
+    (result[p.basename(path)] ??= []).add(path);
+  }
+  return result;
+}
+
+/// Stop the listing itself at the budget. Directories and links also count.
+Future<Map<String, List<String>>> indexLocalMediaEntries(
+  Stream<FileSystemEntity> entries, {
+  required int limit,
+}) async {
+  if (limit <= 0) return const {};
+  final paths = <String>[];
+  try {
+    await for (final entry in entries.take(limit)) {
+      if (entry is File) paths.add(entry.path);
+    }
+  } on FileSystemException {
+    return const {};
+  }
+  return _groupPaths(paths);
+}
+
+Future<_ByName> _scanImages(String root, int limit) => Isolate.run(
+  () => indexLocalMediaEntries(
+    Directory(root).list(recursive: true, followLinks: false),
+    limit: limit,
+  ),
+  debugName: 'BusyMark local media',
 );
+
+Future<_ByName> _indexInventory(List<String> paths) => Isolate.run(
+  () => _groupPaths(paths),
+  debugName: 'BusyMark media inventory',
+);
+
+/// A directory snapshot shared by diagnostics and document views. Store only
+/// candidate names: a hit must still pass canonical file and root checks.
+class LocalMediaIndex {
+  LocalMediaIndex({
+    this.maxEntries = defaultLimit,
+    Future<Map<String, List<String>>> Function(String, int) scan = _scanImages,
+  }) : _scan = scan;
+
+  static const defaultLimit = 10000;
+  final int maxEntries;
+  final Future<_ByName> Function(String, int) _scan;
+  _ByName? _inventory;
+  final _roots = <String, _ByName>{};
+  final _loading = <String, Future<_ByName>>{};
+
+  static Future<LocalMediaIndex> fromScan(WorkspaceScanResult result) async {
+    final index = LocalMediaIndex();
+    if (result.traversalComplete && result.entities.length <= defaultLimit) {
+      index._inventory = await _indexInventory([
+        for (final file in result.entities.whereType<File>()) file.path,
+      ]);
+    }
+    return index;
+  }
+
+  /// Direct candidates and indexed hits are immediately available. Only a
+  /// bare name missing from an unindexed root needs a background traversal.
+  FutureOr<String?> resolve({
+    required String activeFilePath,
+    required String destination,
+    String? workspaceRoot,
+    String? writersideRoot,
+    String imagesDir = 'images',
+  }) => _resolve(
+    activeFilePath: activeFilePath,
+    destination: destination,
+    workspaceRoot: workspaceRoot,
+    writersideRoot: writersideRoot,
+    imagesDir: imagesDir,
+    index: this,
+    discover: true,
+  );
+
+  Future<_ByName> _load(String root) => _loading.putIfAbsent(root, () async {
+    try {
+      return _roots[root] = await _scan(root, maxEntries);
+    } finally {
+      _loading.remove(root);
+    }
+  });
+}
 
 /// Expands the home-directory syntax accepted by BusyMark's local-media
 /// resolver while leaving all other paths unchanged.
@@ -30,15 +108,35 @@ String? resolveLocalImagePath({
 /// roots before reading it.
 String expandLocalMediaHomePath(String value) => _expandHomeDirectory(value);
 
-/// Resolves an authored local media reference inside the same roots used for
-/// Writerside images and videos.
+/// Synchronous callers can use direct paths and an existing snapshot. They
+/// never enumerate directories. Use LocalMediaIndex.resolve for discovery.
 String? resolveLocalMediaPath({
   required String activeFilePath,
   required String destination,
   String? workspaceRoot,
   String? writersideRoot,
   String imagesDir = 'images',
-  int maxRecursiveEntries = 10000,
+  LocalMediaIndex? index,
+}) =>
+    _resolve(
+          activeFilePath: activeFilePath,
+          destination: destination,
+          workspaceRoot: workspaceRoot,
+          writersideRoot: writersideRoot,
+          imagesDir: imagesDir,
+          index: index,
+          discover: false,
+        )
+        as String?;
+
+FutureOr<String?> _resolve({
+  required String activeFilePath,
+  required String destination,
+  required String? workspaceRoot,
+  required String? writersideRoot,
+  required String imagesDir,
+  required LocalMediaIndex? index,
+  required bool discover,
 }) {
   final decoded = _decodeImageDestination(destination.trim());
   if (decoded.isEmpty) {
@@ -84,33 +182,30 @@ String? resolveLocalMediaPath({
     }
   }
 
-  final imagesRoot = _imagesRoot(workspaceRoot, writersideRoot, imagesDir);
-  if (imagesRoot == null || p.split(expanded).length > 1) {
+  if (index == null || index.maxEntries <= 0 || p.split(expanded).length != 1) {
     return null;
   }
-  return _findImageByBasename(
-    imagesRoot: imagesRoot,
-    allowedRoots: allowedRoots,
-    basename: expanded,
-    maxEntries: maxRecursiveEntries,
-  );
-}
+  final root = writersideRoot ?? workspaceRoot;
+  if (root == null) return null;
+  final imagesRoot = _canonicalExistingDirectory(p.join(root, imagesDir));
+  if (imagesRoot == null || !_isWithinAnyRoot(imagesRoot, allowedRoots)) {
+    return null;
+  }
+  String? find(_ByName names) {
+    for (final path in names[expanded] ?? const <String>[]) {
+      if (!p.isWithin(imagesRoot, path)) continue;
+      final resolved = _canonicalExistingFileWithinAllowedRoots(
+        path,
+        allowedRoots,
+      );
+      if (resolved != null) return resolved;
+    }
+    return null;
+  }
 
-bool localImageExists({
-  required String activeFilePath,
-  required String destination,
-  String? workspaceRoot,
-  String? writersideRoot,
-  String imagesDir = 'images',
-}) {
-  return resolveLocalImagePath(
-        activeFilePath: activeFilePath,
-        destination: destination,
-        workspaceRoot: workspaceRoot,
-        writersideRoot: writersideRoot,
-        imagesDir: imagesDir,
-      ) !=
-      null;
+  final names = index._inventory ?? index._roots[imagesRoot];
+  if (names != null) return find(names);
+  return discover ? index._load(imagesRoot).then(find) : null;
 }
 
 List<String> _canonicalAllowedImageRoots({
@@ -195,59 +290,6 @@ List<String> _writersideImageCandidates({
     p.normalize(p.join(imagesRoot, activeStem.toLowerCase(), destination)),
     p.normalize(p.join(imagesRoot, sluggedStem, destination)),
   ];
-}
-
-String? _imagesRoot(String? workspaceRoot, String? writersideRoot, String dir) {
-  if (writersideRoot != null) {
-    return _canonicalExistingDirectory(p.join(writersideRoot, dir));
-  }
-  if (workspaceRoot == null) {
-    return null;
-  }
-  final workspaceImages = Directory(p.normalize(p.join(workspaceRoot, dir)));
-  if (workspaceImages.existsSync()) {
-    return _canonicalExistingDirectory(workspaceImages.path);
-  }
-  return null;
-}
-
-String? _findImageByBasename({
-  required String imagesRoot,
-  required List<String> allowedRoots,
-  required String basename,
-  required int maxEntries,
-}) {
-  final root = Directory(imagesRoot);
-  if (!root.existsSync()) {
-    return null;
-  }
-  final matches = <String>[];
-  var seen = 0;
-  try {
-    for (final entity in root.listSync(recursive: true, followLinks: false)) {
-      seen++;
-      if (seen > maxEntries) {
-        break;
-      }
-      if (entity is! File || p.basename(entity.path) != basename) {
-        continue;
-      }
-      final resolved = _canonicalExistingFileWithinAllowedRoots(
-        entity.path,
-        allowedRoots,
-      );
-      if (resolved != null) {
-        matches.add(resolved);
-      }
-    }
-  } on FileSystemException {
-    return null;
-  }
-  if (matches.isEmpty) {
-    return null;
-  }
-  matches.sort();
-  return matches.first;
 }
 
 bool _isWithinAnyRoot(String candidate, Iterable<String> roots) {

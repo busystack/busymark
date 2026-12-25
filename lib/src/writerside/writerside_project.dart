@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../core/diagnostic.dart';
+import '../core/local_image_resolver.dart';
 import '../core/path_utils.dart';
 import '../core/source_span.dart';
 import 'writerside_document.dart';
@@ -1124,28 +1125,36 @@ class WritersideProjectService {
     String projectRoot,
   ) async {
     final root = normalizePath(projectRoot);
+    return _discovery(root, await _scan(root));
+  }
+
+  Future<WorkspaceScanResult> _scan(String root) => scanWorkspaceEntities(
+    root,
+    // Directory names ignored by generic workspace browsing remain
+    // semantically valid as Writerside module containers. Explicit VCS
+    // metadata remains excluded by the scanner itself.
+    options: WorkspaceScanOptions(
+      maxParsedFileBytes: scanOptions.maxParsedFileBytes,
+      maxParsedDocuments: scanOptions.maxParsedDocuments,
+      maxTreeEntries: scanOptions.maxTreeEntries,
+      followLinks: false,
+      includeUnsupportedFiles: true,
+      includeDirectories: true,
+      includeHiddenDirectories: true,
+      includeExcludedDirectories: true,
+    ),
+    directoryLister: moduleDirectoryLister,
+  );
+
+  WritersideModuleDiscoveryResult _discovery(
+    String root,
+    WorkspaceScanResult scan,
+  ) {
     final direct = [
       p.join(root, 'writerside.cfg'),
       p.join(root, 'project.ihp'),
     ].map(File.new).where((file) => file.existsSync());
     final roots = <String>{for (final file in direct) p.dirname(file.path)};
-    final scan = await scanWorkspaceEntities(
-      root,
-      // Directory names ignored by generic workspace browsing remain
-      // semantically valid as Writerside module containers. Explicit VCS
-      // metadata remains excluded by the scanner itself.
-      options: WorkspaceScanOptions(
-        maxParsedFileBytes: scanOptions.maxParsedFileBytes,
-        maxParsedDocuments: scanOptions.maxParsedDocuments,
-        maxTreeEntries: scanOptions.maxTreeEntries,
-        followLinks: false,
-        includeUnsupportedFiles: true,
-        includeDirectories: false,
-        includeHiddenDirectories: true,
-        includeExcludedDirectories: true,
-      ),
-      directoryLister: moduleDirectoryLister,
-    );
     for (final file in scan.entities.whereType<File>()) {
       if ({'writerside.cfg', 'project.ihp'}.contains(p.basename(file.path))) {
         roots.add(p.dirname(file.path));
@@ -1161,13 +1170,46 @@ class WritersideProjectService {
   Future<WritersideProject> load(
     String projectRoot, {
     String? preferredModuleRoot,
+  }) async => (await openDirectory(
+    projectRoot,
+    preferredModuleRoot: preferredModuleRoot,
+    allowMarkdownFolder: false,
+  )).project!;
+
+  /// The Files view and module discovery use the same non-following scan.
+  /// Record the original listing for Writerside freshness checks even when
+  /// the workspace initially looks like an ordinary Markdown folder.
+  Future<
+    ({
+      WorkspaceScanResult scan,
+      LocalMediaIndex media,
+      WritersideProject? project,
+    })
+  >
+  openDirectory(
+    String projectRoot, {
+    String? preferredModuleRoot,
+    bool allowMarkdownFolder = true,
   }) async {
+    final root = normalizePath(projectRoot);
     final recorder = WritersideInputRecorder(
-      normalizePath(projectRoot),
+      root,
       treeEntryLimit: scanOptions.maxTreeEntries,
     );
+    final scan = await recorder.observe(() => _scan(root));
+    final discovery = _discovery(root, scan);
+    final media = await LocalMediaIndex.fromScan(scan);
+    if (allowMarkdownFolder && discovery.roots.isEmpty) {
+      return (scan: scan, media: media, project: null);
+    }
     final project = await recorder.observe(
-      () => _loadHere(projectRoot, preferredModuleRoot: preferredModuleRoot),
+      () => _loadHere(
+        root,
+        discovery,
+        media,
+        scan,
+        preferredModuleRoot: preferredModuleRoot,
+      ),
     );
     final observed = _projectWithInputs(project, recorder.snapshot);
     if (observed.moduleDiscoveryComplete &&
@@ -1181,24 +1223,28 @@ class WritersideProjectService {
         !await observed.inputsMatchDisk()) {
       throw WritersideInputsChanged(project.rootPath);
     }
-    return observed;
+    return (scan: scan, media: media, project: observed);
   }
 
   Future<WritersideProject> _loadHere(
-    String projectRoot, {
+    String projectRoot,
+    WritersideModuleDiscoveryResult discovery,
+    LocalMediaIndex media,
+    WorkspaceScanResult scan, {
     String? preferredModuleRoot,
   }) async {
-    final discovery = await discoverModuleRoots(projectRoot);
     var modules = <WritersideModule>[];
     for (final root in discovery.roots) {
-      modules.add(await moduleService.load(root, options: scanOptions));
+      modules.add(
+        await moduleService.load(root, options: scanOptions, mediaIndex: media),
+      );
     }
     return moduleService.execution.run(
       _buildProjectOnWorker,
       _ProjectBuildInput(
         normalizePath(projectRoot),
         modules,
-        await _discoverFileSymbols(modules),
+        await _discoverFileSymbols(modules, inventory: scan),
         discovery,
         preferredModuleRoot,
       ),
@@ -1247,22 +1293,25 @@ class WritersideProjectService {
   }
 
   Future<List<WritersideSymbol>> _discoverFileSymbols(
-    List<WritersideModule> modules,
-  ) async {
+    List<WritersideModule> modules, {
+    WorkspaceScanResult? inventory,
+  }) async {
     final result = <WritersideSymbol>[];
     for (final module in modules) {
       final moduleId = _moduleId(module);
       for (final imageRoot in module.validatedImageDirs) {
-        await _addDirectorySymbols(
+        await _addConfiguredDirectorySymbols(
           result,
+          inventory: inventory,
           module: module,
           moduleId: moduleId,
-          directoryPath: p.join(module.rootPath, imageRoot),
+          configuredPath: imageRoot,
           kind: WritersideSymbolKind.image,
         );
       }
       await _addConfiguredDirectorySymbols(
         result,
+        inventory: inventory,
         module: module,
         moduleId: moduleId,
         configuredPath: module.config.resourcesDir,
@@ -1270,6 +1319,7 @@ class WritersideProjectService {
       );
       await _addConfiguredDirectorySymbols(
         result,
+        inventory: inventory,
         module: module,
         moduleId: moduleId,
         configuredPath: module.config.apiSpecificationsDir,
@@ -1296,6 +1346,7 @@ class WritersideProjectService {
 
   Future<void> _addConfiguredDirectorySymbols(
     List<WritersideSymbol> result, {
+    required WorkspaceScanResult? inventory,
     required WritersideModule module,
     required String moduleId,
     required String? configuredPath,
@@ -1304,45 +1355,27 @@ class WritersideProjectService {
     if (configuredPath == null || configuredPath.trim().isEmpty) {
       return;
     }
-    final absolute = normalizePath(p.join(module.rootPath, configuredPath));
-    if (!_insideModule(module, absolute)) {
-      return;
-    }
-    await _addDirectorySymbols(
-      result,
-      module: module,
-      moduleId: moduleId,
-      directoryPath: absolute,
-      kind: kind,
-    );
-  }
-
-  Future<void> _addDirectorySymbols(
-    List<WritersideSymbol> result, {
-    required WritersideModule module,
-    required String moduleId,
-    required String directoryPath,
-    required WritersideSymbolKind kind,
-  }) async {
-    final directory = normalizePath(directoryPath);
+    final directory = normalizePath(p.join(module.rootPath, configuredPath));
     if (!_insideModule(module, directory) ||
         !Directory(directory).existsSync()) {
       return;
     }
-    final scan = await scanWorkspaceEntities(
-      directory,
-      options: WorkspaceScanOptions(
-        maxParsedFileBytes: scanOptions.maxParsedFileBytes,
-        maxParsedDocuments: scanOptions.maxParsedDocuments,
-        maxTreeEntries: scanOptions.maxTreeEntries,
-        followLinks: false,
-        includeUnsupportedFiles: true,
-        includeDirectories: false,
-        includeHiddenDirectories: false,
-        includeExcludedDirectories: false,
-      ),
-    );
-    for (final file in scan.entities.whereType<File>()) {
+    final Iterable<File> files;
+    if (inventory != null && inventory.traversalComplete) {
+      files = _symbolFiles(inventory, directory);
+    } else {
+      // A partial project scan or an edited configuration needs a fresh
+      // listing of the configured directory.
+      final scan = await scanWorkspaceEntities(
+        directory,
+        options: WorkspaceScanOptions(
+          maxTreeEntries: scanOptions.maxTreeEntries,
+          includeUnsupportedFiles: true,
+        ),
+      );
+      files = scan.entities.whereType<File>();
+    }
+    for (final file in files) {
       final relative = p.normalize(p.relative(file.path, from: directory));
       result.add(
         WritersideSymbol(
@@ -1353,6 +1386,43 @@ class WritersideProjectService {
           filePath: normalizePath(file.path),
         ),
       );
+    }
+  }
+
+  /// Workspace scans are sorted by path. Seek to this directory's range
+  /// instead of walking the entire project for every configured symbol root.
+  Iterable<File> _symbolFiles(
+    WorkspaceScanResult scan,
+    String directory,
+  ) sync* {
+    final entries = scan.entities;
+    final prefix = directory.endsWith(p.separator)
+        ? directory
+        : '$directory${p.separator}';
+    var start = 0;
+    var end = entries.length;
+    while (start < end) {
+      final middle = (start + end) ~/ 2;
+      if (entries[middle].path.compareTo(prefix) < 0) {
+        start = middle + 1;
+      } else {
+        end = middle;
+      }
+    }
+    for (var i = start; i < entries.length; i++) {
+      final entry = entries[i];
+      if (!entry.path.startsWith(prefix)) break;
+      if (entry is! File) continue;
+      final parts = p.split(entry.path.substring(prefix.length));
+      if (parts
+          .take(parts.length - 1)
+          .any(
+            (part) =>
+                part.startsWith('.') || ignoredDirectoryNames.contains(part),
+          )) {
+        continue;
+      }
+      yield entry;
     }
   }
 }

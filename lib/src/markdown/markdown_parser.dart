@@ -54,7 +54,10 @@ Future<ParsedMarkdownDocument> _parseInWorker(_MarkdownParseInput input) =>
     );
 
 class MarkdownParser {
-  const MarkdownParser({this.preserveHtmlSemantics = false});
+  const MarkdownParser({this.preserveHtmlSemantics = false, this.mediaIndex});
+
+  /// Optional prepared inventory for synchronous validation.
+  final LocalMediaIndex? mediaIndex;
 
   /// Rebind an already edited projection to its emitted source. This reuses
   /// the ordinary positioned scanner; it does not infer lists from adjacency.
@@ -157,6 +160,7 @@ class MarkdownParser {
     String? workspaceRoot,
     bool validateLocalReferences = true,
     Map<String, String> sourceOverrides = const {},
+    LocalMediaIndex? mediaIndex,
   }) async {
     final parsed =
         source.length < _backgroundParseThresholdCodeUnits ||
@@ -181,6 +185,7 @@ class MarkdownParser {
     final diagnostics = sortDiagnostics([
       ...parsed.diagnostics,
       ...await _validateLocalReferencesAsync(
+        mediaIndex: mediaIndex ?? this.mediaIndex,
         sourceOverrides: sourceOverrides,
         filePath: filePath,
         workspaceRoot: workspaceRoot,
@@ -1747,6 +1752,32 @@ class MarkdownParser {
         }
       }
     }
+    final missing = <String>{
+      for (final destination in _localImageDestinations(images))
+        if (resolveLocalMediaPath(
+              activeFilePath: filePath,
+              destination: destination,
+              workspaceRoot: workspaceRoot,
+              index: mediaIndex,
+            ) ==
+            null)
+          destination,
+    };
+    _addImageDiagnostics(diagnostics, filePath, images, missing);
+    return diagnostics;
+  }
+
+  Set<String> _localImageDestinations(List<MarkdownImage> images) => {
+    for (final image in images)
+      if (!hasUriScheme(image.destination.trim())) image.destination.trim(),
+  };
+
+  void _addImageDiagnostics(
+    List<Diagnostic> diagnostics,
+    String filePath,
+    List<MarkdownImage> images,
+    Set<String> missing,
+  ) {
     for (final image in images) {
       if (image.alt.trim().isEmpty) {
         diagnostics.add(
@@ -1760,14 +1791,7 @@ class MarkdownParser {
         );
       }
       final destination = image.destination.trim();
-      if (hasUriScheme(destination)) {
-        continue;
-      }
-      if (!localImageExists(
-        activeFilePath: filePath,
-        destination: destination,
-        workspaceRoot: workspaceRoot,
-      )) {
+      if (missing.contains(destination)) {
         diagnostics.add(
           Diagnostic(
             code: 'markdown.image.missing-file',
@@ -1779,10 +1803,10 @@ class MarkdownParser {
         );
       }
     }
-    return diagnostics;
   }
 
   Future<List<Diagnostic>> _validateLocalReferencesAsync({
+    required LocalMediaIndex? mediaIndex,
     Map<String, String> sourceOverrides = const {},
     required String filePath,
     required String? workspaceRoot,
@@ -1901,38 +1925,17 @@ class MarkdownParser {
         );
       }
     }
-    for (final image in images) {
-      if (image.alt.trim().isEmpty) {
-        diagnostics.add(
-          Diagnostic(
-            code: 'markdown.image.missing-alt',
-            severity: DiagnosticSeverity.warning,
-            filePath: filePath,
-            args: {'destination': image.destination},
-            sourceSpan: image.span,
-          ),
-        );
-      }
-      final destination = image.destination.trim();
-      if (hasUriScheme(destination)) {
-        continue;
-      }
-      if (!localImageExists(
+    final missing = <String>{};
+    final index = mediaIndex ?? LocalMediaIndex();
+    for (final destination in _localImageDestinations(images)) {
+      final path = await index.resolve(
         activeFilePath: filePath,
         destination: destination,
         workspaceRoot: workspaceRoot,
-      )) {
-        diagnostics.add(
-          Diagnostic(
-            code: 'markdown.image.missing-file',
-            severity: DiagnosticSeverity.warning,
-            filePath: filePath,
-            args: {'destination': destination},
-            sourceSpan: image.span,
-          ),
-        );
-      }
+      );
+      if (path == null) missing.add(destination);
     }
+    _addImageDiagnostics(diagnostics, filePath, images, missing);
     return diagnostics;
   }
 

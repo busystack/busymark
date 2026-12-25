@@ -43,6 +43,7 @@ class MarkdownExportAssetStager {
   }) async {
     final assetDirectory = Directory(p.join(exportRoot.path, 'assets'));
     await assetDirectory.create();
+    final localMedia = LocalMediaIndex();
     final assets = <String, String>{};
     final warnings = <MarkdownPdfWarning>[];
     var totalBytes = 0;
@@ -87,11 +88,12 @@ class MarkdownExportAssetStager {
           ? await media.resolve(destination)
           : resolverDestination == null
           ? null
-          : resolveLocalImagePath(
+          : await localMedia.resolve(
               activeFilePath: activeFilePath,
               destination: resolverDestination,
               workspaceRoot: workspaceRoot.isEmpty ? null : workspaceRoot,
             );
+      cancellationToken.throwIfCancelled();
       if (resolved == null) {
         warnings.add(
           MarkdownPdfWarning(MarkdownPdfWarningCode.imageNotFound, destination),

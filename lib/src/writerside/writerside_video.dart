@@ -38,6 +38,14 @@ class WritersideVideoPlaybackSource {
   final String value;
 }
 
+bool isLocalWritersideVideoSource(String value) =>
+    value.isNotEmpty &&
+    Uri.tryParse(value)?.hasScheme != true &&
+    !p.isAbsolute(value) &&
+    busyMarkWritersideVideoExtensions.contains(
+      p.extension(value.split('?').first.split('#').first).toLowerCase(),
+    );
+
 /// Resolves an authored Writerside source to the minimal trusted value needed
 /// by the native player. Hosted services are reduced to a validated video ID;
 /// local media is reduced to a canonical file path.
@@ -49,18 +57,8 @@ WritersideVideoPlaybackSource? resolveWritersideVideoPlaybackSource({
   required String imagesDir,
 }) {
   final value = source.trim();
-  if (value.isEmpty) {
-    return null;
-  }
-  final parsed = Uri.tryParse(value);
-  if (parsed != null && parsed.hasScheme) {
+  if (!isLocalWritersideVideoSource(value)) {
     return resolveWritersideHostedVideoSource(value);
-  }
-  if (p.isAbsolute(value) ||
-      !busyMarkWritersideVideoExtensions.contains(
-        p.extension(value.split('?').first.split('#').first).toLowerCase(),
-      )) {
-    return null;
   }
   final resolved = resolveLocalMediaPath(
     activeFilePath: activeFilePath,

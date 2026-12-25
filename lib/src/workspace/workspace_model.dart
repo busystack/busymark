@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../core/diagnostic.dart';
+import '../core/local_image_resolver.dart';
 import '../core/path_utils.dart';
 import '../markdown/document_outline.dart';
 import '../markdown/markdown_model.dart';
@@ -184,13 +185,8 @@ WorkspaceDocumentContext resolveWorkspaceDocumentContext(
     }
   }
 
-  final inventoryKind = workspace.files
-      .where(
-        (file) => p.equals(normalizePath(file.absolutePath), normalizedPath),
-      )
-      .map((file) => file.kind)
-      .firstOrNull;
-  final kind = inventoryKind ?? documentKindForPath(path);
+  final kind =
+      workspace.fileByPath(normalizedPath)?.kind ?? documentKindForPath(path);
   final owningModule = modules
       .where((module) => _isWritersideOwnedFile(module, normalizedPath))
       .firstOrNull;
@@ -296,6 +292,7 @@ class Workspace {
     required this.kind,
     required this.openedAt,
     required this.files,
+    LocalMediaIndex? mediaIndex,
     required this.diagnostics,
     this.runtimeDiagnostics = const [],
     this.sourceOverrides = const {},
@@ -306,7 +303,8 @@ class Workspace {
     this.writersideModule,
     this.writersideProject,
     this.nextcloudAccountId,
-  }) : filesystemRootPath = rootPath,
+  }) : mediaIndex = mediaIndex ?? LocalMediaIndex(),
+       filesystemRootPath = rootPath,
        openFilePaths = _normalizedOpenFilePaths(openFilePaths, activeFilePath);
 
   final String id;
@@ -333,6 +331,16 @@ class Workspace {
   final String? activeFilePath;
   final List<String> openFilePaths;
   final List<DocumentFile> files;
+  final LocalMediaIndex mediaIndex;
+  Map<String, DocumentFile>? _filesByPath;
+
+  DocumentFile? fileByPath(String path) {
+    final index = _filesByPath ??= {
+      for (final file in files) file.absolutePath: file,
+    };
+    return index[path] ?? index[normalizePath(path)];
+  }
+
   final List<WorkspaceDirectory> directories;
   final List<Diagnostic> diagnostics;
   final List<Diagnostic> runtimeDiagnostics;
@@ -350,6 +358,7 @@ class Workspace {
     Object? activeFilePath = _copyWithUnset,
     List<String>? openFilePaths,
     List<DocumentFile>? files,
+    LocalMediaIndex? mediaIndex,
     List<WorkspaceDirectory>? directories,
     List<Diagnostic>? diagnostics,
     List<Diagnostic>? runtimeDiagnostics,
@@ -378,6 +387,7 @@ class Workspace {
       activeFilePath: nextActiveFilePath,
       openFilePaths: openFilePaths ?? this.openFilePaths,
       files: files ?? this.files,
+      mediaIndex: mediaIndex ?? (files == null ? this.mediaIndex : null),
       directories: directories ?? this.directories,
       diagnostics: diagnostics ?? this.diagnostics,
       runtimeDiagnostics: runtimeDiagnostics ?? this.runtimeDiagnostics,
@@ -386,7 +396,7 @@ class Workspace {
       writersideModule: nextWritersideModule,
       writersideProject: nextWritersideProject,
       nextcloudAccountId: nextcloudAccountId,
-    );
+    ).._filesByPath = files == null ? _filesByPath : null;
   }
 }
 
