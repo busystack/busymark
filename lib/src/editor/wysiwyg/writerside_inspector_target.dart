@@ -5,7 +5,8 @@ import '../../markdown/markdown_source_map.dart';
 import '../../markdown/writerside_authoring_syntax.dart';
 import 'wysiwyg_document_controller.dart';
 import 'wysiwyg_inline_controller.dart';
-import 'writerside_editing_adapter.dart';
+import '../../writerside/writerside_editing_adapter.dart';
+import 'writerside_editing_bindings.dart';
 
 /// A source-generation-bound identity. Parser IDs are only locators within
 /// this snapshot, never durable identities across reparsing or replacement.
@@ -342,11 +343,7 @@ class WritersideInspectorTarget {
     BusyInlineStyleRange? refreshedInline;
     if (inline != null) {
       final occurrence =
-          WritersideEditingAdapter.authoredInlineRanges(
-                this.document,
-                this.source,
-                before,
-              )
+          authoredInlineRanges(this.document, this.source, before)
               .where(
                 (e) =>
                     e.range.kind == inline!.kind &&
@@ -365,20 +362,15 @@ class WritersideInspectorTarget {
               this.source != source) {
         return null;
       }
-      refreshedInline =
-          WritersideEditingAdapter.authoredInlineRanges(
-                document,
-                source,
-                candidate,
-              )
-              .where(
-                (e) =>
-                    e.begin == begin &&
-                    e.end == end &&
-                    e.range.kind == inline!.kind,
-              )
-              .singleOrNull
-              ?.range;
+      refreshedInline = authoredInlineRanges(document, source, candidate)
+          .where(
+            (e) =>
+                e.begin == begin &&
+                e.end == end &&
+                e.range.kind == inline!.kind,
+          )
+          .singleOrNull
+          ?.range;
       if (refreshedInline == null) return null;
     }
     final refreshed = fromSelection(
@@ -446,9 +438,7 @@ class WritersideInspectorTarget {
         path: block == null ? const [] : model.elementPath(block.id),
         inline: inline,
         multiple: multiple,
-        navigationEditable: WritersideEditingAdapter.topicNavigationEditable(
-          document,
-        ),
+        navigationEditable: topicNavigationEditable(document),
       );
     } finally {
       model.dispose();
@@ -460,11 +450,7 @@ class WritersideInspectorTarget {
     if (block == null) return topic ? 0 : null;
     final selected = inline;
     if (selected == null) return block!.sourceSpan?.startOffset;
-    return WritersideEditingAdapter.authoredInlineRanges(
-          document,
-          source,
-          block!,
-        )
+    return authoredInlineRanges(document, source, block!)
         .where(
           (entry) =>
               entry.range.kind == selected.kind &&
@@ -511,11 +497,7 @@ class WritersideInspectorTarget {
     BusyInlineStyleRange? inline;
     final block = first.lastOrNull;
     if (!multiple && block != null && block.sourceSpan != null) {
-      for (final entry in WritersideEditingAdapter.authoredInlineRanges(
-        document,
-        source,
-        block,
-      )) {
+      for (final entry in authoredInlineRanges(document, source, block)) {
         if (start >= entry.begin &&
             start < entry.end &&
             selection.end <= entry.end) {

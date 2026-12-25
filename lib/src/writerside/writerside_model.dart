@@ -3,7 +3,6 @@ import '../core/diagnostic.dart';
 import '../core/source_span.dart';
 import '../markdown/markdown_model.dart';
 import 'writerside_document.dart';
-import 'writerside_source_loader.dart';
 import 'writerside_reference_data.dart';
 import 'package:path/path.dart' as p;
 

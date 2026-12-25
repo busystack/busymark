@@ -7,7 +7,7 @@ import '../writerside/writerside_document_parser.dart';
 import '../writerside/writerside_document_serializer.dart';
 import 'dart:convert';
 import 'busymark_document.dart';
-import '../editor/wysiwyg/writerside_editing_adapter.dart';
+import '../writerside/writerside_editing_adapter.dart';
 import 'math_syntax.dart';
 import 'markdown_model.dart';
 import 'markdown_list_source.dart';
@@ -282,7 +282,10 @@ class BusyMarkMarkdownSerializer {
         {'p', 'code-block', 'img'}.contains(block.attributes['element']) &&
         block.rawSource?.trimLeft().startsWith('<') == true &&
         !busyMarkIsWritersideContainer(block)) {
-      return const WritersideEditingAdapter().serializeMarkdownElement(block);
+      return const WritersideEditingAdapter().serializeMarkdownElement(
+        block,
+        serializeBlock,
+      );
     }
     if (busyMarkIsWritersideContainer(block)) {
       if (block.attributes['busymark-list-form'] == 'markdown') {
@@ -312,14 +315,20 @@ class BusyMarkMarkdownSerializer {
                 )
                 .join('\n\n');
       }
-      return const WritersideEditingAdapter().serializeMarkdownElement(block);
+      return const WritersideEditingAdapter().serializeMarkdownElement(
+        block,
+        serializeBlock,
+      );
     }
     if ({
       'include',
       'video',
       'show-structure',
     }.contains(block.attributes['element'])) {
-      return const WritersideEditingAdapter().serializeMarkdownElement(block);
+      return const WritersideEditingAdapter().serializeMarkdownElement(
+        block,
+        serializeBlock,
+      );
     }
     return switch (block.kind) {
       BusyBlockKind.heading => _heading(block),

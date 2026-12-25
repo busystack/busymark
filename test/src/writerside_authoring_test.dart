@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:busymark/src/editor/wysiwyg/writerside_editing_adapter.dart';
+import 'package:busymark/src/writerside/writerside_editing_adapter.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_commands.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';

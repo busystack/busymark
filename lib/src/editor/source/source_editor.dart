@@ -3,7 +3,7 @@ import '../../app/command_shortcuts.dart';
 import '../../app/busymark_search_field.dart';
 import '../link_destination.dart';
 import '../editor_focus_restoration.dart';
-import '../wysiwyg/writerside_editing_adapter.dart';
+import '../../writerside/writerside_editing_adapter.dart';
 import '../../assets/document_media_context.dart';
 import 'dart:async';
 import 'dart:io';

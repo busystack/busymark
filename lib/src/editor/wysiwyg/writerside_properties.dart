@@ -11,7 +11,7 @@ import '../../app/command_registry.dart';
 import '../../markdown/busymark_document.dart';
 import '../../writerside/writerside_schema.dart';
 import '../../writerside/writerside_effective_properties.dart';
-import 'writerside_editing_adapter.dart';
+import '../../writerside/writerside_editing_adapter.dart';
 import 'wysiwyg_inline_controller.dart';
 
 String writersideElementLabel(

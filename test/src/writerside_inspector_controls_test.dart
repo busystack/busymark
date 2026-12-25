@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/app/busymark_design.dart';
-import 'package:busymark/src/editor/wysiwyg/writerside_editing_adapter.dart';
+import 'package:busymark/src/writerside/writerside_editing_adapter.dart';
 import 'package:busymark/src/editor/wysiwyg/writerside_properties.dart';
 import 'package:busymark/src/editor/wysiwyg/writerside_property_session.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';

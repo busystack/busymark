@@ -12,16 +12,11 @@ import '../visualization/openapi_dependency_resolver.dart';
 import '../visualization/web_render_host.dart';
 import 'writerside_document.dart';
 import 'writerside_model.dart';
+import 'writerside_reference_data.dart';
+
+export 'writerside_reference_data.dart' show WritersideSourceFile;
 
 const writersideResolvedSourceAttribute = 'busymark-resolved-source';
-
-class WritersideSourceFile {
-  const WritersideSourceFile({this.path, this.text, this.failure, this.api});
-  final String? path;
-  final String? text;
-  final String? failure;
-  final OpenApiReferenceModel? api;
-}
 
 /// One guarded contract for textual inputs. Paths stay relative until validated;
 /// resolved text travels with the semantic block through preview and export.

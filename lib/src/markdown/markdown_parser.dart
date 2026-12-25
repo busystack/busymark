@@ -13,6 +13,7 @@ import 'busymark_document.dart';
 import 'audio_source_binding.dart';
 import 'authored_html_diagnostics.dart';
 import 'markdown_ast_adapter.dart';
+import 'markdown_image_binding.dart';
 import 'markdown_fence.dart';
 import 'markdown_list_source.dart';
 import 'markdown_front_matter.dart';
@@ -53,6 +54,18 @@ Future<ParsedMarkdownDocument> _parseInWorker(_MarkdownParseInput input) =>
           ),
     );
 
+BusyDocument parseWritersideSegment(String filePath, String source) =>
+    const MarkdownParser()
+        .parse(
+          filePath: filePath,
+          source: source,
+          mode: MarkdownMode.writersideMarkdown,
+          validateLocalReferences: false,
+        )
+        .busyDocument;
+
+const _astAdapter = MarkdownAstAdapter(parseSegment: parseWritersideSegment);
+
 class MarkdownParser {
   const MarkdownParser({this.preserveHtmlSemantics = false, this.mediaIndex});
 
@@ -62,7 +75,7 @@ class MarkdownParser {
   /// Rebind an already edited projection to its emitted source. This reuses
   /// the ordinary positioned scanner; it does not infer lists from adjacency.
   BusyDocument rebindSourceMetadata(BusyDocument document, String source) {
-    final projected = const MarkdownAstAdapter().bindImageSpans(
+    final projected = _astAdapter.bindImageSpans(
       _withScannedSourceMetadata(
         document.copyWith(source: source),
         document.diagnostics,
@@ -228,7 +241,6 @@ class MarkdownParser {
     final codeBlocks = <MarkdownCodeBlock>[];
     final xmlBlocks = <MarkdownXmlBlock>[];
     final variables = <MarkdownVariableToken>[];
-    const astAdapter = MarkdownAstAdapter();
     // Writerside defines a Markdown topic title exclusively as its H1. Keep
     // front matter in the document model, but never let its `title` metadata
     // shadow (or substitute for) the authored Writerside heading.
@@ -396,14 +408,14 @@ class MarkdownParser {
     }
 
     _extractAuthoredHtmlDiagnostics(filePath, source, mode, diagnostics);
-    final renderedDocument = astAdapter.parse(
+    final renderedDocument = _astAdapter.parse(
       filePath: filePath,
       source: source,
       mode: mode,
       title: title,
       preserveHtmlSemantics: preserveHtmlSemantics,
     );
-    var busyDocument = astAdapter.bindImageSpans(
+    var busyDocument = _astAdapter.bindImageSpans(
       _withScannedSourceMetadata(
         renderedDocument,
         sortDiagnostics(diagnostics),

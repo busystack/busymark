@@ -1,8 +1,9 @@
 import '../core/diagnostic.dart';
 import '../core/source_span.dart';
 import 'busymark_document.dart';
+import 'markdown_mode.dart';
 
-enum MarkdownMode { commonMark, writersideMarkdown, gfm }
+export 'markdown_mode.dart';
 
 class MarkdownHeading {
   const MarkdownHeading({

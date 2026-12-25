@@ -100,7 +100,7 @@ import '../../editor/source/source_autocomplete.dart';
 import '../../editor/source/source_document.dart';
 import '../../editor/source/source_editor.dart';
 import '../../editor/wysiwyg/wysiwyg_editor.dart';
-import '../../editor/wysiwyg/writerside_editing_adapter.dart';
+import '../../writerside/writerside_editing_adapter.dart';
 import '../../editor/wysiwyg/wysiwyg_session_state.dart';
 import '../../editor/writerside_video_view.dart';
 import '../../editor/document_audio_view.dart';

@@ -3,7 +3,7 @@ import 'package:busymark/src/workspace/document_buffer.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_session_state.dart';
-import 'package:busymark/src/editor/wysiwyg/writerside_editing_adapter.dart';
+import 'package:busymark/src/writerside/writerside_editing_adapter.dart';
 import 'package:busymark/src/editor/wysiwyg/writerside_inspector_target.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';
 import 'package:busymark/src/markdown/busymark_document.dart';

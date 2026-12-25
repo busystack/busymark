@@ -6,7 +6,7 @@ import 'package:busymark/src/core/save_destination.dart';
 import 'package:busymark/src/core/linux_file_identity.dart';
 import 'package:busymark/src/core/atomic_file_writer.dart';
 import 'package:busymark/src/writerside/writerside_project.dart';
-import 'package:busymark/src/editor/wysiwyg/writerside_editing_adapter.dart';
+import 'package:busymark/src/writerside/writerside_editing_adapter.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_commands.dart';
 

@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
-import '../editor/wysiwyg/writerside_editing_adapter.dart';
+import '../writerside/writerside_editing_adapter.dart';
 import '../markdown/document_outline.dart';
 import '../markdown/preview_model.dart';
 import 'workspace_controller.dart';

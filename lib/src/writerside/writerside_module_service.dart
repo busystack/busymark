@@ -18,7 +18,7 @@ import '../core/uri_utils.dart';
 import 'writerside_model.dart';
 import 'writerside_document_resolver.dart';
 import 'writerside_source_loader.dart';
-import 'writerside_reference_data.dart';
+import 'writerside_reference_loader.dart';
 import 'writerside_parsers.dart';
 import 'writerside_tree_resolver.dart';
 import 'writerside_video.dart';
@@ -606,7 +606,7 @@ class WritersideModuleService {
         module,
         parseApis: includePlatformSources,
       ),
-      referenceData: await WritersideReferenceData.load(module),
+      referenceData: await WritersideReferenceLoader.load(module),
     );
     if (!includePlatformSources && _needsPlatformSources(loaded)) return loaded;
     return loaded.copyWith(

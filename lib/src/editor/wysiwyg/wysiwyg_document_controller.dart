@@ -20,7 +20,8 @@ import '../../spellcheck/spelling_replacement.dart';
 import '../inline_semantics.dart';
 import 'wysiwyg_commands.dart';
 import 'wysiwyg_inline_controller.dart';
-import 'writerside_editing_adapter.dart';
+import '../../writerside/writerside_editing_adapter.dart';
+import 'writerside_editing_bindings.dart';
 import '../../writerside/writerside_schema.dart';
 import '../../writerside/writerside_project.dart';
 import '../../writerside/writerside_document_parser.dart';
@@ -1050,8 +1051,7 @@ class BusyMarkWysiwygDocumentController extends ChangeNotifier {
   }
 
   bool resetTopicNavigation() {
-    if (!_document.isWriterside ||
-        !WritersideEditingAdapter.topicNavigationEditable(_document)) {
+    if (!_document.isWriterside || !topicNavigationEditable(_document)) {
       return false;
     }
     final root = _document.blocks
@@ -1266,7 +1266,7 @@ class BusyMarkWysiwygDocumentController extends ChangeNotifier {
     String depth = '',
   }) {
     if (!_document.isWriterside ||
-        !WritersideEditingAdapter.topicNavigationEditable(_document) ||
+        !topicNavigationEditable(_document) ||
         validateWritersideProperty('show-structure', 'depth', depth) != null ||
         validateWritersideProperty('show-structure', 'for', forElements) !=
             null) {
@@ -1573,16 +1573,15 @@ class BusyMarkWysiwygDocumentController extends ChangeNotifier {
   ) {
     final source = _document.source;
     if (source == null || source != markdown) return false;
-    final occurrence =
-        WritersideEditingAdapter.authoredInlineRanges(_document, source, block)
-            .where(
-              (e) =>
-                  e.range.kind == range.kind &&
-                  e.range.start == range.start &&
-                  e.range.end == range.end &&
-                  e.range.referenceIndex == range.referenceIndex,
-            )
-            .singleOrNull;
+    final occurrence = authoredInlineRanges(_document, source, block)
+        .where(
+          (e) =>
+              e.range.kind == range.kind &&
+              e.range.start == range.start &&
+              e.range.end == range.end &&
+              e.range.referenceIndex == range.referenceIndex,
+        )
+        .singleOrNull;
     if (occurrence == null) return false;
     var begin = occurrence.begin;
     var end = occurrence.end;

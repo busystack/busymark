@@ -1,5 +1,5 @@
 import '../core/source_span.dart';
-import '../markdown/busymark_document.dart';
+import '../markdown/document_content.dart';
 import 'writerside_schema.dart';
 
 enum WritersideDocumentFormat { xmlTopic, markdown }

@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 import '../app/app_settings.dart';
 import '../core/source_span.dart';
 import '../core/uri_utils.dart';
-import '../editor/wysiwyg/writerside_editing_adapter.dart';
+import '../writerside/writerside_editing_adapter.dart';
 import '../markdown/busymark_document.dart';
 import '../markdown/markdown_parser.dart';
 import 'document_buffer.dart';
