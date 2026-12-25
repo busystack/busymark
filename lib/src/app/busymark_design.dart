@@ -1,6 +1,6 @@
 import 'package:busystack_git_flutter/busystack_git_flutter.dart' as shared;
 import '../core/debug_log.dart';
-import 'busymark_toast.dart';
+import 'busymark_toast_scope.dart';
 import 'busymark_focus.dart';
 export 'busymark_focus.dart';
 import 'dart:async';
@@ -1656,7 +1656,7 @@ class _BusyMarkHeaderPopupMenuButtonState<T>
       }
     } on _BusyMarkNativeMenuUnavailable {
       if (mounted) {
-        BusyMarkToastOverlay.show(
+        BusyMarkToastScope.maybeShow(
           context,
           message: context.l10n.gitUiNativeMenuUnavailable,
         );
@@ -2097,7 +2097,7 @@ Future<T?> showBusyMarkNativeContextMenu<T>(
     );
     if (!context.mounted) return null;
     if (!result.available) {
-      BusyMarkToastOverlay.show(
+      BusyMarkToastScope.maybeShow(
         context,
         message: context.l10n.gitUiNativeMenuUnavailable,
       );

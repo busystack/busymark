@@ -51,6 +51,7 @@ import 'busymark_toast.dart';
 import 'system_accent.dart';
 import 'native_close_frame_drain.dart';
 import 'window_control_service.dart';
+import 'window_routes.dart';
 import 'git_dismissal.dart';
 import 'document_view_availability.dart';
 import 'linux/linux_window_host.dart';
@@ -347,6 +348,8 @@ class BusyMarkApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
+    // A host can supply its own router through a provider override.
+    ref.read(windowRoutesProvider).attach(router);
     final settings = ref.watch(appSettingsControllerProvider);
     final windowControls = ref.watch(windowControlServiceProvider);
     final gtkAnimationsEnabled =

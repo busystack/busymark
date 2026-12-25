@@ -15,7 +15,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../ai/ai_edit_ui.dart';
 import '../../ai/ai_models.dart';
 import '../../app/app_settings.dart';
-import '../../app/app_router.dart';
+import '../../app/window_routes.dart';
 import '../../app/git_dismissal.dart';
 import '../../app/busymark_design.dart';
 import '../../app/busymark_dialogs.dart';

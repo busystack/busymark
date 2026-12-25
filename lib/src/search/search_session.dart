@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
-import '../app/app_router.dart';
+import '../app/window_routes.dart';
 import '../app/app_settings.dart';
 import '../app/busymark_design.dart';
 import '../app/command_registry.dart';
@@ -377,15 +377,9 @@ class SearchSessionController extends Notifier<SearchSessionState> {
   String? actionAccountId;
 
   bool get workspaceVisible =>
-      ref.read(appRouterProvider).routeInformationProvider.value.uri.path ==
-      '/workspace';
+      ref.read(windowRoutesProvider).value.path == '/workspace';
   List<SearchCategory> get categories {
-    final route = ref
-        .read(appRouterProvider)
-        .routeInformationProvider
-        .value
-        .uri
-        .path;
+    final route = ref.read(windowRoutesProvider).value.path;
     if (route != '/' && route != '/workspace') return const [];
     final workspace = workspaceVisible
         ? ref.read(workspaceControllerProvider).workspace
@@ -409,10 +403,10 @@ class SearchSessionController extends Notifier<SearchSessionState> {
 
   @override
   SearchSessionState build() {
-    final router = ref.read(appRouterProvider);
-    var route = router.routeInformationProvider.value.uri;
+    final routes = ref.read(windowRoutesProvider);
+    var route = routes.value;
     void routeChanged() {
-      final next = router.routeInformationProvider.value.uri;
+      final next = routes.value;
       if (next == route) return;
       route = next;
       _originContextRevision++;
@@ -424,7 +418,7 @@ class SearchSessionController extends Notifier<SearchSessionState> {
       _originBuffer = null;
     }
 
-    router.routeInformationProvider.addListener(routeChanged);
+    routes.addListener(routeChanged);
     void focusChanged() {
       if (state.active || !workspaceVisible) return;
       final focus = FocusManager.instance.primaryFocus;
@@ -504,7 +498,7 @@ class SearchSessionController extends Notifier<SearchSessionState> {
       unawaited(_notes?.dispose());
       unawaited(_repositoryChanges?.cancel());
       unawaited(_noteChanges?.cancel());
-      router.routeInformationProvider.removeListener(routeChanged);
+      routes.removeListener(routeChanged);
       FocusManager.instance.removeListener(focusChanged);
       commandTarget = null;
       _returnFocus = null;
@@ -900,7 +894,7 @@ class SearchSessionController extends Notifier<SearchSessionState> {
     }
     state = state.copyWith(
       context: SearchSessionContext(
-        ref.read(appRouterProvider).routeInformationProvider.value.uri.path,
+        ref.read(windowRoutesProvider).value.path,
         visible ? workspace.workspace?.id : null,
         visible ? workspace.activeBufferId : null,
         visible ? workspace.activeBuffer?.revision : null,

@@ -1,7 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../app/app_router.dart';
+import '../app/app_routes.dart';
+import '../app/window_routes.dart';
 import '../app/command_registry.dart';
 import '../local_history/local_history_controller.dart';
 import '../nextcloud_notes/application/nextcloud_connection.dart';
@@ -21,9 +22,9 @@ class WelcomeNotesActionController extends Notifier<WelcomeNotesAction?> {
 
   @override
   WelcomeNotesAction? build() {
-    final router = ref.read(appRouterProvider);
+    final routes = ref.read(windowRoutesProvider);
     void routeChanged() {
-      final uri = router.routeInformationProvider.value.uri;
+      final uri = routes.value;
       if (uri.path != '/' &&
           !(uri.path == settingsRoutePath &&
               uri.queryParameters['page'] == 'nextcloudNotes')) {
@@ -31,10 +32,8 @@ class WelcomeNotesActionController extends Notifier<WelcomeNotesAction?> {
       }
     }
 
-    router.routeInformationProvider.addListener(routeChanged);
-    ref.onDispose(
-      () => router.routeInformationProvider.removeListener(routeChanged),
-    );
+    routes.addListener(routeChanged);
+    ref.onDispose(() => routes.removeListener(routeChanged));
     return null;
   }
 

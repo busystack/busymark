@@ -15,7 +15,7 @@ import '../../ai/ai_models.dart';
 import '../../ai/ai_configuration.dart';
 import '../../ai/ai_policy.dart';
 import '../../ai/ai_providers.dart';
-import '../../app/app_router.dart';
+import '../../app/app_routes.dart';
 import '../../app/app_settings.dart';
 import '../../app/app_locale.dart';
 import '../../app/busymark_dialogs.dart';
@@ -38,6 +38,9 @@ import '../../spellcheck/spelling_catalog.dart';
 import '../../spellcheck/spelling_session_controller.dart';
 import '../../spellcheck/spelling_word_store.dart';
 import '../workspace_controller.dart';
+
+export '../../app/app_routes.dart'
+    show SettingsPage, settingsPageFromRouteValue, settingsPageRouteValue;
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({
@@ -1256,19 +1259,6 @@ class _HistoryExcludedPathsDialogState
   );
 }
 
-enum SettingsPage {
-  appearance,
-  editor,
-  spellingDictionaries,
-  keyboardShortcuts,
-  validation,
-  history,
-  ai,
-  speech,
-  nextcloudNotes,
-  privacy,
-}
-
 const _primarySettingsPages = <SettingsPage>[
   SettingsPage.appearance,
   SettingsPage.editor,
@@ -1287,27 +1277,6 @@ SettingsPage _settingsNavigationSelection(SettingsPage page) {
     _ => page,
   };
 }
-
-SettingsPage settingsPageFromRouteValue(String? value) {
-  return switch (value) {
-    'keyboardShortcuts' => SettingsPage.keyboardShortcuts,
-    'editor' => SettingsPage.editor,
-    'spellingDictionaries' => SettingsPage.spellingDictionaries,
-    'validation' => SettingsPage.validation,
-    'history' => SettingsPage.history,
-    'nextcloudNotes' => SettingsPage.nextcloudNotes,
-    'ai' => SettingsPage.ai,
-    'speech' => SettingsPage.speech,
-    // Preserve links to the former Window settings page.
-    'window' => SettingsPage.history,
-    'privacy' => SettingsPage.privacy,
-    // Preserve links to the former Advanced settings page.
-    'advanced' => SettingsPage.history,
-    _ => SettingsPage.appearance,
-  };
-}
-
-String settingsPageRouteValue(SettingsPage page) => page.name;
 
 String _settingsPageLabel(BuildContext context, SettingsPage page) {
   final l10n = context.l10n;

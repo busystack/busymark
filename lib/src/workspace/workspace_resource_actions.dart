@@ -2,12 +2,12 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
-import '../app/app_router.dart';
+import '../app/app_routes.dart';
 import '../app/app_settings.dart';
 import '../app/busymark_design.dart';
 import '../app/busymark_dialogs.dart';
 import '../app/localization.dart';
-import '../nextcloud_notes/presentation/nextcloud_settings.dart';
+import '../nextcloud_notes/presentation/notes_settings_departure.dart';
 import '../search/welcome_notes_action.dart';
 import 'presentation/create_writerside_project_dialog.dart';
 import 'workspace_controller.dart';

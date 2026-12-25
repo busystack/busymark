@@ -4,10 +4,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../app/app_router.dart';
+import '../app/app_routes.dart';
+import '../app/window_routes.dart';
 import '../app/busymark_toast.dart';
 import '../app/localization.dart';
-import '../nextcloud_notes/presentation/nextcloud_settings.dart';
+import '../nextcloud_notes/presentation/notes_settings_departure.dart';
 import '../search/search_session.dart';
 import 'workspace_controller.dart';
 import 'workspace_safety.dart';
@@ -18,25 +19,22 @@ final workspaceNavigationProvider = Provider(WorkspaceNavigation.new);
 /// Owns resource navigation for the lifetime of the window. Its dialogs use
 /// the root navigator even when a header, search row or workspace disappears.
 class WorkspaceNavigation {
-  WorkspaceNavigation(this._ref) : router = _ref.read(appRouterProvider) {
-    var location = router.routeInformationProvider.value.uri;
+  WorkspaceNavigation(this._ref) : _routes = _ref.read(windowRoutesProvider) {
     void routeChanged() {
-      final next = router.routeInformationProvider.value.uri;
-      if (next == location) return;
-      location = next;
       _intent = null;
       _revision++;
     }
 
-    router.routeInformationProvider.addListener(routeChanged);
+    _routes.addListener(routeChanged);
     _ref.onDispose(() {
-      router.routeInformationProvider.removeListener(routeChanged);
+      _routes.removeListener(routeChanged);
     });
   }
 
   final Ref _ref;
   ProviderContainer get container => _ref.container;
-  final GoRouter router;
+  final WindowRoutes _routes;
+  GoRouter get router => _routes.router;
   int _revision = 0;
   Object? _intent;
   Future<void>? _finishing;
@@ -51,7 +49,7 @@ class WorkspaceNavigation {
     if (_intent == intent) return;
     _intent = intent;
     final revision = ++_revision;
-    final origin = router.routeInformationProvider.value.uri;
+    final origin = _routes.value;
     final previous = _finishing;
     final finished = Completer<void>();
     _finishing = finished.future;

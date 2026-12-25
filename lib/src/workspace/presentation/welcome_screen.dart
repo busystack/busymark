@@ -14,7 +14,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/app_settings.dart';
-import '../../app/app_router.dart';
+import '../../app/app_routes.dart';
+import '../../app/window_routes.dart';
 import '../../app/busymark_dialogs.dart';
 import '../../app/busymark_design.dart';
 import '../../app/linux/linux_page_frame.dart';
@@ -55,13 +56,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted &&
             ref.read(welcomeNotesActionProvider) == pending &&
-            ref
-                    .read(appRouterProvider)
-                    .routeInformationProvider
-                    .value
-                    .uri
-                    .path ==
-                '/') {
+            ref.read(windowRoutesProvider).value.path == '/') {
           unawaited(
             performWorkspaceResourceAction(
               ref,

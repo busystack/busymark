@@ -6,13 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import '../app/app_router.dart';
+import '../app/app_routes.dart';
+import '../app/settings_navigation.dart';
 import '../app/app_settings.dart';
 import '../app/busymark_dialogs.dart';
 import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
 import '../app/localization.dart';
-import '../workspace/presentation/settings_screen.dart' show SettingsPage;
 import '../workspace/workspace_controller.dart';
 import 'ai_configuration.dart';
 import 'ai_coordinator.dart';
