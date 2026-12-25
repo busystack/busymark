@@ -15,6 +15,200 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  group('concurrent settings writers', () {
+    late String path;
+    late JsonFileLocalSettingsStore store;
+
+    setUp(() async {
+      final root = await Directory.systemTemp.createTemp('busymark-settings-');
+      addTearDown(() => root.delete(recursive: true));
+      path = p.join(root.path, 'settings.json');
+      store = JsonFileLocalSettingsStore(settingsFilePathOverride: path);
+    });
+
+    AppSettingsController controller({
+      Future<void> Function(File, File)? beforePublish,
+    }) {
+      final container = ProviderContainer(
+        overrides: [
+          localSettingsStoreProvider.overrideWithValue(
+            JsonFileLocalSettingsStore(
+              settingsFilePathOverride: path,
+              beforePublish: beforePublish,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container.read(appSettingsControllerProvider.notifier);
+    }
+
+    test(
+      'stale windows preserve independent preferences and recent entries',
+      () async {
+        await store.save({'themeModePreference': 'future-mode', 'extra': 42});
+        final a = controller(), b = controller();
+        await Future.wait([a.waitUntilLoaded(), b.waitUntilLoaded()]);
+        await a.setWordWrap(false);
+        await b.setSidebarVisible(false);
+        await a.selectWritersideInstance('/first', 'one');
+        await b.selectWritersideInstance('/second', 'two');
+        await a.recordOpenedWorkspace(
+          path: '/first.md',
+          kind: 'singleMarkdown',
+        );
+        await b.recordOpenedWorkspace(
+          path: '/second.md',
+          kind: 'singleMarkdown',
+        );
+
+        final json = await store.load();
+        expect(json['themeModePreference'], 'future-mode');
+        expect(json['extra'], 42);
+        final saved = AppSettings.fromJson(json);
+        expect(saved.wordWrap, isFalse);
+        expect(saved.sidebarVisible, isFalse);
+        expect(saved.selectedWritersideInstanceIds, {
+          '/first': 'one',
+          '/second': 'two',
+        });
+        expect(saved.recentWorkspaces.map((r) => r.path), [
+          '/second.md',
+          '/first.md',
+        ]);
+        expect(saved.lastOpenedPath, '/second.md');
+      },
+    );
+
+    test(
+      'edits during hydration wait for an overlapping publication',
+      () async {
+        final staged = Completer<void>();
+        final publish = Completer<void>();
+        final a = controller(
+          beforePublish: (_, _) async {
+            staged.complete();
+            await publish.future;
+          },
+        );
+        await a.waitUntilLoaded();
+        final first = a.setWordWrap(false);
+        await staged.future;
+        final b = controller();
+        final second = b.recordOpenedWorkspace(
+          path: '/during.md',
+          kind: 'singleMarkdown',
+        );
+        await b.setSidebarVisible(false);
+        publish.complete();
+        await Future.wait([first, second, b.waitUntilLoaded()]);
+
+        final saved = AppSettings.fromJson(await store.load());
+        expect(saved.wordWrap, isFalse);
+        expect(saved.sidebarVisible, isFalse);
+        expect(saved.recentWorkspaces.single.path, '/during.md');
+      },
+    );
+
+    test('failed settings are retried against the latest file', () async {
+      var fail = true;
+      final a = controller(
+        beforePublish: (_, _) async {
+          if (fail) throw StateError('interrupted');
+        },
+      );
+      final b = controller();
+      await Future.wait([a.waitUntilLoaded(), b.waitUntilLoaded()]);
+      await expectLater(
+        a.recordOpenedWorkspace(path: '/a.md', kind: 'singleMarkdown'),
+        throwsStateError,
+      );
+      await b.setWordWrap(false);
+      expect((await store.load())['recentWorkspaces'], isEmpty);
+      fail = false;
+      await a.setSidebarVisible(false);
+      final saved = AppSettings.fromJson(await store.load());
+      expect(saved.wordWrap, isFalse);
+      expect(saved.sidebarVisible, isFalse);
+      expect(saved.recentWorkspaces.single.path, '/a.md');
+    });
+
+    test(
+      'invalid concurrent JSON is left intact and the failure reported',
+      () async {
+        final a = controller();
+        await a.waitUntilLoaded();
+        await File(path).writeAsString('{invalid');
+        await expectLater(
+          a.recordOpenedWorkspace(path: '/a.md', kind: 'singleMarkdown'),
+          throwsFormatException,
+        );
+        expect(await File(path).readAsString(), '{invalid');
+      },
+    );
+
+    test('a second Linux process waits for the publication lock', () async {
+      if (!Platform.isLinux) return;
+      final staged = Completer<void>();
+      final publish = Completer<void>();
+      final a = controller(
+        beforePublish: (_, _) async {
+          if (staged.isCompleted) return;
+          staged.complete();
+          await publish.future;
+        },
+      );
+      await a.waitUntilLoaded();
+      final first = a.setWordWrap(false);
+      await staged.future;
+      // An independent POSIX writer must see the lock through the rename.
+      final child = await Process.start('python3', [
+        '-c',
+        r'''
+import fcntl, json, os, sys
+path = sys.argv[1]
+with open(path + '.lock', 'a') as lock:
+    try:
+        fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        sys.exit('settings were unlocked during publication')
+    except BlockingIOError:
+        print('waiting', flush=True)
+    fcntl.lockf(lock, fcntl.LOCK_EX)
+    with open(path) as src:
+        settings = json.load(src)
+    settings['sidebarVisible'] = False
+    with open(path + '.tmp', 'w') as dst:
+        json.dump(settings, dst)
+    os.replace(path + '.tmp', path)
+''',
+        path,
+      ]);
+      addTearDown(() => child.kill());
+      try {
+        expect(
+          await child.stdout
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              .first,
+          'waiting',
+        );
+      } finally {
+        publish.complete();
+        await first;
+      }
+      expect(
+        await child.exitCode,
+        0,
+        reason: await child.stderr.transform(utf8.decoder).join(),
+      );
+      await a.setEditorFontSize(19);
+      final saved = AppSettings.fromJson(await store.load());
+      expect(saved.wordWrap, isFalse);
+      expect(saved.sidebarVisible, isFalse);
+      expect(saved.editorFontSize, 19);
+    });
+  });
+
   for (final startupHandoff in [false, true]) {
     test('unreadable settings do not acknowledge shortcut saves '
         '(startup handoff: $startupHandoff)', () async {
@@ -2038,9 +2232,9 @@ class _CountingJsonSettingsStore extends JsonFileLocalSettingsStore {
   int saves = 0;
 
   @override
-  Future<void> save(Map<String, Object?> json) {
+  Future<void> update(AppSettings Function(AppSettings) change) {
     saves++;
-    return super.save(json);
+    return super.update(change);
   }
 }
 

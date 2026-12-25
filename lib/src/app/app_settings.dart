@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../export/export_options.dart';
 import '../core/debug_log.dart';
+import '../core/state_file_lock.dart';
 import '../spellcheck/spelling_language.dart';
 import 'app_locale.dart';
 import 'shortcut_binding.dart';
@@ -593,6 +594,8 @@ class AppSettings {
   }
 }
 
+typedef _SettingsMutation = AppSettings Function(AppSettings);
+
 abstract class LocalSettingsStore {
   Future<Map<String, Object?>> load();
   Future<void> save(Map<String, Object?> json);
@@ -644,8 +647,9 @@ class JsonFileLocalSettingsStore implements LocalSettingsStore {
   final Future<void> Function(File stagedFile, File targetFile)? _beforePublish;
 
   @override
-  Future<Map<String, Object?>> load() async {
-    final file = await _settingsFile();
+  Future<Map<String, Object?>> load() async => _read(await _settingsFile());
+
+  Future<Map<String, Object?>> _read(File file) async {
     busyMarkViewSelectorTrace('settings-file', {'path': file.path});
     final type = await FileSystemEntity.type(file.path);
     if (type != FileSystemEntityType.file &&
@@ -688,8 +692,30 @@ class JsonFileLocalSettingsStore implements LocalSettingsStore {
   @override
   Future<void> save(Map<String, Object?> json) async {
     final file = await _settingsFile();
+    await withStateFileLock(file, () => _publish(file, json));
+  }
+
+  Future<void> update(AppSettings Function(AppSettings) change) async {
+    final file = await _settingsFile();
+    await withStateFileLock(file, () async {
+      final latest = await _read(file);
+      final current = AppSettings.fromJson(latest);
+      final before = current.toJson();
+      final after = change(current).toJson();
+      // Leave unrelated values intact even if this version would normalize
+      // them on load (for example, an unknown enum value).
+      await _publish(file, {
+        ...latest,
+        for (final entry in after.entries)
+          if (!latest.containsKey(entry.key) ||
+              jsonEncode(before[entry.key]) != jsonEncode(entry.value))
+            entry.key: entry.value,
+      });
+    });
+  }
+
+  Future<void> _publish(File file, Map<String, Object?> json) async {
     final content = const JsonEncoder.withIndent('  ').convert(json);
-    await file.parent.create(recursive: true);
     // Keep staging on the target filesystem so publication is one atomic
     // directory-entry replacement after the complete JSON has been flushed.
     final stagingDirectory = await file.parent.createTemp(
@@ -746,7 +772,8 @@ class AppSettingsController extends Notifier<AppSettings> {
   late LocalSettingsStore _store;
   Future<void>? _lastSave;
   String? _persistedSettingsJson;
-  final _pendingInitialMutations = <AppSettings Function(AppSettings)>[];
+  final _pendingInitialMutations = <_SettingsMutation>[];
+  final _unpublishedMutations = <_SettingsMutation>[];
   final _pendingInitialPersistence = <Completer<void>>[];
   var _loaded = false;
   late Future<void> _loadFuture;
@@ -787,28 +814,23 @@ class AppSettingsController extends Notifier<AppSettings> {
   ) {
     _trackShortcutSaves = true;
     final snapshot = Map<String, BusyMarkKeyBinding?>.unmodifiable(overrides);
-    if (!_loaded) return _saveShortcutsAfterLoad(snapshot);
-    return _save(
-      state.copyWith(shortcutOverrides: snapshot),
-      reusePersisted: true,
-    );
+    return _saveShortcuts(snapshot);
   }
 
-  Future<bool> _saveShortcutsAfterLoad(
+  Future<bool> _saveShortcuts(
     Map<String, BusyMarkKeyBinding?> overrides,
   ) async {
-    await waitUntilLoaded();
+    if (!_loaded) await waitUntilLoaded();
     if (!ref.mounted) return false;
-    return _save(
-      state.copyWith(shortcutOverrides: overrides),
-      reusePersisted: true,
-    );
+    AppSettings change(AppSettings s) =>
+        s.copyWith(shortcutOverrides: overrides);
+    return _save(change(state), [change], reusePersisted: true);
   }
 
   Future<bool> retryShortcutSave() async {
     await waitUntilLoaded();
     if (!ref.mounted) return false;
-    return _save(state, reusePersisted: true);
+    return _save(state, const [], reusePersisted: true);
   }
 
   Future<void> setPdfExportOptions(PdfExportOptions options) {
@@ -1292,8 +1314,8 @@ class AppSettingsController extends Notifier<AppSettings> {
     // Visibility belongs to this run; retain the preferred inspector width.
     // Explicit requests made during hydration are applied below.
     loaded = loaded.copyWith(elementPropertiesVisible: false);
-    final hadPendingInitialMutations = _pendingInitialMutations.isNotEmpty;
-    for (final mutation in _pendingInitialMutations) {
+    final initialMutations = List.of(_pendingInitialMutations);
+    for (final mutation in initialMutations) {
       loaded = mutation(loaded);
     }
     _pendingInitialMutations.clear();
@@ -1301,11 +1323,15 @@ class AppSettingsController extends Notifier<AppSettings> {
     _pendingInitialPersistence.clear();
     _loaded = true;
     state = loaded;
-    if (hadPendingInitialMutations) {
+    if (initialMutations.isNotEmpty) {
       try {
         // Initial actions share one publication, but opening callers retain
         // its authoritative completion/error instead of a dispatch future.
-        await _save(loaded, propagateFailure: completions.isNotEmpty);
+        await _save(
+          loaded,
+          initialMutations,
+          propagateFailure: completions.isNotEmpty,
+        );
         for (final completion in completions) {
           completion.complete();
         }
@@ -1318,7 +1344,7 @@ class AppSettingsController extends Notifier<AppSettings> {
   }
 
   Future<void> _mutate(
-    AppSettings Function(AppSettings) mutation, {
+    _SettingsMutation mutation, {
     bool propagateFailure = false,
     bool reusePersisted = false,
   }) {
@@ -1334,13 +1360,15 @@ class AppSettingsController extends Notifier<AppSettings> {
     }
     return _save(
       mutation(state),
+      [mutation],
       propagateFailure: propagateFailure,
       reusePersisted: reusePersisted,
     );
   }
 
   Future<bool> _save(
-    AppSettings next, {
+    AppSettings next,
+    List<_SettingsMutation> mutations, {
     bool propagateFailure = false,
     bool reusePersisted = false,
   }) async {
@@ -1357,11 +1385,26 @@ class AppSettingsController extends Notifier<AppSettings> {
         // Compare the entire serialized snapshot only after preceding writes
         // settle. Failed loads and writes never acknowledge unpersisted state.
         if (!reusePersisted || encoded != _persistedSettingsJson) {
-          await _store.save(json);
+          final store = _store;
+          if (store is JsonFileLocalSettingsStore) {
+            // Reapply only this window's actions, including unacknowledged
+            // changes from failed saves, to the latest locked disk snapshot.
+            _unpublishedMutations.addAll(mutations);
+            await store.update((current) {
+              for (final change in _unpublishedMutations) {
+                current = change(current);
+              }
+              return current;
+            });
+          } else {
+            await store.save(json);
+          }
           _persistedSettingsJson = encoded;
         }
+        _unpublishedMutations.clear();
         return true;
       } on Object catch (error, stack) {
+        busyMarkDebugLogError('Settings publication failed', error, stack);
         failure = error;
         failureStack = stack;
         return false;
