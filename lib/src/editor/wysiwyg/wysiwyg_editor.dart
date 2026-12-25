@@ -3024,7 +3024,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     final result = await _showImageDialog(
       context,
       title: context.l10n.image,
-      initialSource: _imageSourceForBlock(block),
+      initialSource: block.imageReference.source,
       initialAlt: block.plainText,
       submitLabel: context.l10n.apply,
       assets: assets,
@@ -11054,35 +11054,6 @@ class _RedoEditorIntent extends Intent {
 
 class _MoveToBlockEnd {
   const _MoveToBlockEnd();
-}
-
-String _imageSourceForBlock(BusyBlock block) {
-  final attributeSource = block.attributes['src'];
-  if (attributeSource != null && attributeSource.trim().isNotEmpty) {
-    return attributeSource.trim();
-  }
-  for (final inline in block.inlines) {
-    final source = _imageSourceFromInline(inline);
-    if (source != null) {
-      return source;
-    }
-  }
-  return '';
-}
-
-String? _imageSourceFromInline(BusyInline inline) {
-  if (inline.kind == BusyInlineKind.image &&
-      inline.destination != null &&
-      inline.destination!.trim().isNotEmpty) {
-    return inline.destination!.trim();
-  }
-  for (final child in inline.children) {
-    final source = _imageSourceFromInline(child);
-    if (source != null) {
-      return source;
-    }
-  }
-  return null;
 }
 
 class _ImageDialogResult {

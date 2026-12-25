@@ -220,6 +220,29 @@ class BusyBlock {
   String get plainTextWithFallback =>
       inlines.map((inline) => inline.plainTextWithFallback).join();
 
+  /// An explicit block source wins. Linked and formatted images keep the
+  /// position of the inline that supplied their source.
+  ({String source, SourceSpan? span}) get imageReference {
+    final explicit = attributes['src']?.trim() ?? '';
+    BusyInline? firstImage(List<BusyInline> items) {
+      for (final inline in items) {
+        if (inline.kind == BusyInlineKind.image &&
+            (explicit.isNotEmpty ||
+                inline.destination?.trim().isNotEmpty == true)) {
+          return inline;
+        }
+        if (firstImage(inline.children) case final image?) return image;
+      }
+      return null;
+    }
+
+    final image = firstImage(inlines);
+    return (
+      source: explicit.isNotEmpty ? explicit : image?.destination?.trim() ?? '',
+      span: image?.imageSpan,
+    );
+  }
+
   bool get isAtomicSelectionBlock =>
       kind == BusyBlockKind.image ||
       kind == BusyBlockKind.video ||

@@ -1982,10 +1982,9 @@ void main() {
       r'Widget\? _prefix\(BuildContext context\).*?Color _background',
       dotAll: true,
     ).firstMatch(blockWidgets)!.group(0)!;
-    final imageBlockEditor = RegExp(
-      r'class _ImageBlockEditor.*?String _imageSource',
-      dotAll: true,
-    ).firstMatch(blockWidgets)!.group(0)!;
+    final imageBlockEditor = blockWidgets.substring(
+      blockWidgets.indexOf('class _ImageBlockEditor'),
+    );
     final imageDialog = RegExp(
       r'class _ImageDialog extends.*?class _TableDialogResult',
       dotAll: true,
@@ -2009,7 +2008,8 @@ void main() {
     expect(blockWidgets, contains('block.kind == BusyBlockKind.image'));
     expect(blockWidgets, contains('_editImageBlock'));
     expect(editor, contains('_handleImageBlockEditRequested'));
-    expect(editor, contains('initialSource: _imageSourceForBlock(block)'));
+    expect(imageBlockEditor, contains('block.imageReference'));
+    expect(editor, contains('initialSource: block.imageReference.source'));
     expect(editor, contains('submitLabel: context.l10n.apply'));
     expect(imageDialog, contains('BusyMarkModalEditorScaffold('));
     expect(imageDialog, contains('BusyMarkGroupedList('));

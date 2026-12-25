@@ -644,25 +644,7 @@ class BusyMarkApp extends ConsumerWidget {
     WidgetRef ref, {
     required bool next,
   }) async {
-    final workspaceState = ref.read(workspaceControllerProvider);
-    final workspace = workspaceState.workspace;
-    if (workspace == null) {
-      return;
-    }
-    final tabs = workspaceTabEntries(
-      gitTabs:
-          ref.read(sharedGitReviewProvider)[workspace.id] ??
-          const SharedGitTabs(),
-      documentBuffers: workspaceState.documentBuffers,
-      activeBufferId: workspaceState.activeBufferId,
-      localHistoryRevisionId: ref
-          .read(localHistoryControllerProvider)
-          .selectedRevisionId,
-      localHistoryDocumentName: ref
-          .read(localHistoryControllerProvider)
-          .selectedDocument
-          ?.displayName,
-    );
+    final tabs = readWorkspaceTabs(ref, ref.read(workspaceControllerProvider));
     if (tabs.length < 2) {
       return;
     }
@@ -683,20 +665,7 @@ class BusyMarkApp extends ConsumerWidget {
     if (workspace == null) {
       return;
     }
-    final tabs = workspaceTabEntries(
-      gitTabs:
-          ref.read(sharedGitReviewProvider)[workspace.id] ??
-          const SharedGitTabs(),
-      documentBuffers: workspaceState.documentBuffers,
-      activeBufferId: workspaceState.activeBufferId,
-      localHistoryRevisionId: ref
-          .read(localHistoryControllerProvider)
-          .selectedRevisionId,
-      localHistoryDocumentName: ref
-          .read(localHistoryControllerProvider)
-          .selectedDocument
-          ?.displayName,
-    );
+    final tabs = readWorkspaceTabs(ref, workspaceState);
     final activeIndex = activeWorkspaceTabIndex(tabs);
     if (activeIndex < 0) {
       return;

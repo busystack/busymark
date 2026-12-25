@@ -403,16 +403,7 @@ class _WorkspaceScreenContents extends ConsumerWidget {
     final buffer = state.documentBuffers
         .where((buffer) => buffer.id == entry.bufferId)
         .firstOrNull;
-    final history = ref.read(localHistoryControllerProvider);
-    final entries = workspaceTabEntries(
-      gitTabs:
-          ref.watch(sharedGitReviewProvider)[state.workspace!.id] ??
-          const SharedGitTabs(),
-      documentBuffers: state.documentBuffers,
-      activeBufferId: state.activeBufferId,
-      localHistoryRevisionId: history.selectedRevisionId,
-      localHistoryDocumentName: history.selectedDocument?.displayName,
-    );
+    final entries = readWorkspaceTabs(ref, state);
     final action = entry.kind == WorkspaceTabKind.gitDiff
         ? switch (await busyMarkPresentGitTabMenu(
             context,
@@ -617,7 +608,11 @@ class _WorkspaceScreenContents extends ConsumerWidget {
             _shouldShowEditorTabs(state, localHistoryState))
           _EditorTabStrip(
             state: state,
-            localHistoryState: localHistoryState,
+            entries: workspaceTabsForState(
+              state,
+              gitTabs: sharedGitTabs,
+              history: localHistoryState,
+            ),
             onClose: (entry) => unawaited(
               closeWorkspaceTab(context, ref, workspace: workspace, tab: entry),
             ),
@@ -8826,13 +8821,13 @@ bool _shouldShowEditorTabs(
 class _EditorTabStrip extends ConsumerWidget {
   const _EditorTabStrip({
     required this.state,
-    required this.localHistoryState,
+    required this.entries,
     required this.onClose,
     required this.onShowMenu,
   });
 
   final WorkspaceState state;
-  final LocalHistoryState localHistoryState;
+  final List<WorkspaceTabEntry> entries;
   final void Function(WorkspaceTabEntry) onClose;
   final void Function(WorkspaceTabEntry, Offset) onShowMenu;
 
@@ -8842,15 +8837,6 @@ class _EditorTabStrip extends ConsumerWidget {
     if (workspace == null) {
       return const SizedBox.shrink();
     }
-    final entries = workspaceTabEntries(
-      gitTabs:
-          ref.watch(sharedGitReviewProvider)[workspace.id] ??
-          const SharedGitTabs(),
-      documentBuffers: state.documentBuffers,
-      activeBufferId: state.activeBufferId,
-      localHistoryRevisionId: localHistoryState.selectedRevisionId,
-      localHistoryDocumentName: localHistoryState.selectedDocument?.displayName,
-    );
     if (entries.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -10004,15 +9990,12 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     }
     final colors = BusyMarkSurfaceColors.of(context);
     final settings = ref.watch(appSettingsControllerProvider);
+    final workspace = widget.state.workspace;
     final editorVisible = widget.viewMode == DocumentViewModePreference.editor;
-    final wysiwygDocument =
-        editorVisible && _canUseWysiwyg(widget.state.workspace)
+    final wysiwygDocument = editorVisible && _canUseWysiwyg(workspace)
         ? _wysiwygDocument()
         : null;
-    final wysiwygVisible =
-        editorVisible &&
-        _canUseWysiwyg(widget.state.workspace) &&
-        wysiwygDocument != null;
+    final wysiwygVisible = wysiwygDocument != null;
     final sourceVisible =
         widget.viewMode != DocumentViewModePreference.preview &&
         !wysiwygVisible;
@@ -10046,7 +10029,27 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
             ),
           );
 
-    final documentKind = _activeDocumentKind(widget.state.workspace);
+    late final clipboardRegistry = ref.read(clipboardInsertionRegistryProvider);
+    late final retainClipboard = ref
+        .read(clipboardHistoryControllerProvider.notifier)
+        .retain;
+    final module = workspace?.writersideModule;
+    final imageRoot = _imageWorkspaceRoot(workspace);
+    final imagesDir = module?.effectiveImagesDir ?? 'images';
+    final assetKind = switch (workspace?.kind) {
+      WorkspaceKind.writersideModule => AssetWorkspaceKind.writerside,
+      WorkspaceKind.markdownFolder => AssetWorkspaceKind.markdownWorkspace,
+      WorkspaceKind.singleMarkdown ||
+      WorkspaceKind.untitledMarkdown ||
+      WorkspaceKind.nextcloudNotes ||
+      null => AssetWorkspaceKind.standalone,
+    };
+    final ingestion = remoteRef == null
+        ? const AssetIngestionService()
+        : media?.ingestion ?? ProviderAssetIngestionService.unavailable;
+    void saveForAsset() => unawaited(saveActiveToNewLocation(context, ref));
+
+    final documentKind = _activeDocumentKind(workspace);
     final spellingSupported = documentKind?.supportsSpelling ?? false;
     if (activeBuffer != null) {
       _scheduleSpelling(
@@ -10248,14 +10251,8 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                               onCheckSpelling: () =>
                                   unawaited(_openSpellingReview()),
                               readSpellingMenuItems: _prepareRichSpellingMenu,
-                              clipboardInsertionRegistry: ref.read(
-                                clipboardInsertionRegistryProvider,
-                              ),
-                              onClipboardCaptured: ref
-                                  .read(
-                                    clipboardHistoryControllerProvider.notifier,
-                                  )
-                                  .retain,
+                              clipboardInsertionRegistry: clipboardRegistry,
+                              onClipboardCaptured: retainClipboard,
                               initialSessionState:
                                   activeBuffer.editorState.wysiwygState,
                               onSessionChanged: (documentId, session) {
@@ -10280,41 +10277,12 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                                       ),
                                     );
                               },
-                              workspaceRoot: _imageWorkspaceRoot(
-                                widget.state.workspace,
-                              ),
-                              writersideRoot: widget
-                                  .state
-                                  .workspace
-                                  ?.writersideModule
-                                  ?.rootPath,
-                              imagesDir:
-                                  widget
-                                      .state
-                                      .workspace
-                                      ?.writersideModule
-                                      ?.effectiveImagesDir ??
-                                  'images',
-                              assetWorkspaceKind:
-                                  switch (widget.state.workspace?.kind) {
-                                    WorkspaceKind.writersideModule =>
-                                      AssetWorkspaceKind.writerside,
-                                    WorkspaceKind.markdownFolder =>
-                                      AssetWorkspaceKind.markdownWorkspace,
-                                    WorkspaceKind.singleMarkdown =>
-                                      AssetWorkspaceKind.standalone,
-                                    WorkspaceKind.untitledMarkdown ||
-                                    WorkspaceKind.nextcloudNotes ||
-                                    null => AssetWorkspaceKind.standalone,
-                                  },
-                              assetIngestionService: remoteRef == null
-                                  ? const AssetIngestionService()
-                                  : media?.ingestion ??
-                                        ProviderAssetIngestionService
-                                            .unavailable,
-                              onAssetSaveRequired: () => unawaited(
-                                saveActiveToNewLocation(context, ref),
-                              ),
+                              workspaceRoot: imageRoot,
+                              writersideRoot: module?.rootPath,
+                              imagesDir: imagesDir,
+                              assetWorkspaceKind: assetKind,
+                              assetIngestionService: ingestion,
+                              onAssetSaveRequired: saveForAsset,
                               onAudioCommand:
                                   busyMarkCanUseDocumentSpeech(
                                     widget.state,
@@ -10440,49 +10408,14 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                               filePath: activeEditorPath,
                               documentId: activeBuffer?.id,
                               creationFocus: creationFocus,
-                              clipboardInsertionRegistry: ref.read(
-                                clipboardInsertionRegistryProvider,
-                              ),
-                              onClipboardCaptured: ref
-                                  .read(
-                                    clipboardHistoryControllerProvider.notifier,
-                                  )
-                                  .retain,
-                              workspaceRoot: _imageWorkspaceRoot(
-                                widget.state.workspace,
-                              ),
-                              writersideRoot: widget
-                                  .state
-                                  .workspace
-                                  ?.writersideModule
-                                  ?.rootPath,
-                              imagesDir:
-                                  widget
-                                      .state
-                                      .workspace
-                                      ?.writersideModule
-                                      ?.effectiveImagesDir ??
-                                  'images',
-                              assetWorkspaceKind:
-                                  switch (widget.state.workspace?.kind) {
-                                    WorkspaceKind.writersideModule =>
-                                      AssetWorkspaceKind.writerside,
-                                    WorkspaceKind.markdownFolder =>
-                                      AssetWorkspaceKind.markdownWorkspace,
-                                    WorkspaceKind.singleMarkdown =>
-                                      AssetWorkspaceKind.standalone,
-                                    WorkspaceKind.untitledMarkdown ||
-                                    WorkspaceKind.nextcloudNotes ||
-                                    null => AssetWorkspaceKind.standalone,
-                                  },
-                              assetIngestionService: remoteRef == null
-                                  ? const AssetIngestionService()
-                                  : media?.ingestion ??
-                                        ProviderAssetIngestionService
-                                            .unavailable,
-                              onAssetSaveRequired: () => unawaited(
-                                saveActiveToNewLocation(context, ref),
-                              ),
+                              clipboardInsertionRegistry: clipboardRegistry,
+                              onClipboardCaptured: retainClipboard,
+                              workspaceRoot: imageRoot,
+                              writersideRoot: module?.rootPath,
+                              imagesDir: imagesDir,
+                              assetWorkspaceKind: assetKind,
+                              assetIngestionService: ingestion,
+                              onAssetSaveRequired: saveForAsset,
                               spellingAnnotations: _spelling.annotations,
                               saveAudioPasteDocument: activeBuffer == null
                                   ? null
@@ -10731,7 +10664,6 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         ),
       ),
     );
-    final workspace = widget.state.workspace;
     final controller = ref.read(workspaceControllerProvider.notifier);
     final workspaceId = remoteImageWorkspaceId(workspace);
     final parserPath = activeBuffer == null || workspace == null
@@ -10750,7 +10682,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
             for (final buffer in widget.state.documentBuffers)
               buffer.opening: _audioIdentity(buffer),
           },
-          rootPath: _imageWorkspaceRoot(workspace),
+          rootPath: imageRoot,
           editAudio: activeBuffer?.readonly == false
               ? (audio) => unawaited(_editAudio(audio))
               : null,

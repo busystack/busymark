@@ -15,18 +15,29 @@ import 'workspace_tabs.dart';
 // The controller is the workspace owner's identity, independent of tab widgets.
 final _closing = Expando<bool>();
 
-List<WorkspaceTabEntry> _tabs(WidgetRef ref, WorkspaceState state) {
+List<WorkspaceTabEntry> workspaceTabsForState(
+  WorkspaceState state, {
+  required SharedGitTabs gitTabs,
+  required LocalHistoryState history,
+}) => workspaceTabEntries(
+  gitTabs: gitTabs,
+  documentBuffers: state.documentBuffers,
+  activeBufferId: state.activeBufferId,
+  localHistoryRevisionId: history.selectedRevisionId,
+  localHistoryDocumentName: history.selectedDocument?.displayName,
+);
+
+/// Commands use the current comparison and history selection, including
+/// after a close confirmation. The strip supplies its watched values instead.
+List<WorkspaceTabEntry> readWorkspaceTabs(WidgetRef ref, WorkspaceState state) {
   final workspace = state.workspace;
   if (workspace == null) return const [];
-  final history = ref.read(localHistoryControllerProvider);
-  return workspaceTabEntries(
+  return workspaceTabsForState(
+    state,
     gitTabs:
         ref.read(sharedGitReviewProvider)[workspace.id] ??
         const SharedGitTabs(),
-    documentBuffers: state.documentBuffers,
-    activeBufferId: state.activeBufferId,
-    localHistoryRevisionId: history.selectedRevisionId,
-    localHistoryDocumentName: history.selectedDocument?.displayName,
+    history: ref.read(localHistoryControllerProvider),
   );
 }
 
@@ -76,7 +87,10 @@ bool isWorkspaceTabCurrent(
   final state = ref.read(workspaceControllerProvider);
   return (_sameWorkspace(workspace, state) ||
           _tabSurvivedFirstSave(workspace, state, tab)) &&
-      _tabs(ref, state).any((candidate) => candidate.key == tab.key);
+      readWorkspaceTabs(
+        ref,
+        state,
+      ).any((candidate) => candidate.key == tab.key);
 }
 
 /// Closes the specified view without selecting it before confirmation.
@@ -124,7 +138,7 @@ Future<bool> _closeTabs(
           !_tabSurvivedFirstSave(workspace, initial, clicked))) {
     return false;
   }
-  final tabs = _tabs(ref, initial);
+  final tabs = readWorkspaceTabs(ref, initial);
   if (clicked != null && !tabs.any((tab) => tab.key == clicked.key)) {
     return false;
   }
@@ -284,7 +298,10 @@ Future<bool> _closeTabs(
         return false;
       }
     }
-    final remaining = _tabs(ref, ref.read(workspaceControllerProvider));
+    final remaining = readWorkspaceTabs(
+      ref,
+      ref.read(workspaceControllerProvider),
+    );
     if (remaining.isNotEmpty &&
         remaining.every(
           (tab) => tab.kind == WorkspaceTabKind.gitDiff && !tab.active,
