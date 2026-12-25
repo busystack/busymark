@@ -639,12 +639,8 @@ void main() {
           localSettingsStoreProvider.overrideWithValue(_SharedSearchSettings()),
         ],
       );
-      final router = container.read(appRouterProvider);
-      addTearDown(() {
-        container.dispose();
-        router.dispose();
-      });
-      router.go('/workspace');
+      addTearDown(container.dispose);
+      container.read(appRouterProvider).go('/workspace');
       await tester.pump();
       final session = container.read(searchSessionProvider.notifier);
       session.open(category: SearchCategory.file);

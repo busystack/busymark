@@ -52,11 +52,7 @@ void main() {
           workspaceServiceProvider.overrideWithValue(service),
       ],
     );
-    final router = container.read(appRouterProvider);
-    addTearDown(() {
-      container.dispose();
-      router.dispose();
-    });
+    addTearDown(container.dispose);
     return container;
   }
 
