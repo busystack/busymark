@@ -2350,6 +2350,13 @@ class AppLocalizationsEt extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      'Taasteandmete salvestamine nurjus. Kui BusyMark ootamatult sulgub, võivad viimased muudatused kaotsi minna.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Proovi uuesti';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

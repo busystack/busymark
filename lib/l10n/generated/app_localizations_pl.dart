@@ -2383,6 +2383,13 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      'Nie udało się zapisać danych odzyskiwania. Jeśli BusyMark zostanie nieoczekiwanie zamknięty, ostatnie zmiany mogą zostać utracone.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Ponów';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

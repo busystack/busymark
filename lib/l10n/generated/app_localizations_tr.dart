@@ -2353,6 +2353,13 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      'Kurtarma verileri kaydedilemedi. BusyMark beklenmedik şekilde kapanırsa son değişiklikler kaybolabilir.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Yeniden dene';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

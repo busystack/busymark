@@ -3294,6 +3294,8 @@
   "workspaceReplaceIssuePartialConflict": "Tilbakerullingen ble stoppet fordi filen ble endret samtidig. Noen erstatninger kan fortsatt være utført; forskjøvet innhold ble bevart på banen nedenfor.",
   "workspaceReplaceIssueApplyFailed": "Ingen erstatninger ble utført fordi det gjennomgåtte settet ikke kunne lagres på en trygg måte.",
   "workspaceRecoveryRestored": "{count, plural, =1{Gjenopprettet 1 ulagret dokument. Gå gjennom det før du lagrer eller forkaster det.} other{Gjenopprettet {count} ulagrede dokumenter. Gå gjennom hvert ett før du lagrer eller forkaster det.}}",
+  "workspaceRecoveryWriteFailed": "Kunne ikke lagre gjenopprettingsdata. De siste endringene kan gå tapt hvis BusyMark avsluttes uventet.",
+  "workspaceRecoveryRetry": "Prøv igjen",
   "workspaceRecoveryDamaged": "{count, plural, =1{Kunne ikke gjenopprette 1 skadet gjenopprettingspost. Den opprinnelige gjenopprettingsfilen er bevart for gjennomgang.} other{{count} skadede gjenopprettingsposter kunne ikke gjenopprettes. Gyldige gjenopprettingsposter er fortsatt tilgjengelige.}}",
   "recoveredDocumentReview": "Ulagret innhold for {fileName} ble gjenopprettet. Se gjennom det, og lagre, lagre som eller forkast det.",
   "commandUnavailableInContext": "Denne kommandoen er ikke tilgjengelig i gjeldende kontekst.",

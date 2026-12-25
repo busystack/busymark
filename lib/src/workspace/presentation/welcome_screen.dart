@@ -218,6 +218,10 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
               const SizedBox(height: BusyMarkSpacing.lg),
               const LinearProgressIndicator(),
             ],
+            if (state.recoveryWriteFailed) ...[
+              const SizedBox(height: BusyMarkSpacing.lg),
+              const RecoveryWriteWarning(),
+            ],
             if (state.message != null) ...[
               const SizedBox(height: BusyMarkSpacing.lg),
               BusyMarkStatusBox(
@@ -332,6 +336,19 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
         showBusyMarkAboutDialog(context);
     }
   }
+}
+
+class RecoveryWriteWarning extends ConsumerWidget {
+  const RecoveryWriteWarning({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => BusyMarkBanner(
+    title: context.l10n.workspaceRecoveryWriteFailed,
+    actionLabel: context.l10n.workspaceRecoveryRetry,
+    onAction: () => unawaited(
+      ref.read(workspaceControllerProvider.notifier).retryPersistence(),
+    ),
+  );
 }
 
 BusyMarkStatusKind busyMarkWorkspaceMessageStatusKind(

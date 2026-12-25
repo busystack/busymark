@@ -2397,6 +2397,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "復元用データを保存できませんでした。BusyMark が予期せず終了すると、最近の変更が失われる可能性があります。",
+  "workspaceRecoveryRetry": "再試行",
   "workspaceRecoveryDamaged": "{count, plural, =1{破損した復元レコード 1 件を復元できませんでした。元の復元ファイルは確認用に保持されています。} other{破損した復元レコード {count} 件を復元できませんでした。有効な復元レコードは引き続き利用できます。}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",

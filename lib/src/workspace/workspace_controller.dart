@@ -254,7 +254,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   NotesSyncCoordinator? _notesCoordinator;
   bool _notesApplicationVisible = true;
   bool _notesWorkspaceActive = true;
-  final _remoteDurabilityWrites = <String, int>{};
+  final _remoteDurabilityWrites = Map<Object, int>.identity();
   final _remoteCloseSaves = Expando<(DocumentBuffer, DocumentBuffer)>();
   final _nextcloudNoteDeletions = <String>{};
   bool _nextcloudBatchDeletion = false;
@@ -1024,7 +1024,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (_bufferForSaveBinding(saveTarget) == null) return false;
     DocumentSaveActivity? activity;
     _remoteDurabilityWrites.update(
-      target.id,
+      target.opening,
       (count) => count + 1,
       ifAbsent: () => 1,
     );
@@ -1096,11 +1096,22 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       return false;
     } finally {
       _finishDocumentWrite(saveTarget, activity);
-      final remaining = (_remoteDurabilityWrites[target.id] ?? 1) - 1;
+      final remaining = (_remoteDurabilityWrites[target.opening] ?? 1) - 1;
       if (remaining == 0) {
-        _remoteDurabilityWrites.remove(target.id);
+        _remoteDurabilityWrites.remove(target.opening);
+        // The debounce can expire while this write owns the buffer queue.
+        // Re-arm it only for a newer edit to this same opening. Retrying the
+        // failed revision itself here would create an unbounded save loop.
+        final live = _bufferForSaveBinding(saveTarget);
+        if (live != null &&
+            live.remoteNote == reference &&
+            live.isDirty &&
+            live.revision != target.revision &&
+            !_pendingRemoteDiscards.contains(target.id)) {
+          _schedulePersistence();
+        }
       } else {
-        _remoteDurabilityWrites[target.id] = remaining;
+        _remoteDurabilityWrites[target.opening] = remaining;
       }
     }
   }
@@ -2802,10 +2813,32 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _persistenceDebounce?.cancel();
     final delay = ref.read(documentPersistenceDelayProvider);
     if (delay == Duration.zero) {
-      unawaited(flushPersistence());
+      unawaited(retryPersistence());
       return;
     }
-    _persistenceDebounce = Timer(delay, () => unawaited(flushPersistence()));
+    _persistenceDebounce = Timer(delay, () => unawaited(retryPersistence()));
+  }
+
+  /// Scheduled writes and the banner action report failure in the UI.
+  /// Shutdown and other durability barriers must still await flushPersistence
+  /// directly so a failed write cannot authorize close.
+  Future<void> retryPersistence() async {
+    try {
+      await flushPersistence();
+    } on Object catch (error, stackTrace) {
+      reportRecoveryWriteFailure(error, stackTrace);
+    }
+  }
+
+  void reportRecoveryWriteFailure(Object error, StackTrace stackTrace) {
+    busyMarkDebugLogError(
+      '[BusyMark] Could not persist document recovery and session data',
+      error,
+      stackTrace,
+    );
+    if (ref.mounted && !state.recoveryWriteFailed) {
+      state = state.copyWith(recoveryWriteFailed: true);
+    }
   }
 
   Future<void> flushPersistence() {
@@ -2834,8 +2867,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final retainedHistoryCaptures = _localHistory.retainedDetachedCaptures;
     final prior = _persistenceWrites.then<void>((_) {}, onError: (_, _) {});
 
-    final write = prior.then(
-      (_) => _persistSnapshot(
+    final write = prior.then((_) async {
+      await _persistSnapshot(
         snapshot,
         pendingHistoryAssociations: pendingHistoryAssociations,
         pendingHistoryReconciliations: pendingHistoryReconciliations,
@@ -2844,8 +2877,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         pendingHistoryClears: pendingHistoryClears,
         pendingHistorySaveAs: pendingHistorySaveAs,
         retainedHistoryCaptures: retainedHistoryCaptures,
-      ),
-    );
+      );
+      if (ref.mounted && state.recoveryWriteFailed) {
+        state = state.copyWith(recoveryWriteFailed: false);
+      }
+    });
     _persistenceWrites = write;
     return write;
   }
@@ -2920,7 +2956,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     for (final buffer in snapshot.documentBuffers) {
       if (buffer.isRemote &&
           buffer.isDirty &&
-          !_remoteDurabilityWrites.containsKey(buffer.id) &&
+          !_remoteDurabilityWrites.containsKey(buffer.opening) &&
           !_pendingRemoteDiscards.contains(buffer.id)) {
         final saved = await _enqueueBufferWrite(buffer.id, () async {
           if (!ref.mounted || _pendingRemoteDiscards.contains(buffer.id)) {
@@ -2930,6 +2966,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               .where((candidate) => candidate.id == buffer.id)
               .firstOrNull;
           if (live == null ||
+              !identical(live.opening, buffer.opening) ||
               !live.isDirty ||
               live.revision != buffer.revision ||
               live.text != buffer.text) {
@@ -3174,11 +3211,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     return true;
   }
 
-  void resumeAfterCancelledWindowClose() {
+  Future<void> resumeAfterCancelledWindowClose() async {
     if (!ref.mounted) return;
     _windowCloseFrozen = false;
-    _schedulePersistence();
     _scheduleAutoSave();
+    await retryPersistence();
   }
 
   Future<bool> discardRecoveryForShutdown(
@@ -6801,6 +6838,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       ),
     );
     _schedulePersistence();
+  }
+
+  /// The batch may outlive the initiating widget or even the workspace.
+  /// An empty state revokes permission to commit against that opening.
+  WorkspaceState Function() captureReplacementState() {
+    final generation = _workspaceGeneration;
+    return () =>
+        ref.mounted && !_windowCloseFrozen && generation == _workspaceGeneration
+        ? state
+        : const WorkspaceState();
   }
 
   bool updateDocumentText(String bufferId, String text) {

@@ -3294,6 +3294,8 @@
   "workspaceReplaceIssuePartialConflict": "Il rollback è stato interrotto perché il file è stato modificato contemporaneamente. Alcune sostituzioni potrebbero rimanere; il contenuto spostato è stato conservato nel percorso seguente.",
   "workspaceReplaceIssueApplyFailed": "Non è stata applicata alcuna sostituzione perché non è stato possibile salvare in sicurezza l’insieme verificato.",
   "workspaceRecoveryRestored": "{count, plural, =1{È stato recuperato 1 documento non salvato. Revisionalo prima di salvarlo o scartarlo.} other{Sono stati recuperati {count} documenti non salvati. Revisiona ciascuno prima di salvare o scartare.}}",
+  "workspaceRecoveryWriteFailed": "Impossibile salvare i dati di ripristino. Se BusyMark si chiude in modo imprevisto, le modifiche recenti potrebbero andare perse.",
+  "workspaceRecoveryRetry": "Riprova",
   "workspaceRecoveryDamaged": "{count, plural, =1{Un record di recupero danneggiato non può essere ripristinato. Il file di recupero originale è stato conservato per la revisione.} other{{count} record di ripristino danneggiati non sono stati ripristinati. I record di ripristino validi sono ancora disponibili.}}",
   "recoveredDocumentReview": "Recuperato il contenuto non salvato di {fileName}. Esaminalo, quindi salvalo, salvalo con un altro nome o scartalo.",
   "commandUnavailableInContext": "Questo comando non è disponibile nel contesto corrente.",

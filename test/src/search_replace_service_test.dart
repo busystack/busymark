@@ -361,61 +361,76 @@ void main() {
     },
   );
 
-  test('workspace apply skips stale dirty buffers', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'busymark-replace-',
-    );
-    addTearDown(() => directory.delete(recursive: true));
-    final file = File(p.join(directory.path, 'open.md'));
-    await file.writeAsString('cat');
-    const workspaceService = WorkspaceService();
-    final load = await workspaceService.loadTextWithSnapshot(file.path);
-    final buffer = DocumentBuffer.file(
-      id: 'open',
-      filePath: file.path,
-      text: load.text,
-      snapshot: load.snapshot,
-      format: load.format,
-    ).edited('cat dirty');
-    final workspace = Workspace(
-      id: directory.path,
-      rootPath: directory.path,
-      kind: WorkspaceKind.markdownFolder,
-      openedAt: DateTime(2026),
-      activeFilePath: file.path,
-      openFilePaths: [file.path],
-      files: [await _documentFile(file, directory.path)],
-      diagnostics: const [],
-    );
-    var state = WorkspaceState(
-      workspace: workspace,
-      documentBuffers: [buffer],
-      activeBufferId: buffer.id,
-    );
-    final preview = await replacementService.previewWorkspace(
-      state: state,
-      workspaceService: workspaceService,
-      options: const SourceSearchOptions(query: 'cat'),
-      replacement: 'dog',
-    );
-    state = state.copyWith(
-      documentBuffers: [state.documentBuffers.single.edited('changed again')],
-    );
+  test(
+    'workspace apply rejects changed, retargeted and reopened buffers',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'busymark-replace-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File(p.join(directory.path, 'open.md'));
+      await file.writeAsString('cat');
+      const workspaceService = WorkspaceService();
+      final load = await workspaceService.loadTextWithSnapshot(file.path);
+      final buffer = DocumentBuffer.file(
+        id: 'open',
+        filePath: file.path,
+        text: load.text,
+        snapshot: load.snapshot,
+        format: load.format,
+      ).edited('cat dirty');
+      final workspace = Workspace(
+        id: directory.path,
+        rootPath: directory.path,
+        kind: WorkspaceKind.markdownFolder,
+        openedAt: DateTime(2026),
+        activeFilePath: file.path,
+        openFilePaths: [file.path],
+        files: [await _documentFile(file, directory.path)],
+        diagnostics: const [],
+      );
+      var state = WorkspaceState(
+        workspace: workspace,
+        documentBuffers: [buffer],
+        activeBufferId: buffer.id,
+      );
+      final preview = await replacementService.previewWorkspace(
+        state: state,
+        workspaceService: workspaceService,
+        options: const SourceSearchOptions(query: 'cat'),
+        replacement: 'dog',
+      );
+      // Closing and reopening the same path can reuse the id, text and revision.
+      final reopened = DocumentBuffer.file(
+        id: buffer.id,
+        filePath: file.path,
+        text: load.text,
+        snapshot: load.snapshot,
+        format: load.format,
+      ).edited(buffer.text);
+      expect(reopened.revision, buffer.revision);
+      for (final current in [
+        buffer.edited('changed again'),
+        buffer.copyWith(filePath: p.join(directory.path, 'moved.md')),
+        reopened,
+      ]) {
+        state = state.copyWith(documentBuffers: [current]);
+        final result = await replacementService.applyWorkspace(
+          preview: preview,
+          selectedMatchIds: {preview.files.single.matches.single.id},
+          currentState: () => state,
+          updateBuffer: (_, _) => fail('stale buffer must not be updated'),
+          workspaceService: workspaceService,
+        );
 
-    final result = await replacementService.applyWorkspace(
-      preview: preview,
-      selectedMatchIds: {preview.files.single.matches.single.id},
-      currentState: () => state,
-      updateBuffer: (_, _) => fail('stale buffer must not be updated'),
-      workspaceService: workspaceService,
-    );
-
-    expect(result.appliedFiles, 0);
-    expect(
-      result.issues.single.kind,
-      WorkspaceReplacementIssueKind.bufferRevisionChanged,
-    );
-  });
+        expect(result.appliedFiles, 0);
+        expect(
+          result.issues.single.kind,
+          WorkspaceReplacementIssueKind.bufferRevisionChanged,
+        );
+      }
+    },
+  );
 
   test('truncated workspace previews cannot be applied', () async {
     final directory = await Directory.systemTemp.createTemp(
@@ -574,7 +589,77 @@ void main() {
     },
   );
 
-  test('workspace apply revalidates open buffers after disk writes', () async {
+  for (final change in [
+    'file opened',
+    'workspace closed',
+    'workspace reopened',
+  ]) {
+    test('replacement rolls back after the first exchange ($change)', () async {
+      if (!Platform.isLinux) return;
+      final root = await Directory.systemTemp.createTemp('replace-ownership-');
+      addTearDown(() => root.delete(recursive: true));
+      final a = await File(p.join(root.path, 'a.md')).writeAsString('cat A');
+      final b = await File(p.join(root.path, 'b.md')).writeAsString('cat B');
+      final workspace = Workspace(
+        id: root.path,
+        rootPath: root.path,
+        kind: WorkspaceKind.markdownFolder,
+        openedAt: DateTime(2026),
+        files: [
+          await _documentFile(a, root.path),
+          await _documentFile(b, root.path),
+        ],
+        diagnostics: const [],
+      );
+      var state = WorkspaceState(workspace: workspace);
+      final load = await const WorkspaceService().loadTextWithSnapshot(b.path);
+      final opened = DocumentBuffer.file(
+        id: b.path,
+        filePath: b.path,
+        text: load.text,
+        snapshot: load.snapshot,
+        format: load.format,
+      ).edited('newer cat B');
+      final service = WorkspaceService(
+        afterBatchFileCommit: (_, count) async {
+          if (count != 1) return;
+          state = switch (change) {
+            'file opened' => state.copyWith(documentBuffers: [opened]),
+            'workspace closed' => const WorkspaceState(),
+            _ => WorkspaceState(
+              workspace: workspace.copyWith(openedAt: DateTime(2027)),
+            ),
+          };
+        },
+      );
+      final preview = await replacementService.previewWorkspace(
+        state: state,
+        workspaceService: service,
+        options: const SourceSearchOptions(query: 'cat'),
+        replacement: 'dog',
+      );
+      final result = await replacementService.applyWorkspace(
+        preview: preview,
+        selectedMatchIds: {for (final f in preview.files) f.matches.single.id},
+        currentState: () => state,
+        updateBuffer: (_, _) => fail('stale replacement'),
+        workspaceService: service,
+      );
+      expect(result.appliedFiles, 0);
+      expect(result.appliedMatches, 0);
+      expect(
+        result.issues.single.kind,
+        WorkspaceReplacementIssueKind.changedSincePreview,
+      );
+      expect(await a.readAsString(), 'cat A');
+      expect(await b.readAsString(), 'cat B');
+      if (change == 'file opened') {
+        expect(state.documentBuffers.single.text, 'newer cat B');
+      }
+    });
+  }
+
+  test('editing an open target aborts the entire replacement batch', () async {
     if (!Platform.isLinux) {
       return;
     }
@@ -637,15 +722,15 @@ void main() {
     workspaceService.releaseBatch();
     final result = await apply;
 
-    expect(result.appliedFiles, 1);
-    expect(result.appliedMatches, 1);
+    expect(result.appliedFiles, 0);
+    expect(result.appliedMatches, 0);
     expect(result.issues, hasLength(1));
     expect(
       result.issues.single.kind,
       WorkspaceReplacementIssueKind.bufferRevisionChanged,
     );
     expect(state.documentBuffers.single.text, 'newer edit');
-    expect(await closedFile.readAsString(), 'closed dog');
+    expect(await closedFile.readAsString(), 'closed cat');
   });
 }
 

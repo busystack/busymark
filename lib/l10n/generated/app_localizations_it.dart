@@ -2375,6 +2375,13 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      'Impossibile salvare i dati di ripristino. Se BusyMark si chiude in modo imprevisto, le modifiche recenti potrebbero andare perse.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Riprova';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

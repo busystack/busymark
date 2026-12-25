@@ -2360,6 +2360,13 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      'تعذّر حفظ بيانات الاسترداد. قد تفقد التغييرات الأخيرة إذا أُغلق BusyMark بشكل غير متوقع.';
+
+  @override
+  String get workspaceRecoveryRetry => 'إعادة المحاولة';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

@@ -2393,6 +2393,13 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      'ذخیرهٔ داده‌های بازیابی ممکن نشد. اگر BusyMark به‌طور غیرمنتظره بسته شود، ممکن است تغییرات اخیر از دست بروند.';
+
+  @override
+  String get workspaceRecoveryRetry => 'تلاش مجدد';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

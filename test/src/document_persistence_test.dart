@@ -385,6 +385,46 @@ void main() {
     },
   );
 
+  for (final action in ['write', 'clear', 'checkpoint']) {
+    test('failed recovery $action keeps ownership until retry', () async {
+      final root = await Directory.systemTemp.createTemp('busymark-retry-');
+      addTearDown(() => root.delete(recursive: true));
+      final file = File(p.join(root.path, 'recovery.json'));
+      final store = JsonDocumentRecoveryStore(filePathOverride: file.path);
+      final other = JsonDocumentRecoveryStore(filePathOverride: file.path);
+      for (final writer in [store, other]) {
+        await writer.writeEntries([
+          DocumentRecoveryEntry.fromBuffer(
+            DocumentBuffer.untitled(
+              id: 'draft',
+              name: 'Draft',
+              text: writer.ownerId,
+            ),
+            workspacePath: null,
+          ),
+        ]);
+      }
+      Future<void> retire() => switch (action) {
+        'write' => store.writeEntries(const []),
+        'clear' => store.clear(),
+        _ => store.markCleanShutdown(),
+      };
+
+      // Force the final rename to fail, then restore the last good snapshot.
+      final saved = await file.rename('${file.path}.previous');
+      final blocker = await Directory(file.path).create();
+      await expectLater(retire(), throwsA(isA<FileSystemException>()));
+      await blocker.delete();
+      await saved.rename(file.path);
+      await retire();
+
+      final restarted = await JsonDocumentRecoveryStore(
+        filePathOverride: file.path,
+      ).beginRun();
+      expect(restarted.entries.single.text, other.ownerId);
+    });
+  }
+
   test('recovery store distinguishes clean and unclean runs', () async {
     final directory = await Directory.systemTemp.createTemp(
       'busymark-recovery-',

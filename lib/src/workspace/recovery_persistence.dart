@@ -266,6 +266,8 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
   @override
   final String ownerId;
   final Directory _fallbackDirectory;
+  // Track the last published snapshot. A failed rename must leave ownership
+  // intact so a retry can retire this window's previous recovery entries.
   final _ownedEntryKeys = <String>{};
   Future<void> _queue = Future<void>.value();
 
@@ -332,7 +334,6 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
           }
           final entry = requested.withIdentity(id: adoptedId, ownerId: ownerId);
           byKey[_entryKey(entry)] = entry;
-          _ownedEntryKeys.add(_entryKey(entry));
           adopted.add(
             DocumentRecoveryAdoption(
               sourceOwnerId: requested.ownerId,
@@ -346,6 +347,7 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
           cleanShutdown: false,
           entries: List.unmodifiable(byKey.values),
         );
+        _ownedEntryKeys.addAll(adopted.map((item) => _entryKey(item.entry)));
         return List.unmodifiable(adopted);
       }),
     );
@@ -366,7 +368,6 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
         for (final adoption in adoptions) {
           final adoptedKey = _entryKey(adoption.entry);
           final adopted = byKey.remove(adoptedKey);
-          _ownedEntryKeys.remove(adoptedKey);
           if (adopted == null) continue;
           final original = adopted.withIdentity(
             id: adoption.sourceId,
@@ -378,6 +379,9 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
           file,
           cleanShutdown: false,
           entries: List.unmodifiable(byKey.values),
+        );
+        _ownedEntryKeys.removeAll(
+          adoptions.map((item) => _entryKey(item.entry)),
         );
       }),
     );
@@ -419,14 +423,14 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
               _entryKey(entry): entry,
           for (final entry in ownedEntries) _entryKey(entry): entry,
         };
-        _ownedEntryKeys
-          ..clear()
-          ..addAll(incomingKeys);
         await _writeFile(
           file,
           cleanShutdown: false,
           entries: List.unmodifiable(merged.values),
         );
+        _ownedEntryKeys
+          ..clear()
+          ..addAll(incomingKeys);
       }),
     );
   }
@@ -441,8 +445,8 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
           for (final entry in current.entries)
             if (!_ownedEntryKeys.contains(_entryKey(entry))) entry,
         ];
-        _ownedEntryKeys.clear();
         await _writeFile(file, cleanShutdown: true, entries: remaining);
+        _ownedEntryKeys.clear();
       }),
     );
   }
@@ -457,12 +461,12 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
           for (final entry in current.entries)
             if (!_ownedEntryKeys.contains(_entryKey(entry))) entry,
         ];
-        _ownedEntryKeys.clear();
         await _writeFile(
           file,
           cleanShutdown: remaining.isEmpty,
           entries: remaining,
         );
+        _ownedEntryKeys.clear();
       }),
     );
   }

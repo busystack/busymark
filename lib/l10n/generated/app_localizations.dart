@@ -4207,6 +4207,18 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{Recovered 1 unsaved document. Review it before saving or discarding it.} other{Recovered {count} unsaved documents. Review each one before saving or discarding it.}}'**
   String workspaceRecoveryRestored(int count);
 
+  /// Persistent warning while recovery or session storage is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save recovery data. Recent changes may be lost if BusyMark closes unexpectedly.'**
+  String get workspaceRecoveryWriteFailed;
+
+  /// Retry saving the latest recovery data and session.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get workspaceRecoveryRetry;
+
   /// Notice shown when recovery data is partly or wholly malformed.
   ///
   /// In en, this message translates to:

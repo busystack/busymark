@@ -108,6 +108,7 @@ class WorkspaceReplacementFilePreview {
     required this.format,
     this.bufferId,
     this.bufferRevision,
+    this.bufferOpening,
     this.diskSnapshot,
   });
 
@@ -119,6 +120,7 @@ class WorkspaceReplacementFilePreview {
   final TextFormatMetadata format;
   final String? bufferId;
   final int? bufferRevision;
+  final Object? bufferOpening;
   final WorkspaceFileSnapshot? diskSnapshot;
 }
 
@@ -128,12 +130,21 @@ class WorkspaceReplacementPreview {
     required this.replacement,
     required this.files,
     required this.issues,
+    required this.workspace,
   });
 
   final SourceSearchOptions options;
   final String replacement;
+  final Workspace? workspace;
   final List<WorkspaceReplacementFilePreview> files;
   final List<WorkspaceReplacementIssue> issues;
+
+  bool belongsTo(Workspace? current) =>
+      current != null &&
+      current.id == workspace?.id &&
+      current.openedAt == workspace?.openedAt &&
+      current.kind == workspace?.kind &&
+      current.filesystemRootPath == workspace?.filesystemRootPath;
 
   int get matchCount =>
       files.fold(0, (total, file) => total + file.matches.length);
@@ -259,6 +270,7 @@ class SearchReplacementService {
       final workspace = state.workspace;
       if (workspace?.kind == WorkspaceKind.nextcloudNotes) {
         return WorkspaceReplacementPreview(
+          workspace: workspace,
           options: options,
           replacement: replacement,
           files: const [],
@@ -272,6 +284,7 @@ class SearchReplacementService {
       }
       if (workspace == null || options.query.isEmpty) {
         return WorkspaceReplacementPreview(
+          workspace: workspace,
           options: options,
           replacement: replacement,
           files: const [],
@@ -391,6 +404,7 @@ class SearchReplacementService {
               format: format,
               bufferId: buffer?.id,
               bufferRevision: buffer?.revision,
+              bufferOpening: buffer?.opening,
               diskSnapshot: snapshot,
             ),
           );
@@ -407,6 +421,7 @@ class SearchReplacementService {
         }
       }
       return WorkspaceReplacementPreview(
+        workspace: workspace,
         options: options,
         replacement: replacement,
         files: List.unmodifiable(files),
@@ -456,27 +471,11 @@ class SearchReplacementService {
       if (selected.isEmpty) {
         continue;
       }
-      final currentBuffer = file.bufferId == null
-          ? null
-          : state.documentBuffers
-                .where((buffer) => buffer.id == file.bufferId)
-                .firstOrNull;
-      if (file.bufferId != null) {
-        if (currentBuffer == null ||
-            currentBuffer.revision != file.bufferRevision ||
-            currentBuffer.text != file.originalText) {
-          issues.add(
-            WorkspaceReplacementIssue(
-              kind: WorkspaceReplacementIssueKind.bufferRevisionChanged,
-              filePath: file.filePath,
-            ),
-          );
-          continue;
-        }
-      } else if (await workspaceService.fileChangedSince(
-        file.filePath,
-        file.diskSnapshot,
-      )) {
+      if (file.bufferId == null &&
+          await workspaceService.fileChangedSince(
+            file.filePath,
+            file.diskSnapshot,
+          )) {
         issues.add(
           WorkspaceReplacementIssue(
             kind: WorkspaceReplacementIssueKind.changedSincePreview,
@@ -521,26 +520,75 @@ class SearchReplacementService {
       );
     }
     final diskOperations = operations
-        .where((operation) => operation.file.bufferId == null)
-        .toList(growable: false);
+        .where((op) => op.file.bufferId == null)
+        .toList();
+    final openOperations = operations
+        .where((op) => op.file.bufferId != null)
+        .toList();
+    final diskPaths = {for (final op in diskOperations) op.file.filePath};
+
+    // A disk snapshot cannot tell us that a file has since been opened.
+    // Check the live owners throughout staging, exchange and final publication.
+    void validateOwners() {
+      final live = currentState();
+      if (!preview.belongsTo(live.workspace)) {
+        throw WorkspaceBatchWriteConflict(operations.first.file.filePath);
+      }
+      for (final buffer in live.documentBuffers) {
+        if (diskPaths.contains(buffer.filePath)) {
+          throw WorkspaceBatchWriteConflict(buffer.filePath!);
+        }
+      }
+      for (final op in openOperations) {
+        final file = op.file;
+        final buffer = live.bufferForPath(file.filePath);
+        if (buffer == null ||
+            buffer.id != file.bufferId ||
+            !identical(buffer.opening, file.bufferOpening) ||
+            buffer.revision != file.bufferRevision ||
+            buffer.text != file.originalText) {
+          throw WorkspaceBatchWriteConflict(file.filePath);
+        }
+      }
+    }
+
+    void publishBuffers() {
+      for (final op in openOperations) {
+        updateBuffer(op.file.bufferId!, op.nextText);
+      }
+    }
+
     try {
-      await workspaceService.saveFormattedTextBatch([
-        for (final operation in diskOperations)
-          WorkspaceBatchTextWrite(
-            path: operation.file.filePath,
-            text: operation.nextText,
-            expectedSnapshot: operation.file.diskSnapshot!,
-            format: operation.file.format,
-            mixedNormalization: operation.normalization,
-          ),
-      ]);
+      if (operations.isNotEmpty) validateOwners();
+      if (diskOperations.isEmpty) {
+        publishBuffers();
+      } else {
+        await workspaceService.saveFormattedTextBatch(
+          [
+            for (final op in diskOperations)
+              WorkspaceBatchTextWrite(
+                path: op.file.filePath,
+                text: op.nextText,
+                expectedSnapshot: op.file.diskSnapshot!,
+                format: op.file.format,
+                mixedNormalization: op.normalization,
+              ),
+          ],
+          validateBeforeCommit: validateOwners,
+          // Publish synchronously after the last validation, before the
+          // batch yields to asynchronous cleanup.
+          onCommitted: (_) => publishBuffers(),
+        );
+      }
     } on WorkspaceBatchWriteConflict catch (error) {
       return WorkspaceReplacementApplyResult(
         appliedFiles: 0,
         appliedMatches: 0,
         issues: [
           WorkspaceReplacementIssue(
-            kind: WorkspaceReplacementIssueKind.changedSincePreview,
+            kind: diskPaths.contains(error.path)
+                ? WorkspaceReplacementIssueKind.changedSincePreview
+                : WorkspaceReplacementIssueKind.bufferRevisionChanged,
             filePath: error.path,
           ),
         ],
@@ -563,50 +611,13 @@ class SearchReplacementService {
         appliedFiles: 0,
         appliedMatches: 0,
         issues: [
-          for (final operation in diskOperations)
+          for (final operation in operations)
             WorkspaceReplacementIssue(
               kind: WorkspaceReplacementIssueKind.applyFailed,
               filePath: operation.file.filePath,
             ),
         ],
       );
-    }
-    final postWriteState = currentState();
-    final staleOpenOperations = <_WorkspaceReplacementOperation>[];
-    for (final operation in operations) {
-      final bufferId = operation.file.bufferId;
-      if (bufferId == null) {
-        continue;
-      }
-      final buffer = postWriteState.documentBuffers
-          .where((candidate) => candidate.id == bufferId)
-          .firstOrNull;
-      if (buffer == null ||
-          buffer.revision != operation.file.bufferRevision ||
-          buffer.text != operation.file.originalText) {
-        staleOpenOperations.add(operation);
-      }
-    }
-    if (staleOpenOperations.isNotEmpty) {
-      return WorkspaceReplacementApplyResult(
-        appliedFiles: diskOperations.length,
-        appliedMatches: diskOperations.fold(
-          0,
-          (total, operation) => total + operation.selectedMatchCount,
-        ),
-        issues: List.unmodifiable([
-          for (final operation in staleOpenOperations)
-            WorkspaceReplacementIssue(
-              kind: WorkspaceReplacementIssueKind.bufferRevisionChanged,
-              filePath: operation.file.filePath,
-            ),
-        ]),
-      );
-    }
-    for (final operation in operations) {
-      if (operation.file.bufferId case final bufferId?) {
-        updateBuffer(bufferId, operation.nextText);
-      }
     }
     return WorkspaceReplacementApplyResult(
       appliedFiles: operations.length,

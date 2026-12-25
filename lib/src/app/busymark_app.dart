@@ -10,6 +10,7 @@ import '../references/reference_controller.dart';
 import '../editor/document_audio_view.dart';
 import '../speech/speech_dialog.dart';
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 import '../core/debug_log.dart';
 import '../editor/editor_text_context_menu.dart';
 
@@ -993,11 +994,15 @@ class _BusyMarkWindowLifecycleState
         },
         revalidateClose: closeIsAuthorized,
       );
+    } on FileSystemException catch (error, stackTrace) {
+      // A failed recovery checkpoint vetoes close. The native window event
+      // has no caller to await an error, so keep the warning in the editor.
+      if (!settling) rethrow;
+      controller.reportRecoveryWriteFailure(error, stackTrace);
     } finally {
       if (mounted && !_windowControlService.isClosing && settling) {
         if (_closing) setState(() => _closing = false);
-        controller.resumeAfterCancelledWindowClose();
-        await controller.flushPersistence();
+        await controller.resumeAfterCancelledWindowClose();
       }
     }
   }

@@ -3294,6 +3294,8 @@
   "workspaceReplaceIssuePartialConflict": "L’annulation a été interrompue car le fichier a été modifié simultanément. Certains remplacements peuvent subsister ; le contenu déplacé a été conservé à l’emplacement ci-dessous.",
   "workspaceReplaceIssueApplyFailed": "Aucun remplacement n’a été appliqué, car l’ensemble vérifié n’a pas pu être enregistré en toute sécurité.",
   "workspaceRecoveryRestored": "{count, plural, =1{1 document non enregistré a été récupéré. Vérifiez-le avant de l’enregistrer ou de l’ignorer.} other{{count} documents non enregistrés ont été récupérés. Vérifiez chacun avant de l’enregistrer ou de l’ignorer.}}",
+  "workspaceRecoveryWriteFailed": "Impossible d’enregistrer les données de récupération. Si BusyMark se ferme de manière inattendue, les dernières modifications risquent d’être perdues.",
+  "workspaceRecoveryRetry": "Réessayer",
   "workspaceRecoveryDamaged": "{count, plural, =1{Un enregistrement de récupération endommagé n’a pas pu être restauré. Le fichier de récupération d’origine a été conservé pour inspection.} other{{count} enregistrements de récupération endommagés n’ont pas pu être restaurés. Les enregistrements de récupération valides restent disponibles.}}",
   "recoveredDocumentReview": "Le contenu non enregistré de {fileName} a été récupéré. Vérifiez-le, puis enregistrez-le, enregistrez-le sous un autre nom ou ignorez-le.",
   "commandUnavailableInContext": "Cette commande n’est pas disponible dans le contexte actuel.",

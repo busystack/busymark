@@ -2227,6 +2227,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      '无法保存恢复数据。如果 BusyMark 意外关闭，最近的更改可能会丢失。';
+
+  @override
+  String get workspaceRecoveryRetry => '重试';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -11314,6 +11321,13 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      '无法保存恢复数据。如果 BusyMark 意外关闭，最近的更改可能会丢失。';
+
+  @override
+  String get workspaceRecoveryRetry => '重试';
 
   @override
   String workspaceRecoveryDamaged(int count) {

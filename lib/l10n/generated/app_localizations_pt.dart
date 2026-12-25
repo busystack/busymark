@@ -2368,6 +2368,13 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      'Não foi possível guardar os dados de recuperação. Se o BusyMark fechar inesperadamente, as alterações recentes poderão perder-se.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Tentar novamente';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -11955,6 +11962,13 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Não foi possível salvar os dados de recuperação. Se o BusyMark fechar inesperadamente, as alterações recentes poderão ser perdidas.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Tentar novamente';
 
   @override
   String workspaceRecoveryDamaged(int count) {

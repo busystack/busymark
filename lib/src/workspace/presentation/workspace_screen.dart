@@ -910,6 +910,8 @@ class _WorkspaceScreenContents extends ConsumerWidget {
                   ),
                   body: Column(
                     children: [
+                      if (state.recoveryWriteFailed)
+                        const RecoveryWriteWarning(),
                       if (state.message != null &&
                           !(state.message!.code ==
                                   WorkspaceMessageCode.recoveryRestored &&
@@ -1902,14 +1904,15 @@ class _SidebarState extends ConsumerState<_Sidebar> {
 
   Future<void> _reviewWorkspaceReplacement() async {
     final request = ref.read(searchSessionProvider);
-    final workspaceId = ref.read(workspaceControllerProvider).workspace?.id;
+    final controller = ref.read(workspaceControllerProvider.notifier);
+    final currentState = controller.captureReplacementState();
     bool currentRequest() {
       if (!mounted) return false;
       final current = ref.read(searchSessionProvider);
       return current.workspaceActive &&
           !current.recovery &&
           current.generation == request.generation &&
-          ref.read(workspaceControllerProvider).workspace?.id == workspaceId;
+          currentState().workspace != null;
     }
 
     if (!currentRequest() || widget.workspace.isRemote) return;
@@ -2005,24 +2008,29 @@ class _SidebarState extends ConsumerState<_Sidebar> {
       }
       normalizations[file.filePath] = normalization;
     }
-    final controller = ref.read(workspaceControllerProvider.notifier);
     final result = await service.applyWorkspace(
       preview: preview,
       selectedMatchIds: selected,
-      currentState: () => ref.read(workspaceControllerProvider),
+      currentState: currentState,
       updateBuffer: controller.updateDocumentText,
       workspaceService: ref.read(workspaceServiceProvider),
       mixedLineEndingNormalizations: normalizations,
     );
-    await controller.refreshWorkspaceFromDiskPreservingOpenTabs();
-    await controller.validateActive();
-    if (mounted && currentRequest()) await refreshBusyMarkGitWorkspace(context);
-    ref
-        .read(searchSessionProvider.notifier)
-        .refresh(ref.read(workspaceControllerProvider));
-    if (!mounted) {
-      return;
+    if (!mounted || !preview.belongsTo(currentState().workspace)) return;
+    if (result.appliedFiles > 0 ||
+        result.issues.any(
+          (issue) =>
+              issue.kind ==
+              WorkspaceReplacementIssueKind.partialApplicationConflict,
+        )) {
+      await controller.refreshWorkspaceFromDiskPreservingOpenTabs();
+      if (!mounted || !preview.belongsTo(currentState().workspace)) return;
+      await controller.validateActive();
+      if (!mounted || !preview.belongsTo(currentState().workspace)) return;
+      if (currentRequest()) await refreshBusyMarkGitWorkspace(context);
+      if (!mounted || !preview.belongsTo(currentState().workspace)) return;
     }
+    ref.read(searchSessionProvider.notifier).refresh(currentState());
     final summary = context.l10n.workspaceReplaceApplied(
       result.appliedMatches,
       result.appliedFiles,

@@ -2395,6 +2395,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "Data pemulihan tidak dapat disimpan. Perubahan terbaru mungkin hilang jika BusyMark tertutup secara tiba-tiba.",
+  "workspaceRecoveryRetry": "Coba lagi",
   "workspaceRecoveryDamaged": "{count, plural, =1{1 catatan pemulihan yang rusak tidak dapat dipulihkan. File pemulihan asli dipertahankan untuk diperiksa.} other{{count} catatan pemulihan yang rusak tidak dapat dipulihkan. Catatan pemulihan yang valid tetap tersedia.}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",

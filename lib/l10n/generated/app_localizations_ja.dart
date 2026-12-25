@@ -2276,6 +2276,13 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      '復元用データを保存できませんでした。BusyMark が予期せず終了すると、最近の変更が失われる可能性があります。';
+
+  @override
+  String get workspaceRecoveryRetry => '再試行';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

@@ -2397,6 +2397,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "无法保存恢复数据。如果 BusyMark 意外关闭，最近的更改可能会丢失。",
+  "workspaceRecoveryRetry": "重试",
   "workspaceRecoveryDamaged": "{count, plural, =1{无法恢复一条损坏的恢复记录。原始恢复文件已保留以供检查。} other{无法恢复 {count} 条损坏的恢复记录。有效的恢复记录仍可用。}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",

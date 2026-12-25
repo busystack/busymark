@@ -439,6 +439,7 @@ class WorkspaceState {
     this.documentBuffers = const [],
     this.activeBufferId,
     this.isLoading = false,
+    this.recoveryWriteFailed = false,
     this.message,
   });
 
@@ -448,6 +449,7 @@ class WorkspaceState {
   final List<DocumentBuffer> documentBuffers;
   final String? activeBufferId;
   final bool isLoading;
+  final bool recoveryWriteFailed;
   final WorkspaceMessage? message;
 
   DocumentBuffer? get activeBuffer {
@@ -488,6 +490,7 @@ class WorkspaceState {
     List<DocumentBuffer>? documentBuffers,
     Object? activeBufferId = _copyWithUnset,
     bool? isLoading,
+    bool? recoveryWriteFailed,
     WorkspaceMessage? message,
     bool clearMessage = false,
   }) {
@@ -509,6 +512,7 @@ class WorkspaceState {
           ? this.activeBufferId
           : activeBufferId as String?,
       isLoading: isLoading ?? this.isLoading,
+      recoveryWriteFailed: recoveryWriteFailed ?? this.recoveryWriteFailed,
       message: clearMessage ? null : message ?? this.message,
     );
   }

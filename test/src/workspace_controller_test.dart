@@ -5403,6 +5403,46 @@ CommonMark paragraph.
     expect(recoveryStore.value.entries, isNotEmpty);
   });
 
+  for (final delay in [Duration.zero, const Duration(milliseconds: 25)]) {
+    test(
+      'background recovery failure stays visible until a successful retry ($delay)',
+      () async {
+        final recovery = _FailingRecoveryStore();
+        final harness = await _createControllerHarness(
+          recoveryStore: recovery,
+          persistenceDelay: delay,
+        );
+        final controller = harness.controller;
+        await controller.createMarkdownFile();
+        await controller.flushPersistence();
+        recovery.fail = true;
+        controller.updateActiveText('Unpublished change');
+        await _waitFor(() => controller.state.recoveryWriteFailed);
+        expect(controller.state.isDirty, isTrue);
+        expect(recovery.value.entries.single.text, isNot('Unpublished change'));
+
+        // A scheduled failure must not make a later shutdown appear successful.
+        await expectLater(
+          controller.markCleanShutdown(),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(recovery.value.cleanShutdown, isFalse);
+        controller.updateActiveText('Latest change');
+        expect(controller.state.recoveryWriteFailed, isTrue);
+        final notifier = harness._container.read(
+          workspaceControllerProvider.notifier,
+        );
+        await notifier.retryPersistence();
+        expect(controller.state.recoveryWriteFailed, isTrue);
+        recovery.fail = false;
+        await notifier.retryPersistence();
+        expect(controller.state.recoveryWriteFailed, isFalse);
+        expect(recovery.value.entries.single.text, 'Latest change');
+        expect(controller.state.isDirty, isTrue);
+      },
+    );
+  }
+
   test(
     'recovery text remains restorable when the later session save fails',
     () async {
@@ -5519,6 +5559,7 @@ Future<_WorkspaceControllerHarness> _createControllerHarness({
   WorkspaceFileMonitor? fileMonitor,
   DocumentSessionStore? sessionStore,
   DocumentRecoveryStore? recoveryStore,
+  Duration? persistenceDelay,
   LocalHistoryStore? localHistoryStore,
 }) async {
   final container = ProviderContainer(
@@ -5533,6 +5574,8 @@ Future<_WorkspaceControllerHarness> _createControllerHarness({
         documentSessionStoreProvider.overrideWithValue(sessionStore),
       if (recoveryStore != null)
         documentRecoveryStoreProvider.overrideWithValue(recoveryStore),
+      if (persistenceDelay != null)
+        documentPersistenceDelayProvider.overrideWithValue(persistenceDelay),
       if (localHistoryStore != null)
         localHistoryStoreProvider.overrideWithValue(localHistoryStore),
     ],
@@ -5838,6 +5881,16 @@ class _PersistentSourceFailureStore extends MemoryLocalHistoryStore {
       );
     }
     return super.capture(request, policy);
+  }
+}
+
+class _FailingRecoveryStore extends MemoryDocumentRecoveryStore {
+  bool fail = false;
+
+  @override
+  Future<void> writeEntries(List<DocumentRecoveryEntry> entries) {
+    if (fail) throw const FileSystemException('fixture disk full');
+    return super.writeEntries(entries);
   }
 }
 

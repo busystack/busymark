@@ -2395,6 +2395,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "Kurtarma verileri kaydedilemedi. BusyMark beklenmedik şekilde kapanırsa son değişiklikler kaybolabilir.",
+  "workspaceRecoveryRetry": "Yeniden dene",
   "workspaceRecoveryDamaged": "{count, plural, =1{Hasarlı bir kurtarma kaydı geri yüklenemedi. Özgün kurtarma dosyası incelenmek üzere korundu.} other{{count} hasarlı kurtarma kaydı geri yüklenemedi. Geçerli kurtarma kayıtları kullanılabilir durumda.}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",

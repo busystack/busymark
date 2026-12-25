@@ -3294,6 +3294,8 @@
   "workspaceReplaceIssuePartialConflict": "A reversão foi interrompida porque o arquivo foi alterado simultaneamente. Algumas substituições podem permanecer; o conteúdo deslocado foi preservado no caminho abaixo.",
   "workspaceReplaceIssueApplyFailed": "Nenhuma substituição foi aplicada porque o conjunto revisado não pôde ser salvo com segurança.",
   "workspaceRecoveryRestored": "{count, plural, =1{1 documento não salvo foi recuperado. Revise-o antes de salvar ou descartar.} other{{count} documentos não salvos foram recuperados. Revise cada um antes de salvar ou descartar.}}",
+  "workspaceRecoveryWriteFailed": "Não foi possível salvar os dados de recuperação. Se o BusyMark fechar inesperadamente, as alterações recentes poderão ser perdidas.",
+  "workspaceRecoveryRetry": "Tentar novamente",
   "workspaceRecoveryDamaged": "{count, plural, =1{1 registro de recuperação danificado não pôde ser restaurado. O arquivo de recuperação original foi preservado para inspeção.} other{{count} registros de recuperação danificados não puderam ser restaurados. Os registros de recuperação válidos permanecem disponíveis.}}",
   "recoveredDocumentReview": "O conteúdo não salvo de {fileName} foi recuperado. Revise-o e depois salve, salve como ou descarte-o.",
   "commandUnavailableInContext": "Este comando não está disponível no contexto atual.",

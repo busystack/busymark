@@ -2348,6 +2348,13 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      'Không thể lưu dữ liệu khôi phục. Các thay đổi gần đây có thể bị mất nếu BusyMark đóng đột ngột.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Thử lại';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

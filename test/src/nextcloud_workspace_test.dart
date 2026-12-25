@@ -820,6 +820,59 @@ void main() {
     );
   }
 
+  for (final discard in [false, true]) {
+    test(
+      'edit during slow manual save respects local persistence and discard ($discard)',
+      () async {
+        final started = Completer<void>();
+        final release = Completer<void>();
+        final h = await _Harness.create(
+          persistenceDelay: const Duration(milliseconds: 25),
+          beforeSave: (text) async {
+            if (text == 'first' && !started.isCompleted) {
+              started.complete();
+              await release.future;
+            }
+          },
+        );
+        addTearDown(() async {
+          if (!release.isCompleted) release.complete();
+          await h.dispose();
+        });
+        await h.container
+            .read(appSettingsControllerProvider.notifier)
+            .setAutoSave(false);
+        final controller = h.controller;
+        expect(await controller.openNextcloudWorkspace(_accountId), isTrue);
+        await controller.refreshNextcloudNotes();
+        await controller.flushPersistence();
+        controller.updateActiveText('first');
+        final saving = controller.saveActive();
+        await started.future.timeout(const Duration(seconds: 3));
+        controller.updateActiveText('edit during save');
+        // Force the debounced snapshot through the queue before releasing the
+        // save. No later editor event or explicit flush should be needed.
+        await controller.flushPersistence().timeout(const Duration(seconds: 3));
+        final discarding = discard ? controller.discardActiveChanges() : null;
+        release.complete();
+        expect(await saving, isTrue);
+        if (discarding != null) {
+          expect(await discarding, isTrue);
+          await controller.flushPersistence();
+          expect(h.state.activeText, 'first');
+        } else {
+          await _waitForNote(() => !h.state.activeBuffer!.isDirty);
+          expect(h.state.activeText, 'edit during save');
+        }
+        expect(
+          (await h.repository.store.notes()).single.content,
+          discard ? 'first' : 'edit during save',
+        );
+        expect(h.recovery.value.entries, isEmpty);
+      },
+    );
+  }
+
   test('immediate persistence cannot deadlock a remote save', () async {
     final harness = await _Harness.create(persistenceDelay: Duration.zero);
     addTearDown(harness.dispose);
@@ -1327,6 +1380,45 @@ void main() {
   });
 }
 
+Future<void> _waitForNote(bool Function() condition) async {
+  final timeout = Stopwatch()..start();
+  while (!condition() && timeout.elapsed < const Duration(seconds: 3)) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  expect(condition(), isTrue);
+}
+
+class _WorkspaceNotesRepository extends NotesRepository {
+  _WorkspaceNotesRepository({
+    required super.store,
+    required super.clientForAccount,
+    this.beforeSave,
+  });
+  final Future<void> Function(String)? beforeSave;
+
+  @override
+  Future<NextcloudNote> save(
+    String localId, {
+    required String content,
+    int? editorRevision,
+    NotesEditorBase? editBase,
+    String? title,
+    String? category,
+    bool? favorite,
+  }) async {
+    if (beforeSave != null) await beforeSave!(content);
+    return super.save(
+      localId,
+      content: content,
+      editorRevision: editorRevision,
+      editBase: editBase,
+      title: title,
+      category: category,
+      favorite: favorite,
+    );
+  }
+}
+
 class _Harness {
   _Harness(
     this.root,
@@ -1356,6 +1448,7 @@ class _Harness {
     bool seedLocal = true,
     bool deferPersistence = false,
     Duration? persistenceDelay,
+    Future<void> Function(String)? beforeSave,
     LocalHistoryStore? historyStore,
     WorkspaceService? workspaceService,
   }) async {
@@ -1365,7 +1458,8 @@ class _Harness {
     final transport =
         client ??
         MockClient((request) async => throw http.ClientException('offline'));
-    final repository = NotesRepository(
+    final repository = _WorkspaceNotesRepository(
+      beforeSave: beforeSave,
       store: await NotesStore.open(
         path: p.join(directory.path, 'db', 'notes.sqlite3'),
       ),

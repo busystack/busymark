@@ -2395,6 +2395,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "Không thể lưu dữ liệu khôi phục. Các thay đổi gần đây có thể bị mất nếu BusyMark đóng đột ngột.",
+  "workspaceRecoveryRetry": "Thử lại",
   "workspaceRecoveryDamaged": "{count, plural, =1{Không thể khôi phục một bản ghi khôi phục bị hỏng. Tệp khôi phục gốc đã được giữ lại để kiểm tra.} other{Không thể khôi phục {count} bản ghi khôi phục bị hỏng. Các bản ghi khôi phục hợp lệ vẫn còn khả dụng.}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",

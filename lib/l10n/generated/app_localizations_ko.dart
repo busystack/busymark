@@ -2275,6 +2275,13 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      '복구 데이터를 저장할 수 없습니다. BusyMark가 예기치 않게 종료되면 최근 변경 사항이 손실될 수 있습니다.';
+
+  @override
+  String get workspaceRecoveryRetry => '다시 시도';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

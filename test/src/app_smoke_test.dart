@@ -3470,6 +3470,33 @@ void main() {
     );
   });
 
+  testWidgets('recovery warning retries the current draft without saving it', (
+    tester,
+  ) async {
+    final recovery = _WindowCloseRecoveryStore();
+    final session = await _pumpSearchRegression(tester, {
+      'a.md': 'original',
+    }, recoveryStore: recovery);
+    final controller = session.container.read(
+      workspaceControllerProvider.notifier,
+    );
+    await controller.flushPersistence();
+    recovery.failWrites = true;
+    controller.updateActiveText('first edit');
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.workspaceRecoveryWriteFailed), findsOneWidget);
+    controller.updateActiveText('latest edit');
+    await tester.pumpAndSettle();
+    recovery.failWrites = false;
+    await tester.tap(find.text(l10n.workspaceRecoveryRetry));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.workspaceRecoveryWriteFailed), findsNothing);
+    expect(recovery.value.entries.single.text, 'latest edit');
+    expect(session.container.read(workspaceControllerProvider).isDirty, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   for (final readErrors in [0, 1]) {
     testWidgets(
       'recovery shows one actionable notice and preserves damage warnings ($readErrors)',
@@ -18363,7 +18390,12 @@ After break.
     );
   }
 
-  for (final scenario in ['later edit', 'valid property', 'invalid property']) {
+  for (final scenario in [
+    'later edit',
+    'valid property',
+    'invalid property',
+    'failed recovery',
+  ]) {
     testWidgets('native window close protects $scenario', (tester) async {
       final native = _FakeNativeWindowController();
       final sessions = _WindowDiscardSessionGate();
@@ -18402,6 +18434,24 @@ After break.
           .read(appSettingsControllerProvider.notifier)
           .setAutoSave(false);
       final controller = container.read(workspaceControllerProvider.notifier);
+      if (scenario == 'failed recovery') {
+        await controller.flushPersistence();
+        recovery.failWrites = true;
+        native.listeners.single.onWindowClose();
+        await tester.pumpAndSettle();
+        expect(native.closeCount, 0);
+        expect(find.text(l10n.workspaceRecoveryWriteFailed), findsOneWidget);
+        recovery.failWrites = false;
+        await tester.tap(find.text(l10n.workspaceRecoveryRetry));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.workspaceRecoveryWriteFailed), findsNothing);
+        native.listeners.single.onWindowClose();
+        await tester.pumpAndSettle();
+        expect(native.closeCount, 1);
+        expect(recovery.value.cleanShutdown, isTrue);
+        await tester.pumpWidget(const SizedBox.shrink());
+        return;
+      }
       if (scenario == 'later edit') {
         controller.updateActiveText('# Approved edit\n');
         await controller.flushPersistence();
@@ -25725,6 +25775,7 @@ Future<({ProviderContainer container})> _pumpSearchRegression(
   Set<String> unreadable = const {},
   DocumentViewModePreference mode = DocumentViewModePreference.source,
   LocalHistoryStore? historyStore,
+  DocumentRecoveryStore? recoveryStore,
 }) async {
   final settings = _MemorySettingsStore()
     ..value = AppSettings.defaults()
@@ -25738,6 +25789,8 @@ Future<({ProviderContainer container})> _pumpSearchRegression(
         (ref) => _SearchTestFileMonitor(),
       ),
       localSettingsStoreProvider.overrideWithValue(settings),
+      if (recoveryStore != null)
+        documentRecoveryStoreProvider.overrideWithValue(recoveryStore),
       if (historyStore != null)
         localHistoryStoreProvider.overrideWithValue(historyStore),
       workspaceServiceProvider.overrideWithValue(
@@ -26526,6 +26579,13 @@ class _GatedRecoveryAdoptionStore extends MemoryDocumentRecoveryStore {
 
 class _WindowCloseRecoveryStore extends MemoryDocumentRecoveryStore {
   Future<void> Function()? afterCheckpoint;
+  bool failWrites = false;
+
+  @override
+  Future<void> writeEntries(List<DocumentRecoveryEntry> entries) {
+    if (failWrites) throw const FileSystemException('disk full');
+    return super.writeEntries(entries);
+  }
 
   @override
   Future<void> markCleanShutdown() async {

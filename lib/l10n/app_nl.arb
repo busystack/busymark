@@ -2395,6 +2395,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "De herstelgegevens konden niet worden opgeslagen. Als BusyMark onverwacht wordt afgesloten, kunnen recente wijzigingen verloren gaan.",
+  "workspaceRecoveryRetry": "Opnieuw proberen",
   "workspaceRecoveryDamaged": "{count, plural, =1{1 beschadigd herstelrecord kon niet worden hersteld. Het oorspronkelijke herstelbestand is bewaard voor inspectie.} other{{count} beschadigde herstelrecords konden niet worden hersteld. Geldige herstelrecords blijven beschikbaar.}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",

@@ -2359,6 +2359,13 @@ class AppLocalizationsNb extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      'Kunne ikke lagre gjenopprettingsdata. De siste endringene kan gå tapt hvis BusyMark avsluttes uventet.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Prøv igjen';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

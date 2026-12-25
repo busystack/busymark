@@ -3754,6 +3754,8 @@
   "workspaceReplaceIssuePartialConflict": "Tagasivõtmine peatati, sest faili muudeti samal ajal. Mõned asendused võivad alles jääda; väljatõrjutud sisu säilitati alloleval teel.",
   "workspaceReplaceIssueApplyFailed": "Asendusi ei rakendatud, sest läbivaadatud kogumit ei saanud turvaliselt salvestada.",
   "workspaceRecoveryRestored": "{count, plural, =1{Taastati 1 salvestamata dokumendi. Kontrolli see enne salvestamist või hülgamist.} other{Taastati {count} salvestamata dokumenti. Kontrolli igaüht enne salvestamist või hülgamist.}}",
+  "workspaceRecoveryWriteFailed": "Taasteandmete salvestamine nurjus. Kui BusyMark ootamatult sulgub, võivad viimased muudatused kaotsi minna.",
+  "workspaceRecoveryRetry": "Proovi uuesti",
   "workspaceRecoveryDamaged": "{count, plural, =1{Ühte kahjustunud taastamiskirjet ei õnnestunud taastada. Algne taastamisfail on ülevaatuseks alles jäetud.} other{{count} kahjustunud taastamiskirjet ei õnnestunud taastada. Kehtivad taastamiskirjed jäävad alles.}}",
   "recoveredDocumentReview": "Faili {fileName} salvestamata sisu taastati. Vaadake see üle ning salvestage, salvestage nimega või hüljake.",
   "commandUnavailableInContext": "See käsk pole praeguses kontekstis saadaval.",

@@ -2371,6 +2371,13 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      'De herstelgegevens konden niet worden opgeslagen. Als BusyMark onverwacht wordt afgesloten, kunnen recente wijzigingen verloren gaan.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Opnieuw proberen';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

@@ -1429,6 +1429,10 @@
   },
   "workspaceRecoveryRestored": "{count, plural, =1{Recovered 1 unsaved document. Review it before saving or discarding it.} other{Recovered {count} unsaved documents. Review each one before saving or discarding it.}}",
   "@workspaceRecoveryRestored": {"description":"Notice shown after crash recovery restores documents.","placeholders":{"count":{"type":"int"}}},
+  "workspaceRecoveryWriteFailed": "Could not save recovery data. Recent changes may be lost if BusyMark closes unexpectedly.",
+  "@workspaceRecoveryWriteFailed": {"description":"Persistent warning while recovery or session storage is unavailable."},
+  "workspaceRecoveryRetry": "Retry",
+  "@workspaceRecoveryRetry": {"description":"Retry saving the latest recovery data and session."},
   "workspaceRecoveryDamaged": "{count, plural, =1{One damaged recovery record could not be restored. The original recovery file was preserved for inspection.} other{{count} damaged recovery records could not be restored. Valid recovery records remain available.}}",
   "@workspaceRecoveryDamaged": {"description":"Notice shown when recovery data is partly or wholly malformed.","placeholders":{"count":{"type":"int"}}},
 

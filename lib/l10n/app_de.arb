@@ -3302,6 +3302,8 @@
   "workspaceReplaceIssuePartialConflict": "Das Zurücksetzen wurde abgebrochen, da die Datei gleichzeitig geändert wurde. Einige Ersetzungen können bestehen bleiben; verdrängte Inhalte wurden unter dem folgenden Pfad gesichert.",
   "workspaceReplaceIssueApplyFailed": "Es wurden keine Ersetzungen vorgenommen, da die geprüfte Auswahl nicht sicher gespeichert werden konnte.",
   "workspaceRecoveryRestored": "{count, plural, =1{1 nicht gespeichertes Dokument wiederhergestellt. Überprüfen Sie es vor dem Speichern oder Verwerfen.} other{{count} nicht gespeicherte Dokumente wiederhergestellt. Überprüfen Sie jedes wiederhergestellte Dokument vor dem Speichern oder Verwerfen.}}",
+  "workspaceRecoveryWriteFailed": "Die Wiederherstellungsdaten konnten nicht gespeichert werden. Wenn BusyMark unerwartet beendet wird, können die letzten Änderungen verloren gehen.",
+  "workspaceRecoveryRetry": "Erneut versuchen",
   "workspaceRecoveryDamaged": "{count, plural, =1{Ein beschädigter Wiederherstellungsdatensatz konnte nicht wiederhergestellt werden. Die Originaldatei der Wiederherstellung wurde zur Überprüfung aufbewahrt.} other{{count} beschädigte Wiederherstellungsdatensätze konnten nicht wiederhergestellt werden. Die gültigen Wiederherstellungsdatensätze bleiben verfügbar.}}",
   "recoveredDocumentReview": "Ungespeicherter Inhalt für {fileName} wurde wiederhergestellt. Prüfen Sie ihn und speichern Sie ihn, speichern Sie ihn unter einem neuen Namen oder verwerfen Sie ihn.",
   "commandUnavailableInContext": "Dieser Befehl ist im aktuellen Kontext nicht verfügbar.",

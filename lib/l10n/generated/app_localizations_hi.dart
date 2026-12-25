@@ -2351,6 +2351,13 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
+  String get workspaceRecoveryWriteFailed =>
+      'रिकवरी डेटा सहेजा नहीं जा सका। अगर BusyMark अचानक बंद हो जाता है, तो हाल के बदलाव खो सकते हैं।';
+
+  @override
+  String get workspaceRecoveryRetry => 'फिर से कोशिश करें';
+
+  @override
   String workspaceRecoveryDamaged(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
