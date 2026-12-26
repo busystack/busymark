@@ -123,10 +123,22 @@ final class WorkspaceCheckpoints {
   final _saveAsSessionBindings =
       <String, ({String operationId, String workspaceId})>{};
 
+  // Until the session becomes live, its adopted drafts are provisional.
+  // A competing workspace must release them before replacing this window's
+  // recovery file. All adoption and persistence I/O runs on the write queue.
+  List<DocumentRecoveryAdoption> _provisional = const [];
+
+  Future<void> releaseUnpublished() async {
+    if (_provisional.isEmpty) return;
+    await _recoveryStore.releaseAdoptions(_provisional);
+    _provisional = const [];
+  }
+
   void restoreOwners(
     Iterable<DocumentSessionEntry> tabs,
     Iterable<DocumentBuffer> buffers,
   ) {
+    _provisional = const [];
     final byId = {for (final buffer in buffers) buffer.id: buffer};
     for (final tab in tabs) {
       final buffer = byId[tab.id];
@@ -166,7 +178,7 @@ final class WorkspaceCheckpoints {
   Future<List<DocumentRecoveryAdoption>> adopt(
     RecoverySnapshot recovery,
     WorkspaceSessionSnapshot? session,
-  ) {
+  ) async {
     // Prefer a matching session owner when two crashed windows had the same
     // buffer ID. Never take a live process's recovery.
     final anyOwner = <String>{};
@@ -187,7 +199,8 @@ final class WorkspaceCheckpoints {
           specificOwners.contains((entry.id, entry.ownerId));
       (owned ? preferred : others).add(entry);
     }
-    return _recoveryStore.adoptEntries([...preferred, ...others]);
+    _provisional = await _recoveryStore.adoptEntries([...preferred, ...others]);
+    return _provisional;
   }
 
   Future<void> persistRestoredJournal(
@@ -221,6 +234,7 @@ final class WorkspaceCheckpoints {
     required Future<void> Function(WorkspaceState) persistRemote,
   }) async {
     await startup;
+    await releaseUnpublished();
     final workspace = snapshot.workspace;
     if (workspace == null) {
       await _recoveryStore.writeEntries(const []);

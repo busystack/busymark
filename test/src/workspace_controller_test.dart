@@ -1171,25 +1171,92 @@ void main() {
     });
   }
 
+  Future<Directory> renameProject() async {
+    final root = await Directory.systemTemp.createTemp('busymark-rename-');
+    addTearDown(() => root.delete(recursive: true));
+    for (final entry in {
+      'writerside.cfg':
+          '<ihp><module name="docs"/><topics dir="topics"/><instance src="guide.tree"/></ihp>',
+      'guide.tree':
+          '<instance-profile id="guide" name="Guide" start-page="a.topic"><toc-element topic="a.topic"/></instance-profile>',
+      'topics/a.topic':
+          '<topic id="a" title="A"><p id="anchor">Original</p></topic>',
+      'topics/b.topic':
+          '<topic id="b" title="B"><a href="a.topic#anchor"/></topic>',
+    }.entries) {
+      final file = File(p.join(root.path, entry.key));
+      await file.parent.create(recursive: true);
+      await file.writeAsString(entry.value);
+    }
+    return root;
+  }
+
+  test(
+    'Writerside rename rejects a newly opened target before publishing any edit',
+    () async {
+      final root = await renameProject();
+      final service = _InitialReadGateService();
+      final harness = await _createControllerHarness(
+        service: service,
+        fileMonitor: _ControlledFileMonitor(),
+      );
+      final controller = harness.controller._notifier;
+      final a = p.join(root.path, 'topics/a.topic');
+      final b = p.join(root.path, 'topics/b.topic');
+      await controller.openPath(root.path);
+      expect(await controller.openActiveFile(a), isTrue);
+      final index = (await controller.writersideEditorIndex())!;
+      final symbol = index
+          .definitions('a.topic#anchor', moduleId: 'docs')
+          .single;
+      service.armed = true;
+      final rename = controller.applyWritersideRename(
+        index.safeRenameEdits(symbol, 'renamed'),
+      );
+      await service.started.future;
+      expect(service.path, b);
+      expect(await controller.openActiveFile(b), isTrue);
+      controller.updateActiveText('new draft');
+      final draft = controller.state.activeBuffer!;
+      service.release.complete();
+      expect(await rename, isFalse);
+      expect(controller.state.activeBuffer!.opening, same(draft.opening));
+      expect(controller.state.activeText, 'new draft');
+      expect(controller.state.bufferForPath(a)!.text, contains('id="anchor"'));
+      expect(controller.undoActiveBuffer(), isTrue);
+      expect(controller.state.activeText, contains('a.topic#anchor'));
+    },
+  );
+
+  test('Writerside rename rechecks a closed target after staging', () async {
+    final root = await renameProject();
+    final service = _RenameSnapshotGate();
+    final harness = await _createControllerHarness(
+      service: service,
+      fileMonitor: _ControlledFileMonitor(),
+    );
+    final controller = harness.controller._notifier;
+    final a = p.join(root.path, 'topics/a.topic');
+    final b = p.join(root.path, 'topics/b.topic');
+    await controller.openPath(root.path);
+    expect(await controller.openActiveFile(a), isTrue);
+    final index = (await controller.writersideEditorIndex())!;
+    final symbol = index.definitions('a.topic#anchor', moduleId: 'docs').single;
+    final edits = index.safeRenameEdits(symbol, 'renamed');
+    service.target = b;
+    final rename = controller.applyWritersideRename(edits);
+    await service.started.future;
+    await File(b).writeAsString('external edit');
+    service.release.complete();
+    expect(await rename, isFalse);
+    expect(controller.state.bufferForPath(b), isNull);
+    expect(controller.state.bufferForPath(a)!.text, contains('id="anchor"'));
+  });
+
   test(
     'Writerside rename stages verified edits across unsaved tabs with undo',
     () async {
-      final root = await Directory.systemTemp.createTemp('busymark-rename-');
-      addTearDown(() => root.delete(recursive: true));
-      for (final entry in {
-        'writerside.cfg':
-            '<ihp><module name="docs"/><topics dir="topics"/><instance src="guide.tree"/></ihp>',
-        'guide.tree':
-            '<instance-profile id="guide" name="Guide" start-page="a.topic"><toc-element topic="a.topic"/></instance-profile>',
-        'topics/a.topic':
-            '<topic id="a" title="A"><p id="anchor">Original</p></topic>',
-        'topics/b.topic':
-            '<topic id="b" title="B"><a href="a.topic#anchor"/></topic>',
-      }.entries) {
-        final file = File(p.join(root.path, entry.key));
-        await file.parent.create(recursive: true);
-        await file.writeAsString(entry.value);
-      }
+      final root = await renameProject();
       final harness = await _createControllerHarness();
       final controller = harness.controller._notifier;
       await controller.openPath(root.path);
@@ -5372,6 +5439,232 @@ CommonMark paragraph.
     });
   }
 
+  group('document identity and startup recovery', () {
+    late Directory root;
+    late String a, b;
+    late MemoryDocumentSessionStore sessions;
+
+    setUp(() async {
+      root = await Directory.systemTemp.createTemp('busymark-session-');
+      addTearDown(() => root.delete(recursive: true));
+      a = (await File(p.join(root.path, 'a.md')).writeAsString('first')).path;
+      b = (await File(p.join(root.path, 'b.md')).writeAsString('second')).path;
+      sessions = MemoryDocumentSessionStore();
+    });
+
+    DocumentSessionEntry tab(String id, String path) => DocumentSessionEntry(
+      id: id,
+      filePath: path,
+      untitledName: null,
+      editorState: const DocumentEditorState(),
+    );
+
+    for (final saveAs in [true, false]) {
+      test(
+        'reopens the original path after ${saveAs ? 'Save As' : 'a move'}',
+        () async {
+          final harness = await _createControllerHarness(
+            sessionStore: sessions,
+            fileMonitor: _ControlledFileMonitor(),
+          );
+          final controller = harness.controller._notifier;
+          await controller.openPath(root.path);
+          expect(await controller.openActiveFile(a), isTrue);
+          final copy = p.join(root.path, 'new.md');
+          if (saveAs) {
+            expect(await controller.saveActiveAs(copy), isTrue);
+          } else {
+            expect(await controller.renameWorkspaceEntity(a, 'new.md'), isTrue);
+            await File(a).writeAsString('new at old path');
+          }
+          final moved = controller.state.activeBuffer!;
+          expect(moved.filePath, copy);
+          expect(await controller.openActiveFile(a), isTrue);
+          final reopened = controller.state.activeBuffer!;
+          expect(reopened.filePath, a);
+          expect(reopened.id, isNot(moved.id));
+          controller.updateActiveText('independent edits');
+          expect(controller.state.bufferForPath(copy)!.text, 'first');
+          await controller.flushPersistence();
+          final ids = sessions.value!.tabs.map((tab) => tab.id);
+          expect(ids.toSet(), hasLength(ids.length));
+          expect(sessions.value!.activeBufferId, reopened.id);
+        },
+      );
+    }
+
+    test(
+      'concurrent restore requests share one session reconstruction',
+      () async {
+        final service = _InitialReadGateService()..armed = true;
+        sessions.value = WorkspaceSessionSnapshot(
+          workspacePath: a,
+          tabs: [tab('existing', a)],
+          activeBufferId: 'existing',
+        );
+        final harness = await _createControllerHarness(
+          service: service,
+          sessionStore: sessions,
+          fileMonitor: _ControlledFileMonitor(),
+        );
+        final first = harness.controller.restorePreviousSession();
+        await service.started.future;
+        final second = harness.controller.restorePreviousSession();
+        service.release.complete();
+        expect(await Future.wait([first, second]), [true, true]);
+        expect(harness.controller.state.documentBuffers.single.id, 'existing');
+        expect(service.preparations, 1);
+      },
+    );
+
+    test(
+      'superseded restoration keeps the newer session and releases its drafts',
+      () async {
+        final service = _InitialReadGateService()..armed = true;
+        sessions.value = WorkspaceSessionSnapshot(
+          workspacePath: a,
+          tabs: [tab('old', a)],
+          activeBufferId: 'old',
+        );
+        final recoveryPath = p.join(root.path, 'recovery.json');
+        final prior = JsonDocumentRecoveryStore(filePathOverride: recoveryPath);
+        await prior.beginRun();
+        await prior.writeEntries([
+          DocumentRecoveryEntry.fromBuffer(
+            DocumentBuffer.untitled(
+              id: 'draft',
+              name: 'Draft',
+              text: 'keep me',
+            ),
+            workspacePath: a,
+            ownerId: prior.ownerId,
+          ),
+        ]);
+        final harness = await _createControllerHarness(
+          service: service,
+          fileMonitor: _ControlledFileMonitor(),
+          sessionStore: sessions,
+          recoveryStore: JsonDocumentRecoveryStore(
+            filePathOverride: recoveryPath,
+          ),
+        );
+        final controller = harness.controller._notifier;
+        final restore = controller.restorePreviousSession();
+        await service.started.future;
+        await controller.openPath(b);
+        controller.updateActiveText('new work');
+        await controller.flushPersistence();
+        expect(sessions.value!.workspacePath, b);
+        service.release.complete();
+        expect(await restore, isFalse);
+        expect(controller.state.activeBuffer!.filePath, b);
+        expect(sessions.value!.workspacePath, b);
+        expect(sessions.value!.tabs.single.filePath, b);
+        final persisted = await JsonDocumentRecoveryStore(
+          filePathOverride: recoveryPath,
+        ).beginRun();
+        expect(
+          persisted.entries.map((entry) => entry.text),
+          unorderedEquals(['keep me', 'new work']),
+        );
+        expect(
+          persisted.entries.singleWhere((entry) => entry.id == 'draft').ownerId,
+          prior.ownerId,
+        );
+      },
+    );
+
+    test(
+      'same-path operations from separate owners both retire on replay',
+      () async {
+        LocalHistoryPathReconciliation deletion(String id) =>
+            LocalHistoryPathReconciliation.deletion(
+              operationId: id,
+              sourcePath: p.join(root.path, 'gone.md'),
+              recursive: false,
+              ownerIds: [id],
+              targets: const [],
+            );
+        sessions.value = WorkspaceSessionSnapshot(
+          workspacePath: a,
+          tabs: [tab('restored', a)],
+          activeBufferId: 'restored',
+          pendingLocalHistoryReconciliations: [
+            deletion('first'),
+            deletion('second'),
+          ],
+        );
+        final harness = await _createControllerHarness(sessionStore: sessions);
+        expect(await harness.controller.restorePreviousSession(), isTrue);
+        await harness.controller.flushPersistence();
+        expect(sessions.value!.pendingLocalHistoryReconciliations, isEmpty);
+        expect(
+          sessions.value!.retiredLocalHistoryReconciliationIds,
+          containsAll(['first', 'second']),
+        );
+        expect(
+          await sessions.runIfNoPendingLocalHistoryWork(() async {}),
+          isTrue,
+        );
+      },
+    );
+
+    for (final reversed in [false, true]) {
+      test(
+        'exact recovery identity wins over a competing legacy path (reversed = $reversed)',
+        () async {
+          final tabs = [tab('original', b), tab('reopened', a)];
+          sessions.value = WorkspaceSessionSnapshot(
+            workspacePath: root.path,
+            tabs: reversed ? tabs.reversed.toList() : tabs,
+            activeBufferId: 'original',
+          );
+          final recovery = MemoryDocumentRecoveryStore()
+            ..value = RecoverySnapshot(
+              cleanShutdown: false,
+              entries: [
+                DocumentRecoveryEntry(
+                  id: 'original',
+                  workspacePath: root.path,
+                  filePath: a,
+                  untitledName: null,
+                  text: 'retained',
+                  lastSavedText: 'first',
+                  diskSnapshot: null,
+                  format: TextFormatMetadata.utf8Lf,
+                  editorState: const DocumentEditorState(),
+                  revision: 7,
+                ),
+              ],
+            );
+          final harness = await _createControllerHarness(
+            sessionStore: sessions,
+            recoveryStore: recovery,
+          );
+          expect(await harness.controller.restorePreviousSession(), isTrue);
+          final state = harness.controller.state;
+          expect(state.activeBuffer!.id, 'original');
+          expect(state.activeText, 'retained');
+          expect(state.activeBuffer!.isDirty, isTrue);
+          expect(
+            state.documentBuffers.map((buffer) => buffer.id),
+            orderedEquals(
+              reversed ? ['reopened', 'original'] : ['original', 'reopened'],
+            ),
+          );
+          expect(
+            state.documentBuffers.map((buffer) => buffer.text),
+            unorderedEquals(['retained', 'first']),
+          );
+          expect(
+            state.documentBuffers.where((buffer) => buffer.filePath == a),
+            hasLength(1),
+          );
+        },
+      );
+    }
+  });
+
   test(
     'a failed journal publication releases adopted recovery for retry',
     () async {
@@ -8257,6 +8550,22 @@ class _RestoreOpenGateService extends WorkspaceService {
     started.complete();
     await release.future;
     return super.openPath(path);
+  }
+}
+
+class _RenameSnapshotGate extends WorkspaceService {
+  String? target;
+  final started = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<WorkspaceFileSnapshot> fileSnapshot(String path) async {
+    if (path == target) {
+      target = null;
+      started.complete();
+      await release.future;
+    }
+    return super.fileSnapshot(path);
   }
 }
 

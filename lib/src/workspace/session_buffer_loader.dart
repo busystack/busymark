@@ -35,13 +35,24 @@ final class SessionBufferLoader {
       recoverEntries,
     );
     final buffers = <DocumentBuffer>[];
-    final index = _RecoveryIndex(recoverEntries);
-    final consumedRecoveries = <(String?, String)>{};
-    Future<({DocumentBuffer? buffer, DocumentRecoveryEntry? recovery})>
-    loadSessionEntry(DocumentSessionEntry entry) async {
-      final recovered = index.match(entry);
-      final buffer = await _restoreSessionBuffer(entry, recovered);
-      return (buffer: buffer, recovery: recovered);
+    final recoveries = _RecoveryIndex(recoverEntries).assign(sessionEntries);
+    final sessionPaths = {
+      for (final tab in sessionEntries)
+        if (tab.filePath case final path?) p.normalize(path),
+    };
+    Future<DocumentBuffer?> loadSessionEntry(DocumentSessionEntry entry) {
+      final recovered = recoveries[entry];
+      // A recovery may predate a move and refer to a path now owned by
+      // another tab. Keep the draft detached so saving cannot clobber it.
+      final path = recovered?.filePath;
+      return _restoreSessionBuffer(
+        entry,
+        recovered,
+        detachFromPath:
+            path != null &&
+            (entry.filePath == null || !p.equals(path, entry.filePath!)) &&
+            !sessionPaths.add(p.normalize(path)),
+      );
     }
 
     // Bound file reads/decoding while preserving session order. A failed
@@ -61,17 +72,9 @@ final class SessionBufferLoader {
         for (var index = offset; index < end; index++)
           loadSessionEntry(sessionEntries[index]),
       ], eagerError: false);
-      for (final item in loaded) {
-        final buffer = item.buffer;
-        if (buffer != null) {
-          buffers.add(buffer);
-          final recovered = item.recovery;
-          if (recovered != null) {
-            consumedRecoveries.add((recovered.ownerId, recovered.id));
-          }
-        }
-      }
+      buffers.addAll(loaded.whereType<DocumentBuffer>());
     }
+    final consumedRecoveries = recoveries.values.toSet();
     final ids = {for (final buffer in buffers) buffer.id};
     final paths = {
       for (final buffer in buffers)
@@ -80,7 +83,7 @@ final class SessionBufferLoader {
     for (final recovered in recoverEntries) {
       if (!isCurrent()) return null;
 
-      if (consumedRecoveries.contains((recovered.ownerId, recovered.id))) {
+      if (consumedRecoveries.contains(recovered)) {
         continue;
       }
       var restoredId = recovered.id;
@@ -182,10 +185,15 @@ final class SessionBufferLoader {
 
   Future<DocumentBuffer?> _restoreSessionBuffer(
     DocumentSessionEntry session,
-    DocumentRecoveryEntry? recovery,
-  ) async {
+    DocumentRecoveryEntry? recovery, {
+    required bool detachFromPath,
+  }) async {
     if (recovery != null) {
-      return _restoreRecoveryBuffer(recovery, editorState: session.editorState);
+      return _restoreRecoveryBuffer(
+        recovery,
+        editorState: session.editorState,
+        detachFromPath: detachFromPath,
+      );
     }
     final path = session.filePath;
     if (path == null) {
@@ -295,30 +303,68 @@ final class _RecoveryIndex {
   final _byId = <String, List<DocumentRecoveryEntry>>{};
   final _byPath = <String, List<DocumentRecoveryEntry>>{};
 
-  DocumentRecoveryEntry? match(DocumentSessionEntry tab) {
-    List<DocumentRecoveryEntry> owned(
-      List<DocumentRecoveryEntry>? candidates,
-    ) =>
-        candidates
-            ?.where(
-              (entry) =>
-                  tab.recoveryOwnerId == null ||
-                  entry.ownerId == tab.recoveryOwnerId,
-            )
-            .take(2)
-            .toList() ??
-        const [];
-    final ids = owned(_byId[tab.id]);
-    if (ids.isNotEmpty) return ids.length == 1 ? ids.single : null;
-    final paths = owned(_byPath[tab.filePath]);
-    return paths.length == 1 ? paths.single : null;
+  /// Reserve exact identities before considering any path fallback. Reads
+  /// run in batches, so a per-read check would make ownership depend on order.
+  Map<DocumentSessionEntry, DocumentRecoveryEntry> assign(
+    List<DocumentSessionEntry> tabs,
+  ) {
+    final assigned = <DocumentSessionEntry, DocumentRecoveryEntry>{};
+    final taken = <DocumentRecoveryEntry>{};
+    final fallback = <DocumentSessionEntry>[];
+    final sessionIds = {for (final tab in tabs) tab.id};
+    bool tryMatch(
+      DocumentSessionEntry tab,
+      List<DocumentRecoveryEntry>? entries,
+    ) {
+      if (entries == null) return false;
+      final matches = entries
+          .where(
+            (entry) =>
+                tab.recoveryOwnerId == null ||
+                entry.ownerId == tab.recoveryOwnerId,
+          )
+          .take(2)
+          .toList();
+      if (matches.length == 1) {
+        final candidate = matches.single;
+        // A path fallback cannot borrow the ID of a different session tab,
+        // even if that tab belongs to another recovery owner.
+        if ((candidate.id == tab.id || !sessionIds.contains(candidate.id)) &&
+            taken.add(candidate)) {
+          assigned[tab] = candidate;
+        }
+      }
+      return matches.isNotEmpty;
+    }
+
+    for (final tab in tabs) {
+      if (!tryMatch(tab, _byId[tab.id])) fallback.add(tab);
+    }
+    for (final tab in fallback) {
+      tryMatch(tab, _byPath[tab.filePath]);
+    }
+    return assigned;
   }
+}
+
+/// A move or Save As preserves the old tab's identity for history and undo.
+/// Reserve a fresh ID if another opening still owns the usual path-based ID.
+String _reserveFileBufferId(String path, Set<String>? reserved) {
+  final preferred = 'file:$path';
+  if (reserved == null) return preferred;
+  var candidate = preferred;
+  var serial = 1;
+  while (!reserved.add(candidate)) {
+    candidate = 'opening:${serial++}:$path';
+  }
+  return candidate;
 }
 
 DocumentBuffer loadedFileBuffer(
   String path,
   WorkspaceFileLoad load, {
   String? id,
+  Set<String>? reservedIds,
   DocumentViewModePreference mode = DocumentViewModePreference.editor,
 }) {
   final format =
@@ -332,7 +378,7 @@ DocumentBuffer loadedFileBuffer(
         )
       : load.format;
   return DocumentBuffer.file(
-    id: id ?? 'file:$path',
+    id: id ?? _reserveFileBufferId(path, reservedIds),
     filePath: path,
     text: load.text,
     snapshot: load.snapshot,

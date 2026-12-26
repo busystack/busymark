@@ -86,6 +86,44 @@ void main() {
     expect(journal.hasRetryableWork, isFalse);
   });
 
+  test(
+    'replay advances the same ID in place without reviving older phases',
+    () {
+      final committed = move('/a', '/b').reconciliation;
+      final executing = committed.withPhase(
+        LocalHistoryPathReconciliationPhase.executing,
+      );
+      final journal = HistoryPathJournal()
+        ..restore(executing)
+        ..add(move('/b', '/c'));
+      expect(journal.restore(committed)!.committed, isTrue);
+      expect(journal.restore(executing), isNull);
+      expect(journal.restore(committed), isNull);
+      expect(journal.pending.first.committed, isTrue);
+      expect(journal.pending.map((entry) => entry.operationId), ['/a', '/b']);
+    },
+  );
+
+  test(
+    'legacy replay cannot hide an identified operation or another owner',
+    () {
+      final journal = HistoryPathJournal();
+      LocalHistoryPathReconciliation item(String owner, {String id = ''}) =>
+          LocalHistoryPathReconciliation.deletion(
+            operationId: id,
+            sourcePath: '/a',
+            recursive: false,
+            targets: const [],
+            ownerIds: [owner],
+          );
+      expect(journal.restore(item('first')), isNotNull);
+      expect(journal.restore(item('first')), isNull);
+      expect(journal.restore(item('second')), isNotNull);
+      expect(journal.restore(item('first', id: 'durable')), isNotNull);
+      expect(journal.pending, hasLength(3));
+    },
+  );
+
   test('recovery ignores cancelled operations across sessions', () {
     final prepared = move('/a', '/b')
       ..phase = LocalHistoryPathReconciliationPhase.prepared;

@@ -206,7 +206,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   bool _nextcloudBatchDeletion = false;
   final _pendingRemoteDiscards = <String>{};
   bool _windowCloseFrozen = false;
-  var _restoringLocalHistorySession = false;
+  Future<bool>? _sessionRestore;
   StreamSubscription<WorkspaceFileMonitorEvent>? _fileMonitorSubscription;
   late final _fileEvents = FileEventQueue(
     isCurrent: _fileMonitorOperationIsCurrent,
@@ -335,7 +335,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _fileMonitor = ref.read(workspaceFileMonitorProvider);
     _localHistory = ref.read(localHistoryControllerProvider.notifier);
     _localHistory.setDurableStatePersistence(() async {
-      if (!ref.mounted || _restoringLocalHistorySession || _windowCloseFrozen) {
+      if (!ref.mounted || _sessionRestore != null || _windowCloseFrozen) {
         return false;
       }
       await flushPersistence();
@@ -1564,21 +1564,32 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<bool> _restorePreviousSession() async {
+  Future<bool> _restorePreviousSession() => _sessionRestore ??=
+      _restoreSession().whenComplete(() => _sessionRestore = null);
+
+  Future<bool> _restoreSession() async {
     if (state.workspace != null) {
       return state.documentBuffers.isNotEmpty;
     }
+    final generation = _workspaceGeneration;
+    bool current() =>
+        ref.mounted &&
+        generation == _workspaceGeneration &&
+        state.workspace == null &&
+        !state.isLoading;
+    if (!current()) return false;
     final recovery = await _checkpoints.startup;
     final session = await _sessionStore.load();
+    if (!current()) return false;
     final reconciler = SessionReconciler(_localHistory, _service);
-    _restoringLocalHistorySession = true;
-    try {
-      final journal = await reconciler.restoreJournal(session);
-      if (journal == null) return false;
-      if (session?.nextcloudAccountId case final accountId?) {
-        // Restore and settle the durable Local History journal before opening
-        // remote tabs. This preserves path/clear obligations even though a
-        // Nextcloud workspace has no filesystem recovery payload.
+    final journal = await reconciler.restoreJournal(session);
+    if (journal == null || !current()) return false;
+    if (session?.nextcloudAccountId case final accountId?) {
+      // Restore and settle the durable Local History journal before opening
+      // remote tabs. This preserves path/clear obligations even though a
+      // Nextcloud workspace has no filesystem recovery payload.
+      await _writes.enqueuePersistence(() async {
+        if (!current()) return;
         await _checkpoints.persistRestoredJournal(
           session!,
           workspacePath: null,
@@ -1586,126 +1597,142 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           recoveryEntries: const [],
           persistRecovery: false,
         );
-        final restored = await openNextcloudWorkspace(
-          accountId,
-          restoredTabs: journal.tabs,
-          activeBufferId: session.activeBufferId,
-        );
-        if (restored) await flushPersistence();
-        return restored;
-      }
-      // Entries are authoritative even if the last shutdown was marked clean.
-      // This protects users when close confirmation is disabled while dirty
-      // buffers still exist.
-      final recoveryAdoptions = await _checkpoints.adopt(recovery, session);
-      var recoveryAdoptionsCommitted = false;
-      var journalPublished = false;
-      try {
-        final (
-          :sessionEntries,
-          :recoverEntries,
-          :persistedWorkspacePath,
-        ) = await reconciler.reconcileRecovery(
-          session,
-          journal,
-          recoveryAdoptions,
-        );
-        if (session != null) {
+      });
+      if (!current()) return false;
+      final restored = await openNextcloudWorkspace(
+        accountId,
+        restoredTabs: journal.tabs,
+        activeBufferId: session!.activeBufferId,
+      );
+      if (restored) await flushPersistence();
+      return restored;
+    }
+    // Entries are authoritative even if the last shutdown was marked clean.
+    // This protects users when close confirmation is disabled while dirty
+    // buffers still exist.
+    var journalPublished = false;
+    var workspacePublished = false;
+    try {
+      late final List<DocumentRecoveryAdoption> recoveryAdoptions;
+      await _writes.enqueuePersistence(() async {
+        if (current()) {
+          recoveryAdoptions = await _checkpoints.adopt(recovery, session);
+        }
+      });
+      if (!current()) return false;
+      final (
+        :sessionEntries,
+        :recoverEntries,
+        :persistedWorkspacePath,
+      ) = await reconciler.reconcileRecovery(
+        session,
+        journal,
+        recoveryAdoptions,
+      );
+      if (!current()) return false;
+      if (session != null) {
+        await _writes.enqueuePersistence(() async {
+          if (!current()) return;
           await _checkpoints.persistRestoredJournal(
             session,
             workspacePath: persistedWorkspacePath,
             tabs: sessionEntries,
             recoveryEntries: recoverEntries,
           );
+        });
+        if (!current()) return false;
+      }
+      journalPublished = true;
+      final sessionHasRestorableState =
+          session != null &&
+          (persistedWorkspacePath != null ||
+              sessionEntries.isNotEmpty ||
+              _localHistory.pendingIdentityPromotions.isNotEmpty ||
+              _localHistory.pendingPathReconciliations.isNotEmpty ||
+              _localHistory.pendingClearOperations.isNotEmpty ||
+              _localHistory.pendingSaveAsOperations.isNotEmpty ||
+              _localHistory.retainedDetachedCaptures.isNotEmpty);
+      if (!sessionHasRestorableState && recoverEntries.isEmpty) {
+        if (recovery.readErrors > 0) {
+          state = state.copyWith(
+            message: WorkspaceMessage(
+              WorkspaceMessageCode.recoveryDamaged,
+              error: recovery.readErrors,
+            ),
+          );
         }
-        journalPublished = true;
-        final sessionHasRestorableState =
-            session != null &&
-            (persistedWorkspacePath != null ||
-                sessionEntries.isNotEmpty ||
-                _localHistory.pendingIdentityPromotions.isNotEmpty ||
-                _localHistory.pendingPathReconciliations.isNotEmpty ||
-                _localHistory.pendingClearOperations.isNotEmpty ||
-                _localHistory.pendingSaveAsOperations.isNotEmpty ||
-                _localHistory.retainedDetachedCaptures.isNotEmpty);
-        if (!sessionHasRestorableState && recoverEntries.isEmpty) {
-          if (recovery.readErrors > 0) {
-            state = state.copyWith(
-              message: WorkspaceMessage(
+        return false;
+      }
+      final restored = await SessionBufferLoader(_service).load(
+        session: session,
+        persistedWorkspacePath: persistedWorkspacePath,
+        sessionEntries: sessionEntries,
+        recoverEntries: recoverEntries,
+        isCurrent: current,
+      );
+      if (restored == null || !current()) {
+        return false;
+      }
+      final (:buffers, :active, :workspace) = restored;
+      final nextWorkspace = workspace.copyWith(
+        activeFilePath: active.filePath,
+        openFilePaths: documentPaths(buffers),
+      );
+      final reparsed = await _preparation.prepare(
+        nextWorkspace,
+        active,
+        buffers: buffers,
+      );
+      if (!current() || !_preparation.isCurrent(reparsed, buffers)) {
+        return false;
+      }
+
+      state = WorkspaceState(
+        workspace: reparsed,
+        preview: _preparation.safePreview(reparsed, active),
+        documentBuffers: buffers,
+        activeBufferId: active.id,
+        message: recovery.readErrors > 0
+            ? WorkspaceMessage(
                 WorkspaceMessageCode.recoveryDamaged,
                 error: recovery.readErrors,
-              ),
-            );
-          }
-          return false;
-        }
-        final restored = await SessionBufferLoader(_service).load(
-          session: session,
-          persistedWorkspacePath: persistedWorkspacePath,
-          sessionEntries: sessionEntries,
-          recoverEntries: recoverEntries,
-          isCurrent: () => ref.mounted && state.workspace == null,
-        );
-        if (restored == null || !ref.mounted || state.workspace != null) {
-          return false;
-        }
-        final (:buffers, :active, :workspace) = restored;
-        final nextWorkspace = workspace.copyWith(
-          activeFilePath: active.filePath,
-          openFilePaths: documentPaths(buffers),
-        );
-        final reparsed = await _preparation.prepare(
-          nextWorkspace,
-          active,
-          buffers: buffers,
-        );
-        if (!ref.mounted || !_preparation.isCurrent(reparsed, buffers)) {
-          return false;
-        }
+              )
+            : recoverEntries.isNotEmpty
+            ? WorkspaceMessage(
+                WorkspaceMessageCode.recoveryRestored,
+                error: recoverEntries.length,
+              )
+            : null,
+      );
 
-        state = WorkspaceState(
-          workspace: reparsed,
-          preview: _preparation.safePreview(reparsed, active),
-          documentBuffers: buffers,
-          activeBufferId: active.id,
-          message: recovery.readErrors > 0
-              ? WorkspaceMessage(
-                  WorkspaceMessageCode.recoveryDamaged,
-                  error: recovery.readErrors,
-                )
-              : recoverEntries.isNotEmpty
-              ? WorkspaceMessage(
-                  WorkspaceMessageCode.recoveryRestored,
-                  error: recoverEntries.length,
-                )
-              : null,
-        );
-
-        _checkpoints.restoreOwners(sessionEntries, buffers);
-        for (final buffer in buffers) {
-          unawaited(_localHistory.observeOpened(buffer));
-        }
-        _updates.recordPreview(state);
-        _editRevision = active.revision;
-        await _startMonitoring(reparsed);
-        await _settingsController.setDocumentViewMode(active.editorState.mode);
-        await flushPersistence();
-        recoveryAdoptionsCommitted = true;
-        return true;
-      } on Object catch (error, stackTrace) {
-        // Preserve journal errors for the startup error handler. Only a
-        // successfully published journal can need its original tabs restored.
-        if (!journalPublished) rethrow;
-        busyMarkDebugLogError(
-          '[BusyMark] Session restore failed',
-          error,
-          stackTrace,
-        );
-        return false;
-      } finally {
-        if (!recoveryAdoptionsCommitted) {
-          await _recoveryStore.releaseAdoptions(recoveryAdoptions);
-          if (journalPublished && session != null) {
+      _checkpoints.restoreOwners(sessionEntries, buffers);
+      workspacePublished = true;
+      for (final buffer in buffers) {
+        unawaited(_localHistory.observeOpened(buffer));
+      }
+      _updates.recordPreview(state);
+      _editRevision = active.revision;
+      await _startMonitoring(reparsed);
+      await _settingsController.setDocumentViewMode(active.editorState.mode);
+      await flushPersistence();
+      return true;
+    } on Object catch (error, stackTrace) {
+      // Preserve journal errors for the startup error handler. Only a
+      // successfully published journal can need its original tabs restored.
+      if (!journalPublished) rethrow;
+      busyMarkDebugLogError(
+        '[BusyMark] Session restore failed',
+        error,
+        stackTrace,
+      );
+      return false;
+    } finally {
+      if (!workspacePublished) {
+        // Release provisional ownership even on cancellation. Roll back
+        // tabs only while this restore still owns the empty workspace.
+        await _writes.enqueuePersistence(() async {
+          await _checkpoints.releaseUnpublished();
+          if (journalPublished && session != null && current()) {
             await _checkpoints.persistRestoredJournal(
               session,
               workspacePath: session.workspacePath,
@@ -1714,14 +1741,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               persistRecovery: false,
             );
           }
-        }
+        });
       }
-    } finally {
-      // Local History retries may request durable persistence while recovery
-      // ownership is adopted and the workspace is still being reconstructed.
-      // Keep empty-state persistence suppressed until reconstruction commits
-      // or every adoption has been released on failure.
-      _restoringLocalHistorySession = false;
     }
   }
 
@@ -4960,6 +4981,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final buffer = loadedFileBuffer(
         path,
         load,
+        reservedIds: {for (final buffer in state.documentBuffers) buffer.id},
         mode: _settingsController.state.documentViewMode,
       );
       var reparsed = await _preparation.prepare(
@@ -5330,74 +5352,103 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   /// are verified before any buffer is changed, including already dirty tabs.
   Future<bool> applyWritersideRename(List<WritersideRenameEdit> edits) async {
     if (edits.isEmpty) return false;
-    final workspaceId = state.workspace?.id;
-    final initialBuffers = state.documentBuffers;
+    final workspace = state.workspace;
+    if (workspace == null || _windowCloseFrozen) return false;
+    final generation = _workspaceGeneration;
+    final diskRevision = _workspaceDiskRevision;
+    final initial = {
+      for (final buffer in state.documentBuffers)
+        if (buffer.filePath case final path?) path: buffer,
+    };
     final byPath = <String, List<WritersideRenameEdit>>{};
     for (final edit in edits) {
       byPath.putIfAbsent(edit.filePath, () => []).add(edit);
     }
-    final staged = <String, DocumentBuffer>{};
-    final previousByBufferId = <String, DocumentBuffer>{};
-    for (final entry in byPath.entries) {
-      final buffer =
-          initialBuffers
-              .where((buffer) => buffer.filePath == entry.key)
-              .firstOrNull ??
-          loadedFileBuffer(
-            entry.key,
-            await _service.loadTextWithSnapshot(entry.key),
+    final staged = <String, String>{};
+    final loaded = <String, WorkspaceFileLoad>{};
+    try {
+      for (final entry in byPath.entries) {
+        final path = entry.key;
+        final open = initial[path];
+        if (open == null) {
+          loaded[path] = await _service.loadTextWithSnapshot(path);
+        }
+        var source = open?.text ?? loaded[path]!.text;
+        var previousStart = source.length + 1;
+        entry.value.sort(
+          (a, b) => b.span.startOffset.compareTo(a.span.startOffset),
+        );
+        for (final edit in entry.value) {
+          final span = edit.span;
+          if (edit.expectedText == null ||
+              span.startOffset < 0 ||
+              span.endOffset < span.startOffset ||
+              span.endOffset > source.length ||
+              span.endOffset > previousStart ||
+              source.substring(span.startOffset, span.endOffset) !=
+                  edit.expectedText) {
+            return false;
+          }
+          source = source.replaceRange(
+            span.startOffset,
+            span.endOffset,
+            edit.replacement,
           );
-      var source = buffer.text;
-      var previousStart = source.length + 1;
-      entry.value.sort(
-        (a, b) => b.span.startOffset.compareTo(a.span.startOffset),
-      );
-      for (final edit in entry.value) {
-        final span = edit.span;
-        if (edit.expectedText == null ||
-            span.startOffset < 0 ||
-            span.endOffset > source.length ||
-            span.endOffset > previousStart ||
-            source.substring(span.startOffset, span.endOffset) !=
-                edit.expectedText) {
+          previousStart = span.startOffset;
+        }
+        staged[path] = source;
+      }
+      for (final entry in loaded.entries) {
+        if (entry.value.snapshot.differsFrom(
+          await _service.fileSnapshot(entry.key),
+        )) {
           return false;
         }
-        source = source.replaceRange(
-          span.startOffset,
-          span.endOffset,
-          edit.replacement,
-        );
-        previousStart = span.startOffset;
       }
-      final changed = buffer.edited(source);
-      staged[entry.key] = changed;
-      previousByBufferId[changed.id] = buffer;
-    }
-    if (!ref.mounted ||
-        _windowCloseFrozen ||
-        state.workspace?.id != workspaceId ||
-        initialBuffers.any(
-          (initial) =>
-              state.documentBuffers
-                  .where((current) => current.id == initial.id)
-                  .firstOrNull
-                  ?.text !=
-              initial.text,
-        )) {
+    } on FileSystemException {
+      return false;
+    } on FormatException {
       return false;
     }
-    final buffers = [
-      for (final buffer in state.documentBuffers)
-        staged.remove(buffer.filePath) ?? buffer,
-      ...staged.values,
-    ];
+    // Recheck ownership after the final await. A previously closed target
+    // may have opened while another file was being read.
+    if (!ref.mounted ||
+        _windowCloseFrozen ||
+        generation != _workspaceGeneration ||
+        diskRevision != _workspaceDiskRevision ||
+        state.workspace?.id != workspace.id) {
+      return false;
+    }
+    final live = state.documentBuffers;
+    final livePaths = {
+      for (final buffer in live)
+        if (buffer.filePath case final path?) path: buffer,
+    };
+    if (loaded.keys.any(livePaths.containsKey)) return false;
+    for (final entry in initial.entries) {
+      final current = livePaths[entry.key];
+      if (current == null || !sameClosingSource(entry.value, current)) {
+        return false;
+      }
+    }
+
+    // Apply to the live tab so selection, viewport and undo state survive.
+    final reserved = {for (final buffer in live) buffer.id};
+    final added = loaded.entries.map(
+      (entry) =>
+          loadedFileBuffer(entry.key, entry.value, reservedIds: reserved),
+    );
+    final changes = <(DocumentBuffer, DocumentBuffer)>[];
+    final buffers = <DocumentBuffer>[];
+    for (final buffer in live.followedBy(added)) {
+      final text = staged[buffer.filePath];
+      final next = text == null ? buffer : buffer.edited(text);
+      buffers.add(next);
+      if (!identical(next, buffer)) changes.add((buffer, next));
+    }
     state = state.copyWith(documentBuffers: buffers);
-    for (final entry in previousByBufferId.entries) {
-      final next = buffers
-          .where((buffer) => buffer.id == entry.key)
-          .firstOrNull;
-      if (next == null || identical(next, entry.value)) continue;
-      _localHistory.observeEdit(entry.value, next);
+    for (final (previous, next) in changes) {
+      _localHistory.observeEdit(previous, next);
       _scheduleAutoSave(next.id);
     }
     _editRevision = state.activeBuffer?.revision ?? _editRevision;
@@ -5658,6 +5709,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final buffer = loadedFileBuffer(
         path,
         load,
+        reservedIds: {for (final buffer in state.documentBuffers) buffer.id},
         mode: _settingsController.state.documentViewMode,
       );
       var reparsed = await _preparation.prepare(nextWorkspace, buffer);

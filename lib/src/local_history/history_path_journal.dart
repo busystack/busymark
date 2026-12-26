@@ -31,8 +31,19 @@ final class HistoryPathJournal {
       _pending.where((operation) => operation.operationId == id).firstOrNull;
 
   HistoryPathOperation? restore(LocalHistoryPathReconciliation entry) {
-    if (_retired.contains(entry.operationId) ||
-        _pending.any((op) => op.matches(entry))) {
+    final id = entry.operationId;
+    if (id.isNotEmpty) {
+      if (_retired.contains(id)) return null;
+      // The session store retires by durable ID. Equal paths and targets can
+      // belong to independent operations from different windows.
+      final prior = find(id);
+      if (prior != null) {
+        if (entry.phase.index <= prior.phase.index) return null;
+        final advanced = HistoryPathOperation.fromReconciliation(entry);
+        _pending[_pending.indexOf(prior)] = advanced;
+        return advanced;
+      }
+    } else if (_pending.any((op) => op.matchesLegacy(entry))) {
       return null;
     }
     final operation = HistoryPathOperation.fromReconciliation(entry);
@@ -343,7 +354,12 @@ sealed class HistoryPathOperation {
 
   bool blocksPath(String path);
 
-  bool matches(LocalHistoryPathReconciliation other) =>
+  bool matchesLegacy(LocalHistoryPathReconciliation other) =>
+      operationId.isEmpty &&
+      phase == other.phase &&
+      commitEvidenceOperationId == other.commitEvidenceOperationId &&
+      affectedOwners.length == other.ownerIds.length &&
+      affectedOwners.containsAll(other.ownerIds) &&
       reconciliation.kind == other.kind &&
       p.equals(reconciliation.sourcePath, other.sourcePath) &&
       sameHistoryPath(reconciliation.destinationPath, other.destinationPath) &&
