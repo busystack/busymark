@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import '../../document/wysiwyg_session_state.dart';
+import '../../markdown/editable_text_projection.dart';
 import '../../markup/busymark_document.dart';
 
 typedef WysiwygDocumentVersion = ({String filePath, int generation});
@@ -46,7 +47,10 @@ class WysiwygTextSelection {
     final anchorFirst =
         anchorIndex < extentIndex ||
         (anchorIndex == extentIndex && anchor.offset <= extent.offset);
-    return OrderedDocumentSelection(
+    return OrderedDocumentSelection._(
+      blocks,
+      anchorFirst ? anchorIndex : extentIndex,
+      anchorFirst ? extentIndex : anchorIndex,
       start: anchorFirst ? anchor : extent,
       end: anchorFirst ? extent : anchor,
     );
@@ -63,11 +67,75 @@ class WysiwygTextSelection {
   int get hashCode => Object.hash(anchor, extent);
 }
 
-class OrderedDocumentSelection {
-  const OrderedDocumentSelection({required this.start, required this.end});
+/// Both endpoints refer to the same visible block ordering. A reversed drag
+/// (including one inside a single field) uses the same range projections.
+final class OrderedDocumentSelection {
+  const OrderedDocumentSelection._(
+    this._blocks,
+    this._first,
+    this._last, {
+    required this.start,
+    required this.end,
+  });
 
+  final List<BusyBlock> _blocks;
+  final int _first;
+  final int _last;
   final WysiwygTextPosition start;
   final WysiwygTextPosition end;
+
+  Set<String> get blockIds => {
+    for (var i = _first; i <= _last; i++) _blocks[i].id,
+  };
+
+  List<WysiwygTextRange> ranges({
+    bool includeEmptyRanges = false,
+    bool useFieldCoordinates = false,
+  }) {
+    final ranges = <WysiwygTextRange>[];
+    for (var index = _first; index <= _last; index++) {
+      final block = _blocks[index];
+      final fieldSource =
+          useFieldCoordinates && busyMarkWysiwygBlockContainsMath(block)
+          ? busyMarkWysiwygEditableText(block)
+          : null;
+      final length = fieldSource?.length ?? block.plainText.length;
+      final from = index == _first ? start.offset.clamp(0, length) : 0;
+      final range = WysiwygTextRange(
+        block: block,
+        start: from,
+        end: index == _last ? end.offset.clamp(from, length) : length,
+        sourceFieldText: fieldSource,
+      );
+      if (includeEmptyRanges || !range.isEmpty) ranges.add(range);
+    }
+    return ranges;
+  }
+}
+
+class WysiwygTextRange {
+  const WysiwygTextRange({
+    required this.block,
+    required this.start,
+    required this.end,
+    this.sourceFieldText,
+  });
+
+  final BusyBlock block;
+  final int start;
+  final int end;
+  // Active math fields edit Markdown source. Other ranges use semantic text.
+  final String? sourceFieldText;
+
+  String? get selectedSourceText => sourceFieldText?.substring(start, end);
+
+  // Atomic document blocks can have content without any field-local offsets.
+  bool get isEmpty =>
+      start == end &&
+      !(block.plainText.isEmpty && block.isAtomicSelectionBlock);
+
+  bool get coversWholeBlock =>
+      start <= 0 && end >= (sourceFieldText?.length ?? block.plainText.length);
 }
 
 class WysiwygClipboardTarget {
