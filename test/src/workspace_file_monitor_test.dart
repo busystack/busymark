@@ -23,6 +23,54 @@ void main() {
       )
       .timeout(const Duration(seconds: 5));
 
+  test(
+    'tab changes and private saves do not walk the workspace again',
+    () async {
+      await monitor.dispose();
+      var listings = 0;
+      monitor = WorkspaceFileMonitor(
+        debounce: const Duration(milliseconds: 20),
+        directoryLister: (directory, {required followLinks}) {
+          listings++;
+          expect(followLinks, isFalse);
+          return directory.list(followLinks: followLinks);
+        },
+      );
+      final child = await root.createTemp('nested-');
+      final inside = File(p.join(child.path, 'one.md'));
+      final outside = await Directory.systemTemp.createTemp('external-');
+      addTearDown(() => outside.delete(recursive: true));
+      final other = File(p.join(outside.path, 'two.md'));
+      await monitor.start(rootPath: root.path, openFilePaths: const []);
+      expect(listings, Platform.isLinux ? 2 : 0);
+      final initial = listings;
+      for (var i = 0; i < 20; i++) {
+        monitor.updateOpenFilePaths([if (i.isEven) inside.path]);
+      }
+      monitor.updateOpenFilePaths([inside.path, other.path]);
+      final internal = eventFor(inside.path);
+      final staging = await root.createTemp('.busymark-save-');
+      await staging.delete();
+      await inside.writeAsString('inside');
+      expect((await internal).kind, WorkspaceFileEventKind.changed);
+      final external = eventFor(other.path);
+      await other.writeAsString('outside');
+      expect((await external).kind, WorkspaceFileEventKind.changed);
+      monitor.updateOpenFilePaths([]);
+      final closed = eventFor(inside.path);
+      await inside.writeAsString('closed');
+      expect((await closed).kind, WorkspaceFileEventKind.workspaceChanged);
+      expect(listings, initial);
+    },
+  );
+
+  test('stop can supersede a start waiting for the previous watches', () async {
+    final start = monitor.start(rootPath: root.path, openFilePaths: const []);
+    await monitor.stop();
+    await start;
+    expect(monitor.isRunning, isFalse);
+  });
+
   test('conditional exchange keeps staging descendants private', () async {
     final file = await File(p.join(root.path, 'note.md')).writeAsString('old');
     final events = <WorkspaceFileMonitorEvent>[];

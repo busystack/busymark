@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../core/busymark_temporary_path.dart';
+import '../core/path_utils.dart' show WorkspaceDirectoryLister;
 
 enum WorkspaceFileEventKind { changed, deleted, moved, workspaceChanged }
 
@@ -22,11 +23,23 @@ class WorkspaceFileMonitorEvent {
 }
 
 class WorkspaceFileMonitor {
-  WorkspaceFileMonitor({this.debounce = const Duration(milliseconds: 180)});
+  WorkspaceFileMonitor({
+    this.debounce = const Duration(milliseconds: 180),
+    WorkspaceDirectoryLister? directoryLister,
+  }) : _list = directoryLister ?? _listDirectory;
+
+  static Stream<FileSystemEntity> _listDirectory(
+    Directory directory, {
+    required bool followLinks,
+  }) => directory.list(followLinks: followLinks);
+
+  final WorkspaceDirectoryLister _list;
 
   final Duration debounce;
   final _controller = StreamController<WorkspaceFileMonitorEvent>.broadcast();
-  final _subscriptions = <String, StreamSubscription<FileSystemEvent>>{};
+  final _workspaceWatches = <String, StreamSubscription<FileSystemEvent>>{};
+  final _externalWatches = <String, StreamSubscription<FileSystemEvent>>{};
+  var _rescanWorkspace = false;
   Timer? _debounceTimer;
   final _pending = <String, WorkspaceFileMonitorEvent>{};
   Set<String> _openFilePaths = const {};
@@ -44,10 +57,10 @@ class WorkspaceFileMonitor {
     required Iterable<String> openFilePaths,
   }) async {
     if (_disposed) return;
-    await stop();
-    // dispose() can overtake the asynchronous stop above. A stale start must
-    // not recreate filesystem subscriptions after the event stream closes.
-    if (_disposed) return;
+    final stopping = stop();
+    final generation = _generation;
+    await stopping;
+    if (_disposed || generation != _generation) return;
     _rootPath = p.normalize(p.absolute(rootPath));
     _openFilePaths = {
       for (final path in openFilePaths) p.normalize(p.absolute(path)),
@@ -63,7 +76,9 @@ class WorkspaceFileMonitor {
       return;
     }
     _openFilePaths = next;
-    unawaited(_syncSubscriptions());
+    // Workspace subscriptions already cover all files below the root.
+    // Only parents of external documents need to be reconciled on tab edits.
+    unawaited(_syncSubscriptions(rescanWorkspace: false));
   }
 
   Future<void> stop() async {
@@ -71,11 +86,16 @@ class WorkspaceFileMonitor {
     _rootPath = null;
     _openFilePaths = const {};
     _syncAgain = false;
+    _rescanWorkspace = false;
     _debounceTimer?.cancel();
     _debounceTimer = null;
     _pending.clear();
-    final subscriptions = _subscriptions.values.toList(growable: false);
-    _subscriptions.clear();
+    final subscriptions = [
+      ..._workspaceWatches.values,
+      ..._externalWatches.values,
+    ];
+    _workspaceWatches.clear();
+    _externalWatches.clear();
     await Future.wait([
       for (final subscription in subscriptions) subscription.cancel(),
     ]);
@@ -89,30 +109,36 @@ class WorkspaceFileMonitor {
     await _controller.close();
   }
 
-  Future<void> _syncSubscriptions() {
+  Future<void> _syncSubscriptions({bool rescanWorkspace = true}) {
+    _rescanWorkspace |= rescanWorkspace;
     _syncAgain = true;
     return _syncing ??= () async {
       do {
         _syncAgain = false;
-        await _updateSubscriptions();
+        if (_rescanWorkspace) {
+          _rescanWorkspace = false;
+          await _updateSubscriptions(workspaceRoot: true);
+        }
+        await _updateSubscriptions(workspaceRoot: false);
       } while (_syncAgain && !_disposed);
     }().whenComplete(() => _syncing = null);
   }
 
-  Future<void> _updateSubscriptions() async {
+  Future<void> _updateSubscriptions({required bool workspaceRoot}) async {
+    final subscriptions = workspaceRoot ? _workspaceWatches : _externalWatches;
     final rootPath = _rootPath, generation = _generation;
     if (rootPath == null || _disposed) return;
     bool current() => !_disposed && generation == _generation;
     final desired = <String>{};
 
-    void watch(String path, {required bool workspaceRoot}) {
+    void watch(String path) {
       desired.add(path);
-      if (_subscriptions.containsKey(path)) return;
+      if (subscriptions.containsKey(path)) return;
       try {
         // Linux inotify does not support Dart's recursive flag. Install each
         // directory watch before listing its children so structural events can
         // request another scan if the tree changes during this scan.
-        _subscriptions[path] = Directory(path)
+        subscriptions[path] = Directory(path)
             .watch(recursive: workspaceRoot && !Platform.isLinux)
             .listen(
               (event) {
@@ -121,8 +147,8 @@ class WorkspaceFileMonitor {
               onError: (_) {},
               onDone: () {
                 if (!current()) return;
-                _subscriptions.remove(path);
-                unawaited(_syncSubscriptions());
+                subscriptions.remove(path);
+                unawaited(_syncSubscriptions(rescanWorkspace: workspaceRoot));
               },
             );
       } on FileSystemException {
@@ -130,48 +156,57 @@ class WorkspaceFileMonitor {
       }
     }
 
-    final pending = [rootPath];
-    while (pending.isNotEmpty && current()) {
-      final path = pending.removeLast();
-      watch(path, workspaceRoot: true);
-      if (!Platform.isLinux) continue;
-      try {
-        await for (final entry in Directory(path).list(followLinks: false)) {
-          if (!current()) return;
-          // Never follow a workspace symlink into another filesystem tree.
-          if (entry is Directory) pending.add(entry.path);
+    if (workspaceRoot) {
+      final pending = [rootPath];
+      while (pending.isNotEmpty && current()) {
+        final path = pending.removeLast();
+        watch(path);
+        if (!Platform.isLinux) continue;
+        try {
+          await for (final entry in _list(
+            Directory(path),
+            followLinks: false,
+          )) {
+            if (!current()) return;
+            // Never follow a workspace symlink into another filesystem tree.
+            if (entry is Directory && !_isBusyMarkTemporaryPath(entry.path)) {
+              pending.add(entry.path);
+            }
+          }
+        } on FileSystemException {
+          // An unreadable or removed directory must not prevent other watches.
         }
-      } on FileSystemException {
-        // An unreadable or removed directory must not prevent other watches.
+      }
+      if (!current()) return;
+    } else {
+      for (final path in _openFilePaths) {
+        if (!p.equals(p.dirname(path), rootPath) &&
+            !p.isWithin(rootPath, path)) {
+          watch(p.dirname(path));
+        }
       }
     }
-    if (!current()) return;
-    for (final path in _openFilePaths) {
-      if (!p.equals(p.dirname(path), rootPath) && !p.isWithin(rootPath, path)) {
-        watch(p.dirname(path), workspaceRoot: false);
-      }
-    }
-    for (final path in _subscriptions.keys.toList(growable: false)) {
+    for (final path in subscriptions.keys.toList(growable: false)) {
       if (!desired.contains(path)) {
-        await _subscriptions.remove(path)?.cancel();
+        await subscriptions.remove(path)?.cancel();
         if (!current()) return;
       }
     }
   }
 
   void _receive(FileSystemEvent event, {required bool workspaceRoot}) {
-    if (workspaceRoot &&
-        Platform.isLinux &&
-        event.isDirectory &&
-        event is! FileSystemModifyEvent) {
-      unawaited(_syncSubscriptions());
-    }
     final classified = classifyWorkspaceFileMonitorEvent(
       event,
       openFilePaths: _openFilePaths,
       workspaceRoot: workspaceRoot,
     );
     if (classified == null) return;
+    if (workspaceRoot &&
+        Platform.isLinux &&
+        event.isDirectory &&
+        event is! FileSystemModifyEvent) {
+      unawaited(_syncSubscriptions());
+    }
     _pending[classified.path] = classified;
     _debounceTimer?.cancel();
     _debounceTimer = Timer(debounce, _flush);

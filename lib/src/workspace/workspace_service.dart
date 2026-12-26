@@ -178,7 +178,7 @@ class WorkspaceService {
 
   Future<Workspace> openPath(String inputPath) async {
     final path = normalizePath(inputPath);
-    final fileType = FileSystemEntity.typeSync(path);
+    final fileType = await FileSystemEntity.type(path);
     _logOpenPathDiagnostics(inputPath, path, fileType);
     if (fileType == FileSystemEntityType.file) {
       final canonicalPath = p.normalize(
