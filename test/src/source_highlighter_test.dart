@@ -3,8 +3,8 @@ import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/editor/source_folding.dart';
 import 'package:busymark/src/editor/source_highlighter.dart';
-import 'package:busymark/src/editor/source/source_document.dart';
-import 'package:busymark/src/editor/source/source_search.dart';
+import 'package:busymark/src/text/source_document.dart';
+import 'package:busymark/src/text/source_search.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 

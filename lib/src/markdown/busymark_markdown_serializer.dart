@@ -1,17 +1,17 @@
 import 'package:html/dom.dart' as dom;
 
 import '../core/source_span.dart';
-import '../writerside/writerside_schema.dart';
-import '../writerside/writerside_document.dart';
-import '../writerside/writerside_document_parser.dart';
-import '../writerside/writerside_document_serializer.dart';
+import '../markup/writerside_schema.dart';
+import '../markup/writerside_document.dart';
+import 'writerside_document_parser.dart';
+import '../markup/writerside_document_serializer.dart';
 import 'dart:convert';
-import 'busymark_document.dart';
-import '../writerside/writerside_editing_adapter.dart';
+import '../markup/busymark_document.dart';
+import '../markup/writerside_editing_adapter.dart';
 import 'math_syntax.dart';
-import 'markdown_model.dart';
+import '../markup/markdown_model.dart';
 import 'markdown_list_source.dart';
-import 'raw_html_policy.dart';
+import '../markup/raw_html_policy.dart';
 import 'semantic_html_inline.dart';
 
 final _htmlSourceAttributeSpecial = RegExp(r'[|\t\r\n]');

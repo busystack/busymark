@@ -2,12 +2,12 @@ import '../core/save_destination.dart';
 import '../assets/document_media_context.dart';
 import 'package:flutter/foundation.dart';
 
-import '../markdown/markdown_model.dart';
-import 'export_options.dart';
+import '../markup/markdown_model.dart';
+import '../preferences/export_options.dart';
 import 'pdf_title_page.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 
-export 'export_options.dart';
+export '../preferences/export_options.dart';
 export 'pdf_title_page.dart';
 
 enum MarkdownPdfWarningCode {

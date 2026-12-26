@@ -4,7 +4,7 @@ import 'dart:io';
 import '../core/private_state_file.dart';
 import '../core/state_file_lock.dart';
 import '../local_history/local_history_models.dart';
-import 'document_buffer.dart';
+import '../document/document_buffer.dart';
 import 'document_state_file.dart';
 
 class DocumentSessionEntry {

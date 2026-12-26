@@ -6,21 +6,21 @@ import 'package:xml/xml.dart';
 
 import '../core/path_utils.dart';
 import '../core/uri_utils.dart';
-import '../writerside/writerside_syntax_parser.dart';
+import '../markup/writerside_syntax_parser.dart';
 import 'audio_syntax.dart';
-import 'busymark_document.dart';
+import '../markup/busymark_document.dart';
 import 'markdown_fence.dart';
 import 'markdown_front_matter.dart';
-import 'markdown_model.dart';
+import '../markup/markdown_model.dart';
 import 'markdown_list_source.dart';
 import 'markdown_source_annotation.dart';
 import 'math_syntax.dart';
 import 'raw_html_adapter.dart';
-import 'raw_html_policy.dart';
+import '../markup/raw_html_policy.dart';
 import 'writerside_variable_syntax.dart';
 import 'writerside_authoring_syntax.dart';
-import '../writerside/writerside_schema.dart';
-import '../writerside/writerside_editing_adapter.dart';
+import '../markup/writerside_schema.dart';
+import '../markup/writerside_editing_adapter.dart';
 
 const _rawHtmlAdapter = RawHtmlAdapter();
 

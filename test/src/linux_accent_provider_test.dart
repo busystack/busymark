@@ -1,9 +1,9 @@
 import '../support/workspace_providers.dart';
 import 'dart:async';
 
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/app/busymark_app.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/system_accent.dart';
 import 'package:dbus/dbus.dart';
 import 'package:material_ui/material_ui.dart';

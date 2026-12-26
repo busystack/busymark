@@ -30,7 +30,7 @@ void main() {
       'settings_screen',
     ]) {
       final source = File(
-        'lib/src/workspace/presentation/$page.dart',
+        'lib/src/shell/workspace/$page.dart',
       ).readAsStringSync();
       expect(source, contains('LinuxPageFrame('), reason: page);
       expect(source, contains('sidebarBody:'), reason: page);

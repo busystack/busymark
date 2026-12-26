@@ -3,9 +3,9 @@ import 'package:path/path.dart' as p;
 
 import '../clipboard/clipboard_insertion.dart';
 import '../clipboard/clipboard_models.dart';
-import '../markdown/busymark_document.dart';
-import '../markdown/markdown_model.dart';
-import '../platform/rich_clipboard_service.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
+import '../clipboard/rich_clipboard_service.dart';
 import 'wysiwyg/wysiwyg_clipboard_fragment.dart';
 import 'wysiwyg/wysiwyg_clipboard_html.dart';
 

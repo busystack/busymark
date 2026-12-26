@@ -8,7 +8,7 @@ import '../math/math_coordinator.dart';
 import '../math/math_models.dart';
 import '../math/math_svg_preprocessor.dart';
 import '../visualization/generated_svg_normalizer.dart';
-import 'markdown_export_document.dart';
+import '../publishing/markdown_export_document.dart';
 import 'markdown_pdf_models.dart';
 
 class MarkdownMathExportPreparation {

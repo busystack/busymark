@@ -10,11 +10,11 @@ import 'package:html/parser.dart' as html;
 import '../assets/audio_asset_format.dart';
 import '../core/atomic_file_writer.dart';
 import '../core/linux_file_identity.dart';
-import '../markdown/audio_media.dart';
+import '../markup/audio_media.dart';
 import '../markdown/audio_syntax.dart';
 import '../markdown/raw_html_adapter.dart';
-import '../markdown/raw_html_policy.dart';
-import '../writerside/writerside_html_reference_scanner.dart';
+import '../markup/raw_html_policy.dart';
+import '../markdown/writerside_html_reference_scanner.dart';
 
 String audioReferenceMarkup(
   String reference, {

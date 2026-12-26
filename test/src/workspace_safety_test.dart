@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:busymark/src/core/save_destination.dart';
 import 'package:busymark/src/workspace/workspace_file_monitor.dart';
-import 'package:busymark/src/workspace/text_format_metadata.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
 
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/l10n/generated/app_localizations_en.dart';
@@ -14,12 +14,12 @@ import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/busymark_glyphs.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/workspace/workspace_safety.dart';
-import 'package:busymark/src/workspace/workspace_tab_actions.dart';
-import 'package:busymark/src/workspace/workspace_tabs.dart';
+import 'package:busymark/src/shell/workspace_tab_actions.dart';
+import 'package:busymark/src/shell/workspace_tabs.dart';
 import 'package:busymark/src/git/application/shared_git_integration.dart';
 import 'package:busystack_git/busystack_git.dart' as shared;
 import 'package:busystack_git_flutter/busystack_git_flutter.dart' show GitHost;

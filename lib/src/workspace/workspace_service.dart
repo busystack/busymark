@@ -16,11 +16,11 @@ import '../core/linux_atomic_file_api.dart';
 import '../core/recoverable_file_replacement.dart';
 import '../core/local_image_resolver.dart';
 import '../core/path_utils.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import '../markdown/document_outline.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/markdown_model.dart';
 import '../markdown/markdown_parser.dart';
-import '../markdown/preview_model.dart';
+import '../preview/preview_model.dart';
 import '../writerside/writerside_module_service.dart';
 import '../writerside/writerside_document_renderer.dart';
 import '../writerside/writerside_document_resolver.dart';
@@ -33,13 +33,13 @@ import '../writerside/writerside_toc_editor.dart';
 import '../writerside/writerside_topic_creator.dart';
 import '../writerside/writerside_topic_file_editor.dart';
 import '../writerside/writerside_topic_removal_service.dart';
-import 'workspace_model.dart';
-import 'text_format_metadata.dart';
+import '../document/workspace_model.dart';
+import '../document/text_format_metadata.dart';
 import '../writerside/writerside_toc_presentation.dart';
 import '../writerside/writerside_title_editor.dart';
 import '../writerside/writerside_parsers.dart';
-import '../writerside/writerside_document_parser.dart';
-import 'document_buffer.dart';
+import '../markdown/writerside_document_parser.dart';
+import '../document/document_buffer.dart';
 
 class WritersideTitleEditSession {
   const WritersideTitleEditSession({

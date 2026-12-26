@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 import '../app/localization.dart';
-import '../editor/source/source_search.dart';
+import '../text/source_search.dart';
 import 'workspace_text_search.dart';
 
 String stripMarkdownForSearchResult(String line, {BuildContext? context}) {

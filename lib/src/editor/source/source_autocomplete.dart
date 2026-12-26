@@ -1,7 +1,7 @@
 import 'package:path/path.dart' as p;
 
-import 'source_document.dart';
-import '../../writerside/writerside_schema.dart';
+import '../../text/source_document.dart';
+import '../../markup/writerside_schema.dart';
 import '../../writerside/writerside_project.dart';
 
 enum SourceAutocompleteKind {

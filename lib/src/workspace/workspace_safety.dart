@@ -13,9 +13,9 @@ import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
 import '../app/localization.dart';
 import 'workspace_controller.dart';
-import 'workspace_message.dart';
-import 'workspace_model.dart';
-import 'text_format_metadata.dart';
+import '../document/workspace_message.dart';
+import '../document/workspace_model.dart';
+import '../document/text_format_metadata.dart';
 
 enum _UnsavedChangesAction { cancel, discard, save }
 

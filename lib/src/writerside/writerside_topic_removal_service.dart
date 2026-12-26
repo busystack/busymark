@@ -14,11 +14,11 @@ import '../core/uri_utils.dart';
 import 'writerside_model.dart';
 import 'writerside_module_service.dart';
 import 'writerside_project.dart';
-import 'writerside_document.dart';
+import '../markup/writerside_document.dart';
 import 'writerside_document_resolver.dart';
-import 'writerside_document_parser.dart';
-import 'writerside_html_reference_scanner.dart';
-import 'writerside_schema.dart';
+import '../markdown/writerside_document_parser.dart';
+import '../markdown/writerside_html_reference_scanner.dart';
+import '../markup/writerside_schema.dart';
 import 'writerside_toc_presentation.dart';
 import 'writerside_web_file_name.dart';
 

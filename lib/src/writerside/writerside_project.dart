@@ -8,11 +8,11 @@ import '../core/diagnostic.dart';
 import '../core/local_image_resolver.dart';
 import '../core/path_utils.dart';
 import '../core/source_span.dart';
-import 'writerside_document.dart';
+import '../markup/writerside_document.dart';
 import 'writerside_document_resolver.dart';
 import 'writerside_model.dart';
 import 'writerside_module_service.dart';
-import 'writerside_schema.dart';
+import '../markup/writerside_schema.dart';
 import 'writerside_source_loader.dart';
 import 'writerside_web_file_name.dart';
 

@@ -4,9 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:busymark/l10n/generated/app_localizations_en.dart';
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/app/busymark_app.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/system_accent.dart';
 import 'package:busymark/src/editor/source_highlighter.dart'
@@ -17,17 +17,17 @@ import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/platform/native_menu_service.dart';
-import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/clipboard/rich_clipboard_service.dart';
 import 'package:busymark/src/spellcheck/spelling_dictionary_downloader.dart';
 import 'package:busymark/src/spellcheck/spelling_coordinator.dart';
-import 'package:busymark/src/spellcheck/spelling_language.dart';
+import 'package:busymark/src/preferences/spelling_language.dart';
 import 'package:busymark/src/spellcheck/spelling_projection.dart';
 import 'package:busymark/src/spellcheck/spelling_session_controller.dart';
-import 'package:busymark/src/workspace/presentation/workspace_screen.dart';
+import 'package:busymark/src/shell/workspace/workspace_screen.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -46,7 +46,7 @@ void main() {
     'workspace spelling UI has no obsolete floating or Material chooser',
     () {
       final source = File(
-        'lib/src/workspace/presentation/workspace_screen.dart',
+        'lib/src/shell/workspace/workspace_screen.dart',
       ).readAsStringSync();
       final chooserStart = source.indexOf(
         'Future<bool> _chooseDocumentSpellingLanguage()',

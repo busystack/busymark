@@ -10,9 +10,9 @@ import '../core/diagnostic.dart';
 import '../core/source_span.dart';
 import 'audio_syntax.dart';
 import 'markdown_front_matter.dart';
-import 'markdown_model.dart';
+import '../markup/markdown_model.dart';
 import 'math_syntax.dart';
-import 'raw_html_policy.dart';
+import '../markup/raw_html_policy.dart';
 
 /// Parses authored HTML with locations captured before inline escaping and
 /// normalization. Code nodes never enter the HTML diagnostic visitor.

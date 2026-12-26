@@ -1,17 +1,17 @@
 import 'dart:io';
 
-import 'package:busymark/src/writerside/writerside_editing_adapter.dart';
+import 'package:busymark/src/markup/writerside_editing_adapter.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
-import 'package:busymark/src/editor/wysiwyg/wysiwyg_commands.dart';
+import 'package:busymark/src/app/wysiwyg_commands.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_clipboard_fragment.dart';
 import 'package:busymark/src/core/source_span.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
-import 'package:busymark/src/writerside/writerside_document_parser.dart';
+import 'package:busymark/src/markdown/writerside_document_parser.dart';
 import 'package:busymark/src/writerside/writerside_project.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xml/xml.dart';
 

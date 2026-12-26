@@ -1,6 +1,6 @@
 import 'package:path/path.dart' as p;
 
-import 'workspace_model.dart';
+import '../document/workspace_model.dart';
 
 typedef WorkspaceFileTreeEntry = ({WorkspaceFileTreeNode node, int depth});
 

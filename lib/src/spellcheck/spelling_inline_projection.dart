@@ -1,4 +1,4 @@
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import '../markdown/semantic_html_inline.dart';
 import 'spelling_projection.dart';
 import 'spelling_text_patterns.dart';

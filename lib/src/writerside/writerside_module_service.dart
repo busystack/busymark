@@ -8,8 +8,8 @@ import '../core/anchored_path_guard.dart';
 import '../core/input_observer.dart';
 import 'writerside_execution.dart';
 import 'writerside_input_snapshot.dart';
-import 'writerside_document.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/writerside_document.dart';
+import '../markup/busymark_document.dart';
 import '../core/diagnostic.dart';
 import '../core/local_image_resolver.dart';
 import '../core/path_utils.dart';
@@ -21,7 +21,7 @@ import 'writerside_source_loader.dart';
 import 'writerside_reference_loader.dart';
 import 'writerside_parsers.dart';
 import 'writerside_tree_resolver.dart';
-import 'writerside_video.dart';
+import '../markup/writerside_video.dart';
 
 class WritersideModuleService {
   const WritersideModuleService({

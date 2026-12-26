@@ -1,6 +1,6 @@
 import '../core/source_span.dart';
-import '../markdown/busymark_document.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
 import '../markdown/markdown_parser.dart';
 import 'ai_models.dart';
 

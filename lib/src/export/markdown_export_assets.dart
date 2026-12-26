@@ -8,7 +8,7 @@ import 'package:xml/xml.dart' as xml;
 
 import '../core/local_image_resolver.dart';
 import '../core/uri_utils.dart';
-import 'markdown_export_document.dart';
+import '../publishing/markdown_export_document.dart';
 import 'markdown_pdf_models.dart';
 
 class MarkdownExportAssetResult {

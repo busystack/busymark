@@ -4,10 +4,10 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/source_span.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/markdown_model.dart';
 import '../markdown/markdown_parser.dart';
 import '../nextcloud_notes/data/server_uri.dart';
-import 'markdown_references.dart';
+import '../markdown/markdown_references.dart';
 
 enum ReferenceResolution {
   resolved,

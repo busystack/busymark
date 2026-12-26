@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/git/application/shared_git_integration.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/app/git_dismissal.dart';
 import 'package:busystack_git_flutter/busystack_git_flutter.dart';
 import 'package:material_ui/material_ui.dart';

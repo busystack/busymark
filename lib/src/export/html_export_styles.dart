@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:csslib/parser.dart' as css_parser;
 import 'package:csslib/visitor.dart' as css;
-import 'export_options.dart';
+import '../preferences/export_options.dart';
 
 /// Generated style data and bounded, inert user CSS. No resource is loaded by
 /// this reader; custom styles cannot extend the export's resource authority.

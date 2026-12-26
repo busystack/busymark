@@ -1,7 +1,7 @@
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/l10n/generated/app_localizations_en.dart';
 import 'package:busymark/src/editor/source/source_editor.dart';
-import 'package:busymark/src/editor/source/source_search.dart';
+import 'package:busymark/src/text/source_search.dart';
 import 'package:busymark/src/editor/source_highlighter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';

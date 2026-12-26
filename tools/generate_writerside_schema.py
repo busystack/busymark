@@ -105,4 +105,4 @@ for name, node in sorted(by_kind['element'].items()):
     out.append('    values: <String, Set<String>>{' + ', '.join(quoted(k) + ': ' + strings(v[1]) for k, v in sorted(attrs.items()) if v[1]) + '},'),
     out.append('  ),')
 out.append('};')
-pathlib.Path('lib/src/writerside/writerside_schema_data.dart').write_text('\n'.join(out) + '\n')
+pathlib.Path('lib/src/markup/writerside_schema_data.dart').write_text('\n'.join(out) + '\n')

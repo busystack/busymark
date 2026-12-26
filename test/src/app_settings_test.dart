@@ -1,5 +1,5 @@
 import 'package:busymark/src/workspace/remote_image_permissions.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/app/command_registry.dart';
 import 'package:busymark/src/app/keymap_controller.dart';
 import 'package:busymark/src/app/shortcut_binding.dart';

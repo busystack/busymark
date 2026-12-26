@@ -1,5 +1,5 @@
-import '../editor/wysiwyg/wysiwyg_commands.dart';
-import '../markdown/busymark_document.dart';
+import 'wysiwyg_commands.dart';
+import '../markup/busymark_document.dart';
 import 'dart:async';
 import '../core/debug_log.dart';
 

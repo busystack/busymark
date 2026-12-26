@@ -7,7 +7,7 @@ import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/busymark_search_field.dart';
 import 'package:busymark/src/app/system_accent.dart';
 import 'package:busymark/src/git/application/shared_git_integration.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busystack_git_flutter/busystack_git_flutter.dart' as git;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -198,14 +198,14 @@ void main() {
     'workspace identity header owns navigation without Git data or workflows',
     () {
       final source = File(
-        'lib/src/workspace/presentation/workspace_screen.dart',
+        'lib/src/shell/workspace/workspace_screen.dart',
       ).readAsStringSync();
       final header = source.substring(
         source.indexOf('class _SidebarHeader extends'),
         source.indexOf('typedef _SidebarHeaderSecondaryTapHandler'),
       );
       final sidebar = File(
-        'lib/src/workspace/presentation/workspace_sidebar.dart',
+        'lib/src/shell/workspace/workspace_sidebar.dart',
       ).readAsStringSync();
       for (final dependency in [
         'GitRepositoryInfo',

@@ -1,5 +1,5 @@
-import '../markdown/busymark_document.dart';
-import '../markdown/raw_html_policy.dart';
+import '../markup/busymark_document.dart';
+import '../markup/raw_html_policy.dart';
 import 'text_edit_offsets.dart';
 
 /// Whether two inline wrappers carry the same semantic context independently

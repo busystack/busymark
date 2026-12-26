@@ -1,4 +1,4 @@
-import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/clipboard/rich_clipboard_service.dart';
 import 'package:flutter/services.dart';
 
 /// A test clipboard that exposes the OS text representation to existing mocks.

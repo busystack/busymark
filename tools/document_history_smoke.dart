@@ -13,7 +13,7 @@ import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';

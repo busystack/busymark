@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../workspace/workspace_controller.dart';
-import '../workspace/workspace_model.dart';
+import '../document/workspace_model.dart';
 import 'export_options_editor.dart';
 import 'html_export_ui.dart';
 import 'markdown_pdf_export_ui.dart';

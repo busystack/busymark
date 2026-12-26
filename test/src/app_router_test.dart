@@ -1,12 +1,12 @@
 import '../support/workspace_providers.dart';
 import 'package:busymark/l10n/generated/app_localizations_en.dart';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/app/app_router.dart';
-import 'package:busymark/src/app/busymark_app.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/busymark_shortcuts.dart';
-import 'package:busymark/src/workspace/presentation/settings_screen.dart';
+import 'package:busymark/src/shell/workspace/settings_screen.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

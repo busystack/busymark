@@ -7,15 +7,15 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import '../visualization/generated_svg_normalizer.dart';
 import '../visualization/visualization_coordinator.dart';
 import '../visualization/visualization_models.dart';
 import '../visualization/visualization_renderer.dart';
 import '../writerside/writerside_diagram_source_loader.dart';
-import 'markdown_export_document.dart';
+import '../publishing/markdown_export_document.dart';
 import 'markdown_pdf_models.dart';
-import 'openapi_static_export_mapper.dart';
+import '../publishing/openapi_static_export_mapper.dart';
 
 const _visualizationExportFailureMessage =
     'The visualization could not be rendered for PDF export.';

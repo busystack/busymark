@@ -1,7 +1,7 @@
 import 'dart:math' as math;
-import '../workspace/workspace_model.dart';
-import '../editor/source/source_search.dart';
-import '../editor/source/source_document.dart';
+import '../document/workspace_model.dart';
+import '../text/source_search.dart';
+import '../text/source_document.dart';
 import '../nextcloud_notes/domain/notes_search.dart';
 import 'workspace_search_scope.dart';
 

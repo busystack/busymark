@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
-import '../writerside/writerside_editing_adapter.dart';
+import '../markup/writerside_editing_adapter.dart';
 import '../markdown/document_outline.dart';
-import '../markdown/preview_model.dart';
+import '../preview/preview_model.dart';
 import 'workspace_controller.dart';
-import 'workspace_model.dart';
+import '../document/workspace_model.dart';
 
 final outlineNavigationTargetProvider =
     NotifierProvider<

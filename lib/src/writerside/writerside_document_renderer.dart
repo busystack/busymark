@@ -1,14 +1,14 @@
 import 'writerside_effective_properties.dart';
 import 'dart:convert';
-import '../export/openapi_static_export_mapper.dart';
-import '../export/markdown_export_document.dart';
-import '../export/markdown_export_mapper.dart';
+import '../publishing/openapi_static_export_mapper.dart';
+import '../publishing/markdown_export_document.dart';
+import '../publishing/markdown_export_mapper.dart';
 import '../visualization/visualization_models.dart';
-import '../markdown/busymark_document.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
 import '../markdown/math_syntax.dart';
-import 'writerside_document.dart';
-import 'writerside_schema.dart';
+import '../markup/writerside_document.dart';
+import '../markup/writerside_schema.dart';
 import 'writerside_source_loader.dart';
 
 class WritersideDocumentRenderer {

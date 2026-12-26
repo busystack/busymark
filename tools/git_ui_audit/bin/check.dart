@@ -434,7 +434,7 @@ Future<void> main(List<String> args) async {
   final mark = Directory.fromUri(Platform.script.resolve('../../../'));
   if (args.contains('--self-test')) return selfTest(mark);
   final file = File(
-    '${mark.path}/lib/src/workspace/presentation/workspace_screen.dart',
+    '${mark.path}/lib/src/shell/workspace/workspace_screen.dart',
   );
   final violations = await audit(file, production: true);
   final adapter = File(

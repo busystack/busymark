@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:busymark/src/platform/native_menu_service.dart';
-import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/clipboard/rich_clipboard_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

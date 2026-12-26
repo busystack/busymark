@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
-import '../../markdown/busymark_document.dart';
+import '../../markup/busymark_document.dart';
 import '../../markdown/markdown_source_map.dart';
 import '../../markdown/writerside_authoring_syntax.dart';
 import 'wysiwyg_document_controller.dart';
 import 'wysiwyg_inline_controller.dart';
-import '../../writerside/writerside_editing_adapter.dart';
+import '../../markup/writerside_editing_adapter.dart';
 import 'writerside_editing_bindings.dart';
 
 /// A source-generation-bound identity. Parser IDs are only locators within

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../platform/gtk_header_icon_service.dart';
+import 'gtk_header_icon_service.dart';
 import '../busymark_design.dart';
 import 'linux_window_host.dart';
 

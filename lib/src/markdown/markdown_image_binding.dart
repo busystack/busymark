@@ -1,9 +1,9 @@
 import '../core/source_span.dart';
 import '../core/uri_utils.dart';
-import '../writerside/writerside_editing_adapter.dart';
-import 'busymark_document.dart';
+import '../markup/writerside_editing_adapter.dart';
+import '../markup/busymark_document.dart';
 import 'markdown_ast_adapter.dart';
-import 'markdown_mode.dart';
+import '../markup/markdown_mode.dart';
 import 'markdown_source_map.dart';
 import 'raw_html_adapter.dart';
 

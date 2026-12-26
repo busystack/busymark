@@ -12,13 +12,13 @@ import 'package:busymark/src/nextcloud_notes/application/notes_settings_controll
 import 'package:busymark/src/nextcloud_notes/data/notes_api_client.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_capabilities.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_store.dart';
-import 'package:busymark/src/nextcloud_notes/presentation/nextcloud_settings.dart';
+import 'package:busymark/src/shell/settings/nextcloud_settings.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/busymark_design.dart';
-import 'package:busymark/src/app/busymark_app.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/system_accent.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';

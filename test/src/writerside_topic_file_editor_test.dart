@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:busymark/src/core/busymark_exception.dart';
 import 'package:busymark/src/core/path_utils.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/writerside/writerside_document_renderer.dart';
 import 'package:busymark/src/writerside/writerside_document_resolver.dart';
 import 'package:busymark/src/writerside/writerside_model.dart';

@@ -49,6 +49,15 @@ void main() {
           }
         }
         for (final target in imports) {
+          if (p.isWithin('src', path) &&
+              (p.isWithin('src/acceptance', target) &&
+                      !p.isWithin('src/acceptance', path) ||
+                  p.isWithin('src/bootstrap', target) &&
+                      !p.isWithin('src/bootstrap', path))) {
+            fail(
+              'Only an entry point can compose this module: $path -> $target',
+            );
+          }
           if (p.isWithin('src/core', path) && !p.isWithin('src/core', target)) {
             fail('Core depends on a feature or UI adapter: $path -> $target');
           }
@@ -60,28 +69,45 @@ void main() {
         }
       }
 
-      final visited = <String>{};
-      final stack = <String>[];
-      void visit(String path) {
-        if (!dependencies.containsKey(path)) return;
-        final start = stack.indexOf(path);
-        if (start >= 0) {
-          fail(
-            'Circular dependency\n${[...stack.skip(start), path].join(' -> ')}',
-          );
-        }
-        if (!visited.add(path)) return;
-        stack.add(path);
-        for (final target in dependencies[path]!) {
-          visit(target);
-        }
-        stack.removeLast();
-      }
-
       expect(dependencies, contains('src/markdown/markdown_parser.dart'));
-      for (final path in dependencies.keys) {
-        visit(path);
+      _expectAcyclic(dependencies);
+
+      // A library DAG can still tie two whole features together through
+      // distinct files. Check all multi-feature paths, including longer cycles.
+      final features = <String, Set<String>>{};
+      for (final entry in dependencies.entries) {
+        if (!p.isWithin('src', entry.key)) continue;
+        final from = p.split(entry.key)[1];
+        final edges = features.putIfAbsent(from, () => {});
+        for (final target in entry.value) {
+          if (!p.isWithin('src', target)) continue;
+          final to = p.split(target)[1];
+          if (from != to) edges.add(to);
+        }
       }
+      _expectAcyclic(features);
     },
   );
+}
+
+void _expectAcyclic(Map<String, Set<String>> dependencies) {
+  final visited = <String>{};
+  final stack = <String>[];
+  void visit(String path) {
+    if (!dependencies.containsKey(path)) return;
+    final start = stack.indexOf(path);
+    if (start >= 0) {
+      fail('Circular dependency\n${[...stack.skip(start), path].join(' -> ')}');
+    }
+    if (!visited.add(path)) return;
+    stack.add(path);
+    for (final target in dependencies[path]!) {
+      visit(target);
+    }
+    stack.removeLast();
+  }
+
+  for (final path in dependencies.keys) {
+    visit(path);
+  }
 }

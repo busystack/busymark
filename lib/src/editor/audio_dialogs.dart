@@ -12,7 +12,7 @@ import '../assets/asset_ingestion_service.dart';
 import '../assets/asset_limits.dart';
 import '../assets/audio_asset_format.dart';
 import '../core/atomic_file_writer.dart';
-import '../markdown/audio_media.dart';
+import '../markup/audio_media.dart';
 import 'audio_authoring.dart';
 
 Future<String?> pickLocalAudioFile(

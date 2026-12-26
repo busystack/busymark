@@ -9,11 +9,11 @@ import 'package:html/src/token.dart' as html_token;
 import 'package:html/src/tokenizer.dart';
 
 import '../core/source_span.dart';
-import '../writerside/writerside_html_reference_scanner.dart';
-import 'audio_media.dart';
+import 'writerside_html_reference_scanner.dart';
+import '../markup/audio_media.dart';
 import 'audio_syntax.dart';
-import 'busymark_document.dart';
-import 'raw_html_policy.dart';
+import '../markup/busymark_document.dart';
+import '../markup/raw_html_policy.dart';
 
 BusyDocument bindBusyMarkAudioSpans(
   BusyDocument document,

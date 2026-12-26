@@ -1,5 +1,5 @@
 import 'package:busymark/src/markdown/markdown_parser.dart';
-import 'package:busymark/src/markdown/preview_model.dart';
+import 'package:busymark/src/preview/preview_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

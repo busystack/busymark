@@ -1,16 +1,16 @@
 import 'dart:io';
 import 'dart:convert';
 
-import 'package:busymark/src/workspace/workspace_model.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/workspace_model.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:busymark/src/core/diagnostic.dart';
 import 'package:busymark/src/editor/source/source_autocomplete.dart';
-import 'package:busymark/src/editor/source/source_document.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/text/source_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/writerside/writerside_document_renderer.dart';
 import 'package:busymark/src/writerside/writerside_document_resolver.dart';
-import 'package:busymark/src/writerside/writerside_document_serializer.dart';
+import 'package:busymark/src/markup/writerside_document_serializer.dart';
 import 'package:busymark/src/writerside/writerside_project.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;

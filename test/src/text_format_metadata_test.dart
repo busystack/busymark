@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:busymark/src/workspace/text_format_metadata.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

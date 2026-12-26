@@ -1,5 +1,5 @@
 import 'package:busymark/src/workspace/workspace_file_tree.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

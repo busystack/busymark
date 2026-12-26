@@ -1,11 +1,11 @@
 import '../core/source_span.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import '../writerside/writerside_document_resolver.dart';
 import '../writerside/writerside_project.dart';
-import '../writerside/writerside_document.dart';
-import '../writerside/writerside_schema.dart';
+import '../markup/writerside_document.dart';
+import '../markup/writerside_schema.dart';
 import 'reference_index.dart';
-import 'markdown_references.dart';
+import '../markdown/markdown_references.dart';
 
 // Adapts the established Writerside symbol index; there is no second parser.
 void addWritersideReferences(

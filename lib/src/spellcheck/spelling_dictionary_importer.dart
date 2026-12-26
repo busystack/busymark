@@ -5,7 +5,7 @@ import 'package:path/path.dart' as p;
 
 import 'spelling_catalog.dart';
 import 'spelling_dictionary_installer.dart';
-import 'spelling_language.dart';
+import '../preferences/spelling_language.dart';
 
 final class SpellingDictionaryImporter {
   const SpellingDictionaryImporter({

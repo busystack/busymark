@@ -1,8 +1,8 @@
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
-import 'package:busymark/src/editor/wysiwyg/wysiwyg_commands.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/app/wysiwyg_commands.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';

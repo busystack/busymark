@@ -1,3 +1,4 @@
+import 'package:busymark/src/markdown/editable_text_projection.dart';
 import '../support/workspace_providers.dart';
 import '../support/document_history_harness.dart';
 import 'package:busymark/src/app/localization.dart';
@@ -7,9 +8,9 @@ import 'package:busymark/src/editor/wysiwyg/wysiwyg_clipboard_fragment.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/markdown/busymark_markdown_serializer.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/markdown/math_syntax.dart';
 import 'package:busymark/src/visualization/visualization_providers.dart';

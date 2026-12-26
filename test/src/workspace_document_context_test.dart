@@ -1,7 +1,7 @@
 import 'package:busymark/src/markdown/document_outline.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
+import 'package:busymark/src/document/document_buffer.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;

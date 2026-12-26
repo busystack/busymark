@@ -7,9 +7,9 @@ import '../app/busymark_design.dart';
 import '../app/localization.dart';
 import '../core/debug_log.dart';
 import '../workspace/workspace_controller.dart';
-import '../workspace/workspace_model.dart';
+import '../document/workspace_model.dart';
 import '../workspace/workspace_safety.dart';
-import 'markdown_move_service.dart';
+import '../workspace/markdown_move_service.dart';
 
 Future<void> reviewMarkdownRecovery(
   BuildContext context,

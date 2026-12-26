@@ -1,13 +1,13 @@
 import 'dart:io';
 
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/markdown/busymark_markdown_serializer.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/markdown/math_syntax.dart';
-import 'package:busymark/src/markdown/preview_model.dart';
+import 'package:busymark/src/preview/preview_model.dart';
 import 'package:busymark/src/visualization/visualization_models.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:busymark/src/writerside/writerside_diagram_source_loader.dart';
 import 'package:flutter_test/flutter_test.dart';

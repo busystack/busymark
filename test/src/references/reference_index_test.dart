@@ -1,5 +1,5 @@
 import 'package:busymark/src/references/reference_index.dart';
-import 'package:busymark/src/writerside/writerside_editing_adapter.dart';
+import 'package:busymark/src/markup/writerside_editing_adapter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,8 +1,8 @@
 import 'dart:isolate';
 
-import '../../markdown/audio_media.dart';
-import '../../references/markdown_references.dart';
-import '../../writerside/writerside_html_reference_scanner.dart';
+import '../../markup/audio_media.dart';
+import '../../markdown/markdown_references.dart';
+import '../../markdown/writerside_html_reference_scanner.dart';
 
 class NotesAttachmentReference {
   const NotesAttachmentReference(

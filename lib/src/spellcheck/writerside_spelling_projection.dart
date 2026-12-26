@@ -1,8 +1,8 @@
 import 'package:html/parser.dart' as html;
 
-import '../writerside/writerside_document.dart';
-import '../writerside/writerside_document_parser.dart';
-import '../writerside/writerside_schema.dart';
+import '../markup/writerside_document.dart';
+import '../markdown/writerside_document_parser.dart';
+import '../markup/writerside_schema.dart';
 import 'spelling_projection.dart';
 import 'spelling_text_patterns.dart';
 

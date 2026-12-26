@@ -1,5 +1,5 @@
 import 'package:busymark/src/editor/source/source_autocomplete.dart';
-import 'package:busymark/src/editor/source/source_document.dart';
+import 'package:busymark/src/text/source_document.dart';
 import 'package:busymark/src/writerside/writerside_project.dart';
 import 'package:flutter_test/flutter_test.dart';
 

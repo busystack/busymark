@@ -9,11 +9,11 @@ import '../visualization/visualization_models.dart';
 import '../visualization/visualization_renderer.dart';
 import '../writerside/writerside_diagram_source_loader.dart';
 import '../writerside/writerside_source_loader.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import 'html_export_assets.dart';
 import 'html_export_models.dart';
-import 'markdown_export_document.dart';
-import 'openapi_static_export_mapper.dart';
+import '../publishing/markdown_export_document.dart';
+import '../publishing/openapi_static_export_mapper.dart';
 
 class HtmlMathImage {
   const HtmlMathImage(this.url, this.width, this.height, this.depth);

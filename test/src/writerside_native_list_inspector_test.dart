@@ -1,14 +1,14 @@
 import 'package:busymark/src/editor/wysiwyg/writerside_inspector_target.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/writerside/writerside_effective_properties.dart';
 import 'package:busymark/src/writerside/writerside_model.dart';
-import 'package:busymark/src/writerside/writerside_schema.dart';
+import 'package:busymark/src/markup/writerside_schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
-import 'package:busymark/src/editor/wysiwyg/wysiwyg_commands.dart';
+import 'package:busymark/src/app/wysiwyg_commands.dart';
 
 BusyDocument parse(String text) => const MarkdownParser()
     .parse(

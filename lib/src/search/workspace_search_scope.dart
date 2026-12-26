@@ -1,4 +1,4 @@
-import '../workspace/workspace_model.dart';
+import '../document/workspace_model.dart';
 
 const int maxWorkspaceSearchFileBytes = 1024 * 1024;
 

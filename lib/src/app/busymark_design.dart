@@ -14,7 +14,7 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:yaru/yaru.dart';
 
 import '../platform/native_menu_service.dart';
-import '../platform/gtk_header_icon_service.dart';
+import 'linux/gtk_header_icon_service.dart';
 import 'busymark_glyphs.dart';
 import 'path_label.dart';
 import 'localization.dart';

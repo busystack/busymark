@@ -1,7 +1,7 @@
 import 'package:html/dom.dart' as dom;
 
-import 'busymark_document.dart';
-import 'raw_html_policy.dart';
+import '../markup/busymark_document.dart';
+import '../markup/raw_html_policy.dart';
 
 /// These elements have inline semantics that Markdown cannot express.
 const semanticHtmlInlineTags = {

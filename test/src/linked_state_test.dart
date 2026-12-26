@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
 import 'package:flutter_test/flutter_test.dart';

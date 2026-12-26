@@ -1,6 +1,6 @@
 import '../local_history/local_history_controller.dart';
 import 'session_persistence.dart';
-import 'workspace_model.dart';
+import '../document/workspace_model.dart';
 
 /// Capture pending operations when a flush is admitted to the write queue.
 /// Document identities and recovery ownership are resolved at publication.

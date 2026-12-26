@@ -4,8 +4,8 @@ import 'dart:typed_data';
 
 import 'package:busymark/src/export/html_export_models.dart';
 import 'package:busymark/src/export/html_export_service.dart';
-import 'package:busymark/src/export/markdown_export_document.dart';
-import 'package:busymark/src/export/markdown_export_mapper.dart';
+import 'package:busymark/src/publishing/markdown_export_document.dart';
+import 'package:busymark/src/publishing/markdown_export_mapper.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/speech/speech_pcm.dart';
 import 'package:busymark/src/speech/speech_provider.dart';

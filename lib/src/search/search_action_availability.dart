@@ -1,5 +1,5 @@
 import '../app/command_registry.dart';
-import '../workspace/workspace_model.dart';
+import '../document/workspace_model.dart';
 import 'search_session.dart';
 
 bool searchActionEnabled(

@@ -4,9 +4,9 @@ import 'package:flutter/widgets.dart';
 
 import '../app/busymark_design.dart';
 import '../markdown/markdown_fence.dart';
-import 'source/source_document.dart';
-import 'source/source_hidden_ranges.dart';
-import 'source/source_search.dart';
+import '../text/source_document.dart';
+import '../text/source_hidden_ranges.dart';
+import '../text/source_search.dart';
 import 'source_folding.dart';
 import 'source_language.dart';
 

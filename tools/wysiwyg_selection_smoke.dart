@@ -1,7 +1,7 @@
 // Native Linux selection acceptance probe. Reads a disposable document copy,
 // drives production key/pointer handlers, and uses the real Linux clipboard.
 import '../test/support/document_history_harness.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -11,10 +11,10 @@ import 'package:busymark/main.dart' as application;
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_block_widgets.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
-import 'package:busymark/src/editor/wysiwyg/wysiwyg_session_state.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/document/wysiwyg_session_state.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
-import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/clipboard/rich_clipboard_service.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';

@@ -4,13 +4,13 @@ import 'package:xml/xml.dart';
 import '../core/diagnostic.dart';
 import '../core/path_utils.dart';
 import '../core/source_span.dart';
-import '../markdown/busymark_document.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
 import '../markdown/markdown_parser.dart';
 import 'writerside_model.dart';
-import 'writerside_document.dart';
-import 'writerside_document_parser.dart';
-import 'writerside_schema.dart';
+import '../markup/writerside_document.dart';
+import '../markdown/writerside_document_parser.dart';
+import '../markup/writerside_schema.dart';
 
 class WritersideConfigParser {
   const WritersideConfigParser();

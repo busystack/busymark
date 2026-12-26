@@ -15,7 +15,7 @@ import 'package:busymark/src/nextcloud_notes/data/notes_capabilities.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_store.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_secret_store.dart';
 import 'package:busymark/src/nextcloud_notes/domain/notes_models.dart';
-import 'package:busymark/src/nextcloud_notes/presentation/nextcloud_settings.dart';
+import 'package:busymark/src/shell/settings/nextcloud_settings.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';

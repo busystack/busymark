@@ -10,8 +10,8 @@ import '../../app/diagnostic_localizations.dart';
 import '../source_highlighter.dart';
 import '../source_folding.dart';
 import 'source_diagnostics.dart';
-import 'source_document.dart';
-import 'source_line_index.dart';
+import '../../text/source_document.dart';
+import '../../text/source_line_index.dart';
 
 const sourceTextHeightBehavior = TextHeightBehavior(
   applyHeightToFirstAscent: true,

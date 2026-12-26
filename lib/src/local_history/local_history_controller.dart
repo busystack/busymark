@@ -8,8 +8,8 @@ import 'package:path/path.dart' as p;
 
 import '../app/app_settings.dart';
 import '../core/process_identity.dart';
-import '../workspace/document_buffer.dart';
-import '../workspace/text_format_metadata.dart';
+import '../document/document_buffer.dart';
+import '../document/text_format_metadata.dart';
 import 'local_history_models.dart';
 import 'local_history_store.dart';
 

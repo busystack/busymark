@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:html/parser.dart' as html;
 import '../core/path_utils.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import '../writerside/writerside_model.dart';
 import '../writerside/writerside_document_resolver.dart';
 import '../writerside/writerside_document_renderer.dart';

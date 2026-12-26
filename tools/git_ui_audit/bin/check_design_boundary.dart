@@ -12,13 +12,13 @@ import 'package:busymark_git_ui_audit/material_boundary.dart';
 // Only real application mounting/lifetime sites may consume Git UI contracts.
 // These are exact symbol identities, not a prefix/name exemption for wrappers.
 const mounts = <String, Set<String>>{
-  'src/workspace/workspace_tabs.dart': {'GitReviewTabs', 'GitReview'},
-  'src/workspace/workspace_tab_actions.dart': {
+  'src/shell/workspace_tabs.dart': {'GitReviewTabs', 'GitReview'},
+  'src/shell/workspace_tab_actions.dart': {
     'GitReviewTabs',
     'GitDismissalRegistry',
   },
   'src/workspace/workspace_safety.dart': {'GitDismissalRegistry'},
-  'src/workspace/presentation/workspace_screen.dart': {
+  'src/shell/workspace/workspace_screen.dart': {
     'GitSidebarView',
     'GitReviewTabs',
     'GitReview',
@@ -30,7 +30,7 @@ const mounts = <String, Set<String>>{
     'GitTreeDecoration',
     'gitTreeDecorationStyle',
   },
-  'src/app/busymark_app.dart': {
+  'src/bootstrap/busymark_app.dart': {
     'gitMayDismissMessageDrafts',
     'GitDraftStore',
     'GitReviewTabs',
@@ -46,12 +46,12 @@ const mounts = <String, Set<String>>{
   },
 };
 const presentationMounts = <String, Set<String>>{
-  'src/app/busymark_app.dart': {'sharedGitReviewProvider', 'SharedGitReviews'},
-  'src/workspace/workspace_tab_actions.dart': {
+  'src/bootstrap/busymark_app.dart': {'sharedGitReviewProvider', 'SharedGitReviews'},
+  'src/shell/workspace_tab_actions.dart': {
     'sharedGitReviewProvider',
     'SharedGitReviews',
   },
-  'src/workspace/presentation/workspace_screen.dart': {
+  'src/shell/workspace/workspace_screen.dart': {
     'busyMarkGitSidebarMinimumWidth',
     'sharedGitReviewProvider',
     'SharedGitReviews',
@@ -207,7 +207,7 @@ Future<void> main(List<String> args) async {
           'src/git/application/shared_git_presentation.dart',
         ) ||
         isGitPresentationLibrary(
-          'src/comparison/external_document_comparison.dart',
+          'src/shell/history/external_document_comparison.dart',
         )) {
       throw StateError('Git presentation boundary changed');
     }
@@ -320,12 +320,12 @@ Future<void> main(List<String> args) async {
             throw StateError('Material ownership escaped its exact file: $key');
           }
         }
-        const legacy = 'src/search/search_sidebar.dart';
+        const legacy = 'src/shell/search/search_sidebar.dart';
         if ((await checkFixture(legacy, 'legacy_material_one')).isNotEmpty ||
             (await checkFixture(legacy, 'legacy_material_two')).length != 1) {
           throw StateError('Legacy raw control allowance is not bounded');
         }
-        const legacySurface = 'src/visualization/visualization_card.dart';
+        const legacySurface = 'src/preview/visualization_card.dart';
         if ((await checkFixture(
               legacySurface,
               'legacy_surface_one',
@@ -343,7 +343,7 @@ Future<void> main(List<String> args) async {
         }
         for (final entry in {
           'src/app/busymark_design.dart': 'decoration_style',
-          'src/workspace/presentation/workspace_screen.dart': 'decoration_data',
+          'src/shell/workspace/workspace_screen.dart': 'decoration_data',
         }.entries) {
           if ((await checkFixture(entry.key, entry.value)).isNotEmpty) {
             throw StateError('Files VCS decoration rejected at ${entry.key}');

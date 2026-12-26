@@ -2,7 +2,7 @@ import '../support/workspace_providers.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/assets/document_media_context.dart';
 import 'package:busymark/src/editor/source/source_editor.dart';
-import 'package:busymark/src/editor/source/source_search.dart';
+import 'package:busymark/src/text/source_search.dart';
 import 'package:busymark/src/editor/source_language.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';

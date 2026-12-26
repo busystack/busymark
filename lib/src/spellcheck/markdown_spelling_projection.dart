@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'package:html/parser.dart' as html;
 
 import '../core/source_span.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import '../markdown/markdown_fence.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/markdown_model.dart';
 import '../markdown/markdown_parser.dart';
 import '../markdown/markdown_source_map.dart';
 import '../markdown/markdown_source_structure.dart';

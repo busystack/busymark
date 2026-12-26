@@ -1,4 +1,4 @@
-import '../../markdown/audio_media.dart';
+import '../../markup/audio_media.dart';
 import 'dart:convert';
 
 import 'package:html/dom.dart' as dom;
@@ -7,13 +7,13 @@ import 'package:intl/intl.dart' show Bidi;
 import 'package:path/path.dart' as p;
 
 import '../../core/uri_utils.dart';
-import '../../markdown/busymark_document.dart';
-import '../../markdown/markdown_model.dart';
+import '../../markup/busymark_document.dart';
+import '../../markup/markdown_model.dart';
 import '../../markdown/markdown_list_source.dart';
 import '../../markdown/raw_html_adapter.dart';
-import '../../markdown/raw_html_policy.dart';
+import '../../markup/raw_html_policy.dart';
 import '../../markdown/semantic_html_inline.dart';
-import '../../platform/rich_clipboard_service.dart';
+import '../../clipboard/rich_clipboard_service.dart';
 import 'wysiwyg_clipboard_fragment.dart';
 import 'wysiwyg_document_controller.dart';
 import 'wysiwyg_inline_controller.dart';

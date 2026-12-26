@@ -1,3 +1,4 @@
+import '../../markdown/editable_text_projection.dart';
 import '../../writerside/writerside_property_validation.dart';
 import 'dart:convert';
 import '../../core/source_span.dart';
@@ -5,10 +6,10 @@ import '../../core/uri_utils.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../core/path_utils.dart';
-import '../../markdown/busymark_document.dart';
+import '../../markup/busymark_document.dart';
 import '../../markdown/document_outline.dart';
 import '../../markdown/busymark_markdown_serializer.dart';
-import '../../markdown/markdown_model.dart';
+import '../../markup/markdown_model.dart';
 import '../../markdown/markdown_list_source.dart';
 import '../../markdown/semantic_html_inline.dart';
 import '../../markdown/markdown_source_map.dart';
@@ -18,15 +19,15 @@ import '../../markdown/math_syntax.dart';
 import '../../markdown/raw_html_adapter.dart';
 import '../../spellcheck/spelling_replacement.dart';
 import '../inline_semantics.dart';
-import 'wysiwyg_commands.dart';
+import '../../app/wysiwyg_commands.dart';
 import 'wysiwyg_inline_controller.dart';
-import '../../writerside/writerside_editing_adapter.dart';
+import '../../markup/writerside_editing_adapter.dart';
 import 'writerside_editing_bindings.dart';
-import '../../writerside/writerside_schema.dart';
+import '../../markup/writerside_schema.dart';
 import '../../writerside/writerside_project.dart';
-import '../../writerside/writerside_document_parser.dart';
-import '../../writerside/writerside_document_serializer.dart';
-import '../../writerside/writerside_document.dart';
+import '../../markdown/writerside_document_parser.dart';
+import '../../markup/writerside_document_serializer.dart';
+import '../../markup/writerside_document.dart';
 
 BusyBlock busyMarkWysiwygImmutableBlockSnapshot(BusyBlock block) {
   BusyInline snapshotInline(BusyInline inline) {

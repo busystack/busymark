@@ -3,13 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueChanged, visibleForTesting;
 import 'package:flutter/services.dart';
 
-import '../../markdown/busymark_document.dart';
+import '../../markup/busymark_document.dart';
 import '../../markdown/busymark_markdown_serializer.dart';
-import '../../markdown/markdown_model.dart';
+import '../../markup/markdown_model.dart';
 import '../../markdown/markdown_parser.dart';
 import '../../markdown/markdown_source_map.dart';
 import '../../markdown/markdown_source_structure.dart';
-import '../../markdown/raw_html_policy.dart';
+import '../../markup/raw_html_policy.dart';
 import '../inline_semantics.dart';
 import '../wysiwyg/wysiwyg_clipboard_fragment.dart';
 

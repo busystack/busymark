@@ -9,10 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../export/export_options.dart';
+import '../preferences/export_options.dart';
 import '../core/debug_log.dart';
 import '../core/state_file_lock.dart';
-import '../spellcheck/spelling_language.dart';
+import '../preferences/spelling_language.dart';
 import 'app_locale.dart';
 import 'shortcut_binding.dart';
 

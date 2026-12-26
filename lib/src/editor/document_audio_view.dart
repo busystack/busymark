@@ -14,7 +14,7 @@ import '../app/localization.dart';
 import '../assets/asset_limits.dart';
 import '../assets/audio_asset_format.dart';
 import '../assets/document_media_context.dart';
-import '../markdown/audio_media.dart';
+import '../markup/audio_media.dart';
 import 'audio_dialogs.dart';
 import 'audio_playback.dart';
 import 'audio_authoring.dart';

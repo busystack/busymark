@@ -1,5 +1,5 @@
 import 'writerside_code_selection.dart';
-import 'writerside_schema.dart';
+import '../markup/writerside_schema.dart';
 
 /// Scalar validation shares schema rules and the existing snippet selector.
 /// An unavailable source prevents range verification, not legal authoring.

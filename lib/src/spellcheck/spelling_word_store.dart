@@ -7,7 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import '../core/atomic_file_writer.dart';
-import 'spelling_language.dart';
+import '../preferences/spelling_language.dart';
 
 final class SpellingWordEntry {
   const SpellingWordEntry({required this.key, required this.display});

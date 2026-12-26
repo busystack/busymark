@@ -1,5 +1,5 @@
-import '../markdown/busymark_document.dart';
-import '../workspace/workspace_model.dart';
+import '../markup/busymark_document.dart';
+import '../document/workspace_model.dart';
 
 enum SpellingTransformationKind {
   identity,

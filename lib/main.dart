@@ -7,16 +7,16 @@ import 'package:window_manager/window_manager.dart';
 import 'package:yaru/yaru.dart';
 
 import 'src/app/app_settings.dart';
-import 'src/app/busymark_app.dart';
+import 'src/bootstrap/busymark_app.dart';
 import 'src/app/startup_path.dart';
 import 'src/app/system_accent.dart';
 
 import 'src/platform/gtk_animation_settings_service.dart';
 import 'src/platform/gtk_window_preferences_service.dart';
-import 'src/platform/gtk_header_icon_service.dart';
+import 'src/app/linux/gtk_header_icon_service.dart';
 import 'src/platform/linux_gtk_accent_service.dart';
-import 'src/spellcheck/spelling_release_smoke.dart';
-import 'src/visualization/visualization_release_smoke.dart';
+import 'src/acceptance/spelling_release_smoke.dart';
+import 'src/acceptance/visualization_release_smoke.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();

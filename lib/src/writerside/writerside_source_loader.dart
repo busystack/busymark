@@ -5,12 +5,12 @@ import 'package:path/path.dart' as p;
 
 import '../core/anchored_path_guard.dart';
 import '../core/input_observer.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import '../visualization/visualization_models.dart';
 import '../visualization/visualization_renderer.dart';
 import '../visualization/openapi_dependency_resolver.dart';
 import '../visualization/web_render_host.dart';
-import 'writerside_document.dart';
+import '../markup/writerside_document.dart';
 import 'writerside_model.dart';
 import 'writerside_reference_data.dart';
 

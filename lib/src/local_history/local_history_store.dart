@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import 'local_history_models.dart';
-import '../workspace/text_format_metadata.dart';
+import '../document/text_format_metadata.dart';
 
 /// Identifies exhausted acquisition contention without confusing EACCES from
 /// a contended Linux lock with a permission failure elsewhere in storage.

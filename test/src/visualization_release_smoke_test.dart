@@ -1,4 +1,4 @@
-import 'package:busymark/src/visualization/visualization_release_smoke.dart';
+import 'package:busymark/src/acceptance/visualization_release_smoke.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

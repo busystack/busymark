@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:busymark/src/spellcheck/spelling_release_smoke.dart';
+import 'package:busymark/src/acceptance/spelling_release_smoke.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -34,7 +34,7 @@ void main() {
     'spelling release smoke verifies the mounted Source underline painter',
     () {
       final smoke = File(
-        'lib/src/spellcheck/spelling_release_smoke.dart',
+        'lib/src/acceptance/spelling_release_smoke.dart',
       ).readAsStringSync();
       final sourceEditor = File(
         'lib/src/editor/source/source_editor.dart',

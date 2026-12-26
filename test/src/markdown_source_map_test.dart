@@ -1,6 +1,6 @@
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/markdown/markdown_ast_adapter.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_source_map.dart';
 import 'package:busymark/src/markdown/raw_html_adapter.dart';
 import 'package:flutter_test/flutter_test.dart';

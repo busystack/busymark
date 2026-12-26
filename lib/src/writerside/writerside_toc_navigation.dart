@@ -1,8 +1,8 @@
 import 'package:xml/xml.dart';
 
 import '../core/source_span.dart';
-import 'writerside_document.dart';
-import 'writerside_document_parser.dart';
+import '../markup/writerside_document.dart';
+import '../markdown/writerside_document_parser.dart';
 import 'writerside_model.dart';
 import 'writerside_topic_creator.dart';
 

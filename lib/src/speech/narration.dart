@@ -2,7 +2,7 @@ import 'package:characters/characters.dart';
 import 'package:html/parser.dart' as html;
 
 import '../core/source_span.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import '../markdown/markdown_source_map.dart';
 import '../markdown/markdown_source_structure.dart';
 import 'speech_provider.dart';

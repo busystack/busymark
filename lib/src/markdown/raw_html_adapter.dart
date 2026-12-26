@@ -9,10 +9,10 @@ import 'package:html/src/tokenizer.dart' as html_tokenizer;
 
 import '../core/path_utils.dart';
 import '../core/source_span.dart';
-import 'audio_media.dart';
+import '../markup/audio_media.dart';
 import 'audio_syntax.dart';
-import 'busymark_document.dart';
-import 'raw_html_policy.dart';
+import '../markup/busymark_document.dart';
+import '../markup/raw_html_policy.dart';
 import 'semantic_html_inline.dart';
 
 /// Reports one indexed ownership lookup per semantic HTML break while source

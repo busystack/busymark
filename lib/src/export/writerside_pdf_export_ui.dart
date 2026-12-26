@@ -14,7 +14,7 @@ import '../app/localization.dart';
 import '../math/math_providers.dart';
 import '../visualization/visualization_providers.dart';
 import '../workspace/workspace_controller.dart';
-import '../workspace/workspace_model.dart';
+import '../document/workspace_model.dart';
 import '../workspace/workspace_safety.dart';
 import '../writerside/writerside_model.dart';
 import 'markdown_math_export.dart';

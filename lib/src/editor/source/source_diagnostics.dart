@@ -1,5 +1,5 @@
 import '../../core/diagnostic.dart';
-import 'source_document.dart';
+import '../../text/source_document.dart';
 
 class SourceDiagnosticMarker {
   const SourceDiagnosticMarker({

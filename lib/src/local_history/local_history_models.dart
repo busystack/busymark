@@ -4,8 +4,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
-import '../workspace/document_origin.dart';
-import '../workspace/text_format_metadata.dart';
+import '../document/document_origin.dart';
+import '../document/text_format_metadata.dart';
 
 enum LocalHistoryCaptureReason {
   baseline,

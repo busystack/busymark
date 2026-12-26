@@ -4,10 +4,10 @@ import 'dart:io';
 import '../core/private_state_file.dart';
 import '../core/process_identity.dart';
 import '../core/state_file_lock.dart';
-import 'document_buffer.dart';
+import '../document/document_buffer.dart';
 import 'document_state_file.dart';
-import 'text_format_metadata.dart';
-import 'workspace_file_snapshot.dart';
+import '../document/text_format_metadata.dart';
+import '../document/workspace_file_snapshot.dart';
 
 class DocumentRecoveryEntry {
   const DocumentRecoveryEntry({

@@ -12,9 +12,9 @@ import 'package:yaru/yaru.dart';
 
 import 'package:busymark/main.dart' as application;
 import 'package:busymark/l10n/generated/app_localizations.dart';
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/app/busymark_app.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/linux/linux_window_host.dart';
 import 'package:busymark/src/app/window_control_service.dart';
@@ -23,14 +23,14 @@ import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/editor/writerside_video_player_host.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/visualization/visualization_card.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/preview/visualization_card.dart';
 import 'package:busymark/src/visualization/visualization_models.dart';
 import 'package:busymark/src/visualization/visualization_providers.dart';
 import 'package:busymark/src/visualization/visualization_renderer.dart';
 import 'package:busymark/src/visualization/web_render_host.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/writerside/writerside_video.dart';
+import 'package:busymark/src/markup/writerside_video.dart';
 
 Iterable<Element> _elements() sync* {
   final root = WidgetsBinding.instance.rootElement;

@@ -4,7 +4,7 @@ import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/busymark_dialogs.dart';
 import 'package:busymark/src/app/app_theme.dart';
-import 'package:busymark/src/export/export_options.dart';
+import 'package:busymark/src/preferences/export_options.dart';
 import 'package:busymark/src/export/export_options_editor.dart';
 import 'package:busymark/src/writerside/writerside_module_service.dart';
 import 'package:material_ui/material_ui.dart';

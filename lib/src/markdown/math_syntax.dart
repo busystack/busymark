@@ -1,8 +1,8 @@
 import 'package:markdown/markdown.dart' as md;
 
 import 'audio_syntax.dart';
-import 'busymark_document.dart';
-import 'markdown_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
 import 'markdown_source_annotation.dart';
 import 'writerside_variable_syntax.dart';
 import 'writerside_authoring_syntax.dart';

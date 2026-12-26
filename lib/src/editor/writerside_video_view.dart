@@ -10,7 +10,7 @@ import '../app/localization.dart';
 import '../core/source_span.dart';
 import '../core/uri_utils.dart';
 import 'markdown_image_permission_scope.dart';
-import '../writerside/writerside_video.dart';
+import '../markup/writerside_video.dart';
 import 'markdown_image_view.dart';
 import 'writerside_video_player_host.dart';
 

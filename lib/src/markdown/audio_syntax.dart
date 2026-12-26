@@ -7,7 +7,7 @@ import 'package:html/src/token.dart' as token;
 import 'package:html/src/tokenizer.dart';
 
 import 'markdown_source_annotation.dart';
-import 'raw_html_policy.dart';
+import '../markup/raw_html_policy.dart';
 
 const busyMarkAudioInlineTag = 'busymark-audio-inline';
 

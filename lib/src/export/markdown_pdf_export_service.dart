@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 import '../core/atomic_file_writer.dart';
 import '../markdown/markdown_parser.dart';
 import 'markdown_export_assets.dart';
-import 'markdown_export_mapper.dart';
+import '../publishing/markdown_export_mapper.dart';
 import 'markdown_math_export.dart';
 import 'markdown_pdf_models.dart';
 import 'markdown_visualization_export.dart';

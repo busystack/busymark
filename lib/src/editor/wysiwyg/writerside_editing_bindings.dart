@@ -1,8 +1,8 @@
-import '../../markdown/busymark_document.dart';
+import '../../markup/busymark_document.dart';
 import '../../markdown/markdown_source_map.dart';
-import '../../writerside/writerside_document.dart';
-import '../../writerside/writerside_document_parser.dart';
-import '../../writerside/writerside_editing_adapter.dart';
+import '../../markup/writerside_document.dart';
+import '../../markdown/writerside_document_parser.dart';
+import '../../markup/writerside_editing_adapter.dart';
 import 'wysiwyg_inline_controller.dart';
 
 Iterable<

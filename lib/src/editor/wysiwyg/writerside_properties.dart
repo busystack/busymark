@@ -8,10 +8,10 @@ import '../../app/busymark_design.dart';
 import '../../app/busymark_glyphs.dart';
 import '../../app/localization.dart';
 import '../../app/command_registry.dart';
-import '../../markdown/busymark_document.dart';
-import '../../writerside/writerside_schema.dart';
+import '../../markup/busymark_document.dart';
+import '../../markup/writerside_schema.dart';
 import '../../writerside/writerside_effective_properties.dart';
-import '../../writerside/writerside_editing_adapter.dart';
+import '../../markup/writerside_editing_adapter.dart';
 import 'wysiwyg_inline_controller.dart';
 
 String writersideElementLabel(

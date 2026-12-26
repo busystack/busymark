@@ -1,7 +1,7 @@
 import 'package:busymark/src/app/localization.dart';
-import 'package:busymark/src/comparison/external_document_comparison.dart';
-import 'package:busymark/src/local_history/local_history_comparison_view.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/shell/history/external_document_comparison.dart';
+import 'package:busymark/src/shell/history/local_history_comparison_view.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';

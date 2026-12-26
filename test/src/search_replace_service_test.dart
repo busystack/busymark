@@ -1,12 +1,13 @@
+import 'package:busymark/src/text/text_replacement.dart';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 
-import 'package:busymark/src/editor/source/source_search.dart';
+import 'package:busymark/src/text/source_search.dart';
 import 'package:busymark/src/search/search_replace_service.dart';
 import 'package:busymark/src/search/workspace_text_search.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/document_buffer.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;

@@ -1,6 +1,6 @@
 import 'dart:convert';
 import '../core/source_span.dart';
-import 'busymark_document.dart';
+import '../markup/busymark_document.dart';
 
 bool busyMarkStartsSeparateOrderedList(BusyBlock previous, BusyBlock next) {
   final previousOwner = previous.attributes['listId'];
