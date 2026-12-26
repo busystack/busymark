@@ -9,6 +9,7 @@ import '../core/path_utils.dart' show remapMovedPath;
 import '../document/document_buffer.dart';
 import '../document/text_format_metadata.dart';
 import 'history_capture_failures.dart';
+import 'history_journal_changes.dart';
 import 'history_journal_snapshot.dart';
 import 'history_operation_owner.dart';
 import 'history_path_journal.dart';
@@ -74,24 +75,47 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   late LocalHistoryClock _clock;
   late KeyedTaskQueue<String> _work;
   late HistoryCheckpointTimers _timers;
-  final _documentIdsByBuffer = <String, String>{};
+  final _journal = HistoryJournalChanges();
+  // The live editor owns its pending text. Only detached owners serialize
+  // their captures and document bindings in the Local History journal.
+  late final _documentIdsByBuffer = JournalMap<String>(
+    _journal.detachedChanged,
+  );
   final _clearingDocumentIdsByBuffer = <String, String>{};
-  final _pending = <String, LocalHistoryBufferSnapshot>{};
+  late final _pending = JournalMap<LocalHistoryBufferSnapshot>(
+    _journal.detachedChanged,
+  );
   // A baseline cannot coalesce with edited text: both snapshots are needed.
-  final _baselines = <String, LocalHistoryBufferSnapshot>{};
-  final _baselinesRequiringVacantPath = <String>{};
-  final _baselineSaveDestinations = <String, LocalHistoryBufferSnapshot>{};
-  final _protections = <String, HistoryProtection>{};
+  late final _baselines = JournalMap<LocalHistoryBufferSnapshot>(
+    _journal.detachedChanged,
+  );
+  late final _baselinesRequiringVacantPath = JournalSet(
+    _journal.detachedChanged,
+  );
+  late final _baselineSaveDestinations = JournalMap<LocalHistoryBufferSnapshot>(
+    _journal.detachedChanged,
+  );
+  late final _protections = JournalMap<HistoryProtection>(
+    _journal.detachedChanged,
+  );
   final _pathTransitions = <String, LocalHistoryBufferPathTransition>{};
-  final _paths = HistoryPathJournal();
-  final _retiredDurableWorkOwnerIds = <String>{};
-  final _pendingClearOperations = <String, LocalHistoryPendingClear>{};
-  final _pendingSaveAsOperations = <String, LocalHistoryPendingSaveAs>{};
+  late final _paths = HistoryPathJournal(onChanged: _journal.changed);
+  late final _retiredDurableWorkOwnerIds = JournalSet(
+    (_) => _journal.changed(),
+  );
+  late final _pendingClearOperations = JournalMap<LocalHistoryPendingClear>(
+    (_) => _journal.changed(),
+  );
+  late final _pendingSaveAsOperations = JournalMap<LocalHistoryPendingSaveAs>(
+    (_) => _journal.changed(),
+  );
   final _externallyOwnedRetainedCaptures =
       <String, LocalHistoryRetainedCapture>{};
-  final _promotions = IdentityPromotionJournal();
-  final _externallyOwnedSaveAsOperations =
-      <String, LocalHistoryPendingSaveAs>{};
+  late final _promotions = IdentityPromotionJournal(
+    onChanged: _journal.changed,
+  );
+  late final _externallyOwnedSaveAsOperations =
+      JournalMap<LocalHistoryPendingSaveAs>((_) => _journal.changed());
   final _bufferGenerations = <String, int>{};
   final _failures = HistoryCaptureFailures();
   final _closedBuffers = <String>{};
@@ -104,8 +128,6 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   var _snapshotGeneration = 0;
   var _loadGeneration = 0;
   var _scopeGeneration = 0;
-  Future<bool> Function()? _persistDurableState;
-  bool _durableStateDirty = false;
   late HistoryOperationOwner _owner;
 
   @override
@@ -176,7 +198,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   }
 
   void setDurableStatePersistence(Future<bool> Function()? persist) {
-    _persistDurableState = persist;
+    _journal.write = persist;
   }
 
   HistoryJournalSnapshot captureJournal() => HistoryJournalSnapshot(
@@ -189,20 +211,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     retainedDetachedCaptures: retainedDetachedCaptures,
   );
 
-  Future<void> _persistDurableStateIfChanged(String before) async {
-    if (before != captureJournal().fingerprint) _durableStateDirty = true;
-    if (_durableStateDirty) await _persistDurableStateNow();
-  }
-
-  Future<bool> _persistDurableStateNow() async {
-    _durableStateDirty = true;
-    final persist = _persistDurableState;
-    if (persist == null) return true;
-    final intended = captureJournal().fingerprint;
-    final persisted = await persist.call();
-    _durableStateDirty = !persisted || captureJournal().fingerprint != intended;
-    return persisted;
-  }
+  Future<bool> _persistDurableStateNow() => _journal.persist(force: true);
 
   LocalHistoryBufferSnapshot? pendingSnapshotForBuffer(String bufferId) =>
       _pending[bufferId] ??
@@ -1584,7 +1593,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       List.unmodifiable(_pendingClearOperations.values);
 
   void restoreRetiredPathReconciliationIds(Iterable<String> operationIds) {
-    _paths.restoreRetired(operationIds);
+    _journal.restore(() => _paths.restoreRetired(operationIds));
   }
 
   Future<void> retirePreparedPathReconciliation(String operationId) async {
@@ -1594,7 +1603,11 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   }
 
   void restoreRetiredDurableWorkOwnerIds(Iterable<String> ownerIds) {
-    _retiredDurableWorkOwnerIds.addAll(ownerIds.where((id) => id.isNotEmpty));
+    _journal.restore(
+      () => _retiredDurableWorkOwnerIds.addAll(
+        ownerIds.where((id) => id.isNotEmpty),
+      ),
+    );
   }
 
   Future<bool> restorePendingClearOperations(
@@ -1638,7 +1651,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
 
   void restorePendingSaveAsOperations(
     Iterable<LocalHistoryPendingSaveAs> operations,
-  ) {
+  ) => _journal.restore(() {
     for (final operation in operations) {
       if (!_retiredDurableWorkOwnerIds.contains(operation.operationId)) {
         final prior = _pendingSaveAsOperations[operation.operationId];
@@ -1647,7 +1660,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         }
       }
     }
-  }
+  });
 
   void leavePendingSaveAsOwnedExternally(String operationId) {
     final operation = _pendingSaveAsOperations.remove(operationId);
@@ -1855,8 +1868,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   List<LocalHistoryRetainedCapture> get retainedDetachedCaptures =>
       List.unmodifiable([
         for (final owner in _workOwners)
-          if (owner.startsWith('history-capture:') ||
-              owner.startsWith('history-promotion:'))
+          if (isDetachedHistoryOwner(owner))
             LocalHistoryRetainedCapture(
               ownerId: owner,
               documentId: _documentIdsByBuffer[owner],
@@ -1886,31 +1898,36 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         continue;
       }
       if (_hasOutstandingWork(owner)) continue;
-      if (capture.documentId case final documentId?) {
-        _documentIdsByBuffer[owner] = documentId;
-      }
-      if (capture.baseline case final snapshot?) {
-        _baselines[owner] = LocalHistoryBufferSnapshot.fromRetained(
-          owner,
-          snapshot,
-        );
-        if (capture.baselineRequiresVacantPath) {
-          _baselinesRequiringVacantPath.add(owner);
+      _journal.restore(() {
+        if (capture.documentId case final documentId?) {
+          _documentIdsByBuffer[owner] = documentId;
         }
-      }
-      if (capture.pending case final snapshot?) {
-        _pending[owner] = LocalHistoryBufferSnapshot.fromRetained(
-          owner,
-          snapshot,
-        );
-      }
-      if (capture.baselineSaveDestination case final snapshot?) {
-        _baselineSaveDestinations[owner] =
-            LocalHistoryBufferSnapshot.fromRetained(owner, snapshot);
-      }
-      if (capture.protection case final protection?) {
-        _protections[owner] = HistoryProtection.fromRetained(owner, protection);
-      }
+        if (capture.baseline case final snapshot?) {
+          _baselines[owner] = LocalHistoryBufferSnapshot.fromRetained(
+            owner,
+            snapshot,
+          );
+          if (capture.baselineRequiresVacantPath) {
+            _baselinesRequiringVacantPath.add(owner);
+          }
+        }
+        if (capture.pending case final snapshot?) {
+          _pending[owner] = LocalHistoryBufferSnapshot.fromRetained(
+            owner,
+            snapshot,
+          );
+        }
+        if (capture.baselineSaveDestination case final snapshot?) {
+          _baselineSaveDestinations[owner] =
+              LocalHistoryBufferSnapshot.fromRetained(owner, snapshot);
+        }
+        if (capture.protection case final protection?) {
+          _protections[owner] = HistoryProtection.fromRetained(
+            owner,
+            protection,
+          );
+        }
+      });
       _removeExcludedCaptureSides(owner);
       if (_hasOutstandingWork(owner)) {
         _closedBuffers.add(owner);
@@ -1924,7 +1941,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
 
   void restorePendingIdentityPromotion(
     LocalHistoryPendingIdentityPromotion promotion,
-  ) {
+  ) => _journal.restore(() {
     final restored = _promotions.restore(
       promotion,
       retired: _retiredDurableWorkOwnerIds,
@@ -1933,7 +1950,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     if (restored != null) {
       _documentIdsByBuffer[restored.bufferId] = restored.documentId;
     }
-  }
+  });
 
   Future<bool> restorePendingPathReconciliations(
     Iterable<LocalHistoryPathReconciliation> reconciliations,
@@ -2162,7 +2179,6 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     String bufferId, {
     required bool historySettled,
   }) async {
-    final durableBefore = captureJournal().fingerprint;
     _closedBuffers.add(bufferId);
     // The caller's result describes an earlier instant. Accepted work may
     // have arrived since then, so retirement uses the actual owned work.
@@ -2173,7 +2189,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       _scheduleCheckpoint(detached);
     }
     _showCaptureFailure();
-    await _persistDurableStateIfChanged(durableBefore);
+    await _journal.persist();
   }
 
   String _detachClosedBufferWork(String bufferId) {
@@ -2231,8 +2247,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     _invalidateBufferWork(id);
     _documentIdsByBuffer.remove(id);
     _closedBuffers.remove(id);
-    if (id.startsWith('history-capture:') ||
-        id.startsWith('history-promotion:')) {
+    if (isDetachedHistoryOwner(id)) {
       _retiredDurableWorkOwnerIds.add(id);
     }
   }
@@ -3478,7 +3493,6 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
 
   Future<void> clearDocument(String documentId) async {
     _invalidateFindRequests();
-    final durableBeforeClear = captureJournal().fingerprint;
     final document = state.snapshot.documents
         .where((candidate) => candidate.id == documentId)
         .firstOrNull;
@@ -3604,11 +3618,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       }
     }
     _retiredDurableWorkOwnerIds.addAll(
-      affectedBuffers.where(
-        (owner) =>
-            owner.startsWith('history-capture:') ||
-            owner.startsWith('history-promotion:'),
-      ),
+      affectedBuffers.where(isDetachedHistoryOwner),
     );
     _retiredDurableWorkOwnerIds.addAll(externalCaptureOwners);
     _retiredDurableWorkOwnerIds.addAll(externalPromotionOwners);
@@ -3706,12 +3716,11 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     if (_paths.pending.isNotEmpty) {
       _scheduleCheckpoint(_pathRemapOwner);
     }
-    await _persistDurableStateIfChanged(durableBeforeClear);
+    await _journal.persist();
   }
 
   Future<void> clearAll() async {
     _invalidateFindRequests();
-    final durableBeforeClear = captureJournal().fingerprint;
     final affectedBuffers = <String>{
       ..._documentIdsByBuffer.keys,
       ..._workOwners,
@@ -3725,11 +3734,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       _promotions.pending.values.map((promotion) => promotion.durableOwner),
     );
     _retiredDurableWorkOwnerIds.addAll(
-      affectedBuffers.where(
-        (owner) =>
-            owner.startsWith('history-capture:') ||
-            owner.startsWith('history-promotion:'),
-      ),
+      affectedBuffers.where(isDetachedHistoryOwner),
     );
     _retiredDurableWorkOwnerIds.addAll(_externallyOwnedRetainedCaptures.keys);
     _retiredDurableWorkOwnerIds.addAll(_promotions.external.keys);
@@ -3764,7 +3769,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     final snapshot = await _store.load();
     if (!ref.mounted) return;
     await _publishSnapshot(snapshot, clearAllComparisons: true);
-    await _persistDurableStateIfChanged(durableBeforeClear);
+    await _journal.persist();
   }
 
   bool _ownerHasRetainedCaptureWork(String owner) =>
@@ -4159,8 +4164,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
                 _documentIdsByBuffer[snapshot.bufferId] == null &&
                 snapshot.path != null &&
                 !_baselinesRequiringVacantPath.contains(snapshot.bufferId) &&
-                (snapshot.bufferId.startsWith('history-capture:') ||
-                    snapshot.bufferId.startsWith('history-promotion:')),
+                isDetachedHistoryOwner(snapshot.bufferId),
           ),
           currentPolicy,
         );
@@ -4597,13 +4601,11 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     bool persistDurableState = true,
   }) {
     return _work.enqueue(bufferId, () async {
-      final durableBefore = captureJournal().fingerprint;
       try {
         return await operation();
       } finally {
         if (_closedBuffers.contains(bufferId) &&
-            (bufferId.startsWith('history-capture:') ||
-                bufferId.startsWith('history-promotion:')) &&
+            isDetachedHistoryOwner(bufferId) &&
             !_ownerHasRetainedCaptureWork(bufferId) &&
             !_paths.pending.any(
               (pathOperation) =>
@@ -4611,10 +4613,8 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
             )) {
           _retiredDurableWorkOwnerIds.add(bufferId);
         }
-        if (persistDurableState) {
-          await _persistDurableStateIfChanged(durableBefore);
-        } else if (durableBefore != captureJournal().fingerprint) {
-          _durableStateDirty = true;
+        if (persistDurableState && _journal.isDirty) {
+          await _journal.persist();
         }
       }
     });
@@ -4836,19 +4836,16 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     }
     if (_ownerHasRetainedCaptureWork(owner)) {
       _scheduleCheckpoint(owner);
-    } else if (owner.startsWith('history-capture:') ||
-        owner.startsWith('history-promotion:')) {
+    } else if (isDetachedHistoryOwner(owner)) {
       _retiredDurableWorkOwnerIds.add(owner);
     }
   }
 
   Future<void> _applyRecordingPolicy(AppSettings settings) async {
-    final durableBefore = captureJournal().fingerprint;
     if (!settings.localHistoryRecordingEnabled) {
       final cancelledDetachedOwners = _workOwners.where(
         (owner) =>
-            (owner.startsWith('history-capture:') ||
-                owner.startsWith('history-promotion:')) &&
+            isDetachedHistoryOwner(owner) &&
             !_promotions.pending.containsKey(owner),
       );
       _historyGeneration++;
@@ -4856,12 +4853,16 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       _failures.clear();
       _retiredDurableWorkOwnerIds.addAll(cancelledDetachedOwners);
       for (final operation in _pendingSaveAsOperations.values.toList()) {
-        _pendingSaveAsOperations[operation.operationId] = operation
-            .cancelHistory();
+        if (!operation.historyCancelled ||
+            operation.recordSourceHistory ||
+            operation.recordDestinationHistory) {
+          _pendingSaveAsOperations[operation.operationId] = operation
+              .cancelHistory();
+        }
       }
       _showCaptureFailure();
       _scheduleCheckpoint(_pathRemapOwner);
-      await _persistPolicyCancellation(durableBefore);
+      await _persistPolicyCancellation();
       return;
     }
     final captureOwners = <String>{
@@ -4880,22 +4881,30 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       ),
     );
     for (final operation in _pendingSaveAsOperations.values.toList()) {
+      final excludeSource = policy.excludes(operation.source.path);
+      final excludeDestination = policy.excludes(operation.destination.path);
+      final cancelSource = excludeSource && operation.recordSourceHistory;
+      final cancelDestination =
+          excludeDestination &&
+          (operation.recordDestinationHistory ||
+              operation.firstSaveLineageTransition);
+      if (!cancelSource && !cancelDestination) continue;
       var narrowed = operation.withRecordedSides(
-        source: !policy.excludes(operation.source.path),
-        destination: !policy.excludes(operation.destination.path),
+        source: !excludeSource,
+        destination: !excludeDestination,
       );
-      if (policy.excludes(operation.destination.path)) {
+      if (excludeDestination) {
         narrowed = narrowed.withoutFirstSaveLineageTransition();
       }
       _pendingSaveAsOperations[operation.operationId] = narrowed;
     }
     _showCaptureFailure();
-    await _persistPolicyCancellation(durableBefore);
+    await _persistPolicyCancellation();
   }
 
-  Future<void> _persistPolicyCancellation(String durableBefore) async {
+  Future<void> _persistPolicyCancellation() async {
     try {
-      await _persistDurableStateIfChanged(durableBefore);
+      await _journal.persist();
     } on Object catch (error) {
       _storeWarning = LocalHistoryWarning(
         LocalHistoryWarningKind.unavailable,

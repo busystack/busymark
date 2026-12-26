@@ -27,6 +27,67 @@ import 'package:path/path.dart' as p;
 
 void main() {
   test(
+    'editing a live tab neither serializes nor republishes a retained draft',
+    () async {
+      final container = _historyContainer(MemoryLocalHistoryStore(), []);
+      addTearDown(container.dispose);
+      final controller = container.read(
+        localHistoryControllerProvider.notifier,
+      );
+      var writes = 0;
+      controller.setDurableStatePersistence(() async {
+        writes++;
+        return true;
+      });
+      var buffer = _fileBuffer('live', '/workspace/live.md', 'first');
+      await controller.observeOpened(buffer);
+      final format = _CountingFormat();
+      controller.restoreRetainedDetachedCaptures([
+        LocalHistoryRetainedCapture(
+          ownerId: 'history-capture:unrelated',
+          pending: LocalHistoryRetainedSnapshot(
+            displayName: 'retained.md',
+            path: '/workspace/retained.md',
+            source: 'retained draft',
+            format: format,
+            revision: 1,
+          ),
+        ),
+      ]);
+      controller.restoreRetiredDurableWorkOwnerIds(['retired']);
+      controller.restoreRetiredPathReconciliationIds(['previous']);
+      final published = writes;
+      expect(format.serializations, 0);
+      for (var i = 0; i < 20; i++) {
+        final next = buffer.edited('edit $i');
+        controller.observeEdit(buffer, next);
+        buffer = next;
+      }
+      await controller.flushPendingIdentityPromotions();
+      expect(controller.pendingSnapshotForBuffer('live')!.text, 'edit 19');
+      expect(writes, published);
+      expect(format.serializations, 0);
+
+      // Only real session encoding should traverse this draft.
+      final snapshot = controller.captureJournal();
+      expect(
+        snapshot.retainedDetachedCaptures.single.pending!.source,
+        'retained draft',
+      );
+      snapshot.retainedDetachedCaptures.single.toJson();
+      expect(format.serializations, 1);
+      await controller.handleBufferClosed(buffer.id, historySettled: false);
+      expect(writes, published + 1);
+      expect(
+        controller.retainedDetachedCaptures.map(
+          (capture) => capture.pending?.source,
+        ),
+        containsAll(['retained draft', 'edit 19']),
+      );
+    },
+  );
+
+  test(
     'production-store content search reads revisions in bounded batches',
     () async {
       final root = await Directory.systemTemp.createTemp(
@@ -5587,6 +5648,22 @@ int _linuxProcessStartIdentity(int processId) {
   final commandEnd = stat.lastIndexOf(') ');
   final fields = stat.substring(commandEnd + 2).trim().split(' ');
   return int.parse(fields[19]);
+}
+
+class _CountingFormat extends TextFormatMetadata {
+  _CountingFormat()
+    : super(
+        hasUtf8Bom: false,
+        lineEnding: DocumentLineEnding.lf,
+        hasFinalNewline: false,
+      );
+  int serializations = 0;
+
+  @override
+  Map<String, Object?> toJson() {
+    serializations++;
+    return super.toJson();
+  }
 }
 
 ProviderContainer _historyContainer(

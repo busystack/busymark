@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'package:path/path.dart' as p;
 
 import '../core/path_utils.dart' show remapMovedPath;
+import 'history_journal_changes.dart';
 import 'local_history_models.dart';
 import 'local_history_state.dart';
 
@@ -10,6 +11,9 @@ import 'local_history_state.dart';
 /// The controller owns I/O, durability and notifications. This class decides
 /// which intents survive a clear and which can safely advance together.
 final class HistoryPathJournal {
+  HistoryPathJournal({void Function()? onChanged}) : _onChanged = onChanged;
+
+  final void Function()? _onChanged;
   final _pending = <HistoryPathOperation>[];
   final _retired = <String>{};
   late final pending = UnmodifiableListView(_pending);
@@ -20,12 +24,14 @@ final class HistoryPathJournal {
   List<String> get retiredIds => List.unmodifiable(_retired.toList()..sort());
 
   void dispose() {
+    for (final operation in _pending) {
+      operation._onChanged = null;
+    }
     _pending.clear();
     _retired.clear();
   }
 
-  void restoreRetired(Iterable<String> ids) =>
-      _retired.addAll(ids.where((id) => id.isNotEmpty));
+  void restoreRetired(Iterable<String> ids) => ids.forEach(retire);
 
   HistoryPathOperation? find(String id) =>
       _pending.where((operation) => operation.operationId == id).firstOrNull;
@@ -40,7 +46,10 @@ final class HistoryPathJournal {
       if (prior != null) {
         if (entry.phase.index <= prior.phase.index) return null;
         final advanced = HistoryPathOperation.fromReconciliation(entry);
+        prior._onChanged = null;
+        advanced._onChanged = _onChanged;
         _pending[_pending.indexOf(prior)] = advanced;
+        _onChanged?.call();
         return advanced;
       }
     } else if (_pending.any((op) => op.matchesLegacy(entry))) {
@@ -51,11 +60,21 @@ final class HistoryPathJournal {
     return operation;
   }
 
-  void add(HistoryPathOperation operation) => _pending.add(operation);
+  void add(HistoryPathOperation operation) {
+    operation._onChanged = _onChanged;
+    _pending.add(operation);
+    _onChanged?.call();
+  }
+
+  void _retire(HistoryPathOperation operation) {
+    operation._onChanged = null;
+    if (operation.operationId.isNotEmpty) _retired.add(operation.operationId);
+    _onChanged?.call();
+  }
 
   bool complete(HistoryPathOperation operation) {
     if (!_pending.remove(operation)) return false;
-    retire(operation.operationId);
+    _retire(operation);
     return true;
   }
 
@@ -83,7 +102,7 @@ final class HistoryPathJournal {
               operation.affectedOwners.any(hasRetainedWork)) {
         return false;
       }
-      retire(operation.operationId);
+      _retire(operation);
       return true;
     });
   }
@@ -91,7 +110,7 @@ final class HistoryPathJournal {
   void clearHistory() {
     _pending.removeWhere((operation) {
       if (!operation.needsOutcome) {
-        retire(operation.operationId);
+        _retire(operation);
         return true;
       }
       operation.targets.clear();
@@ -192,12 +211,12 @@ final class HistoryPathJournal {
 
   void addIfNeeded(HistoryPathOperation operation) {
     if (operation.targets.isNotEmpty || operation.affectedOwners.isNotEmpty) {
-      _pending.add(operation);
+      add(operation);
     }
   }
 
   void retire(String operationId) {
-    if (operationId.isNotEmpty) _retired.add(operationId);
+    if (operationId.isNotEmpty && _retired.add(operationId)) _onChanged?.call();
   }
 
   void rebaseAfter(
@@ -286,11 +305,15 @@ sealed class HistoryPathOperation {
     Set<String> affectedOwners,
     Iterable<LocalHistoryPathTarget> targets, {
     required this.operationId,
-    required this.phase,
+    required LocalHistoryPathReconciliationPhase phase,
     this.retainUntilAcknowledged = false,
     this.commitEvidenceOperationId,
-  }) : affectedOwners = {...affectedOwners},
-       targets = {for (final target in targets) target.documentId: target};
+  }) : _phase = phase {
+    this.affectedOwners.addAll(affectedOwners);
+    for (final target in targets) {
+      this.targets[target.documentId] = target;
+    }
+  }
 
   factory HistoryPathOperation.fromReconciliation(
     LocalHistoryPathReconciliation reconciliation,
@@ -315,10 +338,22 @@ sealed class HistoryPathOperation {
     ),
   };
 
-  final Set<String> affectedOwners;
-  final Map<String, LocalHistoryPathTarget> targets;
+  // Only fields published by reconciliation are durable. Retry and UI flags
+  // below are local to this controller and must not schedule session writes.
+  void Function()? _onChanged;
+  late final Set<String> affectedOwners = JournalSet((_) => _onChanged?.call());
+  late final Map<String, LocalHistoryPathTarget> targets = JournalMap(
+    (_) => _onChanged?.call(),
+  );
   final String operationId;
-  LocalHistoryPathReconciliationPhase phase;
+  LocalHistoryPathReconciliationPhase _phase;
+  LocalHistoryPathReconciliationPhase get phase => _phase;
+  set phase(LocalHistoryPathReconciliationPhase value) {
+    if (_phase == value) return;
+    _phase = value;
+    _onChanged?.call();
+  }
+
   bool get committed => phase == LocalHistoryPathReconciliationPhase.committed;
   set committed(bool value) => phase = value
       ? LocalHistoryPathReconciliationPhase.committed

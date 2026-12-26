@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'history_journal_changes.dart';
 import 'local_history_models.dart';
 import 'local_history_store.dart';
 
@@ -60,7 +61,10 @@ class LocalHistoryPendingIdentityPromotion {
 /// Only local work can be retried. Entries owned by another live process
 /// remain visible for clear and retirement decisions.
 final class IdentityPromotionJournal {
-  final _pending = <String, LocalHistoryPendingIdentityPromotion>{};
+  IdentityPromotionJournal({void Function()? onChanged})
+    : _pending = JournalMap((_) => onChanged?.call());
+
+  final Map<String, LocalHistoryPendingIdentityPromotion> _pending;
   final _external = <String, LocalHistoryPendingIdentityPromotion>{};
   late final pending = UnmodifiableMapView(_pending);
   late final external = UnmodifiableMapView(_external);
