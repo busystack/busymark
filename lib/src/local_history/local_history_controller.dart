@@ -19,6 +19,7 @@ import 'identity_promotion_journal.dart';
 import 'local_history_models.dart';
 import 'local_history_state.dart';
 import 'local_history_store.dart';
+import 'save_as_journal.dart';
 
 typedef LocalHistoryClock = DateTime Function();
 typedef LocalHistoryTimerFactory =
@@ -106,16 +107,15 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   late final _pendingClearOperations = JournalMap<LocalHistoryPendingClear>(
     (_) => _journal.changed(),
   );
-  late final _pendingSaveAsOperations = JournalMap<LocalHistoryPendingSaveAs>(
-    (_) => _journal.changed(),
+  late final _saveAs = SaveAsJournal(
+    _journal,
+    retiredOwners: _retiredDurableWorkOwnerIds,
   );
   final _externallyOwnedRetainedCaptures =
       <String, LocalHistoryRetainedCapture>{};
   late final _promotions = IdentityPromotionJournal(
     onChanged: _journal.changed,
   );
-  late final _externallyOwnedSaveAsOperations =
-      JournalMap<LocalHistoryPendingSaveAs>((_) => _journal.changed());
   final _bufferGenerations = <String, int>{};
   final _failures = HistoryCaptureFailures();
   final _closedBuffers = <String>{};
@@ -149,10 +149,9 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       _cancelCheckpoints();
       _promotions.clear();
       _paths.dispose();
-      _pendingSaveAsOperations.clear();
+      _saveAs.reset();
       _pendingClearOperations.clear();
       _externallyOwnedRetainedCaptures.clear();
-      _externallyOwnedSaveAsOperations.clear();
       _failures.clear();
       _documentIdsByBuffer.clear();
       _clearingDocumentIdsByBuffer.clear();
@@ -247,16 +246,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     if (documentWarning != null) return documentWarning;
     if (bufferId != null) {
       final binding = _documentIdsByBuffer[bufferId];
-      final unresolvedSaveAs = _pendingSaveAsOperations.values
-          .where(
-            (operation) =>
-                operation.bufferId == bufferId &&
-                operation.phase ==
-                    LocalHistoryPathReconciliationPhase.executing &&
-                (operation.sourceDocumentId == null ||
-                    operation.sourceDocumentId == binding),
-          )
-          .firstOrNull;
+      final unresolvedSaveAs = _saveAs.interrupted(bufferId, binding);
       if (unresolvedSaveAs != null) {
         return LocalHistoryWarning(
           LocalHistoryWarningKind.pathChange,
@@ -815,7 +805,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         return false;
       }
       if (saveAsOperationId == null) return true;
-      final operation = _pendingSaveAsOperations[saveAsOperationId];
+      final operation = _saveAs.lookup(saveAsOperationId);
       if (operation == null || operation.historyCancelled) return false;
       return sourceSide
           ? operation.recordSourceHistory
@@ -1173,7 +1163,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       historyGeneration,
       bufferGeneration,
     )) {
-      final operation = _pendingSaveAsOperations[saveAsOperationId];
+      final operation = _saveAs.lookup(saveAsOperationId);
       if (operation != null &&
           operation.phase == LocalHistoryPathReconciliationPhase.committed) {
         final promotion = _promotions.pending[source.bufferId];
@@ -1317,27 +1307,13 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     var recordDestination =
         currentPolicy.recordingEnabled &&
         !currentPolicy.excludes(destination.path);
-    final currentSourceDocumentId = _documentIdsByBuffer[source.bufferId];
-    final prior = _pendingSaveAsOperations.values
-        .where(
-          (operation) =>
-              operation.bufferId == source.bufferId &&
-              sameHistoryPath(operation.source.path, source.path) &&
-              sameHistoryPath(operation.destination.path, destination!.path) &&
-              operation.sourceDocumentId == currentSourceDocumentId,
-        )
-        .firstOrNull;
-    if (prior != null) {
-      if (prior.phase == LocalHistoryPathReconciliationPhase.executing &&
-          operationOwnerIsDefinitelyDead(prior.operationId)) {
-        _pendingSaveAsOperations.remove(prior.operationId);
-        _retiredDurableWorkOwnerIds.add(prior.operationId);
-      } else {
-        throw const LocalHistoryStorageException(
-          'A Local History Save As reconciliation is still pending.',
-        );
-      }
-    }
+    _saveAs.checkAvailable(
+      bufferId: source.bufferId,
+      sourcePath: source.path,
+      destinationPath: destination.path,
+      sourceDocumentId: _documentIdsByBuffer[source.bufferId],
+      isDefinitelyDead: operationOwnerIsDefinitelyDead,
+    );
     // Freeze the source lineage before the durable fork journal is written.
     // A path-only retained capture could otherwise bind to a replacement
     // document after a restart.
@@ -1398,87 +1374,50 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     final destinationCaptureId = recordDestination
         ? _owner.nextOperationId()
         : null;
-    _pendingSaveAsOperations[operationId] = LocalHistoryPendingSaveAs(
-      operationId: operationId,
-      bufferId: source.bufferId,
-      sourceDocumentId: _documentIdsByBuffer[source.bufferId],
-      source: source.withCaptureId(sourceCaptureId).toRetained(),
-      destination: destination.withCaptureId(destinationCaptureId).toRetained(),
-      destinationExisted: destinationExisted,
-      destinationDocumentId: destinationDocumentId,
-      destinationTarget: destinationTarget,
-      phase: LocalHistoryPathReconciliationPhase.prepared,
-      recoveryOwnerId: recoveryOwnerId,
-      recordSourceHistory: recordSource,
-      recordDestinationHistory: recordDestination,
-      historyCancelled: cancelledWhileStaging,
-      firstSaveLineageTransition:
-          source.untitled &&
-          !destinationExisted &&
-          !latestPolicy.excludes(destination.path),
+    await _saveAs.stage(
+      LocalHistoryPendingSaveAs(
+        operationId: operationId,
+        bufferId: source.bufferId,
+        sourceDocumentId: _documentIdsByBuffer[source.bufferId],
+        source: source.withCaptureId(sourceCaptureId).toRetained(),
+        destination: destination
+            .withCaptureId(destinationCaptureId)
+            .toRetained(),
+        destinationExisted: destinationExisted,
+        destinationDocumentId: destinationDocumentId,
+        destinationTarget: destinationTarget,
+        phase: LocalHistoryPathReconciliationPhase.prepared,
+        recoveryOwnerId: recoveryOwnerId,
+        recordSourceHistory: recordSource,
+        recordDestinationHistory: recordDestination,
+        historyCancelled: cancelledWhileStaging,
+        firstSaveLineageTransition:
+            source.untitled &&
+            !destinationExisted &&
+            !latestPolicy.excludes(destination.path),
+      ),
     );
-    try {
-      await _persistDurableStateNow();
-    } on Object {
-      _pendingSaveAsOperations.remove(operationId);
-      rethrow;
-    }
     return operationId;
   }
 
-  Future<bool> beginSavedAsSourceRecovery(String? operationId) async {
-    final operation = _pendingSaveAsOperations[operationId];
-    if (operation == null) return false;
-    final executing = operation.withPhase(
-      LocalHistoryPathReconciliationPhase.executing,
-    );
-    _pendingSaveAsOperations[operation.operationId] = executing;
-    try {
-      await _persistDurableStateNow();
-    } on Object {
-      if (identical(
-        _pendingSaveAsOperations[operation.operationId],
-        executing,
-      )) {
-        _pendingSaveAsOperations[operation.operationId] = operation;
-      }
-      rethrow;
-    }
-    return identical(
-      _pendingSaveAsOperations[operation.operationId],
-      executing,
-    );
-  }
+  Future<bool> beginSavedAsSourceRecovery(String? operationId) =>
+      _saveAs.begin(operationId);
 
-  Future<bool> commitSavedAsSourceRecovery(String? operationId) async {
-    final operation = _pendingSaveAsOperations[operationId];
-    if (operation == null) return false;
-    _pendingSaveAsOperations[operation.operationId] = operation.withPhase(
-      LocalHistoryPathReconciliationPhase.committed,
-    );
-    final persisted = await _persistDurableStateNow();
-    final current = _pendingSaveAsOperations[operation.operationId];
-    return persisted &&
-        current?.phase == LocalHistoryPathReconciliationPhase.committed &&
-        (current!.firstSaveLineageTransition ||
-            !current.historyCancelled &&
-                (current.recordSourceHistory ||
-                    current.recordDestinationHistory));
-  }
+  Future<bool> commitSavedAsSourceRecovery(String? operationId) =>
+      _saveAs.commit(operationId);
 
   LocalHistoryPendingSaveAs? pendingSaveAsOperation(String? operationId) =>
-      operationId == null ? null : _pendingSaveAsOperations[operationId];
+      _saveAs.lookup(operationId);
 
   Future<void> cancelSavedAsSourceRecovery(String? owner) async {
     if (owner == null) return;
-    final saveAs = _pendingSaveAsOperations[owner];
+    final saveAs = _saveAs.lookup(owner);
     if (saveAs != null) {
       if (saveAs.phase == LocalHistoryPathReconciliationPhase.committed &&
           !saveAs.historyCancelled) {
         return;
       }
-      _pendingSaveAsOperations.remove(owner);
-      _retiredDurableWorkOwnerIds.add(owner);
+      _saveAs.retire(owner);
       await _persistDurableStateNow();
       return;
     }
@@ -1497,8 +1436,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
 
   Future<void> completeSavedAsSourceRecovery(String? operationId) async {
     if (operationId == null) return;
-    if (_pendingSaveAsOperations.remove(operationId) != null) {
-      _retiredDurableWorkOwnerIds.add(operationId);
+    if (_saveAs.retire(operationId)) {
       await _persistDurableStateNow();
       return;
     }
@@ -1506,8 +1444,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   }
 
   Future<void> discardPendingSaveAsRecovery(String operationId) async {
-    if (_pendingSaveAsOperations.remove(operationId) != null) {
-      _retiredDurableWorkOwnerIds.add(operationId);
+    if (_saveAs.retire(operationId)) {
       await _persistDurableStateNow();
     }
   }
@@ -1584,10 +1521,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       List.unmodifiable(_retiredDurableWorkOwnerIds.toList()..sort());
 
   List<LocalHistoryPendingSaveAs> get pendingSaveAsOperations =>
-      List.unmodifiable([
-        ..._pendingSaveAsOperations.values,
-        ..._externallyOwnedSaveAsOperations.values,
-      ]);
+      _saveAs.snapshot;
 
   List<LocalHistoryPendingClear> get pendingClearOperations =>
       List.unmodifiable(_pendingClearOperations.values);
@@ -1651,54 +1585,22 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
 
   void restorePendingSaveAsOperations(
     Iterable<LocalHistoryPendingSaveAs> operations,
-  ) => _journal.restore(() {
-    for (final operation in operations) {
-      if (!_retiredDurableWorkOwnerIds.contains(operation.operationId)) {
-        final prior = _pendingSaveAsOperations[operation.operationId];
-        if (prior == null || operation.phase.index >= prior.phase.index) {
-          _pendingSaveAsOperations[operation.operationId] = operation;
-        }
-      }
-    }
-  });
+  ) => _saveAs.restore(operations);
 
-  void leavePendingSaveAsOwnedExternally(String operationId) {
-    final operation = _pendingSaveAsOperations.remove(operationId);
-    if (operation != null) {
-      _externallyOwnedSaveAsOperations[operationId] = operation;
-    }
-  }
+  void leavePendingSaveAsOwnedExternally(String operationId) =>
+      _saveAs.transferToExternalOwner(operationId);
 
   Future<void> recoverCommittedSaveAs(
     LocalHistoryPendingSaveAs operation, {
     bool sourceRetainsUntitledLineage = false,
   }) async {
     while (true) {
-      final current = _pendingSaveAsOperations[operation.operationId];
+      final current = _saveAs.lookup(operation.operationId);
       if (current == null) return;
       operation = current;
-      final destinationPath = operation.destination.path;
-      if (operation.firstSaveLineageTransition &&
-          destinationPath != null &&
-          policy.excludes(destinationPath)) {
-        final narrowed = operation
-            .withRecordedSides(
-              source: operation.recordSourceHistory,
-              destination: false,
-            )
-            .withoutFirstSaveLineageTransition();
-        _pendingSaveAsOperations[operation.operationId] = narrowed;
+      if (_saveAs.narrowForRecovery(operation, policy)) {
         await _persistDurableStateNow();
         continue;
-      }
-      if (!operation.firstSaveLineageTransition &&
-          (operation.historyCancelled ||
-              !operation.recordSourceHistory &&
-                  !operation.recordDestinationHistory)) {
-        _pendingSaveAsOperations.remove(operation.operationId);
-        _retiredDurableWorkOwnerIds.add(operation.operationId);
-        await _persistDurableStateNow();
-        return;
       }
       final source = LocalHistoryBufferSnapshot.fromRetained(
         operation.bufferId,
@@ -1759,10 +1661,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       // A clear or policy change may narrow the durable journal while path
       // resolution is awaiting the shared store. Resolve again from that
       // narrowed operation before installing any detached owners.
-      if (!identical(
-        _pendingSaveAsOperations[operation.operationId],
-        operation,
-      )) {
+      if (!identical(_saveAs.lookup(operation.operationId), operation)) {
         continue;
       }
 
@@ -1858,8 +1757,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
           _scheduleCheckpoint(destinationOwner);
         }
       }
-      _pendingSaveAsOperations.remove(operation.operationId);
-      _retiredDurableWorkOwnerIds.add(operation.operationId);
+      _saveAs.retire(operation.operationId);
       await _persistDurableStateNow();
       return;
     }
@@ -2039,7 +1937,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       }
       await _work.drain(whileCurrent: () => ref.mounted);
       return _workOwners.isEmpty &&
-          _pendingSaveAsOperations.isEmpty &&
+          !_saveAs.hasPending &&
           _pendingClearOperations.isEmpty;
     } finally {
       _settling--;
@@ -3518,23 +3416,6 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         )
         .map((entry) => entry.key)
         .toSet();
-    final retiredExternalSaveAsOwners = <String>{};
-    for (final entry in _externallyOwnedSaveAsOperations.entries.toList()) {
-      final operation = entry.value;
-      final narrowed = operation.afterDocumentClear(
-        documentId,
-        currentDocumentPaths,
-      );
-      if (narrowed == null) continue;
-      if (!narrowed.firstSaveLineageTransition &&
-          !narrowed.recordSourceHistory &&
-          !narrowed.recordDestinationHistory) {
-        _externallyOwnedSaveAsOperations.remove(entry.key);
-        retiredExternalSaveAsOwners.add(entry.key);
-      } else {
-        _externallyOwnedSaveAsOperations[entry.key] = narrowed;
-      }
-    }
     final affectedBuffers = <String>{
       ..._documentIdsByBuffer.entries
           .where((entry) => entry.value == documentId)
@@ -3589,7 +3470,6 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     );
     _retiredDurableWorkOwnerIds.addAll(externalCaptureOwners);
     _retiredDurableWorkOwnerIds.addAll(externalPromotionOwners);
-    _retiredDurableWorkOwnerIds.addAll(retiredExternalSaveAsOwners);
     _externallyOwnedRetainedCaptures.removeWhere(
       (owner, _) => externalCaptureOwners.contains(owner),
     );
@@ -3607,11 +3487,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         (promotion) => promotion.documentId == documentId,
       ),
     );
-    _pendingSaveAsOperations.updateAll(
-      (_, operation) =>
-          operation.afterDocumentClear(documentId, currentDocumentPaths) ??
-          operation,
-    );
+    _saveAs.clearDocument(documentId, currentDocumentPaths);
     _paths.clearDocument(
       documentId,
       clearedOwners,
@@ -3671,15 +3547,9 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     );
     _retiredDurableWorkOwnerIds.addAll(_externallyOwnedRetainedCaptures.keys);
     _retiredDurableWorkOwnerIds.addAll(_promotions.external.keys);
-    _retiredDurableWorkOwnerIds.addAll(_externallyOwnedSaveAsOperations.keys);
     _externallyOwnedRetainedCaptures.clear();
-    _externallyOwnedSaveAsOperations.clear();
+    _saveAs.clearAll();
     _promotions.clear();
-    for (final operation in _pendingSaveAsOperations.values.toList()) {
-      _pendingSaveAsOperations[operation.operationId] = operation.cancelHistory(
-        cancelLineageTransition: true,
-      );
-    }
     _paths.clearHistory();
     final clearOperation = LocalHistoryPendingClear(
       operationId: _owner.nextDetachedId('history-clear-all'),
@@ -4785,9 +4655,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       _cancelCheckpoints(clearTransitions: false);
       _failures.clear();
       _retiredDurableWorkOwnerIds.addAll(cancelledDetachedOwners);
-      _pendingSaveAsOperations.updateAll(
-        (_, operation) => operation.cancelHistory(),
-      );
+      _saveAs.cancelRecording();
       _showCaptureFailure();
       _scheduleCheckpoint(_pathRemapOwner);
       await _persistPolicyCancellation();
@@ -4808,16 +4676,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         (promotion) => policy.excludes(promotion.destinationPath),
       ),
     );
-    _pendingSaveAsOperations.updateAll((_, operation) {
-      final destinationAllowed = !policy.excludes(operation.destination.path);
-      final narrowed = operation.withRecordedSides(
-        source: !policy.excludes(operation.source.path),
-        destination: destinationAllowed,
-      );
-      return destinationAllowed
-          ? narrowed
-          : narrowed.withoutFirstSaveLineageTransition();
-    });
+    _saveAs.applyExclusions(policy);
     _showCaptureFailure();
     await _persistPolicyCancellation();
   }

@@ -5,6 +5,7 @@ import 'package:busymark/src/local_history/history_journal_changes.dart';
 import 'package:busymark/src/local_history/history_path_journal.dart';
 import 'package:busymark/src/local_history/identity_promotion_journal.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
+import 'package:busymark/src/local_history/save_as_journal.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -92,33 +93,101 @@ void main() {
     expect(changes.isDirty, isFalse);
   });
 
+  const firstSave = LocalHistoryPendingSaveAs(
+    operationId: 'save',
+    bufferId: 'buffer',
+    recoveryOwnerId: 'owner',
+    sourceDocumentId: 'draft',
+    destinationDocumentId: null,
+    source: LocalHistoryRetainedSnapshot(
+      displayName: 'Untitled',
+      source: 'draft',
+      revision: 2,
+      format: TextFormatMetadata.utf8Lf,
+      untitled: true,
+    ),
+    destination: LocalHistoryRetainedSnapshot(
+      displayName: 'A',
+      path: '/a.md',
+      source: 'draft',
+      revision: 2,
+      format: TextFormatMetadata.utf8Lf,
+    ),
+    destinationExisted: false,
+    phase: LocalHistoryPathReconciliationPhase.executing,
+    firstSaveLineageTransition: true,
+  );
+
+  test(
+    'a failed begin cannot undo a concurrent clear or accept stale work',
+    () async {
+      final journal = SaveAsJournal(changes, retiredOwners: {});
+      final prepared = firstSave.withPhase(
+        LocalHistoryPathReconciliationPhase.prepared,
+      );
+      journal.restore([prepared]);
+      expect(changes.isDirty, isFalse);
+      final barrier = Completer<bool>();
+      changes.write = () => barrier.future;
+      final begin = journal.begin('save');
+      expect(journal.interrupted('buffer', 'draft'), isNotNull);
+      journal.clearDocument('draft', {});
+      barrier.completeError(StateError('checkpoint failed'));
+      await expectLater(begin, throwsStateError);
+      final current = journal.lookup('save')!;
+      expect(current.recordSourceHistory, isFalse);
+      expect(current.recordDestinationHistory, isFalse);
+      expect(current.firstSaveLineageTransition, isFalse);
+      expect(changes.isDirty, isTrue);
+    },
+  );
+
+  test(
+    'external Save As records stay durable until both sides are retired',
+    () {
+      final retired = <String>{};
+      final journal = SaveAsJournal(changes, retiredOwners: retired);
+      journal.restore([
+        firstSave,
+        firstSave.withPhase(LocalHistoryPathReconciliationPhase.prepared),
+      ]);
+      expect(journal.lookup('save'), same(firstSave));
+      journal.transferToExternalOwner('save');
+      expect(journal.hasPending, isFalse);
+      expect(journal.lookup('save'), isNull);
+      journal.clearDocument('destination', {'/a.md'});
+      expect(journal.snapshot.single.recordSourceHistory, isTrue);
+      expect(journal.snapshot.single.recordDestinationHistory, isFalse);
+      expect(retired, isEmpty);
+      journal.clearDocument('draft', {});
+      expect(retired, {'save'});
+      journal.restore([firstSave]);
+      expect(journal.snapshot, isEmpty);
+    },
+  );
+
+  test(
+    'recording cancellation preserves a first save until its lineage commits',
+    () async {
+      final journal = SaveAsJournal(changes, retiredOwners: {});
+      await journal.stage(
+        firstSave.withPhase(LocalHistoryPathReconciliationPhase.prepared),
+      );
+      expect(await journal.begin('save'), isTrue);
+      journal.cancelRecording();
+      expect(await journal.commit('save'), isTrue);
+      final current = journal.lookup('save')!;
+      expect(current.firstSaveLineageTransition, isTrue);
+      expect(current.recordSourceHistory, isFalse);
+      expect(current.recordDestinationHistory, isFalse);
+      expect(changes.isDirty, isFalse);
+      expect(writes, 3);
+    },
+  );
+
   test(
     'Save As clear narrows only the affected lineage and preserves ownership',
     () {
-      const firstSave = LocalHistoryPendingSaveAs(
-        operationId: 'save',
-        bufferId: 'buffer',
-        recoveryOwnerId: 'owner',
-        sourceDocumentId: 'draft',
-        destinationDocumentId: null,
-        source: LocalHistoryRetainedSnapshot(
-          displayName: 'Untitled',
-          source: 'draft',
-          revision: 2,
-          format: TextFormatMetadata.utf8Lf,
-          untitled: true,
-        ),
-        destination: LocalHistoryRetainedSnapshot(
-          displayName: 'A',
-          path: '/a.md',
-          source: 'draft',
-          revision: 2,
-          format: TextFormatMetadata.utf8Lf,
-        ),
-        destinationExisted: false,
-        phase: LocalHistoryPathReconciliationPhase.executing,
-        firstSaveLineageTransition: true,
-      );
       expect(firstSave.afterDocumentClear('other', {}), isNull);
       final destination = firstSave.afterDocumentClear('other', {'/a.md'})!;
       expect(destination.recordSourceHistory, isTrue);
