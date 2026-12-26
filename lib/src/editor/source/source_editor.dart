@@ -2717,19 +2717,14 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
           if (media != null) complete = false;
           continue;
         }
-        final handle = await file.open();
-        try {
-          final captured = await handle.read(length + 1);
-          if (captured.length != length) {
-            if (media != null) complete = false;
-            continue;
-          }
-          paths[destination] = path;
-          bytes[destination] = captured;
-          remaining -= length;
-        } finally {
-          await handle.close();
+        final captured = await readClipboardMediaBytes(file, length);
+        if (captured == null) {
+          if (media != null) complete = false;
+          continue;
         }
+        paths[destination] = path;
+        bytes[destination] = captured;
+        remaining -= length;
       } on IOException {
         complete = false;
       } on FormatException {
@@ -2886,8 +2881,9 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
       break candidates;
     }
     if (!normal && inspectNativeImage) {
-      final (:files, :png, :audio) = await _readNativeClipboardAsset(
-        target.format,
+      final input = widget.assetInputService ?? busyMarkAssetInputService;
+      final media = await input.readClipboardMedia(
+        supportsAudio: _formatSupportsAudio(target.format),
       );
       if (!_isClipboardTargetCurrent(target)) {
         return BusyMarkEditorTextPasteAvailability.unavailable;
@@ -2896,11 +2892,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
       if (!_isClipboardTargetCurrent(target)) {
         return BusyMarkEditorTextPasteAvailability.unavailable;
       }
-      normal =
-          first.sameExternalIdentity(second) &&
-          (files.isNotEmpty ||
-              (png != null && png.isNotEmpty) ||
-              (audio != null && AudioAssetFormat.identify(audio) != null));
+      normal = first.sameExternalIdentity(second) && hasPasteableMedia(media);
     }
     return BusyMarkEditorTextPasteAvailability(
       normal: normal,
@@ -3156,7 +3148,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
                   : busyMarkClipboardCaptureFromSnapshot(
                       snapshot,
                       imageBytes: retainedBytes,
-                      imageMimeType: _sourceClipboardImageMimeType(path),
+                      imageMimeType: clipboardImageMimeType(path),
                       imageDisplayName: p.basename(path),
                     ),
             );
@@ -3445,8 +3437,9 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
     _SourceClipboardOperationTarget target,
     RichClipboardData first,
   ) async {
-    final (:files, :png, :audio) = await _readNativeClipboardAsset(
-      target.format,
+    final input = widget.assetInputService ?? busyMarkAssetInputService;
+    final (:files, :png, :audio) = await input.readClipboardMedia(
+      supportsAudio: _formatSupportsAudio(target.format),
     );
     if (!_isClipboardTargetCurrent(target)) {
       return (result: ClipboardPasteResult.staleTarget, capture: null);
@@ -3469,7 +3462,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
             ? busyMarkClipboardCaptureFromSnapshot(
                 BusyMarkClipboardSnapshot.fromSystem(first),
                 imageBytes: bytes,
-                imageMimeType: _sourceClipboardImageMimeType(files.first),
+                imageMimeType: clipboardImageMimeType(files.first),
                 imageDisplayName: p.basename(files.first),
               )
             : null,
@@ -3506,19 +3499,6 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
             )
           : null,
     );
-  }
-
-  Future<({List<String> files, Uint8List? png, Uint8List? audio})>
-  _readNativeClipboardAsset(SourceDocumentFormat format) async {
-    final input = widget.assetInputService ?? busyMarkAssetInputService;
-    final audioSupported = _formatSupportsAudio(format);
-    final files = await input.readClipboardImageFiles();
-    if (files.isNotEmpty) return (files: files, png: null, audio: null);
-    final png = await input.readClipboardImagePng();
-    final audio = (png == null || png.isEmpty) && audioSupported
-        ? await input.readClipboardAudio()
-        : null;
-    return (files: files, png: png, audio: audio);
   }
 
   Future<({WysiwygClipboardFragment fragment, List<IngestedAsset> assets})?>
@@ -4958,16 +4938,6 @@ class _SourceClipboardInsertionTarget
   @override
   void requestEditorFocus() => state._focusNode.requestFocus();
 }
-
-String _sourceClipboardImageMimeType(String path) =>
-    switch (p.extension(path).toLowerCase()) {
-      '.jpg' || '.jpeg' => 'image/jpeg',
-      '.gif' => 'image/gif',
-      '.webp' => 'image/webp',
-      '.bmp' => 'image/bmp',
-      '.svg' => 'image/svg+xml',
-      _ => 'image/png',
-    };
 
 class _SourceEditorShortcutIntent extends Intent {
   const _SourceEditorShortcutIntent(this.action);

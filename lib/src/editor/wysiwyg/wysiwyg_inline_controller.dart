@@ -202,7 +202,13 @@ class BusyMarkWysiwygTextController extends TextEditingController {
       return TextSpan(text: text, style: baseStyle);
     }
     final spans = <InlineSpan>[];
-    final ranges = _normalizedRanges(styleRanges, text.length);
+    // Paint in source order. Document edits retain caller order for ties
+    // between overlapping ranges of the same kind.
+    final ranges = normalizeInlineStyles(styleRanges, text.length)
+      ..sort((a, b) {
+        final byStart = a.start.compareTo(b.start);
+        return byStart == 0 ? a.end.compareTo(b.end) : byStart;
+      });
     final boundaries = <int>{0, text.length};
     if (!composing.isCollapsed) {
       boundaries
@@ -243,7 +249,7 @@ class BusyMarkWysiwygTextController extends TextEditingController {
       }
       final segmentStyle = _styleForRanges(
         context,
-        _activeRangesForSegment(ranges, start, end),
+        activeInlineStyles(ranges, start, end),
         baseStyle,
       );
       spans.add(
@@ -276,7 +282,7 @@ class BusyMarkWysiwygTextController extends TextEditingController {
     TextStyle baseStyle,
   ) {
     var style = baseStyle;
-    for (final range in ranges..sort(_compareRangesByStylePriority)) {
+    for (final range in ranges) {
       style = _styleForRange(context, range, style);
     }
     return style;
@@ -667,13 +673,35 @@ List<BusyInlineStyleRange> busyInlineStyleRanges(
   return ranges;
 }
 
-List<BusyInlineStyleRange> _normalizedRanges(
+List<BusyInlineStyleRange> sliceInlineStyles(
+  List<BusyInlineStyleRange> ranges,
+  int start,
+  int end,
+) {
+  if (end <= start) {
+    return const [];
+  }
+  return [
+    for (final range in ranges)
+      if (range.end > start && range.start < end)
+        BusyInlineStyleRange(
+          start: (range.start < start ? start : range.start) - start,
+          end: (range.end > end ? end : range.end) - start,
+          kind: range.kind,
+          destination: range.destination,
+          attributes: range.attributes,
+        ),
+  ];
+}
+
+List<BusyInlineStyleRange> normalizeInlineStyles(
   List<BusyInlineStyleRange> ranges,
   int textLength,
 ) {
+  if (textLength <= 0) return [];
   return [
     for (final range in ranges)
-      if (range.end > range.start)
+      if (range.end > range.start && range.end > 0 && range.start < textLength)
         BusyInlineStyleRange(
           start: range.start.clamp(0, textLength).toInt(),
           end: range.end.clamp(0, textLength).toInt(),
@@ -681,13 +709,10 @@ List<BusyInlineStyleRange> _normalizedRanges(
           destination: range.destination,
           attributes: range.attributes,
         ),
-  ].where((range) => range.end > range.start).toList()..sort((a, b) {
-    final byStart = a.start.compareTo(b.start);
-    return byStart == 0 ? a.end.compareTo(b.end) : byStart;
-  });
+  ];
 }
 
-List<BusyInlineStyleRange> _activeRangesForSegment(
+List<BusyInlineStyleRange> activeInlineStyles(
   List<BusyInlineStyleRange> ranges,
   int start,
   int end,
@@ -701,6 +726,7 @@ List<BusyInlineStyleRange> _activeRangesForSegment(
   return byKind.values.toList()..sort(_compareRangesByStylePriority);
 }
 
+// Keep links whole across interior formatting boundaries.
 int _compareRangesByStylePriority(
   BusyInlineStyleRange a,
   BusyInlineStyleRange b,

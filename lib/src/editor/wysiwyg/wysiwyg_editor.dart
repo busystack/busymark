@@ -6396,21 +6396,14 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           (candidate) => candidate is BusyMarkNativeImagePasteCandidate,
         )) {
       final input = widget.assetInputService ?? busyMarkAssetInputService;
-      final files = await input.readClipboardImageFiles();
-      Uint8List? png;
-      if (files.isEmpty) png = await input.readClipboardImagePng();
-      final audio = files.isEmpty && png == null && _supportsAudio
-          ? await input.readClipboardAudio()
-          : null;
+      final media = await input.readClipboardMedia(
+        supportsAudio: _supportsAudio,
+      );
       final second = await _clipboard.read();
       if (!_isClipboardTargetCurrent(target)) {
         return BusyMarkEditorTextPasteAvailability.unavailable;
       }
-      normal =
-          first.sameExternalIdentity(second) &&
-          (files.isNotEmpty ||
-              (png != null && png.isNotEmpty) ||
-              (audio != null && AudioAssetFormat.identify(audio) != null));
+      normal = first.sameExternalIdentity(second) && hasPasteableMedia(media);
     }
     return BusyMarkEditorTextPasteAvailability(
       normal: normal,
@@ -6591,7 +6584,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
                   : busyMarkClipboardCaptureFromSnapshot(
                       snapshot,
                       imageBytes: image.bytes,
-                      imageMimeType: _clipboardImageMimeType(filePath),
+                      imageMimeType: clipboardImageMimeType(filePath),
                       imageDisplayName: p.basename(filePath),
                     ),
             );
@@ -6620,12 +6613,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     RichClipboardData first,
   ) async {
     final assetInput = widget.assetInputService ?? busyMarkAssetInputService;
-    final files = await assetInput.readClipboardImageFiles();
-    Uint8List? png;
-    if (files.isEmpty) png = await assetInput.readClipboardImagePng();
-    final audio = files.isEmpty && png == null && _supportsAudio
-        ? await assetInput.readClipboardAudio()
-        : null;
+    final (:files, :png, :audio) = await assetInput.readClipboardMedia(
+      supportsAudio: _supportsAudio,
+    );
     final second = await _clipboard.read();
     if (!_isClipboardTargetCurrent(target) ||
         !first.sameExternalIdentity(second)) {
@@ -6644,7 +6634,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             ? busyMarkClipboardCaptureFromSnapshot(
                 BusyMarkClipboardSnapshot.fromSystem(first),
                 imageBytes: image.bytes,
-                imageMimeType: _clipboardImageMimeType(files.first),
+                imageMimeType: clipboardImageMimeType(files.first),
                 imageDisplayName: p.basename(files.first),
               )
             : null,
@@ -10033,19 +10023,14 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           complete = false;
           continue;
         }
-        final handle = await file.open();
-        try {
-          final retained = await handle.read(length + 1);
-          if (retained.length != length) {
-            complete = false;
-            continue;
-          }
-          paths[value] = path;
-          bytes[value] = retained;
-          remaining -= length;
-        } finally {
-          await handle.close();
+        final retained = await readClipboardMediaBytes(file, length);
+        if (retained == null) {
+          complete = false;
+          continue;
         }
+        paths[value] = path;
+        bytes[value] = retained;
+        remaining -= length;
       } on IOException {
         complete = false;
       } on FormatException {
@@ -10195,7 +10180,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     return BusyWysiwygStyledBlock(
       kind: range.coversWholeBlock ? range.block.kind : BusyBlockKind.paragraph,
       text: text.substring(start, end),
-      ranges: _inlineRangesForSlice(
+      ranges: sliceInlineStyles(
         busyInlineStyleRanges(range.block.inlines),
         start,
         end,
@@ -10312,27 +10297,6 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       range.start.clamp(0, text.length).toInt(),
       range.end.clamp(0, text.length).toInt(),
     ).map((inline) => inline.plainTextWithFallback).join();
-  }
-
-  List<BusyInlineStyleRange> _inlineRangesForSlice(
-    List<BusyInlineStyleRange> ranges,
-    int start,
-    int end,
-  ) {
-    if (end <= start) {
-      return const [];
-    }
-    return [
-      for (final range in ranges)
-        if (range.end > start && range.start < end)
-          BusyInlineStyleRange(
-            start: (range.start < start ? start : range.start) - start,
-            end: (range.end > end ? end : range.end) - start,
-            kind: range.kind,
-            destination: range.destination,
-            attributes: range.attributes,
-          ),
-    ];
   }
 
   int _textOffsetAtGlobalPosition(String blockId, Offset globalPosition) {
@@ -10580,16 +10544,6 @@ class _PendingTextFocus {
   final String targetId;
   final int offset;
 }
-
-String _clipboardImageMimeType(String path) =>
-    switch (p.extension(path).toLowerCase()) {
-      '.jpg' || '.jpeg' => 'image/jpeg',
-      '.gif' => 'image/gif',
-      '.webp' => 'image/webp',
-      '.bmp' => 'image/bmp',
-      '.svg' => 'image/svg+xml',
-      _ => 'image/png',
-    };
 
 enum _DocumentSelectionMenuAction {
   cut,

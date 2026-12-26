@@ -5636,7 +5636,7 @@ List<BusyInline> _inlinesFromStyleRangesWithHardBreaks(
         _nonEmptyInlines(
           _inlinesFromStyleRanges(
             text.substring(offset, match.start),
-            _styleRangesForSlice(ranges, offset, match.start),
+            sliceInlineStyles(ranges, offset, match.start),
           ),
         ),
       );
@@ -5649,7 +5649,7 @@ List<BusyInline> _inlinesFromStyleRangesWithHardBreaks(
       _nonEmptyInlines(
         _inlinesFromStyleRanges(
           text.substring(offset),
-          _styleRangesForSlice(ranges, offset, text.length),
+          sliceInlineStyles(ranges, offset, text.length),
         ),
       ),
     );
@@ -7611,7 +7611,7 @@ List<BusyInline> _inlinesFromStyleRanges(
   if (text.isEmpty) {
     return const [BusyInline(kind: BusyInlineKind.text, text: '')];
   }
-  final normalized = _normalizedStyleRanges(ranges, text.length);
+  final normalized = normalizeInlineStyles(ranges, text.length);
   final boundaries = <int>{0, text.length};
   for (final range in normalized) {
     boundaries
@@ -7624,7 +7624,7 @@ List<BusyInline> _inlinesFromStyleRanges(
       if (sortedBoundaries[index + 1] > sortedBoundaries[index])
         _inlineForSegment(
           text.substring(sortedBoundaries[index], sortedBoundaries[index + 1]),
-          _activeStyleRangesForSegment(
+          activeInlineStyles(
             normalized,
             sortedBoundaries[index],
             sortedBoundaries[index + 1],
@@ -7731,58 +7731,6 @@ bool _canMergeInlineStyles(BusyInline left, BusyInline right) {
       };
 }
 
-List<BusyInlineStyleRange> _styleRangesForSlice(
-  List<BusyInlineStyleRange> ranges,
-  int start,
-  int end,
-) {
-  if (end <= start) {
-    return const [];
-  }
-  return [
-    for (final range in ranges)
-      if (range.end > start && range.start < end)
-        BusyInlineStyleRange(
-          start: (range.start < start ? start : range.start) - start,
-          end: (range.end > end ? end : range.end) - start,
-          kind: range.kind,
-          destination: range.destination,
-          attributes: range.attributes,
-        ),
-  ];
-}
-
-List<BusyInlineStyleRange> _normalizedStyleRanges(
-  List<BusyInlineStyleRange> ranges,
-  int textLength,
-) {
-  return [
-    for (final range in ranges)
-      if (range.end > range.start)
-        BusyInlineStyleRange(
-          start: range.start.clamp(0, textLength).toInt(),
-          end: range.end.clamp(0, textLength).toInt(),
-          kind: range.kind,
-          destination: range.destination,
-          attributes: range.attributes,
-        ),
-  ].where((range) => range.end > range.start).toList();
-}
-
-List<BusyInlineStyleRange> _activeStyleRangesForSegment(
-  List<BusyInlineStyleRange> ranges,
-  int start,
-  int end,
-) {
-  final byKind = <BusyInlineKind, BusyInlineStyleRange>{};
-  for (final range in ranges) {
-    if (range.start <= start && range.end >= end) {
-      byKind[range.kind] = range;
-    }
-  }
-  return byKind.values.toList()..sort(_compareStyleRanges);
-}
-
 BusyInline _inlineForSegment(String text, List<BusyInlineStyleRange> styles) {
   var inline = BusyInline(kind: BusyInlineKind.text, text: text);
   for (final style in styles.reversed) {
@@ -7799,23 +7747,4 @@ BusyInline _inlineForSegment(String text, List<BusyInlineStyleRange> styles) {
     );
   }
   return inline;
-}
-
-int _compareStyleRanges(BusyInlineStyleRange a, BusyInlineStyleRange b) {
-  // Keep links whole across interior formatting boundaries. Refreshing a
-  // bare URL subsequently restores any formatting enclosing its entire text.
-  return _stylePriority(a.kind).compareTo(_stylePriority(b.kind));
-}
-
-int _stylePriority(BusyInlineKind kind) {
-  return switch (kind) {
-    BusyInlineKind.link => 0,
-    BusyInlineKind.strong => 1,
-    BusyInlineKind.emphasis => 2,
-    BusyInlineKind.underline => 3,
-    BusyInlineKind.strikethrough => 4,
-    BusyInlineKind.code => 5,
-    BusyInlineKind.image => 6,
-    _ => 7,
-  };
 }

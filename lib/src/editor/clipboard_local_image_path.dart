@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
@@ -48,5 +49,30 @@ String? busyMarkLocalImagePathFromClipboardText(String value) {
     return File(candidate).existsSync() ? candidate : null;
   } on FileSystemException {
     return null;
+  }
+}
+
+String clipboardImageMimeType(String path) =>
+    switch (p.extension(path).toLowerCase()) {
+      '.jpg' || '.jpeg' => 'image/jpeg',
+      '.gif' => 'image/gif',
+      '.webp' => 'image/webp',
+      '.bmp' => 'image/bmp',
+      '.svg' => 'image/svg+xml',
+      _ => 'image/png',
+    };
+
+/// Read at most one extra byte so a concurrent resize cannot cause a
+/// truncated or oversized media snapshot to be retained.
+Future<Uint8List?> readClipboardMediaBytes(
+  File file,
+  int expectedLength,
+) async {
+  final handle = await file.open();
+  try {
+    final bytes = await handle.read(expectedLength + 1);
+    return bytes.length == expectedLength ? bytes : null;
+  } finally {
+    await handle.close();
   }
 }

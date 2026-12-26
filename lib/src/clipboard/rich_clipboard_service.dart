@@ -254,7 +254,7 @@ class _OwnedRichClipboardData {
       data.origin?.documentName == other.origin?.documentName &&
       data.origin?.documentPath == other.origin?.documentPath &&
       data.mediaComplete == other.mediaComplete &&
-      _sameMediaBytes(data.mediaBytes, other.mediaBytes);
+      sameClipboardMediaBytes(data.mediaBytes, other.mediaBytes);
 }
 
 int _ownershipBytes(RichClipboardData data) {
@@ -274,17 +274,6 @@ int _ownershipBytes(RichClipboardData data) {
     bytes += utf8.encode(entry.key).length + entry.value.lengthInBytes;
   }
   return bytes;
-}
-
-bool _sameMediaBytes(
-  Map<String, Uint8List> first,
-  Map<String, Uint8List> second,
-) {
-  if (first.length != second.length) return false;
-  for (final entry in first.entries) {
-    if (!listEquals(entry.value, second[entry.key])) return false;
-  }
-  return true;
 }
 
 Map<String, Uint8List> _copyMediaBytes(Map<String, Uint8List> values) =>

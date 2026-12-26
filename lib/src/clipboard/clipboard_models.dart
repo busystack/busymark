@@ -121,7 +121,7 @@ class BusyMarkClipboardPayload {
       origin?.documentId == other.origin?.documentId &&
       origin?.documentPath == other.origin?.documentPath &&
       mediaComplete == other.mediaComplete &&
-      _sameMediaBytes(mediaBytes, other.mediaBytes) &&
+      sameClipboardMediaBytes(mediaBytes, other.mediaBytes) &&
       listEquals(imageBytes, other.imageBytes);
 
   static String _fingerprint({
@@ -248,7 +248,7 @@ class BusyMarkClipboardCapture {
   };
 }
 
-bool _sameMediaBytes(
+bool sameClipboardMediaBytes(
   Map<String, Uint8List> left,
   Map<String, Uint8List> right,
 ) {
