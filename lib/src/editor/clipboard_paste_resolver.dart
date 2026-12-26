@@ -282,6 +282,46 @@ class BusyMarkClipboardPasteResolver {
   }
 }
 
+typedef ClipboardPasteOutcome = ({
+  ClipboardPasteResult result,
+  BusyMarkClipboardCapture? capture,
+});
+
+/// Preserve the editor's selection and revision across the clipboard read.
+/// Capture external content only after the destination confirms insertion.
+Future<ClipboardPasteResult> pasteSystemClipboard<T>({
+  required RichClipboardService clipboard,
+  required BusyMarkPasteMode mode,
+  required T target,
+  required bool Function(T) isCurrent,
+  required Future<ClipboardPasteOutcome> Function(
+    BusyMarkClipboardSnapshot snapshot, {
+    required BusyMarkPasteMode mode,
+    required T target,
+    RichClipboardData? systemIdentity,
+  })
+  insert,
+  required ValueChanged<BusyMarkClipboardCapture>? onCaptured,
+}) async {
+  final data = await clipboard.read(
+    plainTextOnly: mode == BusyMarkPasteMode.plainText,
+  );
+  if (!isCurrent(target)) return ClipboardPasteResult.staleTarget;
+  final snapshot = BusyMarkClipboardSnapshot.fromSystem(data);
+  final outcome = await insert(
+    snapshot,
+    mode: mode,
+    target: target,
+    systemIdentity: data,
+  );
+  if (outcome.result == ClipboardPasteResult.inserted && snapshot.external) {
+    onCaptured?.call(
+      outcome.capture ?? busyMarkClipboardCaptureFromSnapshot(snapshot),
+    );
+  }
+  return outcome.result;
+}
+
 BusyMarkClipboardCapture busyMarkClipboardCaptureFromSnapshot(
   BusyMarkClipboardSnapshot snapshot, {
   Uint8List? imageBytes,

@@ -4337,20 +4337,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         _cutCurrentSelection()) {
       return KeyEventResult.handled;
     }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPastePlainText,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.plainText));
-      return KeyEventResult.handled;
-    }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPaste,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.normal));
+    final pasteMode = editorPasteShortcut(commands, event, keyboard);
+    if (pasteMode != null) {
+      unawaited(_pasteFromSystemClipboard(pasteMode));
       return KeyEventResult.handled;
     }
     if (commands.shortcutAccepts(
@@ -4611,20 +4600,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           ? KeyEventResult.handled
           : KeyEventResult.ignored;
     }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPastePlainText,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.plainText));
-      return KeyEventResult.handled;
-    }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPaste,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.normal));
+    final pasteMode = editorPasteShortcut(commands, event, keyboard);
+    if (pasteMode != null) {
+      unawaited(_pasteFromSystemClipboard(pasteMode));
       return KeyEventResult.handled;
     }
     if (commands.shortcutAccepts(
@@ -6398,27 +6376,14 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (_hasActiveClipboardComposition) {
       return ClipboardPasteResult.staleTarget;
     }
-    final onCaptured = widget.onClipboardCaptured;
-    final target = _captureClipboardTarget();
-    final data = await _clipboard.read(
-      plainTextOnly: mode == BusyMarkPasteMode.plainText,
-    );
-    if (!_isClipboardTargetCurrent(target)) {
-      return ClipboardPasteResult.staleTarget;
-    }
-    final snapshot = BusyMarkClipboardSnapshot.fromSystem(data);
-    final outcome = await _pasteClipboardSnapshot(
-      snapshot,
+    return pasteSystemClipboard(
+      clipboard: _clipboard,
       mode: mode,
-      target: target,
-      systemIdentity: data,
+      target: _captureClipboardTarget(),
+      isCurrent: _isClipboardTargetCurrent,
+      insert: _pasteClipboardSnapshot,
+      onCaptured: widget.onClipboardCaptured,
     );
-    if (outcome.result == ClipboardPasteResult.inserted && snapshot.external) {
-      onCaptured?.call(
-        outcome.capture ?? busyMarkClipboardCaptureFromSnapshot(snapshot),
-      );
-    }
-    return outcome.result;
   }
 
   Future<BusyMarkEditorTextPasteAvailability>
@@ -6520,8 +6485,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         });
   }
 
-  Future<({ClipboardPasteResult result, BusyMarkClipboardCapture? capture})>
-  _pasteClipboardSnapshot(
+  Future<ClipboardPasteOutcome> _pasteClipboardSnapshot(
     BusyMarkClipboardSnapshot snapshot, {
     required BusyMarkPasteMode mode,
     required _ClipboardTarget target,

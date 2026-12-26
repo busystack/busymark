@@ -1,3 +1,4 @@
+import 'spelling_feedback.dart';
 import 'settings_write_warning.dart';
 import '../workspace_file_tree.dart';
 import '../../app/busymark_resource_menu.dart';
@@ -75,7 +76,6 @@ import '../../app/command_registry.dart';
 import '../../app/localization.dart';
 import '../../app/window_control_service.dart';
 import '../../core/busymark_exception.dart';
-import '../../core/atomic_file_writer.dart';
 import '../../core/diagnostic.dart';
 import '../../app/diagnostic_localizations.dart';
 import '../../core/path_utils.dart' show slugForHeading;
@@ -12100,7 +12100,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       }
     } on Object catch (error) {
       if (!mounted) return;
-      _showSpellingPersistenceFailure(context, error);
+      showSpellingPersistenceFailure(context, error);
     }
   }
 
@@ -12207,36 +12207,8 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         null) {
       return true;
     }
-    final mebibytes = resource.downloadSize / (1024 * 1024);
-    final size = mebibytes >= 10
-        ? '${mebibytes.toStringAsFixed(0)} MiB'
-        : '${mebibytes.toStringAsFixed(1)} MiB';
-    final accepted = await showBusyMarkModalDialog<bool>(
-      context,
-      builder: (dialogContext) => BusyMarkDialogShell(
-        title: dialogContext.l10n.spellingDictionaryNotInstalled,
-        actions: [
-          BusyMarkDialogButton(
-            label: dialogContext.l10n.cancel,
-            onPressed: () => Navigator.pop(dialogContext, false),
-          ),
-          BusyMarkDialogButton(
-            label: dialogContext.l10n.installSpellingDictionary,
-            suggested: true,
-            onPressed: () => Navigator.pop(dialogContext, true),
-          ),
-        ],
-        children: [
-          Text(
-            dialogContext.l10n.spellingDictionaryInstallPrompt(
-              resource.label,
-              size,
-            ),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || accepted != true) return false;
+    final accepted = await confirmSpellingDictionaryInstall(context, resource);
+    if (!mounted || !accepted) return false;
     return _installDocumentDictionary(languageId);
   }
 
@@ -15344,8 +15316,8 @@ Future<void> _openPreviewLink(
 }
 
 Future<void> _openInFiles(BuildContext context, String path) async {
-  final target = _openInFilesTargetPath(path);
-  if (target.isEmpty) {
+  final target = await _openInFilesTargetPath(path);
+  if (!context.mounted || target.isEmpty) {
     return;
   }
   final launched = await launchUrl(
@@ -15357,13 +15329,13 @@ Future<void> _openInFiles(BuildContext context, String path) async {
   }
 }
 
-String _openInFilesTargetPath(String path) {
+Future<String> _openInFilesTargetPath(String path) async {
   final trimmed = path.trim();
   if (trimmed.isEmpty) {
     return '';
   }
   final normalized = p.normalize(trimmed);
-  final type = FileSystemEntity.typeSync(normalized);
+  final type = await FileSystemEntity.type(normalized);
   if (type == FileSystemEntityType.directory) {
     return normalized;
   }
@@ -15815,7 +15787,7 @@ class _SpellingReviewDialogState extends State<BusyMarkSpellingReviewDialog> {
       if (!mounted || _closing) return;
       _actionInProgress = false;
       _reconcileFailedAction(occurrence);
-      _showSpellingPersistenceFailure(context, error);
+      showSpellingPersistenceFailure(context, error);
     }
   }
 
@@ -16048,27 +16020,6 @@ class _SpellingReviewDialogState extends State<BusyMarkSpellingReviewDialog> {
       ),
     );
   }
-}
-
-void _showSpellingPersistenceFailure(BuildContext context, Object error) {
-  if (error is AtomicFileChangedException && error.recoveryPath != null) {
-    final recoveryPath = error.recoveryPath!;
-    BusyMarkToastOverlay.show(
-      context,
-      message: context.l10n.spellingDictionaryRecoveryConflict,
-      actionLabel: context.l10n.copyPath,
-      onAction: () =>
-          unawaited(Clipboard.setData(ClipboardData(text: recoveryPath))),
-      duration: Duration.zero,
-      priority: BusyMarkToastPriority.high,
-    );
-    return;
-  }
-  BusyMarkToastOverlay.show(
-    context,
-    message: context.l10n.commandUnavailableInContext,
-    priority: BusyMarkToastPriority.high,
-  );
 }
 
 String _spellingContext(SpellingOccurrence occurrence) {

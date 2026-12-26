@@ -647,29 +647,9 @@ class WritersideModuleService {
     List<Diagnostic> diagnostics, {
     Map<String, String> sourceOverrides = const {},
   }) {
-    final emptyConfig = WritersideConfig(
-      filePath: configPath,
-      version: null,
-      moduleName: null,
-      topicRoots: const [WritersideTopicRoot(dir: 'topics', explicit: false)],
-      imageRoots: const [WritersideImageRoot(dir: 'images', explicit: false)],
-      apiSpecificationsDir: 'specifications',
-      apiSpecificationsExplicit: false,
-      buildConfigDir: 'cfg',
-      buildConfigExplicit: false,
-      snippetsDir: null,
-      resourcesFile: null,
-      resourcesDir: null,
-      varsFile: null,
-      categoriesFile: null,
-      instanceGroupsFile: null,
-      instances: const [],
-      settings: const WritersideSettingsConfig(),
-      diagnostics: const [],
-    );
     return WritersideModule(
       rootPath: root,
-      config: emptyConfig,
+      config: WritersideConfig.empty(configPath),
       instances: const [],
       topics: const [],
       variables: const [],

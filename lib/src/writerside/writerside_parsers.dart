@@ -26,7 +26,7 @@ class WritersideConfigParser {
       );
     }
     if (document == null) {
-      return _emptyConfig(filePath, diagnostics);
+      return WritersideConfig.empty(filePath, diagnostics: diagnostics);
     }
     final root = document.rootElement;
     if (root.name.local != 'ihp') {
@@ -190,29 +190,6 @@ class WritersideConfigParser {
       instanceGroupsFile: instanceGroupsFile,
       instances: instances,
       settings: settings,
-      diagnostics: diagnostics,
-    );
-  }
-
-  WritersideConfig _emptyConfig(String filePath, List<Diagnostic> diagnostics) {
-    return WritersideConfig(
-      filePath: filePath,
-      version: null,
-      moduleName: null,
-      topicRoots: const [WritersideTopicRoot(dir: 'topics', explicit: false)],
-      imageRoots: const [WritersideImageRoot(dir: 'images', explicit: false)],
-      apiSpecificationsDir: 'specifications',
-      apiSpecificationsExplicit: false,
-      buildConfigDir: 'cfg',
-      buildConfigExplicit: false,
-      snippetsDir: null,
-      resourcesFile: null,
-      resourcesDir: null,
-      varsFile: null,
-      categoriesFile: null,
-      instanceGroupsFile: null,
-      instances: const [],
-      settings: const WritersideSettingsConfig(),
       diagnostics: diagnostics,
     );
   }

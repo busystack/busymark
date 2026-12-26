@@ -853,20 +853,9 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
       unawaited(_copyOrCutSource(cut: true));
       return KeyEventResult.handled;
     }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPastePlainText,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.plainText));
-      return KeyEventResult.handled;
-    }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPaste,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.normal));
+    final pasteMode = editorPasteShortcut(commands, event, keyboard);
+    if (pasteMode != null) {
+      unawaited(_pasteFromSystemClipboard(pasteMode));
       return KeyEventResult.handled;
     }
     if (commands.shortcutAccepts(
@@ -2819,27 +2808,14 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
   ) async {
     if (_clipboardReadOnly) return ClipboardPasteResult.unavailable;
     if (_hasActiveComposition) return ClipboardPasteResult.staleTarget;
-    final onCaptured = widget.onClipboardCaptured;
-    final target = _captureClipboardTarget();
-    final data = await _clipboard.read(
-      plainTextOnly: mode == BusyMarkPasteMode.plainText,
-    );
-    if (!_isClipboardTargetCurrent(target)) {
-      return ClipboardPasteResult.staleTarget;
-    }
-    final snapshot = BusyMarkClipboardSnapshot.fromSystem(data);
-    final outcome = await _pasteClipboardSnapshot(
-      snapshot,
+    return pasteSystemClipboard(
+      clipboard: _clipboard,
       mode: mode,
-      target: target,
-      systemIdentity: data,
+      target: _captureClipboardTarget(),
+      isCurrent: _isClipboardTargetCurrent,
+      insert: _pasteClipboardSnapshot,
+      onCaptured: widget.onClipboardCaptured,
     );
-    if (outcome.result == ClipboardPasteResult.inserted && snapshot.external) {
-      onCaptured?.call(
-        outcome.capture ?? busyMarkClipboardCaptureFromSnapshot(snapshot),
-      );
-    }
-    return outcome.result;
   }
 
   Future<BusyMarkEditorTextPasteAvailability>
@@ -2999,8 +2975,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
     return outcome.result;
   }
 
-  Future<({ClipboardPasteResult result, BusyMarkClipboardCapture? capture})>
-  _pasteClipboardSnapshot(
+  Future<ClipboardPasteOutcome> _pasteClipboardSnapshot(
     BusyMarkClipboardSnapshot snapshot, {
     required BusyMarkPasteMode mode,
     required _SourceClipboardOperationTarget target,
@@ -4028,18 +4003,20 @@ class _SourceEditorFrame extends StatelessWidget {
               );
         final editorContentWidth =
             textWidth + editorPaddingLeft + editorPaddingRight;
+        final viewport = SourceLineViewport(
+          controller: controller,
+          scrollController: scrollController,
+          lineHeight: lineHeight,
+          textStyle: textStyle,
+          strutStyle: strutStyle,
+          textWidth: textWidth,
+          foldRegions: foldRegions,
+          collapsedRegionKeys: collapsedRegionKeys,
+          diagnosticMarkers: diagnosticMarkers,
+          layoutCache: layoutCache,
+        );
         int? visibleLineAt(double scrollOffset) {
-          final layouts = layoutCache.resolve(
-            context,
-            controller: controller,
-            foldRegions: foldRegions,
-            collapsedRegionKeys: collapsedRegionKeys,
-            textStyle: textStyle,
-            strutStyle: strutStyle,
-            lineHeight: lineHeight,
-            textWidth: textWidth,
-            diagnostics: diagnosticMarkers,
-          );
+          final layouts = viewport.layouts(context);
           if (layouts.isEmpty) {
             return null;
           }
@@ -4079,17 +4056,8 @@ class _SourceEditorFrame extends StatelessWidget {
               SizedBox(
                 width: _gutterWidth,
                 child: BusyMarkSourceGutter(
-                  controller: controller,
-                  scrollController: scrollController,
-                  lineHeight: lineHeight,
-                  textStyle: textStyle,
-                  strutStyle: strutStyle,
-                  textWidth: textWidth,
-                  foldRegions: foldRegions,
-                  collapsedRegionKeys: collapsedRegionKeys,
-                  diagnosticMarkers: diagnosticMarkers,
+                  viewport: viewport,
                   onToggleFold: onToggleFold,
-                  layoutCache: layoutCache,
                 ),
               ),
               VerticalDivider(
@@ -4118,17 +4086,8 @@ class _SourceEditorFrame extends StatelessWidget {
                             if (collapsedRegionKeys.isNotEmpty)
                               Positioned.fill(
                                 child: _CollapsedSourceLineOverlay(
-                                  controller: controller,
-                                  scrollController: scrollController,
-                                  lineHeight: lineHeight,
-                                  textWidth: textWidth,
-                                  textStyle: textStyle,
-                                  strutStyle: strutStyle,
-                                  foldRegions: foldRegions,
-                                  collapsedRegionKeys: collapsedRegionKeys,
-                                  diagnosticMarkers: diagnosticMarkers,
+                                  viewport: viewport,
                                   spellingAnnotations: spellingAnnotations,
-                                  layoutCache: layoutCache,
                                 ),
                               ),
                             Positioned.fill(
@@ -4277,98 +4236,49 @@ class _SourceRenderedTextLayerState extends State<_SourceRenderedTextLayer> {
 
 class _CollapsedSourceLineOverlay extends StatelessWidget {
   const _CollapsedSourceLineOverlay({
-    required this.controller,
-    required this.scrollController,
-    required this.lineHeight,
-    required this.textWidth,
-    required this.textStyle,
-    required this.strutStyle,
-    required this.foldRegions,
-    required this.collapsedRegionKeys,
-    required this.diagnosticMarkers,
-    required this.layoutCache,
+    required this.viewport,
     required this.spellingAnnotations,
   });
 
-  final BusyMarkSourceEditingController controller;
-  final ScrollController scrollController;
-  final double lineHeight;
-  final double textWidth;
-  final TextStyle textStyle;
-  final StrutStyle? strutStyle;
-  final List<SourceFoldRegion> foldRegions;
-  final Set<String> collapsedRegionKeys;
-  final List<SourceDiagnosticMarker> diagnosticMarkers;
-  final SourceLineLayoutCache layoutCache;
+  final SourceLineViewport viewport;
   final List<SpellingAnnotation> spellingAnnotations;
 
   @override
   Widget build(BuildContext context) {
+    final controller = viewport.controller;
     return IgnorePointer(
-      child: ClipRect(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return AnimatedBuilder(
-              animation: Listenable.merge([controller, scrollController]),
-              builder: (context, _) {
-                final layouts = layoutCache.resolve(
-                  context,
-                  controller: controller,
-                  foldRegions: foldRegions,
-                  collapsedRegionKeys: collapsedRegionKeys,
-                  textStyle: textStyle,
-                  strutStyle: strutStyle,
-                  lineHeight: lineHeight,
-                  textWidth: textWidth,
-                  diagnostics: diagnosticMarkers,
-                );
-                final scrollOffset = safeScrollOffset(scrollController);
-                final children = <Widget>[];
-                final visibleRange = sourceVisibleLayoutRange(
-                  layouts,
-                  scrollOffset: scrollOffset,
-                  viewportHeight: constraints.maxHeight,
-                  overscan: lineHeight,
-                );
-                for (final layout in layouts.sublist(
-                  visibleRange.start,
-                  visibleRange.end,
-                )) {
-                  final line = layout.gutterLine;
-                  if (!line.collapsed) {
-                    continue;
-                  }
-                  final top = layout.top - scrollOffset;
-                  if (line.fullLine < 1 ||
-                      line.fullLine > controller.document.lineIndex.lineCount) {
-                    continue;
-                  }
-                  final fullLine = controller.document.lineIndex.lineAt(
-                    line.fullLine,
-                  );
-                  children.add(
-                    Positioned(
-                      top: top,
-                      left: 0,
-                      right: 0,
-                      height: layout.height,
-                      child: _CollapsedSourceLine(
-                        text: _collapsedLineText(fullLine.text),
-                        authoredLength: fullLine.text.trimRight().length,
-                        sourceStart: fullLine.startOffset,
-                        spellingAnnotations: spellingAnnotations,
-                        height: lineHeight,
-                        textStyle: textStyle,
-                      ),
-                    ),
-                  );
-                }
-                return Stack(children: children);
-              },
-            );
-          },
-        ),
-      ),
+      child: viewport.buildLayer((lines, scrollOffset) {
+        final children = <Widget>[];
+        for (final layout in lines) {
+          final line = layout.gutterLine;
+          if (!line.collapsed) {
+            continue;
+          }
+          final top = layout.top - scrollOffset;
+          if (line.fullLine < 1 ||
+              line.fullLine > controller.document.lineIndex.lineCount) {
+            continue;
+          }
+          final fullLine = controller.document.lineIndex.lineAt(line.fullLine);
+          children.add(
+            Positioned(
+              top: top,
+              left: 0,
+              right: 0,
+              height: layout.height,
+              child: _CollapsedSourceLine(
+                text: _collapsedLineText(fullLine.text),
+                authoredLength: fullLine.text.trimRight().length,
+                sourceStart: fullLine.startOffset,
+                spellingAnnotations: spellingAnnotations,
+                height: viewport.lineHeight,
+                textStyle: viewport.textStyle,
+              ),
+            ),
+          );
+        }
+        return Stack(children: children);
+      }),
     );
   }
 }

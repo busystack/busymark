@@ -161,6 +161,34 @@ class WritersideConfig {
     required this.diagnostics,
   });
 
+  const WritersideConfig.empty(
+    String filePath, {
+    List<Diagnostic> diagnostics = const [],
+  }) : this(
+         filePath: filePath,
+         version: null,
+         moduleName: null,
+         topicRoots: const [
+           WritersideTopicRoot(dir: 'topics', explicit: false),
+         ],
+         imageRoots: const [
+           WritersideImageRoot(dir: 'images', explicit: false),
+         ],
+         apiSpecificationsDir: 'specifications',
+         apiSpecificationsExplicit: false,
+         buildConfigDir: 'cfg',
+         buildConfigExplicit: false,
+         snippetsDir: null,
+         resourcesFile: null,
+         resourcesDir: null,
+         varsFile: null,
+         categoriesFile: null,
+         instanceGroupsFile: null,
+         instances: const [],
+         settings: const WritersideSettingsConfig(),
+         diagnostics: diagnostics,
+       );
+
   final String filePath;
   final String? version;
   final String? moduleName;

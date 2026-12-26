@@ -1,3 +1,4 @@
+import 'spelling_feedback.dart';
 import 'settings_write_warning.dart';
 import '../../speech/speech_settings.dart';
 import '../../app/busymark_resource_menu.dart';
@@ -9,7 +10,7 @@ import 'dart:convert';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:go_router/go_router.dart';
 
 import '../../ai/ai_models.dart';
@@ -28,11 +29,9 @@ import '../../app/linux/linux_header_style.dart';
 import '../../app/busymark_glyphs.dart';
 import '../../app/busymark_main_menu.dart';
 import '../../app/command_registry.dart';
-import '../../app/busymark_toast.dart';
 import '../../app/localization.dart';
 import '../../app/provider_api_key_settings.dart';
 import '../../app/window_control_service.dart';
-import '../../core/atomic_file_writer.dart';
 import '../../feedback/presentation/feedback_dialog.dart';
 import '../../platform/gtk_header_icon_service.dart';
 import '../../spellcheck/spelling_catalog.dart';
@@ -775,7 +774,7 @@ class _SpellingDictionaryResourceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = status?.resourceId == resource.resourceId ? status : null;
-    final size = _formatDictionarySize(resource.downloadSize);
+    final size = formatDictionarySize(resource.downloadSize);
     final subtitle = switch (active?.phase) {
       SpellingDictionaryInstallPhase.downloading =>
         context.l10n.spellingDictionaryDownloading(size),
@@ -842,13 +841,6 @@ class _SpellingDictionaryResourceRow extends StatelessWidget {
   }
 }
 
-String _formatDictionarySize(int bytes) {
-  final mebibytes = bytes / (1024 * 1024);
-  return mebibytes >= 10
-      ? '${mebibytes.toStringAsFixed(0)} MiB'
-      : '${mebibytes.toStringAsFixed(1)} MiB';
-}
-
 Future<void> _setDefaultSpellingLanguage(
   BuildContext context,
   SpellingSessionController spelling,
@@ -877,7 +869,7 @@ Future<void> _setProjectSpellingLanguage(
   try {
     await spelling.setProjectLanguage(languageId);
   } on Object catch (error) {
-    if (context.mounted) _showSpellingSettingsFailure(context, error);
+    if (context.mounted) showSpellingPersistenceFailure(context, error);
   }
 }
 
@@ -931,7 +923,7 @@ Future<void> _importSpellingDictionary(
       .where((file) => file.path.toLowerCase().endsWith('.dic'))
       .toList(growable: false);
   if (affFiles.length != 1 || dicFiles.length != 1) {
-    _showSpellingSettingsFailure(context);
+    showSpellingPersistenceFailure(context);
     return;
   }
   final languageController = TextEditingController();
@@ -986,7 +978,7 @@ Future<void> _importSpellingDictionary(
       displayLabel: languageId,
     );
   } on Object {
-    if (context.mounted) _showSpellingSettingsFailure(context);
+    if (context.mounted) showSpellingPersistenceFailure(context);
   }
 }
 
@@ -998,7 +990,7 @@ Future<void> _removeImportedSpellingDictionary(
   try {
     await spelling.removeImportedDictionary(languageId);
   } on Object {
-    if (context.mounted) _showSpellingSettingsFailure(context);
+    if (context.mounted) showSpellingPersistenceFailure(context);
   }
 }
 
@@ -1010,7 +1002,7 @@ Future<void> _removeInvalidSpellingDictionary(
   try {
     await spelling.removeInvalidDictionary(installation);
   } on Object {
-    if (context.mounted) _showSpellingSettingsFailure(context);
+    if (context.mounted) showSpellingPersistenceFailure(context);
   }
 }
 
@@ -1022,7 +1014,7 @@ Future<void> _installSpellingDictionary(
   try {
     await spelling.installDictionary(languageId);
   } on Object {
-    if (context.mounted) _showSpellingSettingsFailure(context);
+    if (context.mounted) showSpellingPersistenceFailure(context);
   }
 }
 
@@ -1035,36 +1027,12 @@ Future<bool> _offerSpellingDictionaryInstall(
   if (catalog?.installedById(languageId) != null) return true;
   final resource = catalog?.availableById(languageId);
   if (resource == null) return false;
-  final accepted = await showBusyMarkModalDialog<bool>(
-    context,
-    builder: (dialogContext) => BusyMarkDialogShell(
-      title: dialogContext.l10n.spellingDictionaryNotInstalled,
-      actions: [
-        BusyMarkDialogButton(
-          label: dialogContext.l10n.cancel,
-          onPressed: () => Navigator.pop(dialogContext, false),
-        ),
-        BusyMarkDialogButton(
-          label: dialogContext.l10n.installSpellingDictionary,
-          suggested: true,
-          onPressed: () => Navigator.pop(dialogContext, true),
-        ),
-      ],
-      children: [
-        Text(
-          dialogContext.l10n.spellingDictionaryInstallPrompt(
-            resource.label,
-            _formatDictionarySize(resource.downloadSize),
-          ),
-        ),
-      ],
-    ),
-  );
-  if (accepted != true || !context.mounted) return false;
+  final accepted = await confirmSpellingDictionaryInstall(context, resource);
+  if (!accepted || !context.mounted) return false;
   try {
     await spelling.installDictionary(languageId);
   } on Object catch (error) {
-    if (context.mounted) _showSpellingSettingsFailure(context, error);
+    if (context.mounted) showSpellingPersistenceFailure(context, error);
     return false;
   }
   return spelling.catalog?.installedById(languageId) != null;
@@ -1077,7 +1045,7 @@ Future<void> _retrySpellingDictionary(
   try {
     await spelling.retryDictionaryInstallation();
   } on Object {
-    if (context.mounted) _showSpellingSettingsFailure(context);
+    if (context.mounted) showSpellingPersistenceFailure(context);
   }
 }
 
@@ -1089,7 +1057,7 @@ Future<void> _removeDownloadedSpellingDictionary(
   try {
     await spelling.removeDownloadedDictionary(languageId);
   } on Object {
-    if (context.mounted) _showSpellingSettingsFailure(context);
+    if (context.mounted) showSpellingPersistenceFailure(context);
   }
 }
 
@@ -1129,34 +1097,13 @@ Future<void> _showSpellingWords(
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
               } on Object catch (error) {
                 if (dialogContext.mounted) {
-                  _showSpellingSettingsFailure(dialogContext, error);
+                  showSpellingPersistenceFailure(dialogContext, error);
                 }
               }
             },
           ),
       ],
     ),
-  );
-}
-
-void _showSpellingSettingsFailure(BuildContext context, [Object? error]) {
-  if (error is AtomicFileChangedException && error.recoveryPath != null) {
-    final recoveryPath = error.recoveryPath!;
-    BusyMarkToastOverlay.show(
-      context,
-      message: context.l10n.spellingDictionaryRecoveryConflict,
-      actionLabel: context.l10n.copyPath,
-      onAction: () =>
-          unawaited(Clipboard.setData(ClipboardData(text: recoveryPath))),
-      duration: Duration.zero,
-      priority: BusyMarkToastPriority.high,
-    );
-    return;
-  }
-  BusyMarkToastOverlay.show(
-    context,
-    message: context.l10n.commandUnavailableInContext,
-    priority: BusyMarkToastPriority.high,
   );
 }
 
