@@ -1540,23 +1540,32 @@ class BusyMarkMarkdownSerializer {
             insideHtmlWrapper:
                 insideHtmlWrapper || inline.kind == BusyInlineKind.underline,
           );
-    final children = inline.children.isEmpty
-        ? rawText
-              ? inline.text
-              : _escapeInlineText(inline.text, atBlockStart: atBlockStart)
-        : childResult!.source;
+    final isText = inline.kind == BusyInlineKind.text;
+    final isImage = inline.kind == BusyInlineKind.image;
+    final hasTextAtoms =
+        isText ||
+        isImage ||
+        (inline.kind == BusyInlineKind.link && inline.children.isEmpty);
+    // Record source boundaries in the same pass that emits escaping. Raw
+    // labels use their existing UTF-16 offsets without an identity map.
+    final escapedOffsets = hasTextAtoms && (!rawText || isImage)
+        ? List<int>.filled(inline.text.length + 1, 0)
+        : null;
+    final children = childResult != null && !isText && !isImage
+        ? childResult.source
+        : rawText && !isImage
+        ? inline.text
+        : _escapeInlineText(
+            inline.text,
+            atBlockStart: !isImage && atBlockStart,
+            escapeTrailingBang: isText && followedByLink,
+            literalPrefixLength: isText ? literalPrefixLength : 0,
+            entityOffsets: isText ? entityOffsets : const {},
+            sourceOffsets: escapedOffsets,
+          );
     final delimiter = delimiterOverrides[inline.kind];
     final nativeSource = switch (inline.kind) {
-      BusyInlineKind.text =>
-        rawText
-            ? inline.text
-            : _escapeInlineText(
-                inline.text,
-                atBlockStart: atBlockStart,
-                escapeTrailingBang: followedByLink,
-                literalPrefixLength: literalPrefixLength,
-                entityOffsets: entityOffsets,
-              ),
+      BusyInlineKind.text => children,
       BusyInlineKind.math => _mathInline(inline),
       BusyInlineKind.strong =>
         '${delimiter?.opening ?? '**'}$children${delimiter?.closing ?? '**'}',
@@ -1574,8 +1583,7 @@ class BusyMarkMarkdownSerializer {
         bareUrl
             ? children
             : '[${children.isEmpty ? inline.text : children}](${_linkTarget(inline)})',
-      BusyInlineKind.image =>
-        '![${_escapeInlineText(inline.text)}](${_linkTarget(inline)})',
+      BusyInlineKind.image => '![$children](${_linkTarget(inline)})',
       BusyInlineKind.audio => inline.audio?.rawSource ?? '',
       BusyInlineKind.softBreak => ' ',
       BusyInlineKind.hardBreak => '  \n',
@@ -1595,18 +1603,6 @@ class BusyMarkMarkdownSerializer {
         {'a', 'img'}.contains(inline.attributes['xml-name']?.split(':').last)
         ? WritersideEditingAdapter.serializeInlineElement(inline)
         : _withInlineReferenceAttributes(inline, nativeSource);
-    final escapedTextOffsets = rawText
-        ? {for (final target in targets) target: target}
-        : inline.kind == BusyInlineKind.text
-        ? _escapedInlineTextOffsets(
-            inline.text,
-            targets,
-            atBlockStart: atBlockStart,
-            escapeTrailingBang: followedByLink,
-            literalPrefixLength: literalPrefixLength,
-            entityOffsets: entityOffsets,
-          )
-        : const <int, int>{};
     final openingLength =
         delimiter?.opening.length ??
         switch (inline.kind) {
@@ -1652,7 +1648,7 @@ class BusyMarkMarkdownSerializer {
           : target == length
           ? source.length
           : switch (inline.kind) {
-              BusyInlineKind.text => escapedTextOffsets[target]!,
+              BusyInlineKind.text => escapedOffsets?[target] ?? target,
               BusyInlineKind.strong ||
               BusyInlineKind.emphasis ||
               BusyInlineKind.underline ||
@@ -1685,35 +1681,19 @@ class BusyMarkMarkdownSerializer {
       }
     }
     final textAtoms = <BusyMarkSerializedTextAtom>[];
-    if (inline.kind == BusyInlineKind.text ||
-        (inline.kind == BusyInlineKind.link && inline.children.isEmpty) ||
-        inline.kind == BusyInlineKind.image) {
+    if (hasTextAtoms) {
       final value = inline.text;
       final prefix = switch (inline.kind) {
         BusyInlineKind.link => linkOpeningLength,
         BusyInlineKind.image => 2,
         _ => 0,
       };
-      final escapedOffsets = rawText
-          ? {for (var index = 0; index <= value.length; index++) index: index}
-          : _escapedInlineTextOffsets(
-              value,
-              {for (var index = 0; index <= value.length; index++) index},
-              atBlockStart: inline.kind == BusyInlineKind.text && atBlockStart,
-              escapeTrailingBang:
-                  inline.kind == BusyInlineKind.text && followedByLink,
-              literalPrefixLength: inline.kind == BusyInlineKind.text
-                  ? literalPrefixLength
-                  : 0,
-              entityOffsets: inline.kind == BusyInlineKind.text
-                  ? entityOffsets
-                  : const {},
-            );
       var offset = 0;
       for (final rune in value.runes) {
         final width = rune > 0xffff ? 2 : 1;
-        final sourceStart = prefix + escapedOffsets[offset]!;
-        final sourceEnd = prefix + escapedOffsets[offset + width]!;
+        final sourceStart = prefix + (escapedOffsets?[offset] ?? offset);
+        final sourceEnd =
+            prefix + (escapedOffsets?[offset + width] ?? offset + width);
         textAtoms.add(
           BusyMarkSerializedTextAtom(
             inlinePath: inlinePath,
@@ -1814,58 +1794,6 @@ class BusyMarkMarkdownSerializer {
       boundarySourceOffsets: boundarySourceOffsets,
       lineBreakSourceOffsets: lineBreakSourceOffsets,
     );
-  }
-
-  Map<int, int> _escapedInlineTextOffsets(
-    String value,
-    Set<int> offsets, {
-    required bool atBlockStart,
-    required bool escapeTrailingBang,
-    int literalPrefixLength = 0,
-    Set<int> entityOffsets = const {},
-  }) {
-    final blockMarkerOffsets = _blockMarkerEscapeOffsets(
-      value,
-      atBlockStart: atBlockStart,
-    );
-    final targets = offsets.toList()..sort();
-    final result = <int, int>{};
-    var sourceOffset = 0;
-    var targetIndex = 0;
-    for (var index = 0; index <= value.length; index++) {
-      while (targetIndex < targets.length && targets[targetIndex] == index) {
-        result[targets[targetIndex]] = sourceOffset;
-        targetIndex += 1;
-      }
-      if (index == value.length) break;
-      if (entityOffsets.contains(index)) {
-        final rune = value.substring(index).runes.first;
-        sourceOffset += '&#$rune;'.length;
-        if (rune > 0xffff) {
-          index++;
-          if (targetIndex < targets.length && targets[targetIndex] == index) {
-            result[targets[targetIndex++]] = sourceOffset;
-          }
-        }
-        continue;
-      }
-      final unit = value.codeUnitAt(index);
-      if (index >= literalPrefixLength &&
-          (_inlineSyntaxCharacters.contains(unit) ||
-              (unit == 0x7b &&
-                  RegExp(
-                        r'''\{\s*[\w:.-]+\s*=\s*(?:"[^"\n]*"|'[^'\n]*')''',
-                      ).matchAsPrefix(value, index) !=
-                      null) ||
-              (escapeTrailingBang &&
-                  unit == 0x21 &&
-                  index == value.length - 1) ||
-              blockMarkerOffsets.contains(index))) {
-        sourceOffset += 1;
-      }
-      sourceOffset += 1;
-    }
-    return result;
   }
 
   String _inlineMarkdown(
@@ -2003,6 +1931,7 @@ class BusyMarkMarkdownSerializer {
     bool escapeTrailingBang = false,
     int literalPrefixLength = 0,
     Set<int> entityOffsets = const {},
+    List<int>? sourceOffsets,
   }) {
     final blockMarkerOffsets = _blockMarkerEscapeOffsets(
       value,
@@ -2011,9 +1940,13 @@ class BusyMarkMarkdownSerializer {
     final buffer = StringBuffer();
     for (var index = 0; index < value.length; index++) {
       if (entityOffsets.contains(index)) {
-        final rune = value.substring(index).runes.first;
+        final rune = sourceCodePointAt(value, index);
         buffer.write('&#$rune;');
-        if (rune > 0xffff) index++;
+        sourceOffsets?[index + 1] = buffer.length;
+        if (rune > 0xffff) {
+          index++;
+          sourceOffsets?[index + 1] = buffer.length;
+        }
         continue;
       }
       final unit = value.codeUnitAt(index);
@@ -2031,6 +1964,7 @@ class BusyMarkMarkdownSerializer {
         buffer.writeCharCode(0x5c);
       }
       buffer.writeCharCode(unit);
+      sourceOffsets?[index + 1] = buffer.length;
     }
     return buffer.toString();
   }

@@ -14,6 +14,7 @@ import 'markdown_front_matter.dart';
 import '../markup/markdown_model.dart';
 import 'markdown_list_source.dart';
 import 'markdown_source_annotation.dart';
+import 'markdown_source_lines.dart';
 import 'math_syntax.dart';
 import 'raw_html_adapter.dart';
 import '../markup/raw_html_policy.dart';
@@ -2133,7 +2134,7 @@ class MarkdownAstAdapter {
     String source,
     MarkdownMode mode,
   ) {
-    final lines = _markdownSourceLines(source);
+    final lines = markdownSourceLines(source);
     final segments = <_MarkdownSourceSegment>[];
     var segmentStart = 0;
     var index = 0;
@@ -2206,7 +2207,11 @@ class MarkdownAstAdapter {
         continue;
       }
 
-      final writersideEndIndex = _writersideContainerEndIndex(lines, index);
+      final writersideEndIndex = writersideContainerEndIndex(
+        lines,
+        index,
+        _writersideBlockTag,
+      );
       if (writersideEndIndex != null) {
         final startOffset = lines[index].offset;
         final endOffset = lines[writersideEndIndex - 1].endOffset;
@@ -2229,7 +2234,7 @@ class MarkdownAstAdapter {
         continue;
       }
 
-      final htmlEndIndex = _rawHtmlContainerEndIndex(source, lines, index);
+      final htmlEndIndex = rawHtmlContainerEndIndex(source, lines, index);
       if (htmlEndIndex == null) {
         index += 1;
         continue;
@@ -2266,84 +2271,6 @@ class MarkdownAstAdapter {
     return segments;
   }
 
-  List<_MarkdownSourceLine> _markdownSourceLines(String source) {
-    final lines = <_MarkdownSourceLine>[];
-    var offset = 0;
-    for (final rawLine in source.split(RegExp('(?<=\n)'))) {
-      lines.add(_MarkdownSourceLine(rawLine: rawLine, offset: offset));
-      offset += rawLine.length;
-    }
-    return lines;
-  }
-
-  int? _rawHtmlContainerEndIndex(
-    String source,
-    List<_MarkdownSourceLine> lines,
-    int startIndex,
-  ) {
-    final start = lines[startIndex];
-    final end = _rawHtmlAdapter.rawHtmlContainerEnd(
-      source,
-      start.offset,
-      start.endOffset,
-    );
-    if (end == null) return null;
-    var index = startIndex;
-    while (lines[index].endOffset < end) {
-      index++;
-    }
-    return index + 1;
-  }
-
-  int? _writersideContainerEndIndex(
-    List<_MarkdownSourceLine> lines,
-    int startIndex,
-  ) {
-    final match = RegExp(
-      r'^\s{0,3}<([A-Za-z][A-Za-z0-9_-]*)\b',
-    ).firstMatch(lines[startIndex].line);
-    final tag = match?.group(1)?.toLowerCase();
-    if (tag == null || !_writersideBlockTag(tag)) {
-      return null;
-    }
-    var balance = 0;
-    for (var index = startIndex; index < lines.length; index += 1) {
-      balance += _rawHtmlTagBalance(lines[index].line, tag);
-      if (balance <= 0) {
-        return index + 1;
-      }
-    }
-    return null;
-  }
-
-  int _rawHtmlTagBalance(String line, String tag) {
-    final pattern = RegExp(
-      '</?\\s*${RegExp.escape(tag)}(?=\\s|>|/)',
-      caseSensitive: false,
-    );
-    var balance = 0;
-    for (final match in pattern.allMatches(line)) {
-      final closing = line.startsWith('</', match.start);
-      if (closing) {
-        balance -= 1;
-        continue;
-      }
-      if (_rawHtmlTagLooksSelfClosing(line, match.start)) {
-        continue;
-      }
-      balance += 1;
-    }
-    return balance;
-  }
-
-  bool _rawHtmlTagLooksSelfClosing(String line, int start) {
-    final end = line.indexOf('>', start);
-    if (end == -1) {
-      return false;
-    }
-    return line.substring(start, end + 1).trimRight().endsWith('/>');
-  }
-
   String _codeBlockText(String text) {
     // package:markdown appends one structural LF to non-empty code blocks.
     return text.endsWith('\n') ? text.substring(0, text.length - 1) : text;
@@ -2355,19 +2282,6 @@ class _MarkdownSourceSegment {
 
   final String text;
   final bool rawHtml;
-}
-
-class _MarkdownSourceLine {
-  const _MarkdownSourceLine({required this.rawLine, required this.offset});
-
-  final String rawLine;
-  final int offset;
-
-  int get endOffset => offset + rawLine.length;
-
-  String get line => rawLine.endsWith('\n')
-      ? rawLine.substring(0, rawLine.length - 1)
-      : rawLine;
 }
 
 class _FrontMatter {

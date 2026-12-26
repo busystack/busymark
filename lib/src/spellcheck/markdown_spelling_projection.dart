@@ -1317,7 +1317,7 @@ final class _MarkdownProseScanner {
           }
         }
       }
-      final rune = _codePointAt(source, cursor);
+      final rune = sourceCodePointAt(source, cursor);
       final width = rune > 0xffff ? 2 : 1;
       _emit(
         source.substring(cursor, cursor + width),
@@ -1342,7 +1342,7 @@ final class _MarkdownProseScanner {
     var cursor = rangeStart;
     while (cursor < rangeEnd) {
       final start = cursor;
-      var end = cursor + (_codePointAt(source, cursor) > 0xffff ? 2 : 1);
+      var end = cursor + (sourceCodePointAt(source, cursor) > 0xffff ? 2 : 1);
       var text = source.substring(cursor, end);
       var transformation = SpellingTransformationKind.identity;
       final continuation = _continuationEnds[cursor];
@@ -2358,14 +2358,3 @@ const _humanAttributeNames = {
   'tooltip',
   'switcher-label',
 };
-
-int _codePointAt(String value, int offset) {
-  final first = value.codeUnitAt(offset);
-  if (first >= 0xd800 && first <= 0xdbff && offset + 1 < value.length) {
-    final second = value.codeUnitAt(offset + 1);
-    if (second >= 0xdc00 && second <= 0xdfff) {
-      return 0x10000 + ((first - 0xd800) << 10) + second - 0xdc00;
-    }
-  }
-  return first;
-}

@@ -130,3 +130,15 @@ class SourceLocationMapper {
     );
   }
 }
+
+/// Decode one scalar while preserving an unpaired surrogate as a single unit.
+int sourceCodePointAt(String value, int offset) {
+  final first = value.codeUnitAt(offset);
+  if (first >= 0xd800 && first <= 0xdbff && offset + 1 < value.length) {
+    final second = value.codeUnitAt(offset + 1);
+    if (second >= 0xdc00 && second <= 0xdfff) {
+      return 0x10000 + ((first - 0xd800) << 10) + second - 0xdc00;
+    }
+  }
+  return first;
+}

@@ -1,5 +1,6 @@
 import 'package:html/parser.dart' as html;
 
+import '../core/source_span.dart';
 import '../markup/writerside_document.dart';
 import '../markdown/writerside_document_parser.dart';
 import '../markup/writerside_schema.dart';
@@ -214,7 +215,7 @@ final class _XmlProjectionBuilder {
           }
         }
       }
-      final rune = _codePointAt(raw, cursor);
+      final rune = sourceCodePointAt(raw, cursor);
       final width = rune > 0xffff ? 2 : 1;
       final logical = raw.substring(cursor, cursor + width);
       final logicalStart = decodedText.length;
@@ -461,14 +462,3 @@ final RegExp _xmlEntity = RegExp(
   r'&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});',
 );
 final RegExp _writersideVariable = RegExp(r'%(\\)?([A-Za-z_][A-Za-z0-9_.-]*)%');
-
-int _codePointAt(String value, int offset) {
-  final first = value.codeUnitAt(offset);
-  if (first >= 0xd800 && first <= 0xdbff && offset + 1 < value.length) {
-    final second = value.codeUnitAt(offset + 1);
-    if (second >= 0xdc00 && second <= 0xdfff) {
-      return 0x10000 + ((first - 0xd800) << 10) + second - 0xdc00;
-    }
-  }
-  return first;
-}

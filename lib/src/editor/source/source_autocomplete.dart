@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as p;
 
+import '../../core/path_utils.dart' show slugForHeading, nextGeneratedHeadingId;
 import '../../text/source_document.dart';
 import '../../markup/writerside_schema.dart';
 import '../../writerside/writerside_project.dart';
@@ -208,6 +209,7 @@ class SourceAutocompleteProvider {
     }
     final tagNameContext = inTag && RegExp(r'^</?[\w:-]*$').hasMatch(fragment);
     final attributeContext = inTag && !tagNameContext;
+    final headingOccurrences = <String, int>{};
     final suggestions = <SourceAutocompleteSuggestion>[
       for (final tag in WritersideSchema.childElementNames(
         context.parentElement,
@@ -235,7 +237,10 @@ class SourceAutocompleteProvider {
       for (final heading in _headings(document.fullText))
         SourceAutocompleteSuggestion(
           label: heading,
-          insertText: _anchorForHeading(heading),
+          insertText: nextGeneratedHeadingId(
+            slugForHeading(heading),
+            headingOccurrences,
+          ),
           kind: SourceAutocompleteKind.heading,
         ),
       for (final file in context.projectFiles)
@@ -447,25 +452,8 @@ int? _xmlTagEnd(String source, int start, int limit) {
 }
 
 String _prefixBefore(String text, int offset) {
-  final safeOffset = offset.clamp(0, text.length).toInt();
-  var start = safeOffset;
-  while (start > 0) {
-    final unit = text.codeUnitAt(start - 1);
-    final word =
-        (unit >= 48 && unit <= 57) ||
-        (unit >= 65 && unit <= 90) ||
-        (unit >= 97 && unit <= 122) ||
-        unit == 45 ||
-        unit == 46 ||
-        unit == 47 ||
-        unit == 58 ||
-        unit == 95;
-    if (!word) {
-      break;
-    }
-    start--;
-  }
-  return text.substring(start, safeOffset);
+  final (:start, :end) = sourceAutocompleteReplacementRange(text, offset);
+  return text.substring(start, end);
 }
 
 Iterable<String> _headings(String text) sync* {
@@ -483,14 +471,6 @@ Iterable<String> _localWords(String text) sync* {
   ).allMatches(text)) {
     yield match.group(0)!;
   }
-}
-
-String _anchorForHeading(String heading) {
-  return heading
-      .trim()
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9\s-]'), '')
-      .replaceAll(RegExp(r'\s+'), '-');
 }
 
 const _codeLanguages = [

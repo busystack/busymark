@@ -1,3 +1,4 @@
+import '../core/collection_equality.dart';
 import '../core/source_span.dart';
 import 'document_content.dart';
 import 'writerside_schema.dart';
@@ -365,7 +366,7 @@ class WritersideSemanticElementNode extends WritersideElementNode {
       provenance: provenance ?? this.provenance,
       isModified:
           isModified ||
-          !_sameStringMap(nextAttributes, this.attributes) ||
+          !sameStringMap(nextAttributes, this.attributes) ||
           !_sameNodeList(nextChildren, this.children),
     );
   }
@@ -415,7 +416,7 @@ class WritersideGenericElementNode extends WritersideElementNode {
       provenance: provenance ?? this.provenance,
       isModified:
           isModified ||
-          !_sameStringMap(nextAttributes, this.attributes) ||
+          !sameStringMap(nextAttributes, this.attributes) ||
           !_sameNodeList(nextChildren, this.children),
     );
   }
@@ -450,18 +451,6 @@ class WritersideMarkdownBlockNode extends WritersideDocumentNode {
       isModified: isModified || !identical(nextBlock, this.block),
     );
   }
-}
-
-bool _sameStringMap(Map<String, String> first, Map<String, String> second) {
-  if (first.length != second.length) {
-    return false;
-  }
-  for (final entry in first.entries) {
-    if (second[entry.key] != entry.value) {
-      return false;
-    }
-  }
-  return true;
 }
 
 bool _sameNodeList(

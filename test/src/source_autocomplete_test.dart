@@ -4,6 +4,21 @@ import 'package:busymark/src/writerside/writerside_project.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('heading completions use Unicode slugs and source-order suffixes', () {
+    final suggestions = const SourceAutocompleteProvider().suggestions(
+      document: SourceDocument(fullText: '# Café_A\n# Café_A!\n# !!!\n'),
+      fullOffset: 0,
+    );
+    expect(
+      {
+        for (final item in suggestions)
+          if (item.kind == SourceAutocompleteKind.heading)
+            item.label: item.insertText,
+      },
+      {'Café_A': 'café_a', 'Café_A!': 'café_a-1', '!!!': 'section'},
+    );
+  });
+
   test(
     'list type completion offers the independently verified checkbox value',
     () {

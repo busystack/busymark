@@ -1,5 +1,6 @@
 import 'package:markdown/markdown.dart' as md;
 
+import 'markdown_escapes.dart';
 import 'audio_syntax.dart';
 import '../markup/busymark_document.dart';
 import '../markup/markdown_model.dart';
@@ -158,7 +159,7 @@ class BusyDollarMathSyntax extends md.InlineSyntax {
   bool onMatch(md.InlineParser parser, Match match) {
     final source = parser.source;
     final start = match.start;
-    if (_isEscaped(source, start)) {
+    if (isMarkdownEscaped(source, start)) {
       parser.addNode(md.Text(r'$'));
       parser.consume(1);
       return false;
@@ -223,7 +224,8 @@ class BusyDollarMathSyntax extends md.InlineSyntax {
           source.codeUnitAt(index) == 0x0d) {
         return null;
       }
-      if (source.startsWith(r'`$', index) && !_isEscaped(source, index)) {
+      if (source.startsWith(r'`$', index) &&
+          !isMarkdownEscaped(source, index)) {
         return index;
       }
       index += 1;
@@ -245,7 +247,7 @@ class BusyDollarMathSyntax extends md.InlineSyntax {
       if (unit == 0x60) {
         return null;
       }
-      if (unit == 0x24 && !_isEscaped(source, index)) {
+      if (unit == 0x24 && !isMarkdownEscaped(source, index)) {
         if (index == expressionStart ||
             _isWhitespace(source.codeUnitAt(index - 1))) {
           // This dollar can begin a later expression, so it terminates the
@@ -455,25 +457,13 @@ String busyMarkEncodeXmlMathText(String source) => source
 int? _displayClose(String source, int start) {
   var index = start;
   while (index + 1 < source.length) {
-    if (source.startsWith(r'$$', index) && !_isEscaped(source, index)) {
+    if (source.startsWith(r'$$', index) && !isMarkdownEscaped(source, index)) {
       final trailing = source.substring(index + 2);
       return trailing.trim().isEmpty ? index : null;
     }
     index += 1;
   }
   return null;
-}
-
-bool _isEscaped(String source, int index) {
-  var backslashes = 0;
-  for (
-    var cursor = index - 1;
-    cursor >= 0 && source.codeUnitAt(cursor) == 0x5c;
-    cursor -= 1
-  ) {
-    backslashes += 1;
-  }
-  return backslashes.isOdd;
 }
 
 bool _isWhitespace(int unit) {

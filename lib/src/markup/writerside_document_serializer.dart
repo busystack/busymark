@@ -1,3 +1,4 @@
+import '../core/collection_equality.dart';
 import 'writerside_document.dart';
 
 /// Preserves unmodified source byte-for-byte and structurally serializes only
@@ -85,7 +86,7 @@ class WritersideDocumentSerializer {
     if (opening != null &&
         !opening.endsWith('/>') &&
         originalName == element.qualifiedName &&
-        _sameStringMap(element.attributes, originalAttributes)) {
+        sameStringMap(element.attributes, originalAttributes)) {
       final closing = RegExp(
         r'</[^>]+>\s*$',
         dotAll: true,
@@ -175,7 +176,7 @@ class WritersideDocumentSerializer {
       for (final attribute in element.qualifiedAttributes)
         attribute.name: attribute.value,
     };
-    final attributesModified = !_sameStringMap(
+    final attributesModified = !sameStringMap(
       element.attributes,
       originalValues,
     );
@@ -217,16 +218,4 @@ class WritersideDocumentSerializer {
 
   String _escapeAttribute(String value) =>
       _escapeText(value).replaceAll('"', '&quot;');
-}
-
-bool _sameStringMap(Map<String, String> first, Map<String, String> second) {
-  if (first.length != second.length) {
-    return false;
-  }
-  for (final entry in first.entries) {
-    if (second[entry.key] != entry.value) {
-      return false;
-    }
-  }
-  return true;
 }

@@ -19,7 +19,7 @@ import 'markdown_list_source.dart';
 import 'markdown_front_matter.dart';
 import '../markup/markdown_model.dart';
 import 'math_syntax.dart';
-import 'raw_html_adapter.dart';
+import 'markdown_source_lines.dart';
 import '../markup/raw_html_policy.dart';
 import '../markup/writerside_schema.dart';
 
@@ -281,22 +281,13 @@ class MarkdownParser {
     var offset = 0;
     String? previousSetextCandidateLine;
     int? previousSetextCandidateOffset;
-    final lines = source.split(RegExp('(?<=\n)'));
-    final scannedLines = <_ScannedSourceLine>[];
-    var scannedOffset = 0;
-    for (final rawLine in lines) {
-      scannedLines.add(
-        _ScannedSourceLine(rawLine: rawLine, offset: scannedOffset),
-      );
-      scannedOffset += rawLine.length;
-    }
+    final scannedLines = markdownSourceLines(source);
     var lineIndex = 0;
     var rawHtmlBlockEndOffset = 0;
 
-    for (final rawLine in lines) {
-      final line = rawLine.endsWith('\n')
-          ? rawLine.substring(0, rawLine.length - 1)
-          : rawLine;
+    for (final scanned in scannedLines) {
+      final rawLine = scanned.rawLine;
+      final line = scanned.line;
       final trimmed = line.trimRight();
       final activeFence = openFence;
       if (activeFence != null) {
@@ -338,7 +329,7 @@ class MarkdownParser {
       }
 
       if (offset >= rawHtmlBlockEndOffset) {
-        final htmlEndIndex = _rawHtmlContainerSourceEndIndex(
+        final htmlEndIndex = rawHtmlContainerEndIndex(
           source,
           scannedLines,
           lineIndex,
@@ -1022,17 +1013,10 @@ class MarkdownParser {
     String source, {
     required MarkdownMode mode,
   }) {
-    var scanOffset = _frontMatterEndOffset(source);
+    final scanOffset = _frontMatterEndOffset(source);
     final sourceLocationMapper = SourceLocationMapper(source);
     final chunks = <_ScannedBlockSource>[];
-    final lines = source.substring(scanOffset).split(RegExp('(?<=\n)'));
-    final indexedLines = <_ScannedSourceLine>[];
-    for (final rawLine in lines) {
-      indexedLines.add(
-        _ScannedSourceLine(rawLine: rawLine, offset: scanOffset),
-      );
-      scanOffset += rawLine.length;
-    }
+    final indexedLines = markdownSourceLines(source, start: scanOffset);
 
     void addChunk(int startIndex, int endIndex, {bool sourceOnly = false}) {
       if (startIndex >= indexedLines.length || endIndex <= startIndex) {
@@ -1110,7 +1094,7 @@ class MarkdownParser {
         continue;
       }
 
-      final htmlEndIndex = _rawHtmlContainerSourceEndIndex(
+      final htmlEndIndex = rawHtmlContainerEndIndex(
         source,
         indexedLines,
         index,
@@ -1121,9 +1105,10 @@ class MarkdownParser {
         continue;
       }
       if (mode == MarkdownMode.writersideMarkdown) {
-        final writersideEndIndex = _writersideContainerSourceEndIndex(
+        final writersideEndIndex = writersideContainerEndIndex(
           indexedLines,
           index,
+          WritersideSchema.isMarkdownSemanticBlock,
         );
         if (writersideEndIndex != null) {
           addChunk(startIndex, writersideEndIndex);
@@ -1248,7 +1233,7 @@ class MarkdownParser {
   }
 
   int? _footnoteDefinitionEndIndex(
-    List<_ScannedSourceLine> lines,
+    List<MarkdownSourceLine> lines,
     int startIndex,
   ) {
     const syntax = md.FootnoteDefSyntax();
@@ -1284,7 +1269,7 @@ class MarkdownParser {
   }
 
   int? _linkReferenceDefinitionEndIndex(
-    List<_ScannedSourceLine> lines,
+    List<MarkdownSourceLine> lines,
     int startIndex,
   ) {
     const syntax = md.LinkReferenceDefinitionSyntax();
@@ -1339,7 +1324,7 @@ class MarkdownParser {
   }
 
   int _nextLinkDefinitionBoundary(
-    List<_ScannedSourceLine> lines,
+    List<MarkdownSourceLine> lines,
     int searchStart,
   ) {
     for (var index = searchStart; index < lines.length; index++) {
@@ -1351,7 +1336,7 @@ class MarkdownParser {
     return lines.length;
   }
 
-  int _nextBlankLineBoundary(List<_ScannedSourceLine> lines, int searchStart) {
+  int _nextBlankLineBoundary(List<MarkdownSourceLine> lines, int searchStart) {
     for (var index = searchStart; index < lines.length; index++) {
       if (lines[index].trimmed.isEmpty) {
         return index;
@@ -1361,7 +1346,7 @@ class MarkdownParser {
   }
 
   List<md.Line> _footnoteCandidateLines(
-    List<_ScannedSourceLine> lines,
+    List<MarkdownSourceLine> lines,
     int startIndex,
   ) {
     final result = <md.Line>[];
@@ -1384,7 +1369,7 @@ class MarkdownParser {
   }
 
   bool _hasPotentialLinkReferenceLabel(
-    List<_ScannedSourceLine> lines,
+    List<MarkdownSourceLine> lines,
     int startIndex,
   ) {
     const maximumLabelLength = 999;
@@ -1425,7 +1410,7 @@ class MarkdownParser {
     return busyMarkMarkdownDocument(MarkdownMode.commonMark);
   }
 
-  int? _displayMathEndIndex(List<_ScannedSourceLine> lines, int startIndex) {
+  int? _displayMathEndIndex(List<MarkdownSourceLine> lines, int startIndex) {
     if (!_startsDisplayMath(lines[startIndex].line)) {
       return null;
     }
@@ -1502,73 +1487,6 @@ class MarkdownParser {
   int? _listItemIndent(String line) {
     final match = RegExp(r'^(\s*)([-+*]|\d+[.)])\s+').firstMatch(line);
     return match?.group(1)!.length;
-  }
-
-  int? _rawHtmlContainerSourceEndIndex(
-    String source,
-    List<_ScannedSourceLine> lines,
-    int startIndex,
-  ) {
-    final start = lines[startIndex];
-    final end = const RawHtmlAdapter().rawHtmlContainerEnd(
-      source,
-      start.offset,
-      start.endOffset,
-    );
-    if (end == null) return null;
-    var index = startIndex;
-    while (lines[index].endOffset < end) {
-      index++;
-    }
-    return index + 1;
-  }
-
-  int? _writersideContainerSourceEndIndex(
-    List<_ScannedSourceLine> lines,
-    int startIndex,
-  ) {
-    final match = RegExp(
-      r'^\s{0,3}<([A-Za-z][A-Za-z0-9_-]*)\b',
-    ).firstMatch(lines[startIndex].line);
-    final tag = match?.group(1)?.toLowerCase();
-    if (tag == null || !WritersideSchema.isMarkdownSemanticBlock(tag)) {
-      return null;
-    }
-    var balance = 0;
-    for (var index = startIndex; index < lines.length; index += 1) {
-      balance += _rawHtmlTagBalance(lines[index].line, tag);
-      if (balance <= 0) {
-        return index + 1;
-      }
-    }
-    return null;
-  }
-
-  int _rawHtmlTagBalance(String line, String tag) {
-    final pattern = RegExp(
-      '</?\\s*${RegExp.escape(tag)}(?=\\s|>|/)',
-      caseSensitive: false,
-    );
-    var balance = 0;
-    for (final match in pattern.allMatches(line)) {
-      if (line.startsWith('</', match.start)) {
-        balance -= 1;
-        continue;
-      }
-      if (_rawHtmlTagLooksSelfClosing(line, match.start)) {
-        continue;
-      }
-      balance += 1;
-    }
-    return balance;
-  }
-
-  bool _rawHtmlTagLooksSelfClosing(String line, int start) {
-    final end = line.indexOf('>', start);
-    if (end == -1) {
-      return false;
-    }
-    return line.substring(start, end + 1).trimRight().endsWith('/>');
   }
 
   int _frontMatterEndOffset(String source) => frontMatterEndOffset(source);
@@ -2118,19 +2036,4 @@ class _ScannedBlockSource {
   final SourceSpan span;
   final bool sourceOnly;
   final bool protectEdits;
-}
-
-class _ScannedSourceLine {
-  const _ScannedSourceLine({required this.rawLine, required this.offset});
-
-  final String rawLine;
-  final int offset;
-
-  String get line => rawLine.endsWith('\n')
-      ? rawLine.substring(0, rawLine.length - 1)
-      : rawLine;
-
-  String get trimmed => line.trim();
-
-  int get endOffset => offset + rawLine.length;
 }
