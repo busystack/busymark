@@ -41,6 +41,34 @@ The controllers still coordinate multi-step workflows, including Save As, clear,
 
 The [tree](../../test/src/writerside_toc_workspace_test.dart), [clipboard](../../test/src/wysiwyg_clipboard_selection_test.dart), [publication](../../test/src/save_as_publication_test.dart) and [journal](../../test/src/history_journal_changes_test.dart) tests exercise these boundaries separately from the full editor and controller suites.
 
+## Follow-up plan
+
+Review of `87eabc3` found four places where a single user action still had multiple implementations or repeated work. Address them in this order.
+
+1. **Structured paste.** Give the source and WYSIWYG editors one policy for retained media, including audio reuse, destination rebasing, stale targets and rollback. Keep target capture, local save dialogs, editor insertion and user feedback with their respective views. Test interruption after an asset is created and before insertion.
+2. **Outline navigation.** Replace the serialized heading signature and per-build tree copies with a projection indexed by document position. Reuse rows during scrolling and selection. Verify collapsed ancestors, duplicate headings, live text changes and document switches. Retain the mounted view's focus and scroll ownership.
+3. **Filesystem notifications.** Share the observed move and deletion checks for directories and closed files. Keep one publication path for remapped tabs, including unreadable destinations. Test invalidation between filesystem reads and a reopened editor with the same path.
+4. **Local History clears.** Use one pending-clear journal for document and global clears. Reserve owners before the first durable wait, preserve retryable work after failure and replay the same store command on restart. Keep owner selection and snapshot publication in the history controller.
+
+Run focused tests for each change and finish with the complete Flutter and Linux host checks. Keep the existing provider interfaces, disk formats and package locks.
+
+### Follow-up implementation
+
+| Boundary | Invariant | Regression tests |
+| --- | --- | --- |
+| [StructuredClipboardPaste](../../lib/src/editor/structured_clipboard_paste.dart) | Insertion transfers ownership of staged assets to the document. A rejected or interrupted paste releases them. A finalization error preserves files the document references. | [Media paste](../../test/src/structured_clipboard_paste_test.dart) |
+| [OutlineTree](../../lib/src/shell/workspace/outline_tree.dart) | A document index identifies a heading even when IDs repeat. Scrolling reads cached rows. Hidden headings resolve to their nearest visible ancestor. | [Outline navigation](../../test/src/outline_tree_test.dart) |
+| [File monitor reconciliation](../../lib/src/workspace/file_monitor_reconciliation.dart) | An event follows edits to its original opening while the path and disk baseline match. Closing and reopening the same path ends that lifetime. | [File events](../../test/src/file_monitor_reconciliation_test.dart) |
+| [HistoryClearJournal](../../lib/src/local_history/history_clear_journal.dart) | Every affected owner waits for the clear. Recovery reuses its operation ID so a lost acknowledgement cannot clear later revisions. | [Clear ordering and replay](../../test/src/history_clear_journal_test.dart) |
+
+The four changes add 19 tests and reduce production Dart by 279 lines relative to `87eabc3`. The provider interfaces, storage formats and dependency locks are unchanged.
+
+### Follow-up verification on Linux
+
+- The complete unfiltered BusyMark rerun passed all 6,288 tests, including both window-close save cases. An earlier interrupted run reported a Flutter stream error during shutdown. Static analysis found no issues and all 17 changed Dart files passed formatting checks.
+- The pinned shared Git UI suite passed 491 tests. Both GTK tests, shortcut metadata checks and shared and host presentation audits passed, including the adversarial fixtures.
+- The Linux debug build passed 82 WYSIWYG selection checks, 54 Writerside navigation checks and 75 Markdown, Writerside and history repair checks. The normal app launched and hot-restarted under Xvfb. The disposable sessions logged GTK popup, OpenGL frame and Secret Service warnings. Installed package qualification and live Nextcloud access were outside these checks.
+
 ## Regression coverage
 
 The [workspace tests](../../test/src/workspace_coordination_test.dart), [queue and ownership tests](../../test/src/history_coordination_test.dart) and [path tests](../../test/src/history_path_journal_test.dart) add 17 cases. They exercise independent policies with controlled futures and memory stores. The integration suites continue to exercise real controllers, disk-backed history, editor navigation and session replay. The first-save cancellation fixture drains the reopened editor's opening checkpoint before its temporary directory is removed.

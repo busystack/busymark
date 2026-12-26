@@ -9,6 +9,7 @@ import '../core/path_utils.dart' show remapMovedPath;
 import '../document/document_buffer.dart';
 import '../document/text_format_metadata.dart';
 import 'history_capture_failures.dart';
+import 'history_clear_journal.dart';
 import 'history_journal_changes.dart';
 import 'history_journal_snapshot.dart';
 import 'history_operation_owner.dart';
@@ -104,8 +105,9 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   late final _retiredDurableWorkOwnerIds = JournalSet(
     (_) => _journal.changed(),
   );
-  late final _pendingClearOperations = JournalMap<LocalHistoryPendingClear>(
-    (_) => _journal.changed(),
+  late final _clears = HistoryClearJournal(
+    _journal,
+    retiredOwners: _retiredDurableWorkOwnerIds,
   );
   late final _saveAs = SaveAsJournal(
     _journal,
@@ -150,7 +152,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       _promotions.clear();
       _paths.dispose();
       _saveAs.reset();
-      _pendingClearOperations.clear();
+      _clears.reset();
       _externallyOwnedRetainedCaptures.clear();
       _failures.clear();
       _documentIdsByBuffer.clear();
@@ -178,19 +180,11 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   ) {
     if (snapshot.acceptedAt != null) return snapshot;
     final clearingDocumentId = _clearingDocumentIdsByBuffer[snapshot.bufferId];
-    final pendingClear = _pendingClearOperations.values
-        .where(
-          (operation) =>
-              operation.clearAll ||
-              clearingDocumentId != null &&
-                  operation.documentId == clearingDocumentId,
-        )
-        .lastOrNull;
+    final pendingEpoch = _clears.pendingEpoch(clearingDocumentId);
     return snapshot.atClearAcceptance(
-      pendingClear?.operationId ??
-          (_clearEpochLoaded ? state.snapshot.clearEpoch : null),
+      pendingEpoch ?? (_clearEpochLoaded ? state.snapshot.clearEpoch : null),
       DateTime.now().toUtc(),
-      pendingClear == null
+      pendingEpoch == null
           ? _documentIdsByBuffer[snapshot.bufferId] ?? clearingDocumentId
           : null,
     );
@@ -1523,8 +1517,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   List<LocalHistoryPendingSaveAs> get pendingSaveAsOperations =>
       _saveAs.snapshot;
 
-  List<LocalHistoryPendingClear> get pendingClearOperations =>
-      List.unmodifiable(_pendingClearOperations.values);
+  List<LocalHistoryPendingClear> get pendingClearOperations => _clears.snapshot;
 
   void restoreRetiredPathReconciliationIds(Iterable<String> operationIds) {
     _journal.restore(() => _paths.restoreRetired(operationIds));
@@ -1547,30 +1540,17 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   Future<bool> restorePendingClearOperations(
     Iterable<LocalHistoryPendingClear> operations,
   ) async {
-    for (final operation in operations) {
-      if (!_retiredDurableWorkOwnerIds.contains(operation.operationId)) {
-        _pendingClearOperations[operation.operationId] = operation;
-      }
-    }
+    _clears.restore(operations);
     return _settlePendingClearOperations();
   }
 
   Future<bool> _settlePendingClearOperations() async {
-    for (final operation in _pendingClearOperations.values.toList()) {
+    for (final operation in _clears.snapshot) {
       try {
-        if (operation.clearAll) {
-          await _store.clearAllOnce(operationId: operation.operationId);
-        } else {
-          await _store.clearDocumentOnce(
-            operationId: operation.operationId,
-            documentId: operation.documentId!,
-          );
-        }
+        await _clears.applyOnce(_store, operation);
         _publishCommittedClearEpoch(operation.operationId);
         if (!ref.mounted || !await refresh()) return false;
-        _pendingClearOperations.remove(operation.operationId);
-        _retiredDurableWorkOwnerIds.add(operation.operationId);
-        await _persistDurableStateNow();
+        await _clears.retire(operation);
       } on Object catch (error) {
         _storeWarning = LocalHistoryWarning(
           LocalHistoryWarningKind.unavailable,
@@ -1936,9 +1916,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         await _enqueue(id, () => _settleBufferWork(id));
       }
       await _work.drain(whileCurrent: () => ref.mounted);
-      return _workOwners.isEmpty &&
-          !_saveAs.hasPending &&
-          _pendingClearOperations.isEmpty;
+      return _workOwners.isEmpty && !_saveAs.hasPending && !_clears.hasPending;
     } finally {
       _settling--;
       for (final id in _workOwners) {
@@ -3389,6 +3367,10 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
           ))
         p.normalize(path),
     };
+    bool affectedPath(String? path) =>
+        path != null &&
+        currentDocumentPaths.any((current) => p.equals(current, path));
+
     final externalCaptureOwners = _externallyOwnedRetainedCaptures.entries
         .where(
           (entry) =>
@@ -3398,11 +3380,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
                 entry.value.pending?.path,
                 entry.value.baselineSaveDestination?.path,
                 entry.value.protection?.snapshot.path,
-              ].whereType<String>().any(
-                (path) => currentDocumentPaths.any(
-                  (current) => p.equals(current, path),
-                ),
-              ),
+              ].any(affectedPath),
         )
         .map((entry) => entry.key)
         .toSet();
@@ -3410,56 +3388,41 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         .where(
           (entry) =>
               entry.value.documentId == documentId ||
-              currentDocumentPaths.any(
-                (path) => p.equals(path, entry.value.destinationPath),
-              ),
+              affectedPath(entry.value.destinationPath),
         )
         .map((entry) => entry.key)
         .toSet();
+    final clearedOwners = {
+      for (final entry in _documentIdsByBuffer.entries)
+        if (entry.value == documentId) entry.key,
+    };
+    bool matches(String owner, String? path) {
+      final binding = _documentIdsByBuffer[owner];
+      if (binding != null) return binding == documentId;
+      return affectedPath(path);
+    }
+
+    final captures = {
+      ..._pending,
+      ..._baselines,
+      ..._inFlightSnapshots,
+      for (final entry in _protections.entries) entry.key: entry.value.snapshot,
+    };
     final affectedBuffers = <String>{
-      ..._documentIdsByBuffer.entries
-          .where((entry) => entry.value == documentId)
-          .map((entry) => entry.key),
-      ...{
-            ..._pending,
-            ..._baselines,
-            ..._inFlightSnapshots,
-            for (final entry in _protections.entries)
-              entry.key: entry.value.snapshot,
-          }.entries
-          .where((entry) {
-            final boundDocumentId = _documentIdsByBuffer[entry.key];
-            if (boundDocumentId != null) {
-              return boundDocumentId == documentId;
-            }
-            return entry.value.path != null &&
-                currentDocumentPaths.any(
-                  (path) => p.equals(path, entry.value.path!),
-                );
-          })
-          .map((entry) => entry.key),
+      ...clearedOwners,
+      for (final entry in captures.entries)
+        if (matches(entry.key, entry.value.path)) entry.key,
       for (final path in currentDocumentPaths)
         if (_work.pending('path:$path') != null) 'path:$path',
       if (_normalBrowsingScope case final scope?
-          when _documentIdsByBuffer[scope.bufferId] == documentId ||
-              (_documentIdsByBuffer[scope.bufferId] == null &&
-                  scope.path != null &&
-                  currentDocumentPaths.any(
-                    (path) => p.equals(path, scope.path!),
-                  )))
+          when matches(scope.bufferId, scope.path))
         scope.bufferId,
       for (final operation in _paths.pending)
-        if (operation.documentIds.contains(documentId))
+        if (operation.documentIds.contains(documentId)) ...{
           ...operation.affectedOwners,
-      if (_paths.pending.any(
-        (operation) => operation.documentIds.contains(documentId),
-      ))
-        _pathRemapOwner,
-    }.toList(growable: false);
-    final clearedOwners = _documentIdsByBuffer.entries
-        .where((entry) => entry.value == documentId)
-        .map((entry) => entry.key)
-        .toSet();
+          _pathRemapOwner,
+        },
+    };
     for (final owner in affectedBuffers) {
       if (owner != _pathRemapOwner) {
         _clearingDocumentIdsByBuffer[owner] = documentId;
@@ -3494,38 +3457,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       _ownerHasRetainedCaptureWork,
     );
     _showCaptureFailure();
-    final clearOperation = LocalHistoryPendingClear(
-      operationId: _owner.nextDetachedId('history-clear'),
-      documentId: documentId,
-    );
-    _pendingClearOperations[clearOperation.operationId] = clearOperation;
-    await withHistoryBarrier(
-      affectedBuffers,
-      enqueue: _enqueue<void>,
-      () async {
-        // Install the queue barriers before the first durable await. Edits are
-        // accepted into the replacement clear epoch while its journal is
-        // being written, but their captures must remain behind the clear that
-        // establishes that epoch in the store.
-        await _persistDurableStateNow();
-        await _store.clearDocumentOnce(
-          operationId: clearOperation.operationId,
-          documentId: documentId,
-        );
-      },
-    );
-    _pendingClearOperations.remove(clearOperation.operationId);
-    _retiredDurableWorkOwnerIds.add(clearOperation.operationId);
-    await _persistDurableStateNow();
-    if (!ref.mounted) return;
-    final snapshot = await _store.load();
-    if (!ref.mounted) return;
-    await _publishSnapshot(snapshot, explicitlyClearedDocumentId: documentId);
-    _clearingDocumentIdsByBuffer.removeWhere((_, value) => value == documentId);
-    if (_paths.pending.isNotEmpty) {
-      _scheduleCheckpoint(_pathRemapOwner);
-    }
-    await _journal.persist();
+    await _clearHistory(affectedBuffers, documentId: documentId);
   }
 
   Future<void> clearAll() async {
@@ -3551,27 +3483,36 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     _saveAs.clearAll();
     _promotions.clear();
     _paths.clearHistory();
-    final clearOperation = LocalHistoryPendingClear(
-      operationId: _owner.nextDetachedId('history-clear-all'),
-    );
-    _pendingClearOperations[clearOperation.operationId] = clearOperation;
-    await withHistoryBarrier(
-      affectedBuffers,
+    await _clearHistory(affectedBuffers);
+  }
+
+  Future<void> _clearHistory(Set<String> owners, {String? documentId}) async {
+    final all = documentId == null;
+    await _clears.execute(
+      LocalHistoryPendingClear(
+        operationId: _owner.nextDetachedId(
+          all ? 'history-clear-all' : 'history-clear',
+        ),
+        documentId: documentId,
+      ),
+      store: _store,
+      owners: owners,
       enqueue: _enqueue<void>,
-      () async {
-        // Keep replacement-epoch captures behind both journal persistence and
-        // the store mutation, matching the document-clear ordering above.
-        await _persistDurableStateNow();
-        await _store.clearAllOnce(operationId: clearOperation.operationId);
-      },
     );
-    _pendingClearOperations.remove(clearOperation.operationId);
-    _retiredDurableWorkOwnerIds.add(clearOperation.operationId);
-    await _persistDurableStateNow();
     if (!ref.mounted) return;
     final snapshot = await _store.load();
     if (!ref.mounted) return;
-    await _publishSnapshot(snapshot, clearAllComparisons: true);
+    await _publishSnapshot(
+      snapshot,
+      explicitlyClearedDocumentId: documentId,
+      clearAllComparisons: all,
+    );
+    if (!all) {
+      _clearingDocumentIdsByBuffer.removeWhere(
+        (_, value) => value == documentId,
+      );
+      if (_paths.pending.isNotEmpty) _scheduleCheckpoint(_pathRemapOwner);
+    }
     await _journal.persist();
   }
 
@@ -3823,7 +3764,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     )) {
       return !requireProtection;
     }
-    if (_pendingClearOperations.isNotEmpty) {
+    if (_clears.hasPending) {
       if (!await _settlePendingClearOperations()) return false;
       if (!_operationIsCurrent(
         snapshot.bufferId,
