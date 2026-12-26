@@ -22,6 +22,7 @@ import 'package:busymark/src/clipboard/clipboard_history_panel.dart';
 import 'package:busymark/src/clipboard/clipboard_models.dart';
 import 'package:busymark/src/comparison/source_comparison.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
+import 'package:busymark/src/local_history/local_history_state.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/shell/history/local_history_panel.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';

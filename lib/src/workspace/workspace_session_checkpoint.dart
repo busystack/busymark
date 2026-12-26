@@ -1,11 +1,13 @@
-import '../local_history/local_history_controller.dart';
-import 'session_persistence.dart';
+import '../document/document_buffer.dart';
 import '../document/workspace_model.dart';
+import '../local_history/history_journal_snapshot.dart';
+import 'recovery_persistence.dart';
+import 'session_persistence.dart';
 
 /// Capture pending operations when a flush is admitted to the write queue.
 /// Document identities and recovery ownership are resolved at publication.
 WorkspaceSessionSnapshot captureSessionJournal(
-  LocalHistoryController history,
+  HistoryJournalSnapshot history,
 ) => WorkspaceSessionSnapshot(
   workspacePath: null,
   tabs: const [],
@@ -50,7 +52,7 @@ WorkspaceSessionSnapshot buildDocumentSession(
   required String? Function(String) documentIdForBuffer,
   required Map<String, ({String operationId, String workspaceId})>
   saveAsBindings,
-  required Map<String, String> recoveryOwners,
+  required String? Function(DocumentBuffer) recoveryOwner,
   required String ownerId,
 }) {
   final workspace = snapshot.workspace!;
@@ -80,7 +82,7 @@ WorkspaceSessionSnapshot buildDocumentSession(
         localHistoryPathReconciliationIds: ids,
         recoveryOwnerId: buffer.isRemote
             ? null
-            : recoveryOwners[buffer.id] ?? ownerId,
+            : recoveryOwner(buffer) ?? ownerId,
         remoteNote: buffer.remoteNote,
       ),
     );
@@ -95,4 +97,173 @@ WorkspaceSessionSnapshot buildDocumentSession(
     ],
     tabs: tabs,
   );
+}
+
+/// Owns the recovery/session write order and the bindings carried from one
+/// checkpoint to the next. The write scheduler serializes calls to persist.
+final class WorkspaceCheckpoints {
+  WorkspaceCheckpoints({
+    required DocumentRecoveryStore recovery,
+    required DocumentSessionStore sessions,
+    required this.documentIdForBuffer,
+    required this.captureHistory,
+  }) : _recoveryStore = recovery,
+       _sessionStore = sessions,
+       startup = recovery.beginRun();
+
+  final DocumentRecoveryStore _recoveryStore;
+  final DocumentSessionStore _sessionStore;
+  final String? Function(String) documentIdForBuffer;
+  final Future<RecoverySnapshot> startup;
+  final HistoryJournalSnapshot Function() captureHistory;
+
+  // A close and reopen can reuse a buffer ID during an outstanding write.
+  // A recovery adoption belongs only to the original document opening.
+  final _owners = Expando<String>();
+  final _saveAsSessionBindings =
+      <String, ({String operationId, String workspaceId})>{};
+
+  void restoreOwners(
+    Iterable<DocumentSessionEntry> tabs,
+    Iterable<DocumentBuffer> buffers,
+  ) {
+    final byId = {for (final buffer in buffers) buffer.id: buffer};
+    for (final tab in tabs) {
+      final buffer = byId[tab.id];
+      if (buffer != null) _owners[buffer.opening] = tab.recoveryOwnerId;
+    }
+  }
+
+  WorkspaceSessionSnapshot captureJournal() =>
+      captureSessionJournal(captureHistory());
+
+  Future<void> markCleanIfSettled() async {
+    await _sessionStore.runIfNoPendingLocalHistoryWork(
+      _recoveryStore.markCleanShutdown,
+    );
+  }
+
+  void bindSaveAs(
+    String bufferId, {
+    required String operationId,
+    required String workspaceId,
+  }) {
+    _saveAsSessionBindings[bufferId] = (
+      operationId: operationId,
+      workspaceId: workspaceId,
+    );
+  }
+
+  bool releaseSaveAs(String bufferId, String? operationId) {
+    if (operationId == null ||
+        _saveAsSessionBindings[bufferId]?.operationId != operationId) {
+      return false;
+    }
+    _saveAsSessionBindings.remove(bufferId);
+    return true;
+  }
+
+  Future<List<DocumentRecoveryAdoption>> adopt(
+    RecoverySnapshot recovery,
+    WorkspaceSessionSnapshot? session,
+  ) {
+    // Prefer a matching session owner when two crashed windows had the same
+    // buffer ID. Never take a live process's recovery.
+    final anyOwner = <String>{};
+    final specificOwners = <(String, String?)>{};
+    for (final tab in session?.tabs ?? const <DocumentSessionEntry>[]) {
+      if (tab.recoveryOwnerId == null) {
+        anyOwner.add(tab.id);
+      } else {
+        specificOwners.add((tab.id, tab.recoveryOwnerId));
+      }
+    }
+    final preferred = <DocumentRecoveryEntry>[];
+    final others = <DocumentRecoveryEntry>[];
+    for (final entry in recovery.entries) {
+      if (_recoveryStore.ownerIsLiveOtherProcess(entry.ownerId)) continue;
+      final owned =
+          anyOwner.contains(entry.id) ||
+          specificOwners.contains((entry.id, entry.ownerId));
+      (owned ? preferred : others).add(entry);
+    }
+    return _recoveryStore.adoptEntries([...preferred, ...others]);
+  }
+
+  Future<void> persistRestoredJournal(
+    WorkspaceSessionSnapshot original, {
+    required String? workspacePath,
+    required List<DocumentSessionEntry> tabs,
+    required List<DocumentRecoveryEntry> recoveryEntries,
+    bool persistRecovery = true,
+  }) async {
+    // Publish reconciled recovery paths before retiring the journal that made
+    // them authoritative. A crash can replay an old journal over new paths;
+    // it cannot reconstruct new paths after the only journal is retired.
+    if (persistRecovery) {
+      await _recoveryStore.writeEntries(recoveryEntries);
+    }
+    await _sessionStore.save(
+      captureJournal().withWorkspace(
+        workspacePath: workspacePath,
+        nextcloudAccountId: original.nextcloudAccountId,
+        tabs: tabs,
+        activeBufferId: original.activeBufferId,
+        workspaceLocalHistoryReconciliationIds:
+            original.workspaceLocalHistoryReconciliationIds,
+      ),
+    );
+  }
+
+  Future<void> persist(
+    WorkspaceState snapshot,
+    WorkspaceSessionSnapshot journal, {
+    required Future<void> Function(WorkspaceState) persistRemote,
+  }) async {
+    await startup;
+    final workspace = snapshot.workspace;
+    if (workspace == null) {
+      await _recoveryStore.writeEntries(const []);
+      if (journal.hasJournal) {
+        await _sessionStore.save(journal);
+      } else {
+        await _sessionStore.clear();
+      }
+      return;
+    }
+    final workspacePath = sessionWorkspacePath(snapshot);
+    await persistRemote(snapshot);
+    // Recovery content is the data side of the session transaction. Publish
+    // it before a session can retire a Save As/path journal; after a crash an
+    // older session may safely coexist with newer recovery, while the reverse
+    // ordering could resurrect stale untitled/source content with no journal.
+    final recoverable = snapshot.documentBuffers
+        .where(
+          (buffer) => !buffer.isRemote && (buffer.isDirty || buffer.isUntitled),
+        )
+        .toList(growable: false);
+    final entries = [
+      for (final buffer in recoverable)
+        DocumentRecoveryEntry.fromBuffer(
+          buffer,
+          workspacePath: workspacePath,
+          ownerId: _recoveryStore.ownerId,
+        ),
+    ];
+    await _recoveryStore.writeEntries(entries);
+    for (final buffer in recoverable) {
+      _owners[buffer.opening] = _recoveryStore.ownerId;
+    }
+    await _sessionStore.save(
+      buildDocumentSession(
+        snapshot,
+        workspacePath: workspacePath,
+        journal: journal,
+        documentIdForBuffer: documentIdForBuffer,
+        saveAsBindings: _saveAsSessionBindings,
+        recoveryOwner: (buffer) => _owners[buffer.opening],
+        ownerId: _recoveryStore.ownerId,
+      ),
+    );
+  }
 }

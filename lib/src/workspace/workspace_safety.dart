@@ -12,6 +12,7 @@ import '../app/busymark_dialogs.dart';
 import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
 import '../app/localization.dart';
+import 'document_authorizations.dart';
 import 'workspace_controller.dart';
 import '../document/workspace_message.dart';
 import '../document/workspace_model.dart';

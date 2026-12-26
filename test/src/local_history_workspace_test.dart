@@ -9,6 +9,7 @@ import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/comparison/source_comparison.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
+import 'package:busymark/src/local_history/local_history_state.dart';
 import 'package:busymark/src/shell/history/local_history_comparison_view.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
@@ -4112,6 +4113,12 @@ void main() {
         expect(
           reopenedHistory.documentIdForBuffer(reopened.state.activeBuffer!.id),
           document.id,
+        );
+        // Binding is published before the opening checkpoint has finished.
+        // Drain it before the temporary store is inspected and removed.
+        expect(
+          await reopenedHistory.flushAll(reopened.state.documentBuffers),
+          isTrue,
         );
         final reopenedSnapshot = await reopenedStore.load();
         expect(reopenedSnapshot.documents.single.id, document.id);

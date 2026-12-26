@@ -11,6 +11,7 @@ import '../../app/busymark_dialogs.dart';
 import '../../app/localization.dart';
 import '../../workspace/workspace_controller.dart';
 import '../../local_history/local_history_controller.dart';
+import '../../local_history/local_history_state.dart';
 import '../../local_history/local_history_models.dart';
 
 class LocalHistoryPanel extends ConsumerStatefulWidget {

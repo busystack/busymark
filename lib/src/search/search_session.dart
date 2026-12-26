@@ -14,6 +14,7 @@ import '../navigation/quick_open.dart';
 import '../text/source_document.dart';
 import '../text/source_search.dart';
 import '../local_history/local_history_controller.dart';
+import '../local_history/local_history_state.dart';
 import '../local_history/local_history_models.dart';
 import '../markdown/document_outline.dart';
 import '../workspace/outline_navigation.dart';

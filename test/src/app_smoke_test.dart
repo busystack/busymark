@@ -74,6 +74,7 @@ import 'package:busymark/src/git/application/git_workspace_status.dart';
 import 'package:busymark/src/git/application/shared_git_integration.dart';
 import 'package:busystack_git_flutter/busystack_git_flutter.dart' as shared;
 import 'package:busymark/src/local_history/local_history_controller.dart';
+import 'package:busymark/src/local_history/local_history_state.dart';
 import 'package:busymark/src/shell/history/local_history_panel.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';

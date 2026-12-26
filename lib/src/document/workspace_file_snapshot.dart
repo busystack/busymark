@@ -55,3 +55,13 @@ class WorkspaceFileLoad {
   final WorkspaceFileSnapshot snapshot;
   final TextFormatMetadata format;
 }
+
+bool sameFileSnapshot(
+  WorkspaceFileSnapshot? first,
+  WorkspaceFileSnapshot? second,
+) {
+  if (identical(first, second)) {
+    return true;
+  }
+  return first != null && second != null && !first.differsFrom(second);
+}

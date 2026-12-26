@@ -1,15 +1,17 @@
 import 'dart:async';
 
+import '../core/keyed_task_queue.dart';
+
 /// Owns the window's idle deadlines and serializes writes. Document identity,
 /// snapshot capture and failure reporting belong to the caller.
 class DocumentWriteScheduler {
   static const autoSaveDelay = Duration(milliseconds: 1500);
   final _autoSaveDebounces = <String, Timer>{};
-  final _bufferWriteQueues = <String, Future<void>>{};
+  final _bufferWrites = KeyedTaskQueue<String>();
   Timer? _persistenceDebounce;
   Future<void> _persistenceWrites = Future.value();
 
-  bool get hasPendingWrites => _bufferWriteQueues.isNotEmpty;
+  bool get hasPendingWrites => _bufferWrites.keys.isNotEmpty;
   Future<void> get persistenceWrites => _persistenceWrites;
 
   void scheduleAutoSave(String bufferId, Future<void> Function() save) {
@@ -40,24 +42,12 @@ class DocumentWriteScheduler {
     _autoSaveDebounces.clear();
   }
 
-  Future<T> enqueueBufferWrite<T>(String bufferId, Future<T> Function() write) {
-    final prior = _bufferWriteQueues[bufferId] ?? Future<void>.value();
-    final result = prior.then((_) => write());
-    late final Future<void> tail;
-    tail = result.then<void>((_) {}, onError: (_, _) {}).whenComplete(() {
-      if (identical(_bufferWriteQueues[bufferId], tail)) {
-        _bufferWriteQueues.remove(bufferId);
-      }
-    });
-    _bufferWriteQueues[bufferId] = tail;
-    return result;
-  }
+  Future<T> enqueueBufferWrite<T>(
+    String bufferId,
+    Future<T> Function() write,
+  ) => _bufferWrites.enqueue(bufferId, write);
 
-  Future<void> drainBufferWrites() async {
-    while (_bufferWriteQueues.isNotEmpty) {
-      await Future.wait(_bufferWriteQueues.values.toList(growable: false));
-    }
-  }
+  Future<void> drainBufferWrites() => _bufferWrites.drain();
 
   void schedulePersistence(Duration delay, Future<void> Function() save) {
     cancelPersistence();

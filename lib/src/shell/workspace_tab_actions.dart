@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../local_history/local_history_controller.dart';
+import '../local_history/local_history_state.dart';
 import '../workspace/workspace_controller.dart';
 import '../document/workspace_model.dart';
 import '../workspace/workspace_safety.dart';

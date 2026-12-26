@@ -28,6 +28,7 @@ import '../git/application/git_workspace_eligibility.dart';
 import '../platform/gtk_animation_settings_service.dart';
 import '../app/linux/gtk_header_icon_service.dart';
 import '../local_history/local_history_controller.dart';
+import '../workspace/document_authorizations.dart';
 import '../workspace/workspace_controller.dart';
 import '../document/workspace_model.dart';
 import '../shell/workspace_navigation.dart';

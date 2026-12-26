@@ -8,6 +8,7 @@ import 'dart:collection';
 import 'package:busymark/src/text/source_document.dart';
 import 'package:busymark/src/markdown/document_outline.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
+import 'package:busymark/src/local_history/local_history_state.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
 import 'package:busymark/src/document/text_format_metadata.dart';

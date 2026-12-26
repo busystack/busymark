@@ -32,7 +32,25 @@ void main() {
         final imports = dependencies[path] = {};
         const notesDomain = 'src/nextcloud_notes/domain';
         final domain = p.isWithin(notesDomain, path);
+        final historyLogic =
+            p.isWithin('src/local_history', path) &&
+            p.basename(path) != 'local_history_controller.dart';
+        final workspaceLogic =
+            p.isWithin('src/workspace', path) &&
+            !const {
+              'workspace_controller.dart',
+              'workspace_safety.dart',
+              'settings_navigation.dart',
+              'outline_navigation.dart',
+            }.contains(p.basename(path));
         for (final uri in _directives(await file.readAsString())) {
+          if ((historyLogic || workspaceLogic) &&
+              (uri.startsWith('package:flutter_riverpod/') ||
+                  uri.startsWith('package:riverpod/'))) {
+            fail(
+              'State management belongs at the controller boundary: $path -> $uri',
+            );
+          }
           if (domain &&
               (uri.startsWith('package:flutter/') ||
                   uri.startsWith('package:flutter_riverpod/') ||
@@ -49,6 +67,14 @@ void main() {
           }
         }
         for (final target in imports) {
+          // Startup replay coordinates history commands. Checkpoint creation
+          // and the other policies can work from values alone.
+          if ((historyLogic || workspaceLogic) &&
+              (target == 'src/workspace/workspace_controller.dart' ||
+                  target == 'src/local_history/local_history_controller.dart' &&
+                      path != 'src/workspace/session_reconciler.dart')) {
+            fail('Policy depends on a controller: $path -> $target');
+          }
           if (p.isWithin('src', path) &&
               (p.isWithin('src/acceptance', target) &&
                       !p.isWithin('src/acceptance', path) ||

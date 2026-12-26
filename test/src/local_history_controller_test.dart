@@ -9,6 +9,7 @@ import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/local_history/identity_promotion_journal.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
+import 'package:busymark/src/local_history/local_history_state.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/shell/history/local_history_panel.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
@@ -3195,7 +3196,7 @@ void main() {
       expect(operationId, isNotNull);
       expect(await controller.beginSavedAsSourceRecovery(operationId), isTrue);
       expect(await controller.commitSavedAsSourceRecovery(operationId), isTrue);
-      final operation = controller.pendingSaveAsOperation(operationId)!;
+      expect(controller.pendingSaveAsOperation(operationId), isNotNull);
 
       store.blockNextCapture = true;
       final blocker = controller.captureBeforeLoss(
@@ -3207,16 +3208,6 @@ void main() {
         source,
         destinationPath,
         destinationExisted: false,
-        recordSourceHistory: operation.recordSourceHistory,
-        recordDestinationHistory: operation.recordDestinationHistory,
-        sourceCaptureId: operation.source.captureId,
-        destinationCaptureId: operation.destination.captureId,
-        sourceAcceptedClearEpoch: operation.source.acceptedClearEpoch,
-        destinationAcceptedClearEpoch: operation.destination.acceptedClearEpoch,
-        sourceAcceptedAt: operation.source.acceptedAt,
-        destinationAcceptedAt: operation.destination.acceptedAt,
-        sourceAcceptedDocumentId: operation.source.acceptedDocumentId,
-        destinationAcceptedDocumentId: operation.destination.acceptedDocumentId,
         saveAsOperationId: operationId,
       );
 
