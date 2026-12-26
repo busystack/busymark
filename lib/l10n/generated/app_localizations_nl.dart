@@ -5766,6 +5766,10 @@ class AppLocalizationsNl extends AppLocalizations {
       'Standaardsneltoetsen van alle acties herstellen? Aangepaste toewijzingen worden verwijderd.';
 
   @override
+  String get settingsSaveFailed =>
+      'Kan de instellingen niet opslaan. Probeer het opnieuw om uw wijzigingen na het herstarten te behouden.';
+
+  @override
   String get shortcutSaveFailed =>
       'Sneltoetsen zijn actief, maar konden niet worden opgeslagen. Probeer opnieuw om ze na herstart te behouden.';
 

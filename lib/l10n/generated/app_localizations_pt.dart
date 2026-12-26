@@ -5778,6 +5778,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'Repor os atalhos predefinidos de todas as ações? As atribuições personalizadas serão removidas.';
 
   @override
+  String get settingsSaveFailed =>
+      'Não foi possível guardar as definições. Tente novamente para manter as alterações após reiniciar.';
+
+  @override
   String get shortcutSaveFailed =>
       'Os atalhos estão ativos, mas não foram guardados. Tente novamente para os manter após reiniciar.';
 
@@ -15368,6 +15372,10 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get shortcutRestoreAllQuestion =>
       'Restaurar os atalhos padrão de todas as ações? As atribuições personalizadas serão removidas.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Não foi possível salvar as configurações. Tente novamente para manter as alterações após reiniciar.';
 
   @override
   String get shortcutSaveFailed =>

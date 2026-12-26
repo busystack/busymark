@@ -5454,6 +5454,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shortcutRestoreAllQuestion => '恢复所有操作的默认快捷键？自定义分配将被移除。';
 
   @override
+  String get settingsSaveFailed => '无法保存设置。请重试，以便在重启后保留更改。';
+
+  @override
   String get shortcutSaveFailed => '快捷键已生效，但无法保存。请重试保存以便重启后保留。';
 
   @override
@@ -14548,6 +14551,9 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get shortcutRestoreAllQuestion => '恢复所有操作的默认快捷键？自定义分配将被移除。';
+
+  @override
+  String get settingsSaveFailed => '无法保存设置。请重试，以便在重启后保留更改。';
 
   @override
   String get shortcutSaveFailed => '快捷键已生效，但无法保存。请重试保存以便重启后保留。';

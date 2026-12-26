@@ -5705,6 +5705,10 @@ class AppLocalizationsHi extends AppLocalizations {
       'सभी क्रियाओं के डिफ़ॉल्ट शॉर्टकट पुनर्स्थापित करें? कस्टम असाइनमेंट हटा दिए जाएँगे।';
 
   @override
+  String get settingsSaveFailed =>
+      'सेटिंग सहेजी नहीं जा सकीं। फिर से शुरू करने के बाद बदलाव बनाए रखने के लिए दोबारा कोशिश करें।';
+
+  @override
   String get shortcutSaveFailed =>
       'शॉर्टकट सक्रिय हैं लेकिन सहेजे नहीं जा सके। पुनः प्रारंभ के बाद रखने के लिए दोबारा सहेजें।';
 

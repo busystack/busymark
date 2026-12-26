@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -62,13 +60,6 @@ class _KeyboardShortcutsSettingsState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (ref.watch(keymapControllerProvider) == KeymapUpdateStatus.failed)
-          BusyMarkBanner(
-            title: l10n.shortcutSaveFailed,
-            actionLabel: l10n.shortcutRetry,
-            onAction: () =>
-                unawaited(ref.read(keymapControllerProvider.notifier).retry()),
-          ),
         Expanded(
           child: ListView.builder(
             key: const ValueKey('settings-shortcut-list'),

@@ -5719,6 +5719,10 @@ class AppLocalizationsNb extends AppLocalizations {
       'Gjenopprette standardhurtigtaster for alle handlinger? Egne tilordninger fjernes.';
 
   @override
+  String get settingsSaveFailed =>
+      'Kunne ikke lagre innstillingene. Prøv igjen for å beholde endringene etter omstart.';
+
+  @override
   String get shortcutSaveFailed =>
       'Hurtigtastene er aktive, men kunne ikke lagres. Prøv igjen for å beholde dem etter omstart.';
 

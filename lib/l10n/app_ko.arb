@@ -5215,6 +5215,7 @@
   "shortcutRecord": "단축키 기록",
   "shortcutRestoreAll": "모든 기본값 복원",
   "shortcutRestoreAllQuestion": "모든 동작의 기본 단축키를 복원할까요? 사용자 지정 할당이 제거됩니다.",
+  "settingsSaveFailed": "설정을 저장할 수 없습니다. 다시 시작한 후에도 변경 사항을 유지하려면 다시 시도하세요.",
   "shortcutSaveFailed": "단축키가 활성화되었지만 저장하지 못했습니다. 다시 시작 후에도 유지하려면 저장을 다시 시도하세요.",
   "shortcutRetry": "저장 다시 시도",
   "shortcutChanged": "할당이 변경되었습니다. 현재 단축키를 확인하고 다시 시도하세요.",

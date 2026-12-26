@@ -3688,6 +3688,7 @@
   "shortcutRecord": "Capturar atalho",
   "shortcutRestoreAll": "Restaurar todos os padrões",
   "shortcutRestoreAllQuestion": "Restaurar os atalhos padrão de todas as ações? As atribuições personalizadas serão removidas.",
+  "settingsSaveFailed": "Não foi possível salvar as configurações. Tente novamente para manter as alterações após reiniciar.",
   "shortcutSaveFailed": "Os atalhos estão ativos, mas não foram salvos. Tente novamente para mantê-los após reiniciar.",
   "shortcutRetry": "Tentar salvar novamente",
   "shortcutChanged": "As atribuições mudaram. Confira os atalhos atuais e tente novamente.",

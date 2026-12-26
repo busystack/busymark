@@ -5227,6 +5227,7 @@
   "shortcutRecord": "录制快捷键",
   "shortcutRestoreAll": "恢复所有默认设置",
   "shortcutRestoreAllQuestion": "恢复所有操作的默认快捷键？自定义分配将被移除。",
+  "settingsSaveFailed": "无法保存设置。请重试，以便在重启后保留更改。",
   "shortcutSaveFailed": "快捷键已生效，但无法保存。请重试保存以便重启后保留。",
   "shortcutRetry": "重试保存",
   "shortcutChanged": "分配已更改。请检查当前快捷键并重试。",

@@ -3688,6 +3688,7 @@
   "shortcutRecord": "Capturar atajo",
   "shortcutRestoreAll": "Restaurar todos los valores predeterminados",
   "shortcutRestoreAllQuestion": "¿Restaurar los atajos predeterminados de todas las acciones? Se eliminarán las asignaciones personalizadas.",
+  "settingsSaveFailed": "No se pudo guardar la configuración. Vuelve a intentarlo para conservar los cambios después de reiniciar.",
   "shortcutSaveFailed": "Los atajos están activos, pero no se pudieron guardar. Reintente para conservarlos tras reiniciar.",
   "shortcutRetry": "Reintentar guardado",
   "shortcutChanged": "Las asignaciones cambiaron. Revise los atajos actuales y reintente.",

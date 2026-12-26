@@ -5215,6 +5215,7 @@
   "shortcutRecord": "Ghi phím tắt",
   "shortcutRestoreAll": "Khôi phục tất cả mặc định",
   "shortcutRestoreAllQuestion": "Khôi phục phím tắt mặc định của mọi thao tác? Các gán tùy chỉnh sẽ bị xóa.",
+  "settingsSaveFailed": "Không thể lưu cài đặt. Hãy thử lại để giữ các thay đổi sau khi khởi động lại.",
   "shortcutSaveFailed": "Phím tắt đang có hiệu lực nhưng chưa lưu được. Thử lưu lại để giữ chúng sau khi khởi động lại.",
   "shortcutRetry": "Thử lưu lại",
   "shortcutChanged": "Các gán đã thay đổi. Xem lại phím tắt hiện tại và thử lại.",

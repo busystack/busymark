@@ -5714,6 +5714,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Tüm eylemlerin varsayılan kısayolları geri yüklensin mi? Özel atamalar kaldırılacak.';
 
   @override
+  String get settingsSaveFailed =>
+      'Ayarlar kaydedilemedi. Yeniden başlattıktan sonra değişiklikleri korumak için tekrar deneyin.';
+
+  @override
   String get shortcutSaveFailed =>
       'Kısayollar etkin ancak kaydedilemedi. Yeniden başlatmadan sonra korumak için tekrar kaydedin.';
 

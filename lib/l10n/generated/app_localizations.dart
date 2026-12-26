@@ -9798,6 +9798,12 @@ abstract class AppLocalizations {
   /// **'Restore every action’s default shortcut? Custom assignments will be removed.'**
   String get shortcutRestoreAllQuestion;
 
+  /// Shown while changes to local preferences are awaiting a successful retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save settings. Retry to keep your changes after restart.'**
+  String get settingsSaveFailed;
+
   /// Search and keyboard shortcut settings: shortcutSaveFailed
   ///
   /// In en, this message translates to:

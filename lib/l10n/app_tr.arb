@@ -5215,6 +5215,7 @@
   "shortcutRecord": "Kısayol kaydet",
   "shortcutRestoreAll": "Tüm varsayılanları geri yükle",
   "shortcutRestoreAllQuestion": "Tüm eylemlerin varsayılan kısayolları geri yüklensin mi? Özel atamalar kaldırılacak.",
+  "settingsSaveFailed": "Ayarlar kaydedilemedi. Yeniden başlattıktan sonra değişiklikleri korumak için tekrar deneyin.",
   "shortcutSaveFailed": "Kısayollar etkin ancak kaydedilemedi. Yeniden başlatmadan sonra korumak için tekrar kaydedin.",
   "shortcutRetry": "Kaydetmeyi yeniden dene",
   "shortcutChanged": "Atamalar değişti. Geçerli kısayolları gözden geçirip yeniden deneyin.",

@@ -3688,6 +3688,7 @@
   "shortcutRecord": "Enregistrer un raccourci",
   "shortcutRestoreAll": "Rétablir tous les raccourcis",
   "shortcutRestoreAllQuestion": "Rétablir les raccourcis par défaut de toutes les actions ? Les affectations personnalisées seront supprimées.",
+  "settingsSaveFailed": "Impossible d’enregistrer les paramètres. Réessayez pour conserver vos modifications après le redémarrage.",
   "shortcutSaveFailed": "Les raccourcis sont actifs mais n’ont pas été sauvegardés. Réessayez pour les conserver après redémarrage.",
   "shortcutRetry": "Réessayer la sauvegarde",
   "shortcutChanged": "Les affectations ont changé. Vérifiez les raccourcis actuels et réessayez.",

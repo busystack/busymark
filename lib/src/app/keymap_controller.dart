@@ -15,14 +15,14 @@ class KeymapUpdate {
   final List<BusyMarkCommand> conflicts;
 }
 
-/// Validation and publication are synchronous after hydration. A stale editor
-/// can never publish its old copy of the entire map over a newer assignment.
+/// The same assignment and conflict checks guard the optimistic edit and
+/// the locked, potentially newer settings snapshot.
 class KeymapController extends Notifier<KeymapUpdateStatus> {
   @override
   KeymapUpdateStatus build() {
-    ref.listen(shortcutPersistenceOutcomeProvider, (_, saved) {
-      if (saved != null) {
-        state = saved ? KeymapUpdateStatus.saved : KeymapUpdateStatus.failed;
+    ref.listen(settingsPersistenceOutcomeProvider, (_, result) {
+      if (state == KeymapUpdateStatus.failed && result != null) {
+        state = _status(result);
       }
     });
     return KeymapUpdateStatus.saved;
@@ -55,61 +55,89 @@ class KeymapController extends Notifier<KeymapUpdateStatus> {
         !shortcutAssignmentAllowed(command, candidate)) {
       return const KeymapUpdate(KeymapUpdateStatus.invalid);
     }
-    final effective = effectiveCommandRegistry(defaults, current);
     final candidates = reset
         ? defaults
               .activators(commandId)
               .whereType<SingleActivator>()
               .map(BusyMarkKeyBinding.fromActivator)
         : [if (candidate != null) candidate];
-    final conflicts = {
-      for (final value in candidates)
-        for (final other in effective.conflicts(commandId, value))
-          other.id: other,
-    }.values.toList(growable: false);
-    if (!setEquals(conflicts.map((c) => c.id).toSet(), reassign) &&
-        conflicts.isNotEmpty) {
-      return KeymapUpdate(KeymapUpdateStatus.conflict, conflicts);
+    Map<String, BusyMarkCommand> conflictsFor(ShortcutOverrides overrides) {
+      final effective = effectiveCommandRegistry(defaults, overrides);
+      return {
+        for (final value in candidates)
+          for (final other in effective.conflicts(commandId, value))
+            other.id: other,
+      };
     }
-    final next = validatedShortcutOverrides(defaults, current);
-    for (final c in conflicts) {
-      next[c.id] = null;
-    }
-    if (reset) {
-      next.remove(commandId);
-    } else {
-      next[commandId] = binding;
+
+    final conflicts = conflictsFor(current);
+    final confirmed = conflicts.keys.toSet();
+    if (!setEquals(confirmed, reassign)) {
+      return conflicts.isEmpty
+          ? const KeymapUpdate(KeymapUpdateStatus.changed)
+          : KeymapUpdate(
+              KeymapUpdateStatus.conflict,
+              conflicts.values.toList(),
+            );
     }
     final generation = ++_generation;
-    final saved = await settings.saveShortcutOverrides(next);
-    if (ref.mounted && generation == _generation) {
-      state = saved ? KeymapUpdateStatus.saved : KeymapUpdateStatus.failed;
-    }
-    return KeymapUpdate(
-      saved ? KeymapUpdateStatus.saved : KeymapUpdateStatus.failed,
-    );
+    final result = await settings.editShortcutOverrides((latest) {
+      // Missing means default, while an explicit null disables a binding.
+      for (final id in [commandId, ...confirmed]) {
+        if (latest.containsKey(id) != current.containsKey(id) ||
+            latest[id] != current[id]) {
+          return null;
+        }
+      }
+      if (!identical(latest, current) &&
+          !setEquals(conflictsFor(latest).keys.toSet(), confirmed)) {
+        return null;
+      }
+      final next = validatedShortcutOverrides(defaults, latest);
+      for (final id in confirmed) {
+        next[id] = null;
+      }
+      if (reset) {
+        next.remove(commandId);
+      } else {
+        next[commandId] = binding;
+      }
+      return next;
+    });
+    return KeymapUpdate(_complete(generation, result));
   }
 
   Future<bool> resetAll() async {
     final settings = ref.read(appSettingsControllerProvider.notifier);
     await settings.waitUntilLoaded();
+    if (!ref.mounted) return false;
+    final expected = ref.read(appSettingsControllerProvider).shortcutOverrides;
     final generation = ++_generation;
-    final saved = await settings.saveShortcutOverrides(const {});
-    if (ref.mounted && generation == _generation) {
-      state = saved ? KeymapUpdateStatus.saved : KeymapUpdateStatus.failed;
-    }
-    return saved;
+    final result = await settings.editShortcutOverrides(
+      (latest) => mapEquals(latest, expected) ? const {} : null,
+    );
+    return _complete(generation, result) == KeymapUpdateStatus.saved;
   }
 
   Future<void> retry() async {
     final generation = ++_generation;
-    final saved = await ref
+    final result = await ref
         .read(appSettingsControllerProvider.notifier)
-        .retryShortcutSave();
-    if (ref.mounted && generation == _generation) {
-      state = saved ? KeymapUpdateStatus.saved : KeymapUpdateStatus.failed;
-    }
+        .retryPersistence();
+    _complete(generation, result);
   }
+
+  KeymapUpdateStatus _complete(int generation, SettingsSaveResult result) {
+    final status = _status(result);
+    if (ref.mounted && generation == _generation) state = status;
+    return status;
+  }
+
+  KeymapUpdateStatus _status(SettingsSaveResult result) => switch (result) {
+    SettingsSaveResult.saved => KeymapUpdateStatus.saved,
+    SettingsSaveResult.failed => KeymapUpdateStatus.failed,
+    SettingsSaveResult.shortcutsChanged => KeymapUpdateStatus.changed,
+  };
 }
 
 final keymapControllerProvider =

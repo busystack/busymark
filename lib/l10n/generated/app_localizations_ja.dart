@@ -5556,6 +5556,9 @@ class AppLocalizationsJa extends AppLocalizations {
       'すべてのアクションのショートカットを既定に戻しますか？独自の割り当ては削除されます。';
 
   @override
+  String get settingsSaveFailed => '設定を保存できませんでした。再起動後も変更を保持するには、もう一度お試しください。';
+
+  @override
   String get shortcutSaveFailed =>
       'ショートカットは有効ですが保存できませんでした。再起動後も保持するには保存を再試行してください。';
 

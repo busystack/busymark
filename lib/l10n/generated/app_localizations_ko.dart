@@ -5556,6 +5556,10 @@ class AppLocalizationsKo extends AppLocalizations {
       '모든 동작의 기본 단축키를 복원할까요? 사용자 지정 할당이 제거됩니다.';
 
   @override
+  String get settingsSaveFailed =>
+      '설정을 저장할 수 없습니다. 다시 시작한 후에도 변경 사항을 유지하려면 다시 시도하세요.';
+
+  @override
   String get shortcutSaveFailed =>
       '단축키가 활성화되었지만 저장하지 못했습니다. 다시 시작 후에도 유지하려면 저장을 다시 시도하세요.';
 

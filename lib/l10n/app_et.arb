@@ -4148,6 +4148,7 @@
   "shortcutRecord": "Salvesta kiirklahv",
   "shortcutRestoreAll": "Taasta kõik vaikeväärtused",
   "shortcutRestoreAllQuestion": "Kas taastada kõigi toimingute vaikekiirklahvid? Kohandatud määrangud eemaldatakse.",
+  "settingsSaveFailed": "Seadeid ei õnnestunud salvestada. Proovi uuesti, et muudatused säiliksid pärast taaskäivitamist.",
   "shortcutSaveFailed": "Kiirklahvid on aktiivsed, kuid neid ei saanud salvestada. Proovi uuesti, et säilitada need pärast taaskäivitamist.",
   "shortcutRetry": "Proovi salvestamist uuesti",
   "shortcutChanged": "Määrangud on muutunud. Vaata praegused kiirklahvid üle ja proovi uuesti.",

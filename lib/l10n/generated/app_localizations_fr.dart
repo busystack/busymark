@@ -5772,6 +5772,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Rétablir les raccourcis par défaut de toutes les actions ? Les affectations personnalisées seront supprimées.';
 
   @override
+  String get settingsSaveFailed =>
+      'Impossible d’enregistrer les paramètres. Réessayez pour conserver vos modifications après le redémarrage.';
+
+  @override
   String get shortcutSaveFailed =>
       'Les raccourcis sont actifs mais n’ont pas été sauvegardés. Réessayez pour les conserver après redémarrage.';
 

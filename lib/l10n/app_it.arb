@@ -3688,6 +3688,7 @@
   "shortcutRecord": "Acquisisci scorciatoia",
   "shortcutRestoreAll": "Ripristina tutte le impostazioni predefinite",
   "shortcutRestoreAllQuestion": "Ripristinare le scorciatoie predefinite di tutte le azioni? Le assegnazioni personalizzate verranno rimosse.",
+  "settingsSaveFailed": "Impossibile salvare le impostazioni. Riprova per mantenere le modifiche dopo il riavvio.",
   "shortcutSaveFailed": "Le scorciatoie sono attive ma non sono state salvate. Riprova per mantenerle dopo il riavvio.",
   "shortcutRetry": "Riprova salvataggio",
   "shortcutChanged": "Le assegnazioni sono cambiate. Controlla le scorciatoie attuali e riprova.",

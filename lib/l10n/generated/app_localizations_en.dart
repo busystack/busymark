@@ -5729,6 +5729,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Restore every action’s default shortcut? Custom assignments will be removed.';
 
   @override
+  String get settingsSaveFailed =>
+      'Could not save settings. Retry to keep your changes after restart.';
+
+  @override
   String get shortcutSaveFailed =>
       'Shortcuts are active but could not be saved. Retry to keep them after restart.';
 

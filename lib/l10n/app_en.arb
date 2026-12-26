@@ -3269,6 +3269,8 @@
   "@shortcutRestoreAll": {"description": "Search and keyboard shortcut settings: shortcutRestoreAll"},
   "shortcutRestoreAllQuestion": "Restore every action’s default shortcut? Custom assignments will be removed.",
   "@shortcutRestoreAllQuestion": {"description": "Search and keyboard shortcut settings: shortcutRestoreAllQuestion"},
+  "settingsSaveFailed": "Could not save settings. Retry to keep your changes after restart.",
+  "@settingsSaveFailed": {"description": "Shown while changes to local preferences are awaiting a successful retry."},
   "shortcutSaveFailed": "Shortcuts are active but could not be saved. Retry to keep them after restart.",
   "@shortcutSaveFailed": {"description": "Search and keyboard shortcut settings: shortcutSaveFailed"},
   "shortcutRetry": "Retry saving",

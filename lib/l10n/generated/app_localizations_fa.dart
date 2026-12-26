@@ -5750,6 +5750,10 @@ class AppLocalizationsFa extends AppLocalizations {
       'میان‌برهای پیش‌فرض همهٔ کنش‌ها بازیابی شوند؟ تخصیص‌های سفارشی حذف می‌شوند.';
 
   @override
+  String get settingsSaveFailed =>
+      'ذخیرهٔ تنظیمات ممکن نشد. برای حفظ تغییرات پس از راه‌اندازی مجدد، دوباره تلاش کنید.';
+
+  @override
   String get shortcutSaveFailed =>
       'میان‌برها فعال‌اند اما ذخیره نشدند. برای حفظ آن‌ها پس از راه‌اندازی مجدد، دوباره ذخیره کنید.';
 

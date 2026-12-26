@@ -5763,6 +5763,10 @@ class AppLocalizationsIt extends AppLocalizations {
       'Ripristinare le scorciatoie predefinite di tutte le azioni? Le assegnazioni personalizzate verranno rimosse.';
 
   @override
+  String get settingsSaveFailed =>
+      'Impossibile salvare le impostazioni. Riprova per mantenere le modifiche dopo il riavvio.';
+
+  @override
   String get shortcutSaveFailed =>
       'Le scorciatoie sono attive ma non sono state salvate. Riprova per mantenerle dopo il riavvio.';
 

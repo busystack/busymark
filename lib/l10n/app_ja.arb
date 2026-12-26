@@ -5227,6 +5227,7 @@
   "shortcutRecord": "ショートカットを記録",
   "shortcutRestoreAll": "すべて既定に戻す",
   "shortcutRestoreAllQuestion": "すべてのアクションのショートカットを既定に戻しますか？独自の割り当ては削除されます。",
+  "settingsSaveFailed": "設定を保存できませんでした。再起動後も変更を保持するには、もう一度お試しください。",
   "shortcutSaveFailed": "ショートカットは有効ですが保存できませんでした。再起動後も保持するには保存を再試行してください。",
   "shortcutRetry": "保存を再試行",
   "shortcutChanged": "割り当てが変更されました。現在のショートカットを確認して再試行してください。",

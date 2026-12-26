@@ -1,3 +1,4 @@
+import 'settings_write_warning.dart';
 import '../../app/busymark_resource_menu.dart';
 import '../workspace_resource_actions.dart';
 import '../../app/command_registry.dart';
@@ -213,6 +214,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
               const SizedBox(height: BusyMarkSpacing.lg),
               const LinearProgressIndicator(),
             ],
+            const SettingsWriteWarning(),
             if (state.recoveryWriteFailed) ...[
               const SizedBox(height: BusyMarkSpacing.lg),
               const RecoveryWriteWarning(),

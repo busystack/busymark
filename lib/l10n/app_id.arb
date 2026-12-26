@@ -5215,6 +5215,7 @@
   "shortcutRecord": "Rekam pintasan",
   "shortcutRestoreAll": "Pulihkan semua bawaan",
   "shortcutRestoreAllQuestion": "Pulihkan pintasan bawaan semua tindakan? Penetapan khusus akan dihapus.",
+  "settingsSaveFailed": "Pengaturan tidak dapat disimpan. Coba lagi agar perubahan tetap ada setelah aplikasi dimulai ulang.",
   "shortcutSaveFailed": "Pintasan aktif tetapi tidak dapat disimpan. Coba lagi agar tetap tersedia setelah mulai ulang.",
   "shortcutRetry": "Coba simpan lagi",
   "shortcutChanged": "Penetapan berubah. Tinjau pintasan saat ini dan coba lagi.",

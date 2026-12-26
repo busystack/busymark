@@ -5737,6 +5737,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'هل تريد استعادة الاختصارات الافتراضية لجميع الإجراءات؟ ستُزال التعيينات المخصصة.';
 
   @override
+  String get settingsSaveFailed =>
+      'تعذّر حفظ الإعدادات. أعد المحاولة للاحتفاظ بالتغييرات بعد إعادة التشغيل.';
+
+  @override
   String get shortcutSaveFailed =>
       'الاختصارات مفعّلة ولكن تعذر حفظها. أعد المحاولة للاحتفاظ بها بعد إعادة التشغيل.';
 

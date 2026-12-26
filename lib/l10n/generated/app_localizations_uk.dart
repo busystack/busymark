@@ -5782,6 +5782,10 @@ class AppLocalizationsUk extends AppLocalizations {
       'Відновити типові сполучення всіх дій? Власні призначення буде видалено.';
 
   @override
+  String get settingsSaveFailed =>
+      'Не вдалося зберегти налаштування. Повторіть спробу, щоб зберегти зміни після перезапуску.';
+
+  @override
   String get shortcutSaveFailed =>
       'Сполучення діють, але їх не збережено. Повторіть збереження, щоб залишити їх після перезапуску.';
 

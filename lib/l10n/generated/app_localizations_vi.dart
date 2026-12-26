@@ -5704,6 +5704,10 @@ class AppLocalizationsVi extends AppLocalizations {
       'Khôi phục phím tắt mặc định của mọi thao tác? Các gán tùy chỉnh sẽ bị xóa.';
 
   @override
+  String get settingsSaveFailed =>
+      'Không thể lưu cài đặt. Hãy thử lại để giữ các thay đổi sau khi khởi động lại.';
+
+  @override
   String get shortcutSaveFailed =>
       'Phím tắt đang có hiệu lực nhưng chưa lưu được. Thử lưu lại để giữ chúng sau khi khởi động lại.';
 

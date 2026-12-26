@@ -5766,6 +5766,10 @@ class AppLocalizationsEs extends AppLocalizations {
       '¿Restaurar los atajos predeterminados de todas las acciones? Se eliminarán las asignaciones personalizadas.';
 
   @override
+  String get settingsSaveFailed =>
+      'No se pudo guardar la configuración. Vuelve a intentarlo para conservar los cambios después de reiniciar.';
+
+  @override
   String get shortcutSaveFailed =>
       'Los atajos están activos, pero no se pudieron guardar. Reintente para conservarlos tras reiniciar.';
 

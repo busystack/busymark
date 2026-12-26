@@ -3688,6 +3688,7 @@
   "shortcutRecord": "Capturar atalho",
   "shortcutRestoreAll": "Repor todas as predefinições",
   "shortcutRestoreAllQuestion": "Repor os atalhos predefinidos de todas as ações? As atribuições personalizadas serão removidas.",
+  "settingsSaveFailed": "Não foi possível guardar as definições. Tente novamente para manter as alterações após reiniciar.",
   "shortcutSaveFailed": "Os atalhos estão ativos, mas não foram guardados. Tente novamente para os manter após reiniciar.",
   "shortcutRetry": "Tentar guardar novamente",
   "shortcutChanged": "As atribuições mudaram. Reveja os atalhos atuais e tente novamente.",

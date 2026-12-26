@@ -1,3 +1,4 @@
+import 'settings_write_warning.dart';
 import '../../app/busymark_resource_menu.dart';
 import 'package:busymark/src/git/application/shared_git_presentation.dart';
 import '../../core/debug_log.dart';
@@ -905,6 +906,7 @@ class _WorkspaceScreenContents extends ConsumerWidget {
                   ),
                   body: Column(
                     children: [
+                      const SettingsWriteWarning(),
                       if (state.recoveryWriteFailed)
                         const RecoveryWriteWarning(),
                       if (state.message != null &&

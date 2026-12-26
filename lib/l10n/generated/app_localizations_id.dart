@@ -5713,6 +5713,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Pulihkan pintasan bawaan semua tindakan? Penetapan khusus akan dihapus.';
 
   @override
+  String get settingsSaveFailed =>
+      'Pengaturan tidak dapat disimpan. Coba lagi agar perubahan tetap ada setelah aplikasi dimulai ulang.';
+
+  @override
   String get shortcutSaveFailed =>
       'Pintasan aktif tetapi tidak dapat disimpan. Coba lagi agar tetap tersedia setelah mulai ulang.';
 

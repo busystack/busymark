@@ -6277,6 +6277,39 @@ void main() {
   });
 
   testWidgets(
+    'ordinary preference failure stays visible until retry succeeds',
+    (tester) async {
+      final store = _MemorySettingsStore();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ..._smokeAccentOverrides,
+            localSettingsStoreProvider.overrideWithValue(store),
+          ],
+          child: const BusyMarkApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(BusyMarkApp)),
+      );
+      final settings = container.read(appSettingsControllerProvider.notifier);
+      store.failSaves = true;
+      await settings.setWordWrap(false);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.settingsSaveFailed), findsOneWidget);
+      await tester.tap(find.text(l10n.shortcutRetry));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.settingsSaveFailed), findsOneWidget);
+      store.failSaves = false;
+      await tester.tap(find.text(l10n.shortcutRetry));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.settingsSaveFailed), findsNothing);
+      expect(store.value['wordWrap'], isFalse);
+    },
+  );
+
+  testWidgets(
     'shortcut Settings keeps persistence failure visible and retries the current assignment',
     (tester) async {
       final store = _MemorySettingsStore();

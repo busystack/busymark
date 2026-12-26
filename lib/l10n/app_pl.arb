@@ -3714,6 +3714,7 @@
   "shortcutRecord": "Zarejestruj skrót",
   "shortcutRestoreAll": "Przywróć wszystkie domyślne",
   "shortcutRestoreAllQuestion": "Przywrócić domyślne skróty wszystkich działań? Własne przypisania zostaną usunięte.",
+  "settingsSaveFailed": "Nie udało się zapisać ustawień. Spróbuj ponownie, aby zachować zmiany po ponownym uruchomieniu.",
   "shortcutSaveFailed": "Skróty są aktywne, lecz nie udało się ich zapisać. Spróbuj ponownie, aby zachować je po restarcie.",
   "shortcutRetry": "Ponów zapis",
   "shortcutChanged": "Przypisania uległy zmianie. Sprawdź bieżące skróty i spróbuj ponownie.",

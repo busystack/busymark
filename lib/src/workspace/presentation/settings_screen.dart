@@ -1,3 +1,4 @@
+import 'settings_write_warning.dart';
 import '../../speech/speech_settings.dart';
 import '../../app/busymark_resource_menu.dart';
 import 'keyboard_shortcuts_settings.dart';
@@ -465,6 +466,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              SettingsWriteWarning(
+                shortcutPage: _page == SettingsPage.keyboardShortcuts,
+              ),
               if (!showSidebar)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(

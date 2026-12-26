@@ -5768,6 +5768,10 @@ class AppLocalizationsPl extends AppLocalizations {
       'Przywrócić domyślne skróty wszystkich działań? Własne przypisania zostaną usunięte.';
 
   @override
+  String get settingsSaveFailed =>
+      'Nie udało się zapisać ustawień. Spróbuj ponownie, aby zachować zmiany po ponownym uruchomieniu.';
+
+  @override
   String get shortcutSaveFailed =>
       'Skróty są aktywne, lecz nie udało się ich zapisać. Spróbuj ponownie, aby zachować je po restarcie.';
 

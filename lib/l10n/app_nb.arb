@@ -3688,6 +3688,7 @@
   "shortcutRecord": "Registrer hurtigtast",
   "shortcutRestoreAll": "Gjenopprett alle standarder",
   "shortcutRestoreAllQuestion": "Gjenopprette standardhurtigtaster for alle handlinger? Egne tilordninger fjernes.",
+  "settingsSaveFailed": "Kunne ikke lagre innstillingene. Prøv igjen for å beholde endringene etter omstart.",
   "shortcutSaveFailed": "Hurtigtastene er aktive, men kunne ikke lagres. Prøv igjen for å beholde dem etter omstart.",
   "shortcutRetry": "Prøv lagring igjen",
   "shortcutChanged": "Tilordningene er endret. Se gjennom gjeldende hurtigtaster og prøv igjen.",

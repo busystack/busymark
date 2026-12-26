@@ -5765,6 +5765,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Standardkürzel aller Aktionen wiederherstellen? Eigene Zuweisungen werden entfernt.';
 
   @override
+  String get settingsSaveFailed =>
+      'Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut, damit Ihre Änderungen nach einem Neustart erhalten bleiben.';
+
+  @override
   String get shortcutSaveFailed =>
       'Tastenkürzel sind aktiv, konnten aber nicht gespeichert werden. Zum Beibehalten nach Neustart erneut speichern.';
 

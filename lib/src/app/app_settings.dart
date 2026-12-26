@@ -594,6 +594,14 @@ class AppSettings {
   }
 }
 
+typedef ShortcutOverrides = Map<String, BusyMarkKeyBinding?>;
+
+enum SettingsSaveResult { saved, failed, shortcutsChanged }
+
+class _ShortcutAssignmentsChanged implements Exception {
+  const _ShortcutAssignmentsChanged();
+}
+
 typedef _SettingsMutation = AppSettings Function(AppSettings);
 
 abstract class LocalSettingsStore {
@@ -701,7 +709,9 @@ class JsonFileLocalSettingsStore implements LocalSettingsStore {
       final latest = await _read(file);
       final current = AppSettings.fromJson(latest);
       final before = current.toJson();
-      final after = change(current).toJson();
+      final updated = change(current);
+      if (identical(current, updated)) return;
+      final after = updated.toJson();
       // Leave unrelated values intact even if this version would normalize
       // them on load (for example, an unknown enum value).
       await _publish(file, {
@@ -770,7 +780,7 @@ class AppSettingsController extends Notifier<AppSettings> {
   Future<void> setElementPropertiesWidth(double value) =>
       _mutate((s) => s.copyWith(elementPropertiesWidth: value.clamp(260, 600)));
   late LocalSettingsStore _store;
-  Future<void>? _lastSave;
+  Future<SettingsSaveResult>? _lastSave;
   String? _persistedSettingsJson;
   final _pendingInitialMutations = <_SettingsMutation>[];
   final _unpublishedMutations = <_SettingsMutation>[];
@@ -797,40 +807,66 @@ class AppSettingsController extends Notifier<AppSettings> {
 
   Future<void> waitUntilLoaded() => _loadFuture;
 
-  Future<void> flushPersistence() async {
+  /// Wait for all admitted writes, including changes made during hydration.
+  /// Ordinary UI setters remain safe to dispatch without awaiting them.
+  Future<SettingsSaveResult> flushPersistence() async {
     await waitUntilLoaded();
     while (true) {
       final pending = _lastSave;
-      await pending;
-      if (identical(pending, _lastSave)) return;
+      final result = await pending;
+      if (identical(pending, _lastSave)) {
+        return result ?? SettingsSaveResult.saved;
+      }
     }
   }
 
-  /// Invoked after validation against the current in-memory assignments. All
-  /// preferences still use the same ordered writer and settings file.
-  bool _trackShortcutSaves = false;
-  Future<bool> saveShortcutOverrides(
-    Map<String, BusyMarkKeyBinding?> overrides,
-  ) {
-    _trackShortcutSaves = true;
-    final snapshot = Map<String, BusyMarkKeyBinding?>.unmodifiable(overrides);
-    return _saveShortcuts(snapshot);
+  Future<SettingsSaveResult> retryPersistence() async {
+    await waitUntilLoaded();
+    if (!ref.mounted) return SettingsSaveResult.failed;
+    return _save(state, const [], reusePersisted: true);
   }
 
-  Future<bool> _saveShortcuts(
-    Map<String, BusyMarkKeyBinding?> overrides,
-  ) async {
+  /// Whole-map replacement requires the reviewed assignments to still match.
+  Future<bool> saveShortcutOverrides(ShortcutOverrides overrides) async {
+    final snapshot = Map<String, BusyMarkKeyBinding?>.unmodifiable(overrides);
     if (!_loaded) await waitUntilLoaded();
     if (!ref.mounted) return false;
-    AppSettings change(AppSettings s) =>
-        s.copyWith(shortcutOverrides: overrides);
-    return _save(change(state), [change], reusePersisted: true);
+    final expected = state.shortcutOverrides;
+    final result = await editShortcutOverrides(
+      (latest) => mapEquals(expected, latest) ? snapshot : null,
+      reusePersisted: _store is! JsonFileLocalSettingsStore,
+    );
+    return result == SettingsSaveResult.saved;
   }
 
-  Future<bool> retryShortcutSave() async {
-    await waitUntilLoaded();
-    if (!ref.mounted) return false;
-    return _save(state, const [], reusePersisted: true);
+  /// Apply the same edit optimistically and under the settings file lock.
+  /// A null result rejects a stale edit without retrying it on a future save.
+  Future<SettingsSaveResult> editShortcutOverrides(
+    ShortcutOverrides? Function(ShortcutOverrides) edit, {
+    bool reusePersisted = false,
+  }) async {
+    if (!_loaded) await waitUntilLoaded();
+    if (!ref.mounted) return SettingsSaveResult.failed;
+    final optimistic = edit(state.shortcutOverrides);
+    if (optimistic == null) return SettingsSaveResult.shortcutsChanged;
+
+    // If a different preference in this batch fails to publish, the next
+    // retry must still report the conflict and must never revive this edit.
+    var rejected = false;
+    AppSettings change(AppSettings current) {
+      final overrides = rejected ? null : edit(current.shortcutOverrides);
+      if (overrides == null) {
+        rejected = true;
+        throw const _ShortcutAssignmentsChanged();
+      }
+      return current.copyWith(shortcutOverrides: Map.unmodifiable(overrides));
+    }
+
+    return _save(
+      state.copyWith(shortcutOverrides: Map.unmodifiable(optimistic)),
+      [change],
+      reusePersisted: reusePersisted,
+    );
   }
 
   Future<void> setPdfExportOptions(PdfExportOptions options) {
@@ -1366,13 +1402,13 @@ class AppSettingsController extends Notifier<AppSettings> {
     );
   }
 
-  Future<bool> _save(
+  Future<SettingsSaveResult> _save(
     AppSettings next,
     List<_SettingsMutation> mutations, {
     bool propagateFailure = false,
     bool reusePersisted = false,
   }) async {
-    if (!ref.mounted) return false;
+    if (!ref.mounted) return SettingsSaveResult.failed;
     state = next;
     final json = next.toJson();
     final encoded = _canonicalSettingsJson(json);
@@ -1380,61 +1416,81 @@ class AppSettingsController extends Notifier<AppSettings> {
     Object? failure;
     StackTrace? failureStack;
     final save = () async {
-      await previousSave;
+      final previous = await previousSave;
       try {
-        // Compare the entire serialized snapshot only after preceding writes
-        // settle. Failed loads and writes never acknowledge unpersisted state.
-        if (!reusePersisted || encoded != _persistedSettingsJson) {
-          final store = _store;
-          if (store is JsonFileLocalSettingsStore) {
-            // Reapply only this window's actions, including unacknowledged
-            // changes from failed saves, to the latest locked disk snapshot.
-            _unpublishedMutations.addAll(mutations);
-            await store.update((current) {
-              for (final change in _unpublishedMutations) {
+        if (reusePersisted &&
+            previous != SettingsSaveResult.failed &&
+            encoded == _persistedSettingsJson) {
+          return SettingsSaveResult.saved;
+        }
+        final store = _store;
+        var result = SettingsSaveResult.saved;
+        if (store is JsonFileLocalSettingsStore) {
+          // Replay unacknowledged actions on the latest locked snapshot.
+          // Retain I/O failures, but never replay a rejected shortcut edit.
+          _unpublishedMutations.addAll(mutations);
+          ShortcutOverrides? merged;
+          await store.update((current) {
+            for (final change in _unpublishedMutations) {
+              try {
                 current = change(current);
+              } on _ShortcutAssignmentsChanged {
+                result = SettingsSaveResult.shortcutsChanged;
               }
-              return current;
-            });
-          } else {
-            await store.save(json);
+            }
+            merged = current.shortcutOverrides;
+            return current;
+          });
+          _unpublishedMutations.clear();
+          // A newer local shortcut edit owns its optimistic state until its
+          // own turn in the queue. Never roll that edit back on completion.
+          if (ref.mounted &&
+              identical(state.shortcutOverrides, next.shortcutOverrides) &&
+              !mapEquals(state.shortcutOverrides, merged)) {
+            state = state.copyWith(shortcutOverrides: merged);
           }
+          _persistedSettingsJson = mapEquals(next.shortcutOverrides, merged)
+              ? encoded
+              : _canonicalSettingsJson(
+                  next.copyWith(shortcutOverrides: merged).toJson(),
+                );
+        } else {
+          await store.save(json);
           _persistedSettingsJson = encoded;
         }
-        _unpublishedMutations.clear();
-        return true;
+        return result;
       } on Object catch (error, stack) {
         busyMarkDebugLogError('Settings publication failed', error, stack);
         failure = error;
         failureStack = stack;
-        return false;
+        return SettingsSaveResult.failed;
       }
     }();
-    // The queue tail always settles successfully; each caller retains its own
-    // outcome/error without preventing the next admitted publication.
-    _lastSave = save.then<void>((_) {});
-    final succeeded = await save;
-    if (ref.mounted &&
-        _trackShortcutSaves &&
-        mapEquals(state.shortcutOverrides, next.shortcutOverrides)) {
-      ref.read(shortcutPersistenceOutcomeProvider.notifier).complete(succeeded);
+    // Each queue entry resolves to an outcome, so failure never blocks retry.
+    _lastSave = save;
+    final result = await save;
+    if (ref.mounted) {
+      ref.read(settingsPersistenceOutcomeProvider.notifier).complete(result);
     }
     if (propagateFailure && failure != null) {
       Error.throwWithStackTrace(failure!, failureStack!);
     }
-    return succeeded;
+    return result;
   }
 }
 
-class ShortcutPersistenceOutcome extends Notifier<bool?> {
+class SettingsPersistenceOutcome extends Notifier<SettingsSaveResult?> {
   @override
-  bool? build() => null;
-  void complete(bool saved) => state = saved;
+  SettingsSaveResult? build() => null;
+  void complete(SettingsSaveResult result) => state = result;
+  void dismissShortcutChange() {
+    if (state == SettingsSaveResult.shortcutsChanged) state = null;
+  }
 }
 
-final shortcutPersistenceOutcomeProvider =
-    NotifierProvider<ShortcutPersistenceOutcome, bool?>(
-      ShortcutPersistenceOutcome.new,
+final settingsPersistenceOutcomeProvider =
+    NotifierProvider<SettingsPersistenceOutcome, SettingsSaveResult?>(
+      SettingsPersistenceOutcome.new,
     );
 
 final localSettingsStoreProvider = Provider<LocalSettingsStore>(

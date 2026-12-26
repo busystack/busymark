@@ -5709,6 +5709,10 @@ class AppLocalizationsEt extends AppLocalizations {
       'Kas taastada kõigi toimingute vaikekiirklahvid? Kohandatud määrangud eemaldatakse.';
 
   @override
+  String get settingsSaveFailed =>
+      'Seadeid ei õnnestunud salvestada. Proovi uuesti, et muudatused säiliksid pärast taaskäivitamist.';
+
+  @override
   String get shortcutSaveFailed =>
       'Kiirklahvid on aktiivsed, kuid neid ei saanud salvestada. Proovi uuesti, et säilitada need pärast taaskäivitamist.';
 
