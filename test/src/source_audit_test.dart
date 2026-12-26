@@ -1456,7 +1456,7 @@ void main() {
     ).firstMatch(workspace)!.group(0)!;
     final tocTreeMenu = RegExp(
       r'Future<_TocTreeAction\?> _showTocTreeMenu[\s\S]*?'
-      r'bool _canPasteTocTreeEntry',
+      r'bool _sameOptionalPath',
     ).firstMatch(workspace)!.group(0)!;
 
     final shared = File('lib/src/app/busymark_design.dart').readAsStringSync();
@@ -1470,7 +1470,8 @@ void main() {
     expect(workspace, contains('_tree.visibleEntries'));
     expect(workspace, contains('_tree.visibleEntryForPath(path)'));
     expect(workspace, contains('class _TocTab extends ConsumerStatefulWidget'));
-    expect(workspace, contains('_visibleTocTreeEntries'));
+    expect(workspace, contains('_toc.visibleEntries(instance)'));
+    expect(workspace, contains('_toc.isExpanded(key)'));
     expect(workspace, contains('_expandedNodeKeys'));
     expect(
       workspace,

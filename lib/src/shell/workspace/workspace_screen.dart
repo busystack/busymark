@@ -157,7 +157,10 @@ import 'welcome_screen.dart';
 import 'workspace_sidebar.dart';
 import 'writerside_instance_dialog.dart';
 import 'writerside_markdown_import_dialog.dart';
+import 'tree_selection.dart';
 import 'writerside_toc_dialogs.dart';
+import 'writerside_toc_navigation_state.dart';
+import 'writerside_toc_tree.dart';
 import 'writerside_template_dialogs.dart';
 import '../../writerside/writerside_template_service.dart';
 import '../../writerside/writerside_parsers.dart';
@@ -3378,18 +3381,16 @@ class _TocTab extends ConsumerStatefulWidget {
 }
 
 class _TocTabState extends ConsumerState<_TocTab> {
-  late String _workspaceId;
-  late String _tocStructureKey;
-  String? _selectedInstanceTreePath;
-  late Set<String> _expandedNodeKeys;
+  late final TocTreeNavigation _toc;
+
+  String? get _storedInstanceId => ref
+      .read(appSettingsControllerProvider)
+      .selectedWritersideInstanceId(widget.workspace.filesystemRootPath ?? '');
+
   late final FocusNode _treeFocusNode;
   final _rowMenuKeys = <String, GlobalKey<BusyMarkSidebarTreeRowState>>{};
   final _rowMenuPositions = <String, int>{};
-  final _pointerModifiers = <String, _TreeSelectionModifiers>{};
-  String? _selectedNodePathKey;
-  Set<String> _selectedNodePathKeys = {};
-  String? _selectionAnchorPathKey;
-  List<_TocTreeClipboardEntry> _cutEntries = [];
+  final _pointerModifiers = <String, TreeSelectionModifiers>{};
   WritersideTocPresenter? _presenter;
   final _tocScroll = ItemScrollController();
   final _tocPositions = ItemPositionsListener.create();
@@ -3419,16 +3420,9 @@ class _TocTabState extends ConsumerState<_TocTab> {
   @override
   void initState() {
     super.initState();
-    _workspaceId = widget.workspace.id;
-    _tocStructureKey = _tocStructureSignature(widget.workspace);
-    _selectedInstanceTreePath = _preferredInstanceTreePath(widget.workspace);
-    _expandedNodeKeys = _initialExpandedTocNodeKeys(
+    _toc = TocTreeNavigation(
       widget.workspace,
-      treePath: _selectedInstanceTreePath,
-    );
-    _selectedNodePathKey = _activeTocNodePathKey(
-      widget.workspace,
-      treePath: _selectedInstanceTreePath,
+      storedInstanceId: _storedInstanceId,
     );
     _treeFocusNode = FocusNode(debugLabel: 'BusyMark topics tree');
     FocusManager.instance.addListener(_rememberSyncFocus);
@@ -3446,92 +3440,10 @@ class _TocTabState extends ConsumerState<_TocTab> {
   @override
   void didUpdateWidget(covariant _TocTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final nextStructureKey = _tocStructureSignature(widget.workspace);
-    if (widget.workspace.id != _workspaceId) {
-      _workspaceId = widget.workspace.id;
-      _tocStructureKey = nextStructureKey;
-      _selectedInstanceTreePath = _preferredInstanceTreePath(widget.workspace);
-      _expandedNodeKeys = _initialExpandedTocNodeKeys(
-        widget.workspace,
-        treePath: _selectedInstanceTreePath,
-      );
-      _selectedNodePathKey = _activeTocNodePathKey(
-        widget.workspace,
-        treePath: _selectedInstanceTreePath,
-      );
-      _cutEntries = [];
-      _selectedNodePathKeys = {};
-      _selectionAnchorPathKey = null;
-      return;
-    }
-    if (nextStructureKey != _tocStructureKey) {
-      _tocStructureKey = nextStructureKey;
-      _selectedInstanceTreePath = _preferredInstanceTreePath(
-        widget.workspace,
-        currentTreePath: _selectedInstanceTreePath,
-      );
-      // Structural keys are positional, so every insertion, removal, or move
-      // can invalidate otherwise unrelated expansion paths.
-      _expandedNodeKeys = _initialExpandedTocNodeKeys(
-        widget.workspace,
-        treePath: _selectedInstanceTreePath,
-      );
-      _cutEntries = [];
-      _selectedNodePathKeys = {};
-      _selectionAnchorPathKey = null;
-      _selectedNodePathKey = _activeTocNodePathKey(
-        widget.workspace,
-        treePath: _selectedInstanceTreePath,
-      );
-    }
-    if (widget.workspace.activeFilePath != oldWidget.workspace.activeFilePath) {
-      final previousInstanceTreePath = _selectedInstanceTreePath;
-      _selectedInstanceTreePath =
-          _tocInstanceTreePathForActiveFile(
-            widget.workspace,
-            preferredTreePath: _selectedInstanceTreePath,
-          ) ??
-          _selectedInstanceTreePath;
-      if (!_sameOptionalPath(
-        previousInstanceTreePath,
-        _selectedInstanceTreePath,
-      )) {
-        _expandedNodeKeys = _initialExpandedTocNodeKeys(
-          widget.workspace,
-          treePath: _selectedInstanceTreePath,
-        );
-      }
-      _expandedNodeKeys.addAll(
-        _activeTocAncestorKeys(
-          widget.workspace,
-          treePath: _selectedInstanceTreePath,
-        ),
-      );
-      _selectedNodePathKey = _activeTocNodePathKey(
-        widget.workspace,
-        treePath: _selectedInstanceTreePath,
-      );
-    }
-  }
-
-  String? _preferredInstanceTreePath(
-    Workspace workspace, {
-    String? currentTreePath,
-  }) {
-    final storedId = ref
-        .read(appSettingsControllerProvider)
-        .selectedWritersideInstanceId((workspace.filesystemRootPath ?? ''));
-    if (currentTreePath == null && storedId != null) {
-      final stored = workspace.writersideModule?.instances
-          .where((instance) => instance.id == storedId)
-          .firstOrNull;
-      if (stored != null) {
-        return stored.sourceTreePath;
-      }
-    }
-    return _preferredTocInstanceTreePath(
-      workspace,
-      currentTreePath: currentTreePath,
+    _toc.update(
+      oldWidget.workspace,
+      widget.workspace,
+      storedInstanceId: _storedInstanceId,
     );
   }
 
@@ -3544,9 +3456,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
         title: context.l10n.noWritersideToc,
       );
     }
-    final instance =
-        _tocInstanceForTreePath(module, _selectedInstanceTreePath) ??
-        _defaultWritersideInstance(module);
+    final instance = _toc.instanceFor(module);
     final origins =
         widget.workspace.writersideProject?.modulesByOrigin ??
         const <String, WritersideModule>{};
@@ -3571,10 +3481,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
         index,
       );
     }
-    final entries = _visibleTocTreeEntries(
-      instance.navigationTocRoots,
-      _expandedNodeKeys,
-    );
+    final entries = _toc.visibleEntries(instance);
     // The positioned list owns index-keyed viewport children. Keep row keys
     // stable during pointer selection, but never reparent a GlobalKey across
     // those viewport children when expansion changes a row's visible index.
@@ -3588,9 +3495,9 @@ class _TocTabState extends ConsumerState<_TocTab> {
         _rowMenuKeys[key] = GlobalKey<BusyMarkSidebarTreeRowState>();
       }
     }
-    _TocTreeEntry? selectedEntry;
+    TocTreeEntry? selectedEntry;
     for (final entry in entries) {
-      if (entry.pathKey == _selectedNodePathKey) {
+      if (entry.pathKey == _toc.activeKey) {
         selectedEntry = entry;
         break;
       }
@@ -3618,15 +3525,15 @@ class _TocTabState extends ConsumerState<_TocTab> {
         actions: {
           BusyMarkContextCommandIntent: BusyMarkContextCommandAction(
             captureTarget: () {
-              final selected = _selectedNodePathKey;
-              final selection = Set<String>.of(_selectedNodePathKeys);
+              final selected = _toc.activeKey;
+              final selection = _toc.selectedKeys;
               final workspaceId = widget.workspace.id;
               return BusyMarkContextCommandSnapshot(
                 () =>
                     mounted &&
                     widget.workspace.id == workspaceId &&
-                    _selectedNodePathKey == selected &&
-                    setEquals(selection, _selectedNodePathKeys),
+                    _toc.activeKey == selected &&
+                    setEquals(selection, _toc.selectedKeys),
               );
             },
             isCommandEnabled: (id) =>
@@ -3652,9 +3559,9 @@ class _TocTabState extends ConsumerState<_TocTab> {
                 onInvoke: (_) {
                   final selectedEntries = entries
                       .where(
-                        (entry) => _selectedNodePathKeys.isEmpty
+                        (entry) => _toc.selectedKeys.isEmpty
                             ? entry.pathKey == selectedEntry?.pathKey
-                            : _selectedNodePathKeys.contains(entry.pathKey),
+                            : _toc.selectedKeys.contains(entry.pathKey),
                       )
                       .toList();
                   if (selectedEntries.isNotEmpty) {
@@ -3678,7 +3585,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
           _ShowSelectedSidebarTreeMenuIntent:
               CallbackAction<_ShowSelectedSidebarTreeMenuIntent>(
                 onInvoke: (_) {
-                  _rowMenuKeys[_selectedNodePathKey]?.currentState
+                  _rowMenuKeys[_toc.activeKey]?.currentState
                       ?.showMenuFromKeyboard();
                   return null;
                 },
@@ -3688,9 +3595,9 @@ class _TocTabState extends ConsumerState<_TocTab> {
                 onInvoke: (_) {
                   final selectedEntries = entries
                       .where(
-                        (entry) => _selectedNodePathKeys.isEmpty
+                        (entry) => _toc.selectedKeys.isEmpty
                             ? entry.pathKey == selectedEntry?.pathKey
-                            : _selectedNodePathKeys.contains(entry.pathKey),
+                            : _toc.selectedKeys.contains(entry.pathKey),
                       )
                       .toList();
                   if (selectedEntries.length == 1) {
@@ -3740,21 +3647,10 @@ class _TocTabState extends ConsumerState<_TocTab> {
                     if (p.equals(treePath, instance.sourceTreePath)) {
                       return;
                     }
-                    setState(() {
-                      _selectedInstanceTreePath = treePath;
-                      _expandedNodeKeys = _initialExpandedTocNodeKeys(
-                        widget.workspace,
-                        treePath: treePath,
-                      );
-                      _selectedNodePathKey = _activeTocNodePathKey(
-                        widget.workspace,
-                        treePath: treePath,
-                      );
-                      _selectedNodePathKeys = {};
-                      _selectionAnchorPathKey = null;
-                      _cutEntries = [];
-                    });
-                    final selected = _tocInstanceForTreePath(module, treePath);
+                    setState(
+                      () => _toc.selectInstance(widget.workspace, treePath),
+                    );
+                    final selected = tocInstanceForTreePath(module, treePath);
                     if (selected != null) {
                       final moduleId =
                           widget.workspace.writersideProject?.activeModuleId;
@@ -3807,7 +3703,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
               final entry = entries[index - 1];
               final node = entry.node;
               final key = entry.pathKey;
-              final expanded = _expandedNodeKeys.contains(key);
+              final expanded = _toc.isExpanded(key);
               final hasChildren = node.children.isNotEmpty;
               final presentation = _presenter!.present(node);
               final writersideTopic = presentation.topic;
@@ -3818,51 +3714,28 @@ class _TocTabState extends ConsumerState<_TocTab> {
                   : writersideTopic != null || node.tocTitle != null
                   ? presentation.label
                   : busyMarkLtrIsolateFor(context, presentation.label);
-              final selected = _selectedNodePathKeys.isNotEmpty
-                  ? _selectedNodePathKeys.contains(entry.pathKey)
-                  : _selectedNodePathKey == null
+              final selected = _toc.selectedKeys.isNotEmpty
+                  ? _toc.selectedKeys.contains(entry.pathKey)
+                  : _toc.activeKey == null
                   ? topicPath == widget.workspace.activeFilePath
-                  : entry.pathKey == _selectedNodePathKey;
-              _TreeSelectionModifiers selectEntry() {
+                  : entry.pathKey == _toc.activeKey;
+              TreeSelectionModifiers selectEntry() {
                 _treeFocusNode.requestFocus();
                 final modifiers = _treeSelectionModifiers();
-                final update = _updatedTreeSelection(
-                  visibleKeys: [for (final item in entries) item.pathKey],
-                  selectedKeys: _selectedNodePathKeys,
-                  anchorKey: _selectionAnchorPathKey,
-                  clickedIndex: index - 1,
-                  modifiers: modifiers,
-                );
-                setState(() {
-                  _selectedNodePathKey = entry.pathKey;
-                  _selectedNodePathKeys = update.selectedKeys;
-                  _selectionAnchorPathKey = update.anchorKey;
-                });
+                setState(() => _toc.selectRow(entries, index - 1, modifiers));
                 return modifiers;
               }
 
-              void toggle() {
-                setState(() {
-                  if (expanded) {
-                    _expandedNodeKeys.remove(key);
-                  } else {
-                    _expandedNodeKeys.add(key);
-                  }
-                });
-              }
+              void toggle() => setState(() => _toc.setExpanded(key, !expanded));
 
               void showMenu(BuildContext _, Offset position) {
                 _treeFocusNode.requestFocus();
-                if (!_selectedNodePathKeys.contains(entry.pathKey)) {
-                  setState(() {
-                    _selectedNodePathKey = entry.pathKey;
-                    _selectedNodePathKeys = {entry.pathKey};
-                    _selectionAnchorPathKey = entry.pathKey;
-                  });
+                if (!_toc.selectedKeys.contains(entry.pathKey)) {
+                  setState(() => _toc.select(entry.pathKey));
                 }
                 final selectedEntries = [
                   for (final item in entries)
-                    if (_selectedNodePathKeys.contains(item.pathKey)) item,
+                    if (_toc.selectedKeys.contains(item.pathKey)) item,
                 ];
                 unawaited(
                   _showTopicContextMenu(
@@ -3891,7 +3764,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
                       // A press on the current multi-selection may start a
                       // group drag; collapse it only after an ordinary tap.
                       if (selected &&
-                          _selectedNodePathKeys.length > 1 &&
+                          _toc.selectedKeys.length > 1 &&
                           !modifiers.control &&
                           !modifiers.shift) {
                         _treeFocusNode.requestFocus();
@@ -3958,7 +3831,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
                             if (modifiers.control || modifiers.shift) {
                               return;
                             }
-                            if (_selectedNodePathKeys.length > 1) selectEntry();
+                            if (_toc.selectedKeys.length > 1) selectEntry();
                             await ref
                                 .read(workspaceControllerProvider.notifier)
                                 .openActiveFile(topicPath);
@@ -3970,11 +3843,11 @@ class _TocTabState extends ConsumerState<_TocTab> {
                             if (modifiers.control || modifiers.shift) {
                               return;
                             }
-                            if (_selectedNodePathKeys.length > 1) selectEntry();
+                            if (_toc.selectedKeys.length > 1) selectEntry();
                             toggle();
                           }
                         : () {
-                            if (_selectedNodePathKey != entry.pathKey) {
+                            if (_toc.activeKey != entry.pathKey) {
                               selectEntry();
                             }
                           },
@@ -3991,14 +3864,14 @@ class _TocTabState extends ConsumerState<_TocTab> {
                   child: row,
                 );
               }
-              final dragEntries = _topLevelTocEntries(
+              final dragEntries = topLevelTocEntries(
                 selected
                     ? entries
                           .where(
                             (item) =>
-                                _selectedNodePathKeys.contains(item.pathKey) ||
-                                (_selectedNodePathKeys.isEmpty &&
-                                    item.pathKey == _selectedNodePathKey),
+                                _toc.selectedKeys.contains(item.pathKey) ||
+                                (_toc.selectedKeys.isEmpty &&
+                                    item.pathKey == _toc.activeKey),
                           )
                           .toList()
                     : [entry],
@@ -4104,16 +3977,16 @@ class _TocTabState extends ConsumerState<_TocTab> {
   Future<void> _removeTocEntry(
     BuildContext context, {
     required String instanceTreePath,
-    required _TocTreeEntry entry,
+    required TocTreeEntry entry,
   }) async {
     if (!entry.canEditStructureIn(instanceTreePath)) {
       return;
     }
-    if (!_tocTreeEntryStillMatches(widget.workspace, instanceTreePath, entry)) {
+    if (!tocTreeEntryStillMatches(widget.workspace, instanceTreePath, entry)) {
       return;
     }
     final reference = entry.node.topicReference;
-    final rawNode = _rawTocNodeForEntry(
+    final rawNode = rawTocNodeForEntry(
       widget.workspace,
       instanceTreePath,
       entry,
@@ -4141,12 +4014,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
       if (!mounted || result == null) {
         return;
       }
-      setState(() {
-        _cutEntries = [];
-        _selectedNodePathKey = null;
-        _selectedNodePathKeys = {};
-        _selectionAnchorPathKey = null;
-      });
+      setState(_toc.clearSelection);
       return;
     }
 
@@ -4160,7 +4028,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
     if (!canRemove ||
         !mounted ||
         !context.mounted ||
-        !_tocTreeEntryStillMatches(widget.workspace, instanceTreePath, entry)) {
+        !tocTreeEntryStillMatches(widget.workspace, instanceTreePath, entry)) {
       return;
     }
     final removed = await ref
@@ -4173,23 +4041,18 @@ class _TocTabState extends ConsumerState<_TocTab> {
     if (!mounted || !removed) {
       return;
     }
-    setState(() {
-      _cutEntries = [];
-      _selectedNodePathKey = null;
-      _selectedNodePathKeys = {};
-      _selectionAnchorPathKey = null;
-    });
+    setState(_toc.clearSelection);
   }
 
   Future<void> _removeTocEntries(
     BuildContext context, {
     required String instanceTreePath,
-    required List<_TocTreeEntry> entries,
+    required List<TocTreeEntry> entries,
   }) async {
     if (entries.isEmpty ||
         entries.any((entry) => !entry.canEditStructureIn(instanceTreePath)) ||
         entries.any(
-          (entry) => !_tocTreeEntryStillMatches(
+          (entry) => !tocTreeEntryStillMatches(
             widget.workspace,
             instanceTreePath,
             entry,
@@ -4199,7 +4062,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
     }
     final requests = <WritersideTocRemovalRequest>[];
     for (final entry in entries) {
-      final rawNode = _rawTocNodeForEntry(
+      final rawNode = rawTocNodeForEntry(
         widget.workspace,
         instanceTreePath,
         entry,
@@ -4237,15 +4100,10 @@ class _TocTabState extends ConsumerState<_TocTab> {
     if (!mounted || !removed) {
       return;
     }
-    setState(() {
-      _cutEntries = [];
-      _selectedNodePathKey = null;
-      _selectedNodePathKeys = {};
-      _selectionAnchorPathKey = null;
-    });
+    setState(_toc.clearSelection);
   }
 
-  Future<void> _copyTocEntries(List<_TocTreeEntry> entries) async {
+  Future<void> _copyTocEntries(List<TocTreeEntry> entries) async {
     final pieces = <String>[];
     final state = ref.read(workspaceControllerProvider);
     for (final entry in entries) {
@@ -4319,8 +4177,8 @@ class _TocTabState extends ConsumerState<_TocTab> {
   Future<void> _showTopicContextMenu(
     BuildContext context, {
     required String instanceTreePath,
-    required _TocTreeEntry entry,
-    required List<_TocTreeEntry> selectedEntries,
+    required TocTreeEntry entry,
+    required List<TocTreeEntry> selectedEntries,
     required WritersideTopic? topic,
     required String rawLabel,
     required bool canEditStructure,
@@ -4334,7 +4192,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
         ? null
         : _gitRelativePathForFileTreeEntry(ref, topicPath);
     final rawNode = canEditStructure
-        ? _rawTocNodeForEntry(widget.workspace, instanceTreePath, entry)
+        ? rawTocNodeForEntry(widget.workspace, instanceTreePath, entry)
         : null;
     final topicOwner = entry.node.origin == null
         ? widget.workspace.writersideModule
@@ -4343,13 +4201,17 @@ class _TocTabState extends ConsumerState<_TocTab> {
               .origin];
     final canEditTopicEntry = rawNode?.topicFileName != null;
     final canPaste =
-        _cutEntries.isNotEmpty &&
-        _cutEntries.every(
-          (source) => _tocClipboardEntryStillMatches(widget.workspace, source),
+        _toc.cutEntries.isNotEmpty &&
+        _toc.cutEntries.every(
+          (source) => tocClipboardEntryStillMatches(widget.workspace, source),
         ) &&
         canEditStructure &&
         rawNode != null &&
-        _canPasteTocTreeEntries(_cutEntries, instanceTreePath, entry.editPath!);
+        canPasteTocTreeEntries(
+          _toc.cutEntries,
+          instanceTreePath,
+          entry.editPath!,
+        );
     final selectedTopics = [
       for (final selected in selectedEntries)
         if (selected.node.topicReference case final reference?)
@@ -4379,7 +4241,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
       canEditSelection: canEditSelection,
       canSetHome:
           canEditTopicEntry &&
-          _tocInstanceForTreePath(
+          tocInstanceForTreePath(
                 widget.workspace.writersideModule!,
                 instanceTreePath,
               )?.isLibrary ==
@@ -4392,7 +4254,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
           canEditSelection &&
           selectedEntries.length > 1 &&
           selectedEntries.every(
-            (selected) => _sameTocPath(
+            (selected) => sameTocPath(
               selected.editPath!.sublist(0, selected.editPath!.length - 1),
               selectedEntries.first.editPath!.sublist(
                 0,
@@ -4410,7 +4272,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
       return;
     }
     bool entryIsCurrent() =>
-        _tocTreeEntryStillMatches(widget.workspace, instanceTreePath, entry);
+        tocTreeEntryStillMatches(widget.workspace, instanceTreePath, entry);
     if (!entryIsCurrent()) {
       return;
     }
@@ -4441,7 +4303,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
                 WritersideResolveContext(
                   module: module,
                   topic: currentTopic,
-                  instance: _tocInstanceForTreePath(module, instanceTreePath),
+                  instance: tocInstanceForTreePath(module, instanceTreePath),
                   modulesByOrigin:
                       widget.workspace.writersideProject?.modulesByOrigin ??
                       const {},
@@ -4595,14 +4457,14 @@ class _TocTabState extends ConsumerState<_TocTab> {
       case _TocTreeAction.group:
         final sources = <WritersideTocMoveEntry>[];
         for (final selected in selectedEntries) {
-          if (!_tocTreeEntryStillMatches(
+          if (!tocTreeEntryStillMatches(
             widget.workspace,
             instanceTreePath,
             selected,
           )) {
             return;
           }
-          final raw = _rawTocNodeForEntry(
+          final raw = rawTocNodeForEntry(
             widget.workspace,
             instanceTreePath,
             selected,
@@ -4739,15 +4601,15 @@ class _TocTabState extends ConsumerState<_TocTab> {
           return;
         }
         if (renamed) {
-          setState(() => _cutEntries = []);
+          setState(_toc.cancelCut);
         }
       case _TocTreeAction.cut:
         if (!canEditSelection) {
           return;
         }
-        final clipboardEntries = <_TocTreeClipboardEntry>[];
-        for (final selected in _topLevelTocEntries(selectedEntries)) {
-          final selectedRawNode = _rawTocNodeForEntry(
+        final clipboardEntries = <TocTreeClipboardEntry>[];
+        for (final selected in topLevelTocEntries(selectedEntries)) {
+          final selectedRawNode = rawTocNodeForEntry(
             widget.workspace,
             instanceTreePath,
             selected,
@@ -4756,30 +4618,30 @@ class _TocTabState extends ConsumerState<_TocTab> {
             return;
           }
           clipboardEntries.add(
-            _TocTreeClipboardEntry(
+            TocTreeClipboardEntry(
               treePath: instanceTreePath,
               nodePath: selected.editPath!,
-              nodeFingerprint: _tocNodeFingerprint(selectedRawNode),
+              nodeFingerprint: tocNodeFingerprint(selectedRawNode),
               nodeIdentity: WritersideTocNodeIdentity.fromNode(selectedRawNode),
             ),
           );
         }
         setState(() {
-          _cutEntries = clipboardEntries;
+          _toc.cut(clipboardEntries);
         });
       case _TocTreeAction.pasteAfter:
       case _TocTreeAction.pasteAsChild:
         if (!canEditStructure || rawNode == null) {
           return;
         }
-        final sources = List<_TocTreeClipboardEntry>.of(_cutEntries);
+        final sources = _toc.cutEntries;
         if (sources.isEmpty ||
             sources.any(
               (source) =>
-                  !_tocClipboardEntryStillMatches(widget.workspace, source),
+                  !tocClipboardEntryStillMatches(widget.workspace, source),
             )) {
           if (sources.isNotEmpty && mounted) {
-            setState(() => _cutEntries = []);
+            setState(_toc.cancelCut);
           }
           return;
         }
@@ -4792,7 +4654,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
             !entryIsCurrent() ||
             sources.any(
               (source) =>
-                  !_tocClipboardEntryStillMatches(widget.workspace, source),
+                  !tocClipboardEntryStillMatches(widget.workspace, source),
             )) {
           return;
         }
@@ -4826,12 +4688,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
           return;
         }
         if (moved) {
-          setState(() {
-            _cutEntries = [];
-            _selectedNodePathKey = null;
-            _selectedNodePathKeys = {};
-            _selectionAnchorPathKey = null;
-          });
+          setState(_toc.clearSelection);
         }
       case _TocTreeAction.removeFromToc:
         if (!canEditStructure) {
@@ -4907,13 +4764,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
       id,
     );
     if (mounted) {
-      setState(() {
-        _selectedInstanceTreePath = result.treePath;
-        _selectedNodePathKey = null;
-        _selectedNodePathKeys = {};
-        _selectionAnchorPathKey = null;
-        _cutEntries = [];
-      });
+      setState(() => _toc.activateCreatedInstance(result.treePath));
     }
   }
 
@@ -4935,14 +4786,11 @@ class _TocTabState extends ConsumerState<_TocTab> {
     return true;
   }
 
-  Future<void> _goToTocElement(
-    BuildContext context,
-    _TocTreeEntry entry,
-  ) async {
+  Future<void> _goToTocElement(BuildContext context, TocTreeEntry entry) async {
     final owner = entry.node.sourceTreePath;
     final path = entry.node.sourceXmlPath ?? entry.node.sourceTocPath;
     if (owner == null || path == null) return;
-    final raw = _rawTocNodeForEntry(widget.workspace, owner, entry);
+    final raw = rawTocNodeForEntry(widget.workspace, owner, entry);
     if (raw == null) return;
     final identity = WritersideTocNodeIdentity.fromNode(raw);
     if (!await _openInstanceTree(context, owner)) return;
@@ -4967,7 +4815,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
   Future<void> _synchronizeToc(
     BuildContext context,
     WritersideInstance instance,
-    _TocTreeEntry? selected,
+    TocTreeEntry? selected,
   ) async {
     if (_syncFromTree && selected != null) {
       final topic = _presenter?.present(selected.node).topic;
@@ -5001,20 +4849,10 @@ class _TocTabState extends ConsumerState<_TocTab> {
     });
     if (match == null) return;
     final path = match.join('/');
-    setState(() {
-      for (var depth = 1; depth < match.length; depth++) {
-        _expandedNodeKeys.add(match.take(depth).join('/'));
-      }
-      _selectedNodePathKey = path;
-      _selectedNodePathKeys = {path};
-      _selectionAnchorPathKey = path;
-    });
+    setState(() => _toc.reveal([match]));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_tocScroll.isAttached) return;
-      final visible = _visibleTocTreeEntries(
-        instance.navigationTocRoots,
-        _expandedNodeKeys,
-      );
+      final visible = _toc.visibleEntries(instance);
       final index = visible.indexWhere((entry) => entry.pathKey == path);
       if (index >= 0) _tocScroll.jumpTo(index: index + 1);
     });
@@ -5024,7 +4862,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
     BuildContext context, {
     required String instanceTreePath,
     required WritersideTopicCreatePlacement placement,
-    required _TocTreeEntry? referenceEntry,
+    required TocTreeEntry? referenceEntry,
     WritersideTopicFormat format = WritersideTopicFormat.markdown,
   }) async {
     final canContinue = await confirmSafeToChangeWorkspaceFiles(context, ref, [
@@ -5035,7 +4873,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
     }
     final rawReference = referenceEntry == null
         ? null
-        : _rawTocNodeForEntry(
+        : rawTocNodeForEntry(
             widget.workspace,
             instanceTreePath,
             referenceEntry,
@@ -5074,7 +4912,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
           ?.writersideModule;
       final instance = module == null
           ? null
-          : _tocInstanceForTreePath(module, result!.treePath);
+          : tocInstanceForTreePath(module, result!.treePath);
       if (instance == null) return;
       final destinations = <List<int>>[];
       final sourcePaths = result!.entryPaths.isEmpty
@@ -5087,7 +4925,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
           if (node.sourceTreePath == result.treePath &&
               node.sourceTocPath != null &&
               sourcePaths.any(
-                (source) => _sameTocPath(node.sourceTocPath!, source),
+                (source) => sameTocPath(node.sourceTocPath!, source),
               )) {
             destinations.add(path);
           }
@@ -5097,32 +4935,20 @@ class _TocTabState extends ConsumerState<_TocTab> {
 
       visit(instance.navigationTocRoots, []);
       if (destinations.isEmpty) return;
-      final path = destinations.first;
-      setState(() {
-        _selectedNodePathKey = path.join('/');
-        _selectedNodePathKeys = {
-          for (final item in destinations) item.join('/'),
-        };
-        _selectionAnchorPathKey = _selectedNodePathKey;
-        for (final item in destinations) {
-          for (var i = 1; i <= item.length; i++) {
-            _expandedNodeKeys.add(item.take(i).join('/'));
-          }
-        }
-      });
+      setState(() => _toc.reveal(destinations, expandTargets: true));
       _treeFocusNode.requestFocus();
     });
   }
 
   _TocDragPayload? _tocDragPayload(
     String treePath,
-    List<_TocTreeEntry> entries,
+    List<TocTreeEntry> entries,
   ) {
     if (entries.isEmpty) return null;
     final sources = <WritersideTocMoveEntry>[];
     for (final entry in entries) {
       if (!entry.canEditStructureIn(treePath)) return null;
-      final raw = _rawTocNodeForEntry(widget.workspace, treePath, entry);
+      final raw = rawTocNodeForEntry(widget.workspace, treePath, entry);
       if (raw == null) return null;
       sources.add(
         WritersideTocMoveEntry(
@@ -5134,13 +4960,13 @@ class _TocTabState extends ConsumerState<_TocTab> {
     return _TocDragPayload(treePath, sources);
   }
 
-  bool _canDrop(_TocDragPayload data, String treePath, _TocTreeEntry entry) =>
+  bool _canDrop(_TocDragPayload data, String treePath, TocTreeEntry entry) =>
       data.treePath == treePath &&
       entry.canEditStructureIn(treePath) &&
       !data.sources.any(
         (source) =>
-            _sameTocPath(source.sourcePath, entry.editPath!) ||
-            _tocPathContains(source.sourcePath, entry.editPath!),
+            sameTocPath(source.sourcePath, entry.editPath!) ||
+            tocPathContains(source.sourcePath, entry.editPath!),
       );
 
   void _clearTocDrop() {
@@ -5152,7 +4978,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
   void _updateTocDrop(
     BuildContext rowContext,
     Offset position,
-    _TocTreeEntry entry,
+    TocTreeEntry entry,
     WritersideInstance instance,
   ) {
     final box = _rowMenuKeys[entry.pathKey]?.currentContext?.findRenderObject();
@@ -5171,9 +4997,9 @@ class _TocTabState extends ConsumerState<_TocTab> {
       });
       if (zone == 0 &&
           entry.node.children.isNotEmpty &&
-          !_expandedNodeKeys.contains(entry.pathKey)) {
+          !_toc.isExpanded(entry.pathKey)) {
         _dragExpandTimer = Timer(const Duration(milliseconds: 650), () {
-          if (mounted) setState(() => _expandedNodeKeys.add(entry.pathKey));
+          if (mounted) setState(() => _toc.setExpanded(entry.pathKey, true));
         });
       }
     }
@@ -5197,12 +5023,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
               .toList()
             ..sort((a, b) => a.index.compareTo(b.index));
       if (positions.isEmpty) return;
-      final count =
-          _visibleTocTreeEntries(
-            instance.navigationTocRoots,
-            _expandedNodeKeys,
-          ).length +
-          1;
+      final count = _toc.visibleEntries(instance).length + 1;
       final next = (positions.first.index + direction).clamp(0, count - 1);
       _tocScroll.jumpTo(index: next);
     });
@@ -5211,13 +5032,13 @@ class _TocTabState extends ConsumerState<_TocTab> {
   Future<void> _dropTocEntries(
     BuildContext context,
     _TocDragPayload data,
-    _TocTreeEntry target,
+    TocTreeEntry target,
     int zone,
   ) async {
-    if (!_canDrop(data, _selectedInstanceTreePath ?? data.treePath, target)) {
+    if (!_canDrop(data, _toc.treePath ?? data.treePath, target)) {
       return;
     }
-    final raw = _rawTocNodeForEntry(widget.workspace, data.treePath, target);
+    final raw = rawTocNodeForEntry(widget.workspace, data.treePath, target);
     if (raw == null) return;
     final identity = WritersideTocNodeIdentity.fromNode(raw);
     if (!await confirmSafeToChangeWorkspaceFiles(context, ref, [
@@ -5248,7 +5069,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
     BuildContext context, {
     required String instanceTreePath,
     required WritersideTopicCreatePlacement placement,
-    required _TocTreeEntry? referenceEntry,
+    required TocTreeEntry? referenceEntry,
     required _TocCreationChoice choice,
   }) async {
     if (choice == _TocCreationChoice.markdown ||
@@ -5266,7 +5087,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
     }
     final raw = referenceEntry == null
         ? null
-        : _rawTocNodeForEntry(
+        : rawTocNodeForEntry(
             widget.workspace,
             instanceTreePath,
             referenceEntry,
@@ -5309,18 +5130,13 @@ class _TocTabState extends ConsumerState<_TocTab> {
         ),
       );
       if (imported == true && mounted) {
-        setState(() {
-          _cutEntries = [];
-          _selectedNodePathKey = null;
-          _selectedNodePathKeys = {};
-          _selectionAnchorPathKey = null;
-        });
+        setState(_toc.clearSelection);
       }
       return;
     }
     if (choice == _TocCreationChoice.template) {
       final module = widget.workspace.writersideModule!;
-      final instance = _tocInstanceForTreePath(module, instanceTreePath)!;
+      final instance = tocInstanceForTreePath(module, instanceTreePath)!;
       final previewScroll = ItemScrollController();
       await showBusyMarkModalDialog<void>(
         context,
@@ -5439,7 +5255,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
       if (title == null) return;
     } else {
       final module = widget.workspace.writersideModule!;
-      final instance = _tocInstanceForTreePath(module, instanceTreePath)!;
+      final instance = tocInstanceForTreePath(module, instanceTreePath)!;
       final presenter = WritersideTocPresenter(
         module: module,
         instance: instance,
@@ -5493,33 +5309,6 @@ class _TocDragPayload {
   const _TocDragPayload(this.treePath, this.sources);
   final String treePath;
   final List<WritersideTocMoveEntry> sources;
-}
-
-class _TocTreeClipboardEntry {
-  _TocTreeClipboardEntry({
-    required this.treePath,
-    required List<int> nodePath,
-    required this.nodeFingerprint,
-    required this.nodeIdentity,
-  }) : nodePath = List.unmodifiable(nodePath);
-
-  final String treePath;
-  final List<int> nodePath;
-  final String nodeFingerprint;
-  final WritersideTocNodeIdentity nodeIdentity;
-}
-
-List<_TocTreeEntry> _topLevelTocEntries(List<_TocTreeEntry> entries) {
-  final result = <_TocTreeEntry>[];
-  for (final entry in entries) {
-    if (result.any(
-      (candidate) => _tocPathContains(candidate.path, entry.path),
-    )) {
-      continue;
-    }
-    result.add(entry);
-  }
-  return result;
 }
 
 class _RemoveSelectedTocEntryIntent extends Intent {
@@ -5833,177 +5622,11 @@ Future<_TocTreeAction?> _showTocTreeMenu(
   );
 }
 
-bool _canPasteTocTreeEntry(
-  _TocTreeClipboardEntry source,
-  String targetTreePath,
-  List<int> targetPath,
-) {
-  if (!p.equals(source.treePath, targetTreePath) ||
-      _sameTocPath(source.nodePath, targetPath)) {
-    return false;
-  }
-  return !_tocPathContains(source.nodePath, targetPath);
-}
-
-bool _canPasteTocTreeEntries(
-  List<_TocTreeClipboardEntry> sources,
-  String targetTreePath,
-  List<int> targetPath,
-) => sources.every(
-  (source) => _canPasteTocTreeEntry(source, targetTreePath, targetPath),
-);
-
-bool _tocClipboardEntryStillMatches(
-  Workspace workspace,
-  _TocTreeClipboardEntry source,
-) {
-  return _tocPathStillMatches(
-    workspace,
-    source.treePath,
-    source.nodePath,
-    source.nodeFingerprint,
-  );
-}
-
-bool _tocTreeEntryStillMatches(
-  Workspace workspace,
-  String treePath,
-  _TocTreeEntry entry,
-) {
-  if (!entry.canEditStructureIn(treePath)) {
-    final module = workspace.writersideModule;
-    final instance = module == null
-        ? null
-        : _tocInstanceForTreePath(module, treePath);
-    final current = instance == null
-        ? null
-        : _tocNodeAtPath(instance.navigationTocRoots, entry.path);
-    return current != null &&
-        _tocNodeFingerprint(current) == _tocNodeFingerprint(entry.node);
-  }
-  final rawNode = _rawTocNodeForEntry(workspace, treePath, entry);
-  return rawNode != null && _sameTocNodeAttributes(rawNode, entry.node);
-}
-
-TocNode? _rawTocNodeForEntry(
-  Workspace workspace,
-  String treePath,
-  _TocTreeEntry entry,
-) {
-  final editPath = entry.editPath;
-  for (final module in {
-    if (workspace.writersideModule != null) workspace.writersideModule!,
-    ...?workspace.writersideProject?.modulesByOrigin.values,
-  }) {
-    final instance = _tocInstanceForTreePath(module, treePath);
-    if (instance == null) continue;
-    if (editPath != null) return _tocNodeAtPath(instance.tocRoots, editPath);
-    final xmlPath = entry.node.sourceXmlPath;
-    if (xmlPath == null) return null;
-    Iterable<TocNode> authored(Iterable<WritersideTreeEntry> entries) sync* {
-      for (final item in entries) {
-        if (item is TocNode) {
-          yield item;
-          yield* authored(item.childEntries);
-        } else if (item is WritersideTocSnippet) {
-          yield* authored(item.entries);
-        }
-      }
-    }
-
-    return authored(instance.treeEntries)
-        .where(
-          (node) =>
-              node.sourceXmlPath != null &&
-              _sameTocPath(node.sourceXmlPath!, xmlPath),
-        )
-        .firstOrNull;
-  }
-  return null;
-}
-
-bool _sameTocNodeAttributes(TocNode first, TocNode second) {
-  return first.topicFileName == second.topicFileName &&
-      first.referenceTopicFileName == second.referenceTopicFileName &&
-      first.referenceInstanceId == second.referenceInstanceId &&
-      first.href == second.href &&
-      first.tocTitle == second.tocTitle &&
-      first.id == second.id &&
-      first.acceptsWebFileNames == second.acceptsWebFileNames &&
-      first.acceptsWebFileNamesRef == second.acceptsWebFileNamesRef &&
-      first.targetForAcceptWebFileNames == second.targetForAcceptWebFileNames &&
-      first.instanceCondition == second.instanceCondition &&
-      first.customFilter == second.customFilter &&
-      first.origin == second.origin &&
-      first.hidden == second.hidden &&
-      first.workInProgress == second.workInProgress;
-}
-
-bool _tocPathStillMatches(
-  Workspace workspace,
-  String treePath,
-  List<int> nodePath,
-  String nodeFingerprint,
-) {
-  final module = workspace.writersideModule;
-  if (module == null) {
-    return false;
-  }
-  for (final instance in module.instances) {
-    if (!p.equals(instance.sourceTreePath, treePath)) {
-      continue;
-    }
-    final node = _tocNodeAtPath(instance.tocRoots, nodePath);
-    return node != null && _tocNodeFingerprint(node) == nodeFingerprint;
-  }
-  return false;
-}
-
-TocNode? _tocNodeAtPath(List<TocNode> roots, List<int> path) {
-  if (path.isEmpty) {
-    return null;
-  }
-  var siblings = roots;
-  TocNode? node;
-  for (final index in path) {
-    if (index < 0 || index >= siblings.length) {
-      return null;
-    }
-    node = siblings[index];
-    siblings = node.children;
-  }
-  return node;
-}
-
-bool _sameTocPath(List<int> first, List<int> second) {
-  if (first.length != second.length) {
-    return false;
-  }
-  for (var index = 0; index < first.length; index += 1) {
-    if (first[index] != second[index]) {
-      return false;
-    }
-  }
-  return true;
-}
-
 bool _sameOptionalPath(String? first, String? second) {
   if (first == null || second == null) {
     return first == second;
   }
   return p.equals(first, second);
-}
-
-bool _tocPathContains(List<int> parent, List<int> candidate) {
-  if (candidate.length <= parent.length) {
-    return false;
-  }
-  for (var index = 0; index < parent.length; index += 1) {
-    if (parent[index] != candidate[index]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 String _tocNodeLabel(BuildContext context, TocNode node) {
@@ -6028,80 +5651,6 @@ String _tocNodeDisplayLabel(BuildContext context, TocNode node) {
               node.includeFrom != null)
       ? busyMarkLtrIsolateFor(context, label)
       : label;
-}
-
-String _tocStructureSignature(Workspace workspace) {
-  final buffer = StringBuffer();
-  void addField(String? value) {
-    if (value == null) {
-      buffer.write('-1:');
-      return;
-    }
-    buffer
-      ..write(value.length)
-      ..write(':')
-      ..write(value);
-  }
-
-  final module = workspace.writersideModule;
-  if (module == null) {
-    return '';
-  }
-  for (final instance in module.instances) {
-    addField(instance.sourceTreePath);
-    buffer
-      ..write(instance.navigationTocRoots.length)
-      ..write(':');
-    for (final node in instance.navigationTocRoots) {
-      addField(_tocNodeFingerprint(node));
-    }
-  }
-  return buffer.toString();
-}
-
-String _tocNodeFingerprint(TocNode node) {
-  final buffer = StringBuffer();
-  void addField(String? value) {
-    if (value == null) {
-      buffer.write('-1:');
-      return;
-    }
-    buffer
-      ..write(value.length)
-      ..write(':')
-      ..write(value);
-  }
-
-  addField(node.id);
-  addField(node.topicFileName);
-  addField(node.referenceTopicFileName);
-  addField(node.referenceInstanceId);
-  addField(node.href);
-  addField(node.tocTitle);
-  addField(node.acceptsWebFileNames);
-  addField(node.acceptsWebFileNamesRef);
-  addField(node.targetForAcceptWebFileNames);
-  addField(node.instanceCondition);
-  addField(node.customFilter);
-  addField(node.origin);
-  addField(node.includeFrom);
-  addField(node.includeElementId);
-  addField(node.includeResolutionError);
-  addField(node.span.filePath);
-  buffer
-    ..write(node.hidden ? '1:' : '0:')
-    ..write(node.workInProgress ? '1:' : '0:')
-    ..write(node.included ? '1:' : '0:')
-    ..write(node.span.startOffset)
-    ..write(':')
-    ..write(node.span.endOffset)
-    ..write(':')
-    ..write(node.children.length)
-    ..write(':');
-  for (final child in node.children) {
-    addField(_tocNodeFingerprint(child));
-  }
-  return buffer.toString();
 }
 
 Future<bool> _confirmRemoveTocEntry(
@@ -6695,254 +6244,12 @@ class _CreateWritersideTopicDialogState
   }
 }
 
-class _TocTreeEntry {
-  const _TocTreeEntry({
-    required this.node,
-    required this.depth,
-    required this.path,
-  });
-
-  final TocNode node;
-  final int depth;
-  final List<int> path;
-
-  String get pathKey => path.join('/');
-
-  List<int>? get editPath => node.sourceTocPath;
-
-  bool canEditStructureIn(String treePath) {
-    return node.canEditStructure &&
-        node.sourceTreePath != null &&
-        p.equals(node.sourceTreePath!, treePath);
-  }
-}
-
-List<_TocTreeEntry> _visibleTocTreeEntries(
-  List<TocNode> nodes,
-  Set<String> expandedNodeKeys,
-) {
-  final entries = <_TocTreeEntry>[];
-  void visit(TocNode node, int depth, List<int> path) {
-    entries.add(_TocTreeEntry(node: node, depth: depth, path: path));
-    if (!expandedNodeKeys.contains(path.join('/'))) {
-      return;
-    }
-    for (var index = 0; index < node.children.length; index += 1) {
-      visit(node.children[index], depth + 1, [...path, index]);
-    }
-  }
-
-  for (var index = 0; index < nodes.length; index += 1) {
-    visit(nodes[index], 0, [index]);
-  }
-  return entries;
-}
-
-WritersideInstance? _tocInstanceForTreePath(
-  WritersideModule module,
-  String? treePath,
-) {
-  if (treePath == null) {
-    return null;
-  }
-  for (final instance in module.instances) {
-    if (p.equals(instance.sourceTreePath, treePath)) {
-      return instance;
-    }
-  }
-  return null;
-}
-
-String? _preferredTocInstanceTreePath(
-  Workspace workspace, {
-  String? currentTreePath,
-}) {
-  final module = workspace.writersideModule;
-  if (module == null || module.instances.isEmpty) {
-    return null;
-  }
-  final current = _tocInstanceForTreePath(module, currentTreePath);
-  if (current != null) {
-    return current.sourceTreePath;
-  }
-  return _tocInstanceTreePathForActiveFile(workspace) ??
-      _defaultWritersideInstance(module).sourceTreePath;
-}
-
-String? _tocInstanceTreePathForActiveFile(
-  Workspace workspace, {
-  String? preferredTreePath,
-}) {
-  final module = workspace.writersideModule;
-  final activeFilePath = workspace.activeFilePath;
-  if (module == null || activeFilePath == null) {
-    return null;
-  }
-  String? firstMatch;
-  for (final instance in module.instances) {
-    final matches = instance.navigationTocRoots
-        .expand((node) => node.flatten())
-        .any((node) {
-          final reference = node.topicReference;
-          return reference != null &&
-              module.topicByReference(reference)?.filePath == activeFilePath;
-        });
-    if (!matches) {
-      continue;
-    }
-    if (preferredTreePath != null &&
-        p.equals(instance.sourceTreePath, preferredTreePath)) {
-      return instance.sourceTreePath;
-    }
-    firstMatch ??= instance.sourceTreePath;
-  }
-  return firstMatch;
-}
-
-String? _activeTocNodePathKey(Workspace workspace, {String? treePath}) {
-  final module = workspace.writersideModule;
-  final activeFilePath = workspace.activeFilePath;
-  if (module == null || module.instances.isEmpty || activeFilePath == null) {
-    return null;
-  }
-  final instance =
-      _tocInstanceForTreePath(module, treePath) ??
-      _defaultWritersideInstance(module);
-  String? result;
-  void visit(TocNode node, List<int> path) {
-    if (result != null) {
-      return;
-    }
-    final reference = node.topicReference;
-    if (reference != null &&
-        module.topicByReference(reference)?.filePath == activeFilePath) {
-      result = path.join('/');
-      return;
-    }
-    for (var index = 0; index < node.children.length; index += 1) {
-      visit(node.children[index], [...path, index]);
-    }
-  }
-
-  final roots = instance.navigationTocRoots;
-  for (var index = 0; index < roots.length; index += 1) {
-    visit(roots[index], [index]);
-  }
-  return result;
-}
-
-Set<String> _initialExpandedTocNodeKeys(
-  Workspace workspace, {
-  String? treePath,
-}) {
-  final module = workspace.writersideModule;
-  if (module == null || module.instances.isEmpty) {
-    return const {};
-  }
-  final instance =
-      _tocInstanceForTreePath(module, treePath) ??
-      _defaultWritersideInstance(module);
-  final expanded = <String>{};
-  void visit(TocNode node, List<int> path) {
-    if (node.children.isNotEmpty) {
-      expanded.add(path.join('/'));
-    }
-    for (var index = 0; index < node.children.length; index += 1) {
-      visit(node.children[index], [...path, index]);
-    }
-  }
-
-  for (var index = 0; index < instance.navigationTocRoots.length; index += 1) {
-    visit(instance.navigationTocRoots[index], [index]);
-  }
-  return expanded
-    ..addAll(_activeTocAncestorKeys(workspace, treePath: treePath));
-}
-
-Set<String> _activeTocAncestorKeys(Workspace workspace, {String? treePath}) {
-  final module = workspace.writersideModule;
-  final activeFilePath = workspace.activeFilePath;
-  if (module == null || module.instances.isEmpty || activeFilePath == null) {
-    return const {};
-  }
-  final instance =
-      _tocInstanceForTreePath(module, treePath) ??
-      _defaultWritersideInstance(module);
-  final ancestors = <String>{};
-  bool visit(TocNode node, List<int> path) {
-    final topic = node.topicReference == null || node.origin != null
-        ? null
-        : module.topicByReference(node.topicReference!)?.filePath;
-    if (topic == activeFilePath) {
-      return true;
-    }
-    for (var index = 0; index < node.children.length; index += 1) {
-      if (visit(node.children[index], [...path, index])) {
-        ancestors.add(path.join('/'));
-        return true;
-      }
-    }
-    return false;
-  }
-
-  for (var index = 0; index < instance.navigationTocRoots.length; index += 1) {
-    visit(instance.navigationTocRoots[index], [index]);
-  }
-  return ancestors;
-}
-
-WritersideInstance _defaultWritersideInstance(WritersideModule module) {
-  return module.instances
-          .where((instance) => !instance.isLibrary)
-          .firstOrNull ??
-      module.instances.first;
-}
-
-typedef _TreeSelectionModifiers = ({bool control, bool shift});
-typedef _TreeSelectionUpdate = ({Set<String> selectedKeys, String anchorKey});
-
-_TreeSelectionModifiers _treeSelectionModifiers() {
+TreeSelectionModifiers _treeSelectionModifiers() {
   final keyboard = HardwareKeyboard.instance;
   return (
     control: keyboard.isControlPressed || keyboard.isMetaPressed,
     shift: keyboard.isShiftPressed,
   );
-}
-
-_TreeSelectionUpdate _updatedTreeSelection({
-  required List<String> visibleKeys,
-  required Set<String> selectedKeys,
-  required String? anchorKey,
-  required int clickedIndex,
-  required _TreeSelectionModifiers modifiers,
-}) {
-  final clickedKey = visibleKeys[clickedIndex];
-  if (modifiers.shift) {
-    final anchorIndex = anchorKey == null ? -1 : visibleKeys.indexOf(anchorKey);
-    final rangeStart = math.min(
-      anchorIndex < 0 ? clickedIndex : anchorIndex,
-      clickedIndex,
-    );
-    final rangeEnd = math.max(
-      anchorIndex < 0 ? clickedIndex : anchorIndex,
-      clickedIndex,
-    );
-    final range = visibleKeys.getRange(rangeStart, rangeEnd + 1);
-    return (
-      selectedKeys: modifiers.control
-          ? ({...selectedKeys, ...range})
-          : range.toSet(),
-      anchorKey: anchorIndex < 0 ? clickedKey : anchorKey!,
-    );
-  }
-  if (modifiers.control) {
-    final next = {...selectedKeys};
-    if (!next.remove(clickedKey)) {
-      next.add(clickedKey);
-    }
-    return (selectedKeys: next, anchorKey: clickedKey);
-  }
-  return (selectedKeys: {clickedKey}, anchorKey: clickedKey);
 }
 
 class _SourceTextRange {
@@ -7554,12 +6861,12 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
   void _updateOutlineSelection(
     List<_OutlineTreeEntry> entries,
     int clickedIndex,
-    _TreeSelectionModifiers modifiers,
+    TreeSelectionModifiers modifiers,
   ) {
     final keys = [
       for (final entry in entries) _outlineNodeKey(entry.node.heading),
     ];
-    final update = _updatedTreeSelection(
+    final update = updatedTreeSelection(
       visibleKeys: keys,
       selectedKeys: _selectedNodeKeys,
       anchorKey: _selectionAnchorKey,
@@ -10332,9 +9639,9 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
             source: buffer.text,
             topicsRoot: original.topicRoot,
           );
-    final instance = _tocInstanceForTreePath(
+    final instance = tocInstanceForTreePath(
       module,
-      _tocInstanceTreePathForActiveFile(workspace),
+      tocInstanceTreePathForActiveFile(workspace),
     );
     _effectivePropertyOccurrences = const WritersideDocumentResolver()
         .resolvePropertyOccurrences(
