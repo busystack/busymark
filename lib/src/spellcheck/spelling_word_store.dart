@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +7,7 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import '../core/atomic_file_writer.dart';
 import '../preferences/spelling_language.dart';
+import 'spelling_publication.dart';
 
 final class SpellingWordEntry {
   const SpellingWordEntry({required this.key, required this.display});
@@ -29,6 +29,25 @@ final class SpellingWordStoreSnapshot {
   final Map<String, List<SpellingWordEntry>> wordsByLanguage;
   final String? projectLanguage;
 
+  bool matches(SpellingWordStoreSnapshot other) {
+    if (revision != other.revision ||
+        projectLanguage != other.projectLanguage ||
+        wordsByLanguage.length != other.wordsByLanguage.length) {
+      return false;
+    }
+    for (final entry in wordsByLanguage.entries) {
+      final entries = other.wordsByLanguage[entry.key];
+      if (entries == null || entries.length != entry.value.length) return false;
+      for (var index = 0; index < entries.length; index++) {
+        if (entries[index].key != entry.value[index].key ||
+            entries[index].display != entry.value[index].display) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   Iterable<String> wordsFor(String languageId) =>
       wordsByLanguage[languageId]?.map((entry) => entry.display) ?? const [];
 }
@@ -46,7 +65,6 @@ final class SpellingWordStore {
   final String filePath;
   final bool projectStore;
   final AtomicFileWriter _writer;
-  static final Map<String, Future<void>> _writeTails = {};
 
   Future<SpellingWordStoreSnapshot> read() async {
     final file = File(filePath);
@@ -157,60 +175,31 @@ final class SpellingWordStore {
     SpellingWordStoreSnapshot Function(SpellingWordStoreSnapshot) change,
   ) {
     final identity = _canonicalStoreIdentity(filePath);
-    final completer = Completer<SpellingWordStoreSnapshot>();
-    final previous = _writeTails[identity] ?? Future<void>.value();
-    final operation = previous.catchError((_) {}).then((_) async {
-      try {
-        final lockFile = File('$identity.lock');
-        final lockParent = lockFile.parent;
-        if (!await lockParent.exists()) {
-          await lockParent.create(recursive: true);
-        }
-        final lock = await lockFile.open(mode: FileMode.append);
+    return withSpellingPublicationLock(identity, () async {
+      for (var attempt = 0; attempt < 3; attempt++) {
+        final beforeRead = await _fileIdentity();
+        final current = await read();
+        final updated = change(current);
+        if (await _fileIdentity() != beforeRead) continue;
         try {
-          await _acquireExclusiveLock(lock);
-          for (var attempt = 0; attempt < 3; attempt++) {
-            final beforeRead = await _fileIdentity();
-            final current = await read();
-            final updated = change(current);
-            if (await _fileIdentity() != beforeRead) continue;
-            try {
-              await _publish(updated, expectedIdentity: beforeRead);
-            } on _SpellingWordStoreConflict catch (_) {
-              continue;
-            } on AtomicFileChangedException catch (error) {
-              // A recovery path means publication ownership became uncertain
-              // after an exchange. Retrying could overwrite either BusyMark's
-              // proposal or a newer external version, so surface the conflict.
-              if (error.recoveryPath != null) rethrow;
-              continue;
-            }
-            final published = await read();
-            if (!_sameSnapshot(published, updated)) continue;
-            completer.complete(published);
-            return;
-          }
-          throw const FileSystemException(
-            'Spelling words changed repeatedly during publication.',
-          );
-        } finally {
-          try {
-            await lock.unlock();
-          } finally {
-            await lock.close();
-          }
+          await _publish(updated, expectedIdentity: beforeRead);
+        } on _SpellingWordStoreConflict catch (_) {
+          continue;
+        } on AtomicFileChangedException catch (error) {
+          // A recovery path means publication ownership became uncertain
+          // after an exchange. Retrying could overwrite either BusyMark's
+          // proposal or a newer external version, so surface the conflict.
+          if (error.recoveryPath != null) rethrow;
+          continue;
         }
-      } on Object catch (error, stackTrace) {
-        completer.completeError(error, stackTrace);
+        final published = await read();
+        if (!published.matches(updated)) continue;
+        return published;
       }
-    });
-    _writeTails[identity] = operation;
-    operation.whenComplete(() {
-      if (identical(_writeTails[identity], operation)) {
-        _writeTails.remove(identity);
-      }
-    });
-    return completer.future;
+      throw const FileSystemException(
+        'Spelling words changed repeatedly during publication.',
+      );
+    }, createParent: true);
   }
 
   Future<String> _fileIdentity() async {
@@ -258,47 +247,6 @@ final class SpellingWordStore {
 Future<String> _identityForFile(File file) async {
   if (!await file.exists()) return 'missing';
   return (await sha256.bind(file.openRead()).first).toString();
-}
-
-bool _sameSnapshot(
-  SpellingWordStoreSnapshot left,
-  SpellingWordStoreSnapshot right,
-) {
-  if (left.revision != right.revision ||
-      left.projectLanguage != right.projectLanguage ||
-      left.wordsByLanguage.length != right.wordsByLanguage.length) {
-    return false;
-  }
-  for (final entry in left.wordsByLanguage.entries) {
-    final other = right.wordsByLanguage[entry.key];
-    if (other == null || other.length != entry.value.length) return false;
-    for (var index = 0; index < other.length; index++) {
-      if (other[index].key != entry.value[index].key ||
-          other[index].display != entry.value[index].display) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-Future<void> _acquireExclusiveLock(RandomAccessFile file) async {
-  final stopwatch = Stopwatch()..start();
-  while (true) {
-    try {
-      await file.lock(FileLock.exclusive);
-      return;
-    } on FileSystemException catch (error) {
-      // Linux reports a contended advisory lock as EAGAIN instead of waiting.
-      // Retry it so the lock covers the complete read/merge/publish transaction
-      // across independent BusyMark processes.
-      if (error.osError?.errorCode != 11 ||
-          stopwatch.elapsed >= const Duration(seconds: 30)) {
-        rethrow;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-  }
 }
 
 final class _SpellingWordStoreConflict implements Exception {

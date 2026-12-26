@@ -1035,7 +1035,7 @@ final class SpellingSessionController extends ChangeNotifier {
         !identical(store, _personalStore) ||
         mutationGeneration != _personalMutationGeneration ||
         refreshGeneration != _personalRefreshGeneration ||
-        _sameWordStoreSnapshot(snapshot, _personalWords)) {
+        snapshot.matches(_personalWords)) {
       return false;
     }
     _personalWords = snapshot;
@@ -1256,7 +1256,7 @@ final class SpellingSessionController extends ChangeNotifier {
         return;
       }
       final recovering = _recoverProjectReadFailure(store);
-      if (_sameWordStoreSnapshot(snapshot, _projectWords) && !recovering) {
+      if (snapshot.matches(_projectWords) && !recovering) {
         return;
       }
       _projectWords = snapshot;
@@ -1498,28 +1498,6 @@ String? resolveSpellingLanguageId({
     SpellingLanguageOverrideKind.inherit => projectLanguage ?? defaultLanguage,
     SpellingLanguageOverrideKind.disabled => null,
   };
-}
-
-bool _sameWordStoreSnapshot(
-  SpellingWordStoreSnapshot left,
-  SpellingWordStoreSnapshot right,
-) {
-  if (left.revision != right.revision ||
-      left.projectLanguage != right.projectLanguage ||
-      left.wordsByLanguage.length != right.wordsByLanguage.length) {
-    return false;
-  }
-  for (final entry in left.wordsByLanguage.entries) {
-    final other = right.wordsByLanguage[entry.key];
-    if (other == null || other.length != entry.value.length) return false;
-    for (var index = 0; index < other.length; index++) {
-      if (entry.value[index].key != other[index].key ||
-          entry.value[index].display != other[index].display) {
-        return false;
-      }
-    }
-  }
-  return true;
 }
 
 String? _projectScopeRoot(Workspace? workspace) => switch (workspace?.kind) {

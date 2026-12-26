@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/keyed_task_queue.dart';
 import '../core/atomic_file_writer.dart';
 import '../markdown/markdown_parser.dart';
 import 'writerside_model.dart';
@@ -102,7 +102,7 @@ class WritersideTemplateService {
   final String? storagePath;
   final Future<String> Function()? loadBundledSource;
   Future<List<WritersideTemplate>>? _bundled;
-  static final _writes = <String, Future<void>>{};
+  static final _writes = KeyedTaskQueue<String>();
 
   Future<List<WritersideTemplate>> bundled() => _bundled ??= () async {
     final source =
@@ -239,12 +239,7 @@ class WritersideTemplateService {
 
   Future<T> _locked<T>(Future<T> Function() action) async {
     final path = p.normalize(p.absolute(await _path()));
-    final previous = _writes[path] ?? Future<void>.value();
-    final completed = Completer<void>();
-    _writes[path] = completed.future;
-    await previous;
-    RandomAccessFile? lock;
-    try {
+    return _writes.enqueue(path, () async {
       await Directory(p.dirname(path)).create(recursive: true);
       final lockPath = '$path.lock';
       final type = await FileSystemEntity.type(lockPath, followLinks: false);
@@ -252,14 +247,14 @@ class WritersideTemplateService {
           type != FileSystemEntityType.notFound) {
         throw FileSystemException('Unsafe template lock', lockPath);
       }
-      lock = await File(lockPath).open(mode: FileMode.append);
-      await lock.lock(FileLock.blockingExclusive);
-      return await action();
-    } finally {
-      await lock?.close();
-      completed.complete();
-      if (identical(_writes[path], completed.future)) _writes.remove(path);
-    }
+      final lock = await File(lockPath).open(mode: FileMode.append);
+      try {
+        await lock.lock(FileLock.blockingExclusive);
+        return await action();
+      } finally {
+        await lock.close();
+      }
+    });
   }
 
   /// Installed LocalFileTemplateProvider uses simultaneous literal replacement,

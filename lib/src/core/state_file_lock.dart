@@ -1,11 +1,11 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'keyed_task_queue.dart';
 import 'private_state_file.dart';
 
-final _writers = <String, Future<void>>{};
+final _writers = KeyedTaskQueue<String>();
 
 /// Serialize read-modify-replace operations on one state file. Linux record
 /// locks are process-scoped, so writers in the UI isolate also need a queue.
@@ -16,63 +16,71 @@ Future<T> withStateFileLock<T>(
   Duration budget = const Duration(seconds: 30),
   Duration retryDelay = const Duration(milliseconds: 25),
   bool privateDirectory = false,
-}) async {
+}) {
   final path = p.normalize(file.absolute.path);
-  final previous = _writers[path];
-  final done = Completer<void>();
-  _writers[path] = done.future;
-  try {
-    await previous;
-    return await _withProcessLock(
-      file,
+  return _writers.enqueue(path, () async {
+    await file.parent.create(recursive: true);
+    if (privateDirectory) {
+      await restrictStateFilePermissions(file.parent, directory: true);
+    }
+    final lockFile = File('${file.path}.lock');
+    return withExclusiveFileLock(
+      lockFile,
       body,
       budget: budget,
       retryDelay: retryDelay,
-      privateDirectory: privateDirectory,
+      privateFile: true,
+      onTimeout: (error) => FileSystemException(
+        'Timed out waiting for the BusyMark state file lock.',
+        lockFile.path,
+        error.osError,
+      ),
     );
-  } finally {
-    if (identical(_writers[path], done.future)) _writers.remove(path);
-    done.complete();
-  }
+  });
 }
 
-Future<T> _withProcessLock<T>(
-  File file,
+/// Holds an OS lock for one transaction. Callers serialize operations on
+/// the same path within the isolate before opening the lock file.
+/// Only acquisition can retry. The body and cleanup each run at most once.
+Future<T> withExclusiveFileLock<T>(
+  File lockFile,
   Future<T> Function() body, {
-  required bool privateDirectory,
-  required Duration budget,
-  required Duration retryDelay,
+  Duration budget = const Duration(seconds: 30),
+  Duration retryDelay = const Duration(milliseconds: 10),
+  bool privateFile = false,
+  bool retryAtDeadline = true,
+  Future<void> Function(RandomAccessFile)? acquire,
+  bool Function(FileSystemException) isContention = _isLockContention,
+  FileSystemException Function(FileSystemException)? onTimeout,
 }) async {
-  await file.parent.create(recursive: true);
-  if (privateDirectory) {
-    await restrictStateFilePermissions(file.parent, directory: true);
-  }
-  final lockFile = File('${file.path}.lock');
   final handle = await lockFile.open(mode: FileMode.append);
   var acquired = false;
   Object? primaryError;
   try {
-    await restrictStateFilePermissions(lockFile, directory: false);
+    if (privateFile) {
+      await restrictStateFilePermissions(lockFile, directory: false);
+    }
     final elapsed = Stopwatch()..start();
     while (true) {
       try {
-        await handle.lock(FileLock.exclusive);
+        if (acquire == null) {
+          await handle.lock(FileLock.exclusive);
+        } else {
+          await acquire(handle);
+        }
         acquired = true;
         break;
       } on FileSystemException catch (error) {
-        if (!_isLockContention(error)) rethrow;
-
+        if (!isContention(error)) rethrow;
         final remaining = budget - elapsed.elapsed;
-        if (remaining <= Duration.zero) {
-          throw FileSystemException(
-            'Timed out waiting for the BusyMark state file lock.',
-            lockFile.path,
-            error.osError,
+        if (remaining > Duration.zero) {
+          await Future<void>.delayed(
+            remaining < retryDelay ? remaining : retryDelay,
           );
+          if (retryAtDeadline || elapsed.elapsed < budget) continue;
         }
-        await Future<void>.delayed(
-          remaining < retryDelay ? remaining : retryDelay,
-        );
+        if (onTimeout == null) rethrow;
+        throw onTimeout(error);
       }
     }
     return await body();
