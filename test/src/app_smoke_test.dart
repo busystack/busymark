@@ -24781,7 +24781,15 @@ Object _inlineAnchorTree(BusyInline inline) => [
 ];
 
 Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
-  for (var i = 0; i < 20 && finder.evaluate().isEmpty; i += 1) {
+  // Let the real file picker and filesystem continuations run before the
+  // next frame. A frame first can move dialog work onto the fake clock.
+  final elapsed = Stopwatch()..start();
+  while (finder.evaluate().isEmpty) {
+    if (elapsed.elapsed >= const Duration(seconds: 10)) {
+      throw TimeoutException(
+        'Waiting for ${finder.describeMatch(Plurality.one)}',
+      );
+    }
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 25)),
     );
