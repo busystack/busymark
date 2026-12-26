@@ -26,15 +26,26 @@ Use ordinary Dart classes for stateful lifetimes and pure functions or immutable
 | Path changes | [HistoryPathJournal](../../lib/src/local_history/history_path_journal.dart) | Resolve projected identities and transitive prerequisites, then recheck membership after asynchronous writes. Clears preserve executing records and committed records awaiting acknowledgement. |
 | Capture and browsing | [HistoryProtection](../../lib/src/local_history/local_history_state.dart), [HistoryCaptureFailures](../../lib/src/local_history/history_capture_failures.dart) and [retained search](../../lib/src/local_history/history_search.dart) | Preserve capture preconditions on reassignment. Clear warnings only for completed revisions. Bound search reads and stop on invalidation. |
 
-The workspace library decreased from 9,775 to 8,439 lines. The Local History library decreased from 6,443 to 5,175. These counts describe how much code the controllers still own. The dependency test checks the more important boundary. Scheduling, checkpoint, journal and search code cannot directly import Riverpod or the controllers. The existing startup reconciler invokes Local History replay commands.
+The dependency test keeps scheduling, checkpoint, journal and search code independent of Riverpod and the controllers. The existing startup reconciler invokes Local History replay commands.
 
 The controllers still coordinate multi-step workflows, including Save As, clear, editor publication and post-write recovery. Keep one owner for transaction completion and cancellation. In particular, a successful disk publication can be followed by a failed history write. Recovery must retain the published destination and unfinished journal work in that case.
+
+## Editor and transaction boundaries
+
+| Operation | Extracted responsibility | Responsibility that stays with the caller |
+| --- | --- | --- |
+| Writerside navigation | [TocTreeNavigation](../../lib/src/shell/workspace/writerside_toc_navigation_state.dart) owns instance choice, expansion, range selection and cut entries. It reuses visible rows while the instance and expansion are unchanged. [Tree lookups](../../lib/src/shell/workspace/writerside_toc_tree.dart) distinguish the projected row path from the authored XML path. | The screen owns focus, scrolling, preferences and commands. It checks the identity of the selected topic again after a dialog. |
+| Copy and cut | [OrderedDocumentSelection](../../lib/src/editor/wysiwyg/wysiwyg_selection.dart) orders the endpoints. [WysiwygClipboardSelection](../../lib/src/editor/wysiwyg/wysiwyg_clipboard_selection.dart) uses the same ranges for text, rich content and deletion. [Media capture](../../lib/src/editor/wysiwyg/wysiwyg_clipboard_media.dart) reports whether the clipboard can retain the selection. | The editor checks the live input, document generation and target before deleting anything. A successful rich copy with incomplete media leaves the source intact. |
+| Save As publication | [SaveAsPublication](../../lib/src/workspace/save_as_publication.dart) records disk publication before waiting for the history journal. It can fall back to the session store and reload the published file after a later failure. | The workspace controller authorizes the write, checks live destination ownership and publishes the new buffer. It cancels recovery only before publication. |
+| Save As history | [SaveAsJournal](../../lib/src/local_history/save_as_journal.dart) owns local and external records, phase changes, retirement and narrowing after clears or policy changes. Only local work can execute. | The history controller settles owners and resolves document identities. It rechecks the journal after asynchronous work before installing detached captures. |
+
+The [tree](../../test/src/writerside_toc_workspace_test.dart), [clipboard](../../test/src/wysiwyg_clipboard_selection_test.dart), [publication](../../test/src/save_as_publication_test.dart) and [journal](../../test/src/history_journal_changes_test.dart) tests exercise these boundaries separately from the full editor and controller suites.
 
 ## Regression coverage
 
 The [workspace tests](../../test/src/workspace_coordination_test.dart), [queue and ownership tests](../../test/src/history_coordination_test.dart) and [path tests](../../test/src/history_path_journal_test.dart) add 17 cases. They exercise independent policies with controlled futures and memory stores. The integration suites continue to exercise real controllers, disk-backed history, editor navigation and session replay. The first-save cancellation fixture drains the reopened editor's opening checkpoint before its temporary directory is removed.
 
-## Verification on Linux
+## Initial controller verification on Linux
 
 - The unfiltered BusyMark Flutter suite passed all 6,229 tests. Static analysis reported no issues. Formatting checked all 34 changed Dart files.
 - The pinned shared Git UI suite passed 491 tests. Both native GTK tests passed. The shared and host Git presentation, design and sidebar audits passed with their adversarial fixtures. Shortcut metadata passed six round trips and five safe rejections.

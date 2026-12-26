@@ -58,6 +58,7 @@ import 'reconciled_files.dart';
 import 'recovery_persistence.dart';
 import 'remote_image_permissions.dart';
 import 'session_buffer_loader.dart';
+import 'save_as_publication.dart';
 import 'session_persistence.dart';
 import 'session_reconciler.dart';
 import 'workspace_file_monitor.dart';
@@ -6501,22 +6502,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<bool> _commitSavedAsSourceRecoveryAfterPublication(
-    String? operationId,
-  ) async {
-    if (operationId == null) return false;
-    try {
-      if (await _localHistory.commitSavedAsSourceRecovery(operationId)) {
-        return true;
-      }
-    } on Object {
-      // The destination is already atomically published. The session journal
-      // is an independent durable fallback when the controller operation was
-      // disposed or its normal persistence write failed at this boundary.
-    }
-    return _sessionStore.markPendingLocalHistorySaveAsCommitted(operationId);
-  }
-
   Future<bool> _saveActiveAsNow(
     String path, {
     required ActiveDocumentSaveTarget target,
@@ -6540,11 +6525,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           destinationPath: path,
           kind: LocalHistoryBufferPathTransitionKind.saveAs,
         );
-    var historyPathCommitted = false;
+    SaveAsPublication? publication;
     var bufferPathPublished = false;
-    var historySaveAsStillCurrent = false;
     String? savedAsSourceRecoveryOwner;
-    String? destinationCleanupOperationId;
     WorkspaceFileSnapshot? protectedDestinationSnapshot;
     DocumentSaveActivity? activity;
     try {
@@ -6591,67 +6574,28 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               isActiveDocumentSaveTargetCurrent(target));
       if (!stillCurrent()) return false;
       authorization?.requireCurrent(path);
+      publication = SaveAsPublication(
+        operationId: savedAsSourceRecoveryOwner,
+        commitHistory: _localHistory.commitSavedAsSourceRecovery,
+        commitSession: _sessionStore.markPendingLocalHistorySaveAsCommitted,
+      );
       final text = plan.formattedText;
-      Future<void> onPublished() async {
-        historyPathCommitted = true;
-        historySaveAsStillCurrent =
-            await _commitSavedAsSourceRecoveryAfterPublication(
-              savedAsSourceRecoveryOwner,
-            );
-      }
-
-      WorkspaceFileSnapshot? savedSnapshot;
       activity = _startDocumentWrite(target);
-      try {
-        if (overwriteExisting) {
-          final expected = protectedDestinationSnapshot;
-          if (expected == null) throw AtomicFileChangedException(path);
-          savedSnapshot = authorization == null
-              ? await _service.saveTextReplacingPathIfUnchanged(
-                  path,
-                  text,
-                  expectedSnapshot: expected,
-                  onPublished: onPublished,
-                )
-              : await _service.saveFormattedTextReplacingPath(
-                  path,
-                  text,
-                  expectedSnapshot: expected,
-                  authorization: authorization,
-                  stillCurrent: stillCurrent,
-                  onPublished: onPublished,
-                );
-        } else {
-          savedSnapshot = await _localHistory.runStagedPathDeletion(
-            path: path,
-            recursive: false,
-            filesystemOperation: () => authorization == null
-                ? _service.saveNewText(path, text, onPublished: onPublished)
-                : _service.saveNewFormattedText(
-                    path,
-                    text,
-                    authorization: authorization,
-                    stillCurrent: stillCurrent,
-                    onPublished: onPublished,
-                  ),
-            didCommit: (_) => true,
-            committedAfterError: () async => historyPathCommitted,
-            commitEvidenceOperationId: savedAsSourceRecoveryOwner,
-            onOperationStaged: (value) => destinationCleanupOperationId = value,
-          );
-        }
-      } on Object {
-        if (!historyPathCommitted) rethrow;
-        // The atomic file publication is the Save As commit boundary. A
-        // failing journal callback or trailing stat must not leave the editor
-        // bound to the old path. Recover the published snapshot and continue;
-        // unresolved journal persistence remains durable retry work.
-        savedSnapshot = (await _service.loadTextWithSnapshot(path)).snapshot;
-      }
-      historyPathCommitted = true;
+      final savedSnapshot = await publication.write(
+        service: _service,
+        stageCreation:
+            _localHistory.runStagedPathDeletion<WorkspaceFileSnapshot>,
+        path: path,
+        text: text,
+        overwriteExisting: overwriteExisting,
+        protectedDestinationSnapshot: protectedDestinationSnapshot,
+        authorization: authorization,
+        stillCurrent: stillCurrent,
+      );
+      final destinationCleanupOperationId = publication.cleanupOperationId;
       if (destinationCleanupOperationId != null) {
         _historyOperationsAwaitingWorkspaceRefresh.add(
-          destinationCleanupOperationId!,
+          destinationCleanupOperationId,
         );
       }
       // The destination may have been opened while the atomic filesystem
@@ -6659,12 +6603,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       // leave the source buffer on its original lineage instead of publishing
       // a second live editor owner for the same file.
       if (destinationOwnedByAnotherBuffer()) return false;
+      var historySaveAsStillCurrent = publication.historyCommitted;
       if (!historySaveAsStillCurrent) {
         try {
-          historySaveAsStillCurrent =
-              await _commitSavedAsSourceRecoveryAfterPublication(
-                savedAsSourceRecoveryOwner,
-              );
+          historySaveAsStillCurrent = await publication.recordCommit();
         } on Object {
           historySaveAsStillCurrent =
               _localHistory
@@ -6819,7 +6761,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     } finally {
       _finishDocumentWrite(target, activity);
       if (ref.mounted) {
-        if (!historyPathCommitted) {
+        if (publication?.published != true) {
           await _localHistory.cancelSavedAsSourceRecovery(
             savedAsSourceRecoveryOwner,
           );
