@@ -226,6 +226,32 @@ void main() {
     expect(note.category, 'Safe');
   });
 
+  for (final status in [200, 412]) {
+    test('update ignores unrelated note identity on HTTP $status', () async {
+      final client = NotesApiClient(
+        client: MockClient(
+          (_) async => http.Response(jsonEncode(serverNote(2)), status),
+        ),
+        account: testAccount(),
+        appPassword: 'secret',
+      );
+      await expectLater(
+        client.update(testNote()),
+        throwsA(
+          isA<NotesException>()
+              .having(
+                (e) => e.code,
+                'code',
+                status == 412
+                    ? NotesFailureCode.conflict
+                    : NotesFailureCode.invalidResponse,
+              )
+              .having((e) => e.remote, 'remote', isNull),
+        ),
+      );
+    });
+  }
+
   test('412 carries complete fresh remote conflict state', () async {
     final client = NotesApiClient(
       client: MockClient(
