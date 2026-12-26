@@ -786,19 +786,15 @@ void main() {
     expect(workspace, contains('late _SidebarTab _tab'));
     expect(workspace, contains('_initialSidebarTab'));
     expect(singleMarkdownClause, contains('_SidebarTab.recent'));
-    expect(
-      workspace,
-      contains('widget.workspace.activeFilePath != _activeFilePath'),
-    );
-    final activeFileUpdateClause = RegExp(
-      r'if \(widget\.workspace\.activeFilePath != _activeFilePath\) \{(.*?)\n    \}',
-      dotAll: true,
-    ).firstMatch(workspace)!.group(1)!;
-    expect(
-      activeFileUpdateClause,
-      contains('_activeFilePath = widget.workspace.activeFilePath;'),
-    );
-    expect(activeFileUpdateClause, isNot(contains('_tab =')));
+    // Changing the active document must not reset a user's sidebar tab.
+    final sidebarUpdate = workspace
+        .split('class _SidebarState ')
+        .last
+        .split('void didUpdateWidget(')[1]
+        .split('Widget build(')
+        .first;
+    expect(sidebarUpdate, contains('widget.workspace.id != _workspaceId'));
+    expect(sidebarUpdate, isNot(contains('activeFilePath')));
     expect(folderClause, contains('_SidebarTab.files'));
     expect(folderClause, contains('_SidebarTab.outline'));
     expect(folderClause, contains('_SidebarTab.git'));
@@ -1466,9 +1462,9 @@ void main() {
     expect(shared, contains('class BusyMarkSidebarTreeRow'));
     expect(workspace, contains('BusyMarkSidebarTreeRow('));
     expect(notes, contains('BusyMarkSidebarTreeRow('));
-    expect(workspace, contains('class _FileTreeNode'));
-    expect(workspace, contains('_buildFileTree'));
-    expect(workspace, contains('_visibleFileTreeEntries'));
+    expect(workspace, contains('WorkspaceFileTree()'));
+    expect(workspace, contains('_tree.visibleEntries'));
+    expect(workspace, contains('_tree.visibleEntryForPath(path)'));
     expect(workspace, contains('class _TocTab extends ConsumerStatefulWidget'));
     expect(workspace, contains('_visibleTocTreeEntries'));
     expect(workspace, contains('_expandedNodeKeys'));

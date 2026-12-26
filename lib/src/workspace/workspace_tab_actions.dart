@@ -15,16 +15,24 @@ import 'workspace_tabs.dart';
 // The controller is the workspace owner's identity, independent of tab widgets.
 final _closing = Expando<bool>();
 
+typedef HistoryTabSelection = ({String? revisionId, String? name, bool loaded});
+
+HistoryTabSelection historyTabSelection(LocalHistoryState history) => (
+  revisionId: history.selectedRevisionId,
+  name: history.selectedDocument?.displayName,
+  loaded: history.selectedRevision != null,
+);
+
 List<WorkspaceTabEntry> workspaceTabsForState(
   WorkspaceState state, {
   required SharedGitTabs gitTabs,
-  required LocalHistoryState history,
+  required HistoryTabSelection history,
 }) => workspaceTabEntries(
   gitTabs: gitTabs,
   documentBuffers: state.documentBuffers,
   activeBufferId: state.activeBufferId,
-  localHistoryRevisionId: history.selectedRevisionId,
-  localHistoryDocumentName: history.selectedDocument?.displayName,
+  localHistoryRevisionId: history.revisionId,
+  localHistoryDocumentName: history.name,
 );
 
 /// Commands use the current comparison and history selection, including
@@ -37,7 +45,7 @@ List<WorkspaceTabEntry> readWorkspaceTabs(WidgetRef ref, WorkspaceState state) {
     gitTabs:
         ref.read(sharedGitReviewProvider)[workspace.id] ??
         const SharedGitTabs(),
-    history: ref.read(localHistoryControllerProvider),
+    history: historyTabSelection(ref.read(localHistoryControllerProvider)),
   );
 }
 

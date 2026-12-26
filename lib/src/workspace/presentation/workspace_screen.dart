@@ -1,4 +1,5 @@
 import 'settings_write_warning.dart';
+import '../workspace_file_tree.dart';
 import '../../app/busymark_resource_menu.dart';
 import 'package:busymark/src/git/application/shared_git_presentation.dart';
 import '../../core/debug_log.dart';
@@ -532,7 +533,9 @@ class _WorkspaceScreenContents extends ConsumerWidget {
     if (workspace == null) {
       return const WelcomeScreen();
     }
-    final searchState = ref.watch(searchSessionProvider);
+    final searchActive = ref.watch(
+      searchSessionProvider.select((value) => value.active),
+    );
     final sidebarRevealed = watchSidebarSelectorReveal(
       context,
       ref,
@@ -569,12 +572,14 @@ class _WorkspaceScreenContents extends ConsumerWidget {
         }
       },
     );
-    final localHistoryState = ref.watch(localHistoryControllerProvider);
+    final historyTab = ref.watch(
+      localHistoryControllerProvider.select(historyTabSelection),
+    );
 
     final colors = BusyMarkSurfaceColors.of(context);
     final settingsController = ref.read(appSettingsControllerProvider.notifier);
     final sidebarVisible =
-        searchState.active ||
+        searchActive ||
         (settings.sidebarVisible && _hasWorkspaceSidebar(workspace));
     final documentOutline = activeDocumentOutline(state);
     final canExportPdf = canExportWorkspacePdf(state);
@@ -589,9 +594,9 @@ class _WorkspaceScreenContents extends ConsumerWidget {
     final referencesVisible =
         request == _SidebarTab.references ||
         allocation == (workspace.id, _SidebarTab.references);
-    final sidebarWidth = gitVisible && !searchState.active
+    final sidebarWidth = gitVisible && !searchActive
         ? busyMarkGitSidebarMinimumWidth(context)
-        : referencesVisible && !searchState.active
+        : referencesVisible && !searchActive
         ? referenceSidebarMinimumWidth(context)
         : BusyMarkSizes.sidebarWidth;
     final sidebar = SizedBox(
@@ -600,19 +605,19 @@ class _WorkspaceScreenContents extends ConsumerWidget {
         key: ValueKey(workspace.id),
         workspace: workspace,
         outline: documentOutline,
-        searchState: searchState,
+        searchActive: searchActive,
       ),
     );
     final workspaceContent = Column(
       children: [
         if (sharedGitTabs.entries.isNotEmpty ||
-            _shouldShowEditorTabs(state, localHistoryState))
+            _shouldShowEditorTabs(state, historyTab.loaded))
           _EditorTabStrip(
             state: state,
             entries: workspaceTabsForState(
               state,
               gitTabs: sharedGitTabs,
-              history: localHistoryState,
+              history: historyTab,
             ),
             onClose: (entry) => unawaited(
               closeWorkspaceTab(context, ref, workspace: workspace, tab: entry),
@@ -623,13 +628,11 @@ class _WorkspaceScreenContents extends ConsumerWidget {
         Expanded(
           child: IndexedStack(
             index: sharedGitTabs.active == null
-                ? (localHistoryState.selectedRevision != null ? 1 : 0)
+                ? (historyTab.loaded ? 1 : 0)
                 : 2 + sharedGitTabs.entries.indexOf(sharedGitTabs.active!),
             children: [
               ExcludeFocus(
-                excluding:
-                    sharedGitTabs.active != null ||
-                    localHistoryState.selectedRevision != null,
+                excluding: sharedGitTabs.active != null || historyTab.loaded,
                 child: _EditorPreviewSplit(
                   state: state,
                   outline: documentOutline,
@@ -757,15 +760,14 @@ class _WorkspaceScreenContents extends ConsumerWidget {
                   sidebarHeader: const BusyMarkLinuxBrandHeader(),
                   sidebarBody: sidebar,
                   sidebarAvailable:
-                      sidebarAvailable || gitVisible || searchState.active,
-                  sidebarOverlay:
-                      narrow && (searchState.active || sidebarRevealed),
+                      sidebarAvailable || gitVisible || searchActive,
+                  sidebarOverlay: narrow && (searchActive || sidebarRevealed),
                   sidebarExpanded: sidebarVisible,
                   sidebarTransitionGeneration: ref.watch(
                     sidebarTransitionGenerationProvider,
                   ),
                   header: BusyMarkLinuxHeaderLayout(
-                    centerAllocation: searchState.active
+                    centerAllocation: searchActive
                         ? BusyMarkLinuxHeaderCenterAllocation
                               .fillBetweenControls
                         : BusyMarkLinuxHeaderCenterAllocation
@@ -810,7 +812,7 @@ class _WorkspaceScreenContents extends ConsumerWidget {
                       ],
                     ),
                     title: BusyMarkRetainedCrossfade(
-                      index: searchState.active ? 1 : 0,
+                      index: searchActive ? 1 : 0,
                       duration: BusyMarkMotion.search,
                       children: [
                         BusyMarkLinuxHeaderTitle(title),
@@ -819,9 +821,8 @@ class _WorkspaceScreenContents extends ConsumerWidget {
                     ),
                     trailing: BusyMarkLinuxHeaderControlGroup(
                       children: [
-                        if (!searchState.active && comparison == null) ...[
-                          if (state.activeBuffer != null &&
-                              localHistoryState.selectedRevision == null)
+                        if (!searchActive && comparison == null) ...[
+                          if (state.activeBuffer != null && !historyTab.loaded)
                             BusyMarkHeaderPopupMenuButton<
                               DocumentViewModePreference
                             >(
@@ -892,7 +893,7 @@ class _WorkspaceScreenContents extends ConsumerWidget {
                         BusyMarkHeaderIconButton(
                           tooltip: context.l10n.search,
                           icon: BusyMarkGlyphs.search,
-                          selected: searchState.active,
+                          selected: searchActive,
                           onPressed: () => _toggleSearch(ref),
                         ),
                         ...BusyMarkResourceMenuButton.buttons,
@@ -1229,12 +1230,12 @@ class _Sidebar extends ConsumerStatefulWidget {
     super.key,
     required this.workspace,
     required this.outline,
-    required this.searchState,
+    required this.searchActive,
   });
 
   final Workspace workspace;
   final List<DocumentOutlineHeading> outline;
-  final SearchSessionState searchState;
+  final bool searchActive;
 
   @override
   ConsumerState<_Sidebar> createState() => _SidebarState();
@@ -1246,7 +1247,6 @@ class _SidebarState extends ConsumerState<_Sidebar> {
   late final WorkspaceController _topicActionController;
   late _SidebarTab _tab;
   late String _workspaceId;
-  String? _activeFilePath;
   _WritersideTopicUsageReview? _topicUsageReview;
   WritersideTopicRenamePlan? _topicRenameReview;
   WorkspaceReplacementCancellation? _replacementCancellation;
@@ -1267,7 +1267,6 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     _topicActionController = ref.read(workspaceControllerProvider.notifier);
     _topicActionController.renameInspectedTopic = _renameInspectedTopic;
     _workspaceId = widget.workspace.id;
-    _activeFilePath = widget.workspace.activeFilePath;
     _tab = _initialSidebarTab(widget.workspace);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -1284,14 +1283,10 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     super.didUpdateWidget(oldWidget);
     if (widget.workspace.id != _workspaceId) {
       _workspaceId = widget.workspace.id;
-      _activeFilePath = widget.workspace.activeFilePath;
       _topicUsageReview = null;
       _topicRenameReview = null;
       _tab = _initialSidebarTab(widget.workspace);
       return;
-    }
-    if (widget.workspace.activeFilePath != _activeFilePath) {
-      _activeFilePath = widget.workspace.activeFilePath;
     }
   }
 
@@ -1376,22 +1371,19 @@ class _SidebarState extends ConsumerState<_Sidebar> {
         fit: StackFit.expand,
         children: [
           Offstage(
-            offstage:
-                widget.searchState.active || selectedTab != _SidebarTab.outline,
+            offstage: widget.searchActive || selectedTab != _SidebarTab.outline,
             child: ExcludeFocus(
               excluding:
-                  widget.searchState.active ||
-                  selectedTab != _SidebarTab.outline,
+                  widget.searchActive || selectedTab != _SidebarTab.outline,
               child: TickerMode(
                 enabled:
-                    !widget.searchState.active &&
-                    selectedTab == _SidebarTab.outline,
+                    !widget.searchActive && selectedTab == _SidebarTab.outline,
                 child: _OutlineTab(
                   key: _outlineKey,
                   workspace: widget.workspace,
-                  bufferId: ref
-                      .watch(workspaceControllerProvider)
-                      .activeBufferId,
+                  bufferId: ref.watch(
+                    workspaceControllerProvider.select((s) => s.activeBufferId),
+                  ),
                   headings: widget.outline,
                 ),
               ),
@@ -1399,12 +1391,12 @@ class _SidebarState extends ConsumerState<_Sidebar> {
           ),
           Offstage(
             offstage:
-                widget.searchState.active ||
+                widget.searchActive ||
                 (selectedTab != _SidebarTab.git &&
                     selectedTab != _SidebarTab.gitLog),
             child: ExcludeFocus(
               excluding:
-                  widget.searchState.active ||
+                  widget.searchActive ||
                   (selectedTab != _SidebarTab.git &&
                       selectedTab != _SidebarTab.gitLog),
               child: BusyMarkSharedGitSidebar(
@@ -1418,7 +1410,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
                 workspace: widget.workspace,
                 log: selectedTab == _SidebarTab.gitLog,
                 active:
-                    !widget.searchState.active &&
+                    !widget.searchActive &&
                     (selectedTab == _SidebarTab.git ||
                         selectedTab == _SidebarTab.gitLog),
               ),
@@ -1949,7 +1941,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     final previewFuture = service.previewWorkspace(
       state: ref.read(workspaceControllerProvider),
       workspaceService: ref.read(workspaceServiceProvider),
-      options: widget.searchState.options,
+      options: request.options,
       replacement: requested,
       cancellation: cancellation,
     );
@@ -2244,7 +2236,11 @@ class _SidebarHeader extends ConsumerWidget {
     final hasActiveDocumentPath =
         !workspace.isRemote && activeDocumentPath.isNotEmpty;
     final activeDocumentName = workspace.isRemote
-        ? ref.watch(workspaceControllerProvider).activeBuffer?.displayName ??
+        ? ref.watch(
+                workspaceControllerProvider.select(
+                  (s) => s.activeBuffer?.displayName,
+                ),
+              ) ??
               context.l10n.nextcloudNotes
         : hasActiveDocumentPath
         ? _fileNameFromPath(activeDocumentPath)
@@ -3214,7 +3210,7 @@ class _FilesTab extends ConsumerStatefulWidget {
 
 class _FilesTabState extends ConsumerState<_FilesTab> {
   late String _workspaceId;
-  late Set<String> _expandedPaths;
+  final _tree = WorkspaceFileTree();
   late final FocusNode _treeFocusNode;
   final _selectedRowMenuKey = GlobalKey<BusyMarkSidebarTreeRowState>();
   String? _selectedPath;
@@ -3224,7 +3220,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
   void initState() {
     super.initState();
     _workspaceId = widget.workspace.id;
-    _expandedPaths = _initialExpandedFileTreePaths(widget.workspace);
+    _tree.update(widget.workspace);
     _treeFocusNode = FocusNode(debugLabel: 'BusyMark files tree');
     _selectedPath = widget.workspace.activeFilePath;
   }
@@ -3232,15 +3228,14 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
   @override
   void didUpdateWidget(covariant _FilesTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _tree.update(widget.workspace);
     if (widget.workspace.id != _workspaceId) {
       _workspaceId = widget.workspace.id;
-      _expandedPaths = _initialExpandedFileTreePaths(widget.workspace);
       _selectedPath = widget.workspace.activeFilePath;
       _cutEntry = null;
       return;
     }
     if (widget.workspace.activeFilePath != oldWidget.workspace.activeFilePath) {
-      _expandedPaths.addAll(_activeFileAncestorPaths(widget.workspace));
       _selectedPath = widget.workspace.activeFilePath;
     }
   }
@@ -3253,8 +3248,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
 
   @override
   Widget build(BuildContext context) {
-    final tree = _buildFileTree(widget.workspace);
-    final entries = _visibleFileTreeEntries(tree, _expandedPaths);
+    final entries = _tree.visibleEntries;
     final snapshot = ref.watch(gitWorkspaceSnapshotProvider);
     final vcsDecorations = snapshot == null
         ? null
@@ -3353,10 +3347,10 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
               final entry = entries[index];
               final node = entry.node;
               final file = node.file;
-              final expanded = _expandedPaths.contains(node.relativePath);
+              final expanded = _tree.isExpanded(node.relativePath);
               final openable = file != null && _isOpenableTextDocument(file);
               final historyFile = openable ? file : null;
-              final menuPath = _fileTreeEntryPath(entry, widget.workspace);
+              final menuPath = entry.node.absolutePath;
               final menuName = node.name;
               final menuIsFolder = node.isFolder;
               final selectedHistoryFile = historyFile;
@@ -3400,13 +3394,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                 onTap: node.isFolder
                     ? () {
                         selectEntry();
-                        setState(() {
-                          if (expanded) {
-                            _expandedPaths.remove(node.relativePath);
-                          } else {
-                            _expandedPaths.add(node.relativePath);
-                          }
-                        });
+                        setState(() => _tree.toggle(node.relativePath));
                       }
                     : openable
                     ? () async {
@@ -3423,11 +3411,6 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
         ),
       ),
     );
-  }
-
-  String _fileTreeEntryPath(_FileTreeEntry entry, Workspace workspace) {
-    return entry.node.file?.absolutePath ??
-        p.join((workspace.filesystemRootPath ?? ''), entry.node.relativePath);
   }
 
   Future<void> _showFileContextMenu(
@@ -3477,7 +3460,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
             .read(workspaceControllerProvider.notifier)
             .createWorkspaceFile(directory, fileName, focusSource: true);
         if (created) {
-          _expandedPaths.addAll(_directoryAncestorPaths(directory));
+          _tree.revealDirectory(directory);
         }
       case _FileTreeAction.rename:
         final renamed = isTopic
@@ -3541,10 +3524,10 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
             );
         if (moved) {
           setState(() => _cutEntry = null);
-          _expandedPaths.addAll(_directoryAncestorPaths(directory));
+          _tree.revealDirectory(directory);
         }
       case _FileTreeAction.delete:
-        final matchingEntry = _fileTreeEntryForPath(path);
+        final matchingEntry = _tree.visibleEntryForPath(path);
         if (matchingEntry != null) {
           await _deleteFileTreeEntry(context, matchingEntry);
         }
@@ -3587,19 +3570,6 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     }
   }
 
-  _FileTreeEntry? _fileTreeEntryForPath(String path) {
-    final entries = _visibleFileTreeEntries(
-      _buildFileTree(widget.workspace),
-      _expandedPaths,
-    );
-    for (final entry in entries) {
-      if (p.equals(_fileTreeEntryPath(entry, widget.workspace), path)) {
-        return entry;
-      }
-    }
-    return null;
-  }
-
   Future<void> _deleteSelectedFileTreeEntry(BuildContext context) async {
     final path = _selectedPath;
     if (path == null) {
@@ -3618,7 +3588,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       }
       return;
     }
-    final entry = _fileTreeEntryForPath(path);
+    final entry = _tree.visibleEntryForPath(path);
     if (entry != null) {
       await _deleteFileTreeEntry(context, entry);
     }
@@ -3626,11 +3596,11 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
 
   Future<void> _deleteFileTreeEntry(
     BuildContext context,
-    _FileTreeEntry entry,
+    WorkspaceFileTreeEntry entry,
   ) async {
     final node = entry.node;
     final file = node.file;
-    final path = _fileTreeEntryPath(entry, widget.workspace);
+    final path = entry.node.absolutePath;
     final isTopic = _isWritersideTopicFile(widget.workspace, file);
     if (isTopic) {
       final result = await widget.onRequestTopicRemoval(
@@ -3676,17 +3646,6 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     } else if (_sameOptionalPath(_selectedPath, path)) {
       setState(() => _selectedPath = null);
     }
-  }
-
-  Iterable<String> _directoryAncestorPaths(String absoluteDirectory) {
-    final root = widget.workspace.filesystemRootPath;
-    if (root == null || !p.isWithin(root, absoluteDirectory)) return const [];
-    final parts = p.split(p.relative(absoluteDirectory, from: root));
-    final paths = <String>[];
-    for (var index = 1; index <= parts.length; index += 1) {
-      paths.add(p.posix.joinAll(parts.take(index)));
-    }
-    return paths;
   }
 }
 
@@ -4007,7 +3966,7 @@ Future<bool> _confirmDeleteFileTreeEntry(
   return confirmed ?? false;
 }
 
-IconData _fileTreeIcon(_FileTreeNode node, {required bool expanded}) {
+IconData _fileTreeIcon(WorkspaceFileTreeNode node, {required bool expanded}) {
   if (node.isFolder) {
     return expanded ? YaruIcons.folder_open : YaruIcons.folder;
   }
@@ -4027,174 +3986,6 @@ IconData _fileTreeIcon(_FileTreeNode node, {required bool expanded}) {
 
 bool _isOpenableTextDocument(DocumentFile file) {
   return isSearchableWorkspaceDocument(file);
-}
-
-class _FileTreeNode {
-  const _FileTreeNode({
-    required this.name,
-    required this.relativePath,
-    required this.children,
-    this.file,
-  });
-
-  final String name;
-  final String relativePath;
-  final List<_FileTreeNode> children;
-  final DocumentFile? file;
-
-  bool get isFolder => file == null;
-}
-
-class _MutableFileTreeNode {
-  _MutableFileTreeNode({required this.name, required this.relativePath});
-
-  final String name;
-  final String relativePath;
-  DocumentFile? file;
-  final children = <String, _MutableFileTreeNode>{};
-}
-
-class _FileTreeEntry {
-  const _FileTreeEntry({required this.node, required this.depth});
-
-  final _FileTreeNode node;
-  final int depth;
-}
-
-List<String> _fileTreePathParts(
-  Workspace workspace,
-  String absolutePath,
-  String relativePath,
-) {
-  final root = workspace.filesystemRootPath;
-  if (root != null && p.isWithin(root, absolutePath)) {
-    return p.split(p.relative(absolutePath, from: root));
-  }
-  return relativePath.split('/').where((part) => part.isNotEmpty).toList();
-}
-
-List<_FileTreeNode> _buildFileTree(Workspace workspace) {
-  final root = _MutableFileTreeNode(name: '', relativePath: '');
-  final sortedDirectories = [...workspace.directories]
-    ..sort((a, b) => a.relativePath.compareTo(b.relativePath));
-  final sortedFiles = [...workspace.files]
-    ..sort((a, b) => a.relativePath.compareTo(b.relativePath));
-
-  for (final directory in sortedDirectories) {
-    final parts = _fileTreePathParts(
-      workspace,
-      directory.absolutePath,
-      directory.relativePath,
-    );
-    var parent = root;
-    for (var index = 0; index < parts.length; index++) {
-      final name = parts[index];
-      final relativePath = parts.take(index + 1).join('/');
-      parent = parent.children.putIfAbsent(
-        name,
-        () => _MutableFileTreeNode(name: name, relativePath: relativePath),
-      );
-    }
-  }
-
-  for (final file in sortedFiles) {
-    final parts = _fileTreePathParts(
-      workspace,
-      file.absolutePath,
-      file.relativePath,
-    );
-    var parent = root;
-    for (var index = 0; index < parts.length; index++) {
-      final name = parts[index];
-      final relativePath = parts.take(index + 1).join('/');
-      final node = parent.children.putIfAbsent(
-        name,
-        () => _MutableFileTreeNode(name: name, relativePath: relativePath),
-      );
-      if (index == parts.length - 1) {
-        node.file = file;
-      }
-      parent = node;
-    }
-  }
-
-  return root.children.values.map(_immutableFileTreeNode).toList()
-    ..sort(_compareFileTreeNodes);
-}
-
-_FileTreeNode _immutableFileTreeNode(_MutableFileTreeNode node) {
-  final children = node.children.values.map(_immutableFileTreeNode).toList()
-    ..sort(_compareFileTreeNodes);
-  return _FileTreeNode(
-    name: node.name,
-    relativePath: node.relativePath,
-    file: node.file,
-    children: children,
-  );
-}
-
-int _compareFileTreeNodes(_FileTreeNode a, _FileTreeNode b) {
-  if (a.isFolder != b.isFolder) {
-    return a.isFolder ? -1 : 1;
-  }
-  return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-}
-
-List<_FileTreeEntry> _visibleFileTreeEntries(
-  List<_FileTreeNode> nodes,
-  Set<String> expandedPaths,
-) {
-  final entries = <_FileTreeEntry>[];
-  void visit(_FileTreeNode node, int depth) {
-    entries.add(_FileTreeEntry(node: node, depth: depth));
-    if (!node.isFolder || !expandedPaths.contains(node.relativePath)) {
-      return;
-    }
-    for (final child in node.children) {
-      visit(child, depth + 1);
-    }
-  }
-
-  for (final node in nodes) {
-    visit(node, 0);
-  }
-  return entries;
-}
-
-Set<String> _initialExpandedFileTreePaths(Workspace workspace) {
-  final expanded = <String>{};
-  for (final file in workspace.files) {
-    final parts = _fileTreePathParts(
-      workspace,
-      file.absolutePath,
-      file.relativePath,
-    );
-    if (parts.length > 1) {
-      expanded.add(parts.first);
-    }
-  }
-  expanded.addAll(_activeFileAncestorPaths(workspace));
-  return expanded;
-}
-
-Set<String> _activeFileAncestorPaths(Workspace workspace) {
-  final activeFilePath = workspace.activeFilePath;
-  if (activeFilePath == null) {
-    return const {};
-  }
-
-  final file = workspace.fileByPath(activeFilePath);
-  if (file == null) return const {};
-  final parts = _fileTreePathParts(
-    workspace,
-    file.absolutePath,
-    file.relativePath,
-  );
-  final ancestors = <String>{};
-  for (var index = 0; index < parts.length - 1; index++) {
-    ancestors.add(parts.take(index + 1).join('/'));
-  }
-  return ancestors;
 }
 
 class _TocTab extends ConsumerStatefulWidget {
@@ -8807,17 +8598,13 @@ class _SidebarEmptyState extends StatelessWidget {
   }
 }
 
-bool _shouldShowEditorTabs(
-  WorkspaceState state,
-  LocalHistoryState localHistoryState,
-) {
-  if (localHistoryState.selectedRevision != null) return true;
+bool _shouldShowEditorTabs(WorkspaceState state, bool showingHistory) {
+  if (showingHistory) return true;
   final workspace = state.workspace!;
-  return (state.documentBuffers.length > 1 ||
+  return state.documentBuffers.isNotEmpty &&
+      (state.documentBuffers.length > 1 ||
           workspace.kind == WorkspaceKind.markdownFolder ||
-          workspace.kind == WorkspaceKind.writersideModule) &&
-      (state.documentBuffers.isNotEmpty ||
-          localHistoryState.selectedRevision != null);
+          workspace.kind == WorkspaceKind.writersideModule);
 }
 
 class _EditorTabStrip extends ConsumerWidget {
