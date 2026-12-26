@@ -174,6 +174,12 @@ class ValidationOutcome {
   bool get published => status == ValidationStatus.published;
 }
 
+typedef _TocEdit<T> =
+    Future<T> Function(
+      Workspace workspace,
+      Future<void> Function() validateBeforePublish,
+    );
+
 class WorkspaceController extends Notifier<WorkspaceState> {
   late WorkspaceService _service;
   late AppSettingsController _settingsController;
@@ -2277,21 +2283,19 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return;
     final sourcePath = event.path;
     final destinationPath = event.destinationPath;
-    final transitions = <LocalHistoryBufferPathTransition>[];
+    final transitions = <(DocumentBuffer, LocalHistoryBufferPathTransition)>[];
     if (event.kind == WorkspaceFileEventKind.moved && destinationPath != null) {
       for (final buffer in matching) {
         final path = buffer.filePath;
-        if (path == null || !p.isWithin(sourcePath, path)) continue;
-        transitions.add(
-          _localHistory.beginBufferPathTransition(
-            bufferId: buffer.id,
-            sourcePath: path,
-            destinationPath: p.join(
-              destinationPath,
-              p.relative(path, from: sourcePath),
-            ),
-          ),
+        if (path == null || p.equals(path, sourcePath)) continue;
+        final moved = remapMovedPath(path, sourcePath, destinationPath);
+        if (moved == null) continue;
+        final transition = _localHistory.beginBufferPathTransition(
+          bufferId: buffer.id,
+          sourcePath: path,
+          destinationPath: moved,
         );
+        transitions.add((buffer, transition));
       }
     }
     String? historyOperationId;
@@ -2328,13 +2332,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           return;
         }
         buffersPublished = true;
-        for (final original in matching) {
-          final oldPath = original.filePath;
-          if (oldPath == null || !p.isWithin(sourcePath, oldPath)) continue;
-          final movedPath = p.join(
-            destinationPath,
-            p.relative(oldPath, from: sourcePath),
-          );
+        for (final (original, transition) in transitions) {
+          final movedPath = transition.destinationPath;
           if (!await _applyExternalMove(
             original,
             movedPath,
@@ -2415,7 +2414,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (!historyCommitted) {
         await _localHistory.cancelStagedPathOperation(historyOperationId);
       }
-      for (final transition in transitions) {
+      for (final (_, transition) in transitions) {
         await _localHistory.finishBufferPathTransition(
           transition,
           committed: buffersPublished,
@@ -4247,106 +4246,99 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     return null;
   });
 
+  Future<bool> _editToc(String treePath, _TocEdit<void> edit) =>
+      _runWorkspaceFileOperation((workspace) async {
+        void validate() => _requireCleanAffectedFiles(workspace, [treePath]);
+        validate();
+        await edit(workspace, () async => validate());
+        return null;
+      });
+
+  Future<WritersideTocMutationResult?> _mutateToc(
+    String treePath,
+    _TocEdit<WritersideTocMutationResult> edit,
+  ) async {
+    WritersideTocMutationResult? result;
+    final succeeded = await _editToc(treePath, (workspace, validate) async {
+      result = await edit(workspace, validate);
+    });
+    return succeeded ? result : null;
+  }
+
   Future<WritersideTocMutationResult?> insertWritersideTocElement({
     required String treePath,
     required WritersideTocInsertRequest request,
     String? expectedTopicPath,
     String? expectedTopicSource,
-  }) async {
-    WritersideTocMutationResult? result;
-    final succeeded = await _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      result = await _service.insertWritersideTocElement(
-        workspace,
-        treePath: treePath,
-        request: request,
-        expectedTopicPath: expectedTopicPath,
-        expectedTopicSource: expectedTopicSource,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-    return succeeded ? result : null;
-  }
+  }) => _mutateToc(
+    treePath,
+    (workspace, validate) => _service.insertWritersideTocElement(
+      workspace,
+      treePath: treePath,
+      request: request,
+      expectedTopicPath: expectedTopicPath,
+      expectedTopicSource: expectedTopicSource,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<WritersideTocMutationResult?> groupWritersideTocElements({
     required String treePath,
     required List<WritersideTocMoveEntry> entries,
     required String title,
-  }) async {
-    WritersideTocMutationResult? result;
-    final succeeded = await _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      result = await _service.groupWritersideTocElements(
-        workspace,
-        treePath: treePath,
-        entries: entries,
-        title: title,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-    return succeeded ? result : null;
-  }
+  }) => _mutateToc(
+    treePath,
+    (workspace, validate) => _service.groupWritersideTocElements(
+      workspace,
+      treePath: treePath,
+      entries: entries,
+      title: title,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<WritersideTocMutationResult?> sortWritersideTocChildren({
     required String treePath,
     required List<int> nodePath,
     required WritersideTocNodeIdentity identity,
-  }) async {
-    WritersideTocMutationResult? result;
-    final succeeded = await _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      result = await _service.sortWritersideTocChildren(
-        workspace,
-        treePath: treePath,
-        nodePath: nodePath,
-        identity: identity,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-    return succeeded ? result : null;
-  }
+  }) => _mutateToc(
+    treePath,
+    (workspace, validate) => _service.sortWritersideTocChildren(
+      workspace,
+      treePath: treePath,
+      nodePath: nodePath,
+      identity: identity,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<bool> setWritersideHomePage({
     required String treePath,
     required List<int> nodePath,
     required WritersideTocNodeIdentity expectedIdentity,
-  }) => _runWorkspaceFileOperation((workspace) async {
-    _requireCleanAffectedFiles(workspace, [treePath]);
-    await _service.setWritersideHomePage(
+  }) => _editToc(
+    treePath,
+    (workspace, validate) => _service.setWritersideHomePage(
       workspace,
       treePath: treePath,
       nodePath: nodePath,
       expectedIdentity: expectedIdentity,
-      validateBeforePublish: () async =>
-          _requireCleanAffectedFiles(workspace, [treePath]),
-    );
-    return null;
-  });
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<WritersideTocMutationResult?> dragWritersideTocEntries({
     required String treePath,
     required WritersideTocBatchMoveRequest request,
-  }) async {
-    WritersideTocMutationResult? result;
-    final success = await _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      result = await _service.dragWritersideTocEntries(
-        workspace,
-        treePath: treePath,
-        request: request,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-    return success ? result : null;
-  }
+  }) => _mutateToc(
+    treePath,
+    (workspace, validate) => _service.dragWritersideTocEntries(
+      workspace,
+      treePath: treePath,
+      request: request,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<bool> moveWritersideTocEntries({
     required String treePath,
@@ -4354,58 +4346,46 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     required WritersideTopicCreatePlacement placement,
     required List<int>? referencePath,
     WritersideTocNodeIdentity? referenceIdentity,
-  }) {
-    return _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      await _service.moveWritersideTocEntries(
-        workspace,
-        treePath: treePath,
-        sources: sources,
-        placement: placement,
-        referencePath: referencePath,
-        referenceIdentity: referenceIdentity,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-  }
+  }) => _editToc(
+    treePath,
+    (workspace, validate) => _service.moveWritersideTocEntries(
+      workspace,
+      treePath: treePath,
+      sources: sources,
+      placement: placement,
+      referencePath: referencePath,
+      referenceIdentity: referenceIdentity,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<bool> removeWritersideTocEntry({
     required String treePath,
     required List<int> nodePath,
     WritersideTocNodeIdentity? expectedIdentity,
-  }) {
-    return _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      await _service.removeWritersideTocEntry(
-        workspace,
-        treePath: treePath,
-        nodePath: nodePath,
-        expectedIdentity: expectedIdentity,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-  }
+  }) => _editToc(
+    treePath,
+    (workspace, validate) => _service.removeWritersideTocEntry(
+      workspace,
+      treePath: treePath,
+      nodePath: nodePath,
+      expectedIdentity: expectedIdentity,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<bool> removeWritersideTocEntries({
     required String treePath,
     required List<WritersideTocRemovalRequest> requests,
-  }) {
-    return _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      await _service.removeWritersideTocEntries(
-        workspace,
-        treePath: treePath,
-        requests: requests,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-  }
+  }) => _editToc(
+    treePath,
+    (workspace, validate) => _service.removeWritersideTocEntries(
+      workspace,
+      treePath: treePath,
+      requests: requests,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<bool> renameWritersideTopicFile(
     String topicPath,
@@ -5478,67 +5458,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  bool undoActiveBuffer() {
-    if (_windowCloseFrozen) return false;
-    final buffer = state.activeBuffer;
-    if (buffer == null ||
-        (buffer.isRemote && buffer.readonly) ||
-        buffer.editorState.undoState.undo.isEmpty) {
-      return false;
-    }
-    final undo = buffer.editorState.undoState;
-    final target = undo.undo.last;
-    final current = buffer.historyState;
-    final next = buffer.copyWith(
-      text: target.text,
-      dirty: target.text != buffer.lastSavedText || buffer.isUntitled,
-      format: (target.format ?? buffer.format).copyWith(
-        hasFinalNewline: target.text.endsWith('\n'),
-      ),
-      revision: buffer.revision + 1,
-      editorState: buffer.editorState.copyWith(
-        selection: target.selection,
-        wysiwygState: target.wysiwygState,
-        undoState: undo.afterUndo(current),
-      ),
-    );
-    state = state.copyWith(
-      documentBuffers: _replaceBuffer(state.documentBuffers, next),
-    );
-    _localHistory.observeHistoryTraversal(buffer, next);
-    _updates.request(
-      rebuildPreview: _activeModeShowsPreview,
-      refreshOutline: !_activeModeShowsPreview,
-    );
-    _schedulePersistence();
-    _scheduleAutoSave(next.id);
-    return true;
-  }
+  bool undoActiveBuffer() => _traverseActiveHistory(redo: false);
 
-  bool redoActiveBuffer() {
+  bool redoActiveBuffer() => _traverseActiveHistory(redo: true);
+
+  bool _traverseActiveHistory({required bool redo}) {
     if (_windowCloseFrozen) return false;
     final buffer = state.activeBuffer;
-    if (buffer == null ||
-        (buffer.isRemote && buffer.readonly) ||
-        buffer.editorState.undoState.redo.isEmpty) {
-      return false;
-    }
-    final undo = buffer.editorState.undoState;
-    final target = undo.redo.last;
-    final current = buffer.historyState;
-    final next = buffer.copyWith(
-      text: target.text,
-      dirty: target.text != buffer.lastSavedText || buffer.isUntitled,
-      format: (target.format ?? buffer.format).copyWith(
-        hasFinalNewline: target.text.endsWith('\n'),
-      ),
-      revision: buffer.revision + 1,
-      editorState: buffer.editorState.copyWith(
-        selection: target.selection,
-        wysiwygState: target.wysiwygState,
-        undoState: undo.afterRedo(current),
-      ),
-    );
+    if (buffer == null || (buffer.isRemote && buffer.readonly)) return false;
+    final next = buffer.traverseHistory(redo: redo);
+    if (next == null) return false;
     state = state.copyWith(
       documentBuffers: _replaceBuffer(state.documentBuffers, next),
     );
@@ -7419,12 +7348,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         current.text == target.text &&
         sameFileSnapshot(current.diskSnapshot, target.snapshot) &&
         current.diskState == target.diskState &&
-        current.format.hasUtf8Bom == target.format.hasUtf8Bom &&
-        current.format.lineEnding == target.format.lineEnding &&
-        current.format.hasFinalNewline == target.format.hasFinalNewline &&
-        current.format.lfCount == target.format.lfCount &&
-        current.format.crlfCount == target.format.crlfCount &&
-        current.format.crCount == target.format.crCount &&
+        current.format.matchesExactly(target.format) &&
         !current.readonly &&
         current.editorState.mode == target.editorState.mode &&
         identical(current.editorState.undoState, target.editorState.undoState);

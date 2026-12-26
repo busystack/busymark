@@ -445,7 +445,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
           retained.acceptedClearEpoch == previousSnapshot.acceptedClearEpoch &&
           sameHistoryPath(retained.path, previousSnapshot.path) &&
           retained.remoteNote == previousSnapshot.remoteNote &&
-          _sameHistoryFormat(retained.format, previousSnapshot.format) &&
+          retained.format.matchesExactly(previousSnapshot.format) &&
           retained.text == previousSnapshot.text;
     }).firstOrNull;
     if (existingOwner != null) {
@@ -1277,7 +1277,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     if (revision == null ||
         revision.summary.documentId != target.documentId ||
         revision.source != destination.text ||
-        !_sameHistoryFormat(revision.format, destination.format)) {
+        !revision.format.matchesExactly(destination.format)) {
       throw const LocalHistoryReconciliationConflict();
     }
     return _SaveAsDestinationBinding(
@@ -2468,6 +2468,32 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         ];
       }
     }
+    HistoryPathOperation pathOperation(
+      Set<String> owners,
+      List<LocalHistoryPathTarget> targets, {
+      required bool committed,
+    }) => switch (kind) {
+      LocalHistoryPathReconciliationKind.remap => HistoryPathRemap(
+        operationId: _owner.nextOperationId(),
+        committed: committed,
+        retainUntilAcknowledged: true,
+        sourcePath: normalizedSource,
+        destinationPath: normalizedDestination!,
+        affectedOwners: owners,
+        targets: targets,
+      ),
+      LocalHistoryPathReconciliationKind.deletion => HistoryPathDeletion(
+        operationId: _owner.nextOperationId(),
+        committed: committed,
+        retainUntilAcknowledged: true,
+        path: normalizedSource,
+        recursive: recursive,
+        affectedOwners: owners,
+        targets: targets,
+        commitEvidenceOperationId: commitEvidenceOperationId,
+      ),
+    };
+
     HistoryPathOperation? staged;
     var filesystemCallStarted = false;
     var filesystemCommitted = false;
@@ -2508,27 +2534,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
               'An earlier Local History path reconciliation is still pending.',
             );
           }
-          staged = switch (kind) {
-            LocalHistoryPathReconciliationKind.remap => HistoryPathRemap(
-              operationId: _owner.nextOperationId(),
-              committed: false,
-              retainUntilAcknowledged: true,
-              sourcePath: normalizedSource,
-              destinationPath: normalizedDestination!,
-              affectedOwners: owners,
-              targets: targets,
-            ),
-            LocalHistoryPathReconciliationKind.deletion => HistoryPathDeletion(
-              operationId: _owner.nextOperationId(),
-              committed: false,
-              retainUntilAcknowledged: true,
-              path: normalizedSource,
-              recursive: recursive,
-              affectedOwners: owners,
-              targets: targets,
-              commitEvidenceOperationId: commitEvidenceOperationId,
-            ),
-          };
+          staged = pathOperation(owners, targets, committed: false);
           if (staged!.targets.isEmpty && owners.isEmpty) {
             staged = null;
           } else {
@@ -2671,29 +2677,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         final targets = List<LocalHistoryPathTarget>.unmodifiable(
           effectiveTargets ?? const <LocalHistoryPathTarget>[],
         );
-        final retained = switch (kind) {
-          LocalHistoryPathReconciliationKind.remap => HistoryPathRemap(
-            operationId: _owner.nextOperationId(),
-            committed: true,
-            retainUntilAcknowledged: true,
-            sourcePath: normalizedSource,
-            destinationPath: normalizedDestination!,
-            affectedOwners: owners,
-            targets: targets,
-          ),
-          LocalHistoryPathReconciliationKind.deletion => HistoryPathDeletion(
-            operationId: _owner.nextOperationId(),
-            committed: true,
-            retainUntilAcknowledged: true,
-            path: normalizedSource,
-            recursive: recursive,
-            affectedOwners: owners,
-            targets: targets,
-            commitEvidenceOperationId: commitEvidenceOperationId,
-          ),
-        };
-        retained
-          ..phase = LocalHistoryPathReconciliationPhase.committed
+        final retained = pathOperation(owners, targets, committed: true)
           ..retryable = false
           ..errorDetail =
               'Committed Local History reconciliation conflicts with newer '
@@ -3481,7 +3465,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         final revision = await _store.readRevision(summary.id);
         if (revision != null &&
             revision.source == source &&
-            _sameHistoryFormat(revision.format, format)) {
+            revision.format.matchesExactly(format)) {
           return true;
         }
       }
@@ -3537,28 +3521,11 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     final retiredExternalSaveAsOwners = <String>{};
     for (final entry in _externallyOwnedSaveAsOperations.entries.toList()) {
       final operation = entry.value;
-      final sourceMatches =
-          operation.sourceDocumentId == documentId ||
-          (operation.source.path != null &&
-              currentDocumentPaths.any(
-                (path) => p.equals(path, operation.source.path!),
-              ));
-      final destinationMatches =
-          operation.destinationDocumentId == documentId ||
-          (operation.destination.path != null &&
-              currentDocumentPaths.any(
-                (path) => p.equals(path, operation.destination.path!),
-              ));
-      if (!sourceMatches && !destinationMatches) continue;
-      final firstSaveLineage =
-          operation.source.untitled && !operation.destinationExisted;
-      var narrowed = operation.withRecordedSides(
-        source: !sourceMatches,
-        destination: !(destinationMatches || firstSaveLineage && sourceMatches),
+      final narrowed = operation.afterDocumentClear(
+        documentId,
+        currentDocumentPaths,
       );
-      if (firstSaveLineage && sourceMatches) {
-        narrowed = narrowed.withoutFirstSaveLineageTransition();
-      }
+      if (narrowed == null) continue;
       if (!narrowed.firstSaveLineageTransition &&
           !narrowed.recordSourceHistory &&
           !narrowed.recordDestinationHistory) {
@@ -3640,45 +3607,11 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         (promotion) => promotion.documentId == documentId,
       ),
     );
-    final affectedSaveAs = _pendingSaveAsOperations.values
-        .where(
-          (operation) =>
-              operation.sourceDocumentId == documentId ||
-              operation.destinationDocumentId == documentId ||
-              <String?>[
-                operation.source.path,
-                operation.destination.path,
-              ].whereType<String>().any(
-                (path) => currentDocumentPaths.any(
-                  (current) => p.equals(current, path),
-                ),
-              ),
-        )
-        .toList(growable: false);
-    for (final operation in affectedSaveAs) {
-      final sourceMatches =
-          operation.sourceDocumentId == documentId ||
-          (operation.source.path != null &&
-              currentDocumentPaths.any(
-                (path) => p.equals(path, operation.source.path!),
-              ));
-      final destinationMatches =
-          operation.destinationDocumentId == documentId ||
-          (operation.destination.path != null &&
-              currentDocumentPaths.any(
-                (path) => p.equals(path, operation.destination.path!),
-              ));
-      final firstSaveLineage =
-          operation.source.untitled && !operation.destinationExisted;
-      var narrowed = operation.withRecordedSides(
-        source: !sourceMatches,
-        destination: !(destinationMatches || firstSaveLineage && sourceMatches),
-      );
-      if (firstSaveLineage && sourceMatches) {
-        narrowed = narrowed.withoutFirstSaveLineageTransition();
-      }
-      _pendingSaveAsOperations[operation.operationId] = narrowed;
-    }
+    _pendingSaveAsOperations.updateAll(
+      (_, operation) =>
+          operation.afterDocumentClear(documentId, currentDocumentPaths) ??
+          operation,
+    );
     _paths.clearDocument(
       documentId,
       clearedOwners,
@@ -4402,7 +4335,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         snapshot.revision == current.revision &&
         snapshot.text == current.text &&
         sameHistoryPath(snapshot.path, current.path) &&
-        _sameHistoryFormat(snapshot.format, current.format) &&
+        snapshot.format.matchesExactly(current.format) &&
         snapshot.captureId == current.captureId;
     LocalHistoryBufferSnapshot rebaseRetained(
       LocalHistoryBufferSnapshot snapshot,
@@ -4852,14 +4785,9 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       _cancelCheckpoints(clearTransitions: false);
       _failures.clear();
       _retiredDurableWorkOwnerIds.addAll(cancelledDetachedOwners);
-      for (final operation in _pendingSaveAsOperations.values.toList()) {
-        if (!operation.historyCancelled ||
-            operation.recordSourceHistory ||
-            operation.recordDestinationHistory) {
-          _pendingSaveAsOperations[operation.operationId] = operation
-              .cancelHistory();
-        }
-      }
+      _pendingSaveAsOperations.updateAll(
+        (_, operation) => operation.cancelHistory(),
+      );
       _showCaptureFailure();
       _scheduleCheckpoint(_pathRemapOwner);
       await _persistPolicyCancellation();
@@ -4880,24 +4808,16 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         (promotion) => policy.excludes(promotion.destinationPath),
       ),
     );
-    for (final operation in _pendingSaveAsOperations.values.toList()) {
-      final excludeSource = policy.excludes(operation.source.path);
-      final excludeDestination = policy.excludes(operation.destination.path);
-      final cancelSource = excludeSource && operation.recordSourceHistory;
-      final cancelDestination =
-          excludeDestination &&
-          (operation.recordDestinationHistory ||
-              operation.firstSaveLineageTransition);
-      if (!cancelSource && !cancelDestination) continue;
-      var narrowed = operation.withRecordedSides(
-        source: !excludeSource,
-        destination: !excludeDestination,
+    _pendingSaveAsOperations.updateAll((_, operation) {
+      final destinationAllowed = !policy.excludes(operation.destination.path);
+      final narrowed = operation.withRecordedSides(
+        source: !policy.excludes(operation.source.path),
+        destination: destinationAllowed,
       );
-      if (excludeDestination) {
-        narrowed = narrowed.withoutFirstSaveLineageTransition();
-      }
-      _pendingSaveAsOperations[operation.operationId] = narrowed;
-    }
+      return destinationAllowed
+          ? narrowed
+          : narrowed.withoutFirstSaveLineageTransition();
+    });
     _showCaptureFailure();
     await _persistPolicyCancellation();
   }
@@ -4922,7 +4842,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       left.revision == right.revision &&
       left.text == right.text &&
       sameHistoryPath(left.path, right.path) &&
-      _sameHistoryFormat(left.format, right.format) &&
+      left.format.matchesExactly(right.format) &&
       left.captureId == right.captureId &&
       left.acceptedClearEpoch == right.acceptedClearEpoch &&
       left.acceptedAt == right.acceptedAt &&
@@ -5174,11 +5094,3 @@ class _SaveAsDestinationBinding {
   final LocalHistoryPathTarget? expectedTarget;
   final bool requireVacantPath;
 }
-
-bool _sameHistoryFormat(TextFormatMetadata left, TextFormatMetadata right) =>
-    left.hasUtf8Bom == right.hasUtf8Bom &&
-    left.lineEnding == right.lineEnding &&
-    left.hasFinalNewline == right.hasFinalNewline &&
-    left.lfCount == right.lfCount &&
-    left.crlfCount == right.crlfCount &&
-    left.crCount == right.crCount;

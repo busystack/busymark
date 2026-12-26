@@ -399,6 +399,30 @@ class DocumentBuffer {
     wysiwygState: editorState.wysiwygState,
   );
 
+  /// Restore the entry and its selection as one revision, keeping the saved
+  /// baseline and moving the current entry onto the opposite stack.
+  DocumentBuffer? traverseHistory({required bool redo}) {
+    final history = editorState.undoState;
+    if ((redo ? history.redo : history.undo).isEmpty) return null;
+    final updated = redo
+        ? history.afterRedo(historyState)
+        : history.afterUndo(historyState);
+    final target = updated.restoredEntry!;
+    return copyWith(
+      text: target.text,
+      dirty: target.text != lastSavedText || isUntitled,
+      format: (target.format ?? format).copyWith(
+        hasFinalNewline: target.text.endsWith('\n'),
+      ),
+      revision: revision + 1,
+      editorState: editorState.copyWith(
+        selection: target.selection,
+        wysiwygState: target.wysiwygState,
+        undoState: updated,
+      ),
+    );
+  }
+
   /// An authoritative content replacement is a discrete, undoable transaction.
   /// Metadata-only refreshes leave the history and its redo branch intact.
   /// Remote readonly content may still be replaced by its authority.

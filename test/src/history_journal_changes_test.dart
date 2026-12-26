@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:busymark/src/document/text_format_metadata.dart';
 import 'package:busymark/src/local_history/history_journal_changes.dart';
 import 'package:busymark/src/local_history/history_path_journal.dart';
 import 'package:busymark/src/local_history/identity_promotion_journal.dart';
@@ -90,6 +91,54 @@ void main() {
     expect(writes, 1);
     expect(changes.isDirty, isFalse);
   });
+
+  test(
+    'Save As clear narrows only the affected lineage and preserves ownership',
+    () {
+      const firstSave = LocalHistoryPendingSaveAs(
+        operationId: 'save',
+        bufferId: 'buffer',
+        recoveryOwnerId: 'owner',
+        sourceDocumentId: 'draft',
+        destinationDocumentId: null,
+        source: LocalHistoryRetainedSnapshot(
+          displayName: 'Untitled',
+          source: 'draft',
+          revision: 2,
+          format: TextFormatMetadata.utf8Lf,
+          untitled: true,
+        ),
+        destination: LocalHistoryRetainedSnapshot(
+          displayName: 'A',
+          path: '/a.md',
+          source: 'draft',
+          revision: 2,
+          format: TextFormatMetadata.utf8Lf,
+        ),
+        destinationExisted: false,
+        phase: LocalHistoryPathReconciliationPhase.executing,
+        firstSaveLineageTransition: true,
+      );
+      expect(firstSave.afterDocumentClear('other', {}), isNull);
+      final destination = firstSave.afterDocumentClear('other', {'/a.md'})!;
+      expect(destination.recordSourceHistory, isTrue);
+      expect(destination.recordDestinationHistory, isFalse);
+      expect(destination.firstSaveLineageTransition, isTrue);
+      expect(
+        destination.withRecordedSides(source: true, destination: true),
+        same(destination),
+      );
+      final cleared = destination.afterDocumentClear('draft', {})!;
+      expect(cleared.recordSourceHistory, isFalse);
+      expect(cleared.recordDestinationHistory, isFalse);
+      expect(cleared.firstSaveLineageTransition, isFalse);
+      expect(cleared.recoveryOwnerId, firstSave.recoveryOwnerId);
+      expect(cleared.phase, firstSave.phase);
+      final cancelled = firstSave.cancelHistory();
+      expect(cancelled.firstSaveLineageTransition, isTrue);
+      expect(cancelled.cancelHistory(), same(cancelled));
+    },
+  );
 
   test('bulk capture edits track detached owners only', () async {
     final pending = JournalMap<int>(changes.detachedChanged);

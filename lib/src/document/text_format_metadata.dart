@@ -35,6 +35,15 @@ class TextFormatMetadata {
   final int crlfCount;
   final int crCount;
 
+  /// Exact snapshot identity also includes the observed line-ending counts.
+  bool matchesExactly(TextFormatMetadata other) =>
+      hasUtf8Bom == other.hasUtf8Bom &&
+      lineEnding == other.lineEnding &&
+      hasFinalNewline == other.hasFinalNewline &&
+      lfCount == other.lfCount &&
+      crlfCount == other.crlfCount &&
+      crCount == other.crCount;
+
   bool sameEncoding(TextFormatMetadata other) =>
       hasUtf8Bom == other.hasUtf8Bom &&
       (lineEnding == other.lineEnding ||

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:path/path.dart' as p;
 
+import '../core/path_utils.dart' show remapMovedPath;
 import '../local_history/identity_promotion_journal.dart';
 import '../local_history/local_history_controller.dart';
 import '../local_history/local_history_models.dart';
@@ -154,11 +155,13 @@ class SessionReconciler {
       journal.paths,
       restoredSaveAsOperations,
     );
-    var persistedWorkspacePath = _reconcileSessionPath(
+    var persistedWorkspacePath = _reconcilePath(
       session?.workspacePath,
-      journal.paths,
-      operationIds:
-          session?.workspaceLocalHistoryReconciliationIds.toSet() ?? const {},
+      _committedOperations(
+        journal.paths,
+        operationIds:
+            session?.workspaceLocalHistoryReconciliationIds.toSet() ?? const {},
+      ),
     );
     for (final operation in restoredSaveAsOperations) {
       final destination = operation.destination.path;
@@ -293,75 +296,51 @@ class SessionReconciler {
     return List.unmodifiable(committed);
   }
 
-  String? _reconcileSessionPath(
-    String? path,
+  Iterable<LocalHistoryPathReconciliation> _committedOperations(
     Iterable<LocalHistoryPathReconciliation> reconciliations, {
+    required Set<String> operationIds,
     String? documentId,
     String? ownerId,
-    Set<String>? operationIds,
+  }) => reconciliations.where(
+    (operation) =>
+        operation.phase == LocalHistoryPathReconciliationPhase.committed &&
+        (operationIds.contains(operation.operationId) ||
+            documentId != null &&
+                operation.targets.any(
+                  (target) => target.documentId == documentId,
+                ) ||
+            ownerId != null && operation.ownerIds.contains(ownerId)),
+  );
+
+  bool _deletes(LocalHistoryPathReconciliation operation, String path) =>
+      operation.kind == LocalHistoryPathReconciliationKind.deletion &&
+      (p.equals(path, operation.sourcePath) ||
+          operation.recursive && p.isWithin(operation.sourcePath, path));
+
+  /// Session paths disappear on deletion. Recovery keeps the original path
+  /// until its separate deletion policy decides whether to detach the draft.
+  String? _reconcilePath(
+    String? path,
+    Iterable<LocalHistoryPathReconciliation> operations, {
+    bool keepDeleted = false,
   }) {
     if (path == null) return null;
     var result = p.normalize(path);
-    for (final reconciliation in reconciliations) {
-      if (reconciliation.phase !=
-          LocalHistoryPathReconciliationPhase.committed) {
-        continue;
-      }
-      final appliesByOperation =
-          operationIds?.contains(reconciliation.operationId) ?? false;
-      final appliesByDocument =
-          documentId != null && reconciliation.documentIds.contains(documentId);
-      final appliesByOwner =
-          ownerId != null && reconciliation.ownerIds.contains(ownerId);
-      if ((operationIds != null || documentId != null || ownerId != null) &&
-          !appliesByOperation &&
-          !appliesByDocument &&
-          !appliesByOwner) {
-        continue;
-      }
-      switch (reconciliation.kind) {
-        case LocalHistoryPathReconciliationKind.remap:
-          if (p.equals(result, reconciliation.sourcePath)) {
-            result = reconciliation.destinationPath!;
-          } else if (p.isWithin(reconciliation.sourcePath, result)) {
-            result = p.join(
-              reconciliation.destinationPath!,
-              p.relative(result, from: reconciliation.sourcePath),
-            );
-          }
-        case LocalHistoryPathReconciliationKind.deletion:
-          if (p.equals(result, reconciliation.sourcePath) ||
-              reconciliation.recursive &&
-                  p.isWithin(reconciliation.sourcePath, result)) {
-            return null;
-          }
+    for (final operation in operations) {
+      if (operation.kind == LocalHistoryPathReconciliationKind.remap) {
+        result =
+            remapMovedPath(
+              result,
+              operation.sourcePath,
+              operation.destinationPath!,
+            ) ??
+            result;
+      } else if (!keepDeleted && _deletes(operation, result)) {
+        return null;
       }
     }
     return result;
   }
-
-  LocalHistoryPathReconciliation? _committedDeletion(
-    String path,
-    Iterable<LocalHistoryPathReconciliation> reconciliations, {
-    String? documentId,
-    String? ownerId,
-    Set<String>? operationIds,
-  }) => reconciliations
-      .where(
-        (reconciliation) =>
-            reconciliation.phase ==
-                LocalHistoryPathReconciliationPhase.committed &&
-            reconciliation.kind ==
-                LocalHistoryPathReconciliationKind.deletion &&
-            ((operationIds?.contains(reconciliation.operationId) ?? false) ||
-                documentId != null &&
-                    reconciliation.documentIds.contains(documentId) ||
-                ownerId != null && reconciliation.ownerIds.contains(ownerId)) &&
-            (p.equals(path, reconciliation.sourcePath) ||
-                reconciliation.recursive &&
-                    p.isWithin(reconciliation.sourcePath, path)),
-      )
-      .lastOrNull;
 
   List<DocumentSessionEntry> _reconcileSessionEntries(
     Iterable<DocumentSessionEntry> entries,
@@ -369,56 +348,47 @@ class SessionReconciler {
     Iterable<LocalHistoryPendingSaveAs> saveAsOperations,
   ) {
     final original = entries.toList(growable: false);
-    final saveAs = saveAsOperations.toList(growable: false);
-    return List.unmodifiable([
-      for (final entry in original)
-        if (entry.filePath == null ||
-            _reconcileSessionPath(
-                  entry.filePath,
-                  reconciliations,
-                  documentId: entry.localHistoryDocumentId,
-                  ownerId: entry.id,
-                  operationIds: entry.localHistoryPathReconciliationIds.toSet(),
-                ) !=
-                null)
-          (() {
-            final operation = saveAs
-                .where(
-                  (operation) =>
-                      operation.operationId ==
-                      entry.pendingLocalHistorySaveAsOperationId,
-                )
-                .lastOrNull;
-            final sourceKeepsUntitled =
-                operation != null &&
-                _saveAsSourceRetainsUntitledLineage(operation, original);
-            return DocumentSessionEntry(
-              id: entry.id,
-              filePath:
-                  (!sourceKeepsUntitled ? operation?.destination.path : null) ??
-                  _reconcileSessionPath(
-                    entry.filePath,
-                    reconciliations,
-                    documentId: entry.localHistoryDocumentId,
-                    ownerId: entry.id,
-                    operationIds: entry.localHistoryPathReconciliationIds
-                        .toSet(),
-                  ),
-              untitledName: operation != null && !sourceKeepsUntitled
-                  ? null
-                  : entry.untitledName,
-              editorState: entry.editorState,
-              localHistoryDocumentId: entry.localHistoryDocumentId,
-              pendingLocalHistorySaveAsOperationId: sourceKeepsUntitled
-                  ? null
-                  : entry.pendingLocalHistorySaveAsOperationId,
-              localHistoryPathReconciliationIds:
-                  entry.localHistoryPathReconciliationIds,
-              recoveryOwnerId: entry.recoveryOwnerId,
-              remoteNote: entry.remoteNote,
-            );
-          })(),
-    ]);
+    final saveAs = {
+      for (final item in saveAsOperations) item.operationId: item,
+    };
+    final result = <DocumentSessionEntry>[];
+    for (final entry in original) {
+      final path = _reconcilePath(
+        entry.filePath,
+        _committedOperations(
+          reconciliations,
+          documentId: entry.localHistoryDocumentId,
+          ownerId: entry.id,
+          operationIds: entry.localHistoryPathReconciliationIds.toSet(),
+        ),
+      );
+      if (entry.filePath != null && path == null) continue;
+      final operation = saveAs[entry.pendingLocalHistorySaveAsOperationId];
+      final sourceKeepsUntitled =
+          operation != null &&
+          _saveAsSourceRetainsUntitledLineage(operation, original);
+      result.add(
+        DocumentSessionEntry(
+          id: entry.id,
+          filePath:
+              (!sourceKeepsUntitled ? operation?.destination.path : null) ??
+              path,
+          untitledName: operation != null && !sourceKeepsUntitled
+              ? null
+              : entry.untitledName,
+          editorState: entry.editorState,
+          localHistoryDocumentId: entry.localHistoryDocumentId,
+          pendingLocalHistorySaveAsOperationId: sourceKeepsUntitled
+              ? null
+              : entry.pendingLocalHistorySaveAsOperationId,
+          localHistoryPathReconciliationIds:
+              entry.localHistoryPathReconciliationIds,
+          recoveryOwnerId: entry.recoveryOwnerId,
+          remoteNote: entry.remoteNote,
+        ),
+      );
+    }
+    return List.unmodifiable(result);
   }
 
   bool _saveAsSourceRetainsUntitledLineage(
@@ -468,15 +438,17 @@ class SessionReconciler {
           .firstOrNull;
       final operationIds =
           sessionEntry?.localHistoryPathReconciliationIds.toSet() ?? const {};
+      final operations = _committedOperations(
+        reconciliations,
+        documentId: sessionEntry?.localHistoryDocumentId,
+        ownerId: adoption.sourceId,
+        operationIds: operationIds,
+      ).toList(growable: false);
       var detachUncapturedDeletionRecovery = false;
       if (entry.filePath case final recoveryPath?) {
-        final deletion = _committedDeletion(
-          recoveryPath,
-          reconciliations,
-          documentId: sessionEntry?.localHistoryDocumentId,
-          ownerId: adoption.sourceId,
-          operationIds: operationIds,
-        );
+        final deletion = operations
+            .where((op) => _deletes(op, recoveryPath))
+            .lastOrNull;
         if (deletion != null) {
           final sessionDocumentId = sessionEntry?.localHistoryDocumentId;
           final evidenceDocumentIds =
@@ -504,19 +476,15 @@ class SessionReconciler {
           detachUncapturedDeletionRecovery = true;
         }
       }
-      var workspacePath = _reconcileRecoveryPath(
+      var workspacePath = _reconcilePath(
         entry.workspacePath,
-        reconciliations,
-        documentId: sessionEntry?.localHistoryDocumentId,
-        ownerId: adoption.sourceId,
-        operationIds: operationIds,
+        operations,
+        keepDeleted: true,
       );
-      var filePath = _reconcileRecoveryPath(
+      var filePath = _reconcilePath(
         entry.filePath,
-        reconciliations,
-        documentId: sessionEntry?.localHistoryDocumentId,
-        ownerId: adoption.sourceId,
-        operationIds: operationIds,
+        operations,
+        keepDeleted: true,
       );
       var untitledName = entry.untitledName;
       var lastSavedText = entry.lastSavedText;
@@ -635,35 +603,4 @@ class SessionReconciler {
       else
         operation,
   ]);
-
-  String? _reconcileRecoveryPath(
-    String? path,
-    Iterable<LocalHistoryPathReconciliation> reconciliations, {
-    String? documentId,
-    String? ownerId,
-    Set<String>? operationIds,
-  }) {
-    if (path == null) return null;
-    var result = p.normalize(path);
-    for (final reconciliation in reconciliations) {
-      if (reconciliation.phase !=
-              LocalHistoryPathReconciliationPhase.committed ||
-          reconciliation.kind != LocalHistoryPathReconciliationKind.remap ||
-          !((operationIds?.contains(reconciliation.operationId) ?? false) ||
-              documentId != null &&
-                  reconciliation.documentIds.contains(documentId) ||
-              ownerId != null && reconciliation.ownerIds.contains(ownerId))) {
-        continue;
-      }
-      if (p.equals(result, reconciliation.sourcePath)) {
-        result = reconciliation.destinationPath!;
-      } else if (p.isWithin(reconciliation.sourcePath, result)) {
-        result = p.join(
-          reconciliation.destinationPath!,
-          p.relative(result, from: reconciliation.sourcePath),
-        );
-      }
-    }
-    return result;
-  }
 }

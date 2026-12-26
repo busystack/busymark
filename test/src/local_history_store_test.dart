@@ -1860,6 +1860,45 @@ void main() {
   });
 
   test(
+    'both stores reject stale targets before a filesystem mutation',
+    () async {
+      for (final backend in <LocalHistoryStore>[
+        store,
+        MemoryLocalHistoryStore(),
+      ]) {
+        const source = '/workspace/stale.md';
+        await backend.capture(
+          request('first', DateTime.utc(2026), path: source),
+          policy,
+        );
+        final targets = await backend.resolvePathTargets(
+          source,
+          recursive: false,
+        );
+        expect(targets, hasLength(1));
+        await backend.capture(
+          request('later', DateTime.utc(2026, 1, 2), path: source),
+          policy,
+        );
+        var mutations = 0;
+        await expectLater(
+          backend.runPathReconciliation(
+            kind: LocalHistoryPathReconciliationKind.deletion,
+            sourcePath: source,
+            recursive: false,
+            preparedTargets: targets,
+            operation: (_) async => ++mutations,
+            didCommit: (_) => true,
+          ),
+          throwsA(isA<LocalHistoryReconciliationConflict>()),
+        );
+        expect(mutations, 0);
+        expect((await backend.load()).documents.single.deleted, isFalse);
+      }
+    },
+  );
+
+  test(
     'atomic path preflight accepts the same target already reconciled elsewhere',
     () async {
       for (final entry in <({String name, LocalHistoryStore store})>[
