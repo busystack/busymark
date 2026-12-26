@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:busymark/src/core/save_destination.dart';
@@ -46,7 +47,7 @@ void main() {
   testWidgets('Flutter Main menu exposes document export', (tester) async {
     var selected = false;
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         child: MaterialApp(
           localizationsDelegates: busyMarkLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -210,7 +211,7 @@ Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
 }
 
 Widget _harness(HtmlExportService service, void Function(WidgetRef) ready) =>
-    ProviderScope(
+    workspaceTestScope(
       overrides: [
         htmlExportServiceProvider.overrideWithValue(service),
         localSettingsStoreProvider.overrideWithValue(_Settings()),

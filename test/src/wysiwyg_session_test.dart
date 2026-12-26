@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'package:busymark/src/editor/document_edit_history.dart';
 import 'package:busymark/src/workspace/document_buffer.dart';
 import 'package:busymark/src/app/localization.dart';
@@ -868,7 +869,7 @@ void main() {
         .busyDocument;
     final empty = parser.parse(filePath: 'topic.md', source: '').busyDocument;
 
-    Widget editor(String id, BusyDocument document) => ProviderScope(
+    Widget editor(String id, BusyDocument document) => workspaceTestScope(
       child: Consumer(
         builder: (context, ref, _) {
           ref.watch(_sessionReportProvider);

@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'package:busymark/src/editor/document_edit_history.dart';
 import 'package:busymark/src/editor/link_destination.dart';
 import 'package:busymark/src/assets/document_media_context.dart';
@@ -631,7 +632,7 @@ void main() {
     'Source consumes shared pages and replaces in an unsaved buffer',
     (tester) async {
       final source = 'needle\n' * 81;
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           workspaceControllerProvider.overrideWith(
             () => _SharedSourceWorkspace(source),

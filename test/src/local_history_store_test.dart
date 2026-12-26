@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' show Abi;
@@ -10,7 +11,6 @@ import 'package:busymark/src/workspace/document_buffer.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
 import 'package:busymark/src/workspace/text_format_metadata.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -1090,7 +1090,7 @@ void main() {
           }
         },
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localHistoryStoreProvider.overrideWithValue(realStore),
           localSettingsStoreProvider.overrideWithValue(_LockSettingsStore()),

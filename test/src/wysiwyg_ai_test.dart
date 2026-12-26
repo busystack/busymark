@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:io';
 
 import 'package:busymark/src/app/localization.dart';
@@ -14,7 +15,6 @@ import 'package:busymark/src/speech/narration.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -39,7 +39,7 @@ void main() {
     AiEditorSnapshot? captured;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         child: MaterialApp(
           localizationsDelegates: busyMarkLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,

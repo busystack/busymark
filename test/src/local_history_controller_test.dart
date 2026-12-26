@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import '../support/native_menu_probe.dart';
 import 'dart:async';
 import 'dart:io';
@@ -1077,7 +1078,7 @@ void main() {
       var now = DateTime.utc(2026, 1, 1);
       final timers = <_FakeTimer>[];
       final store = MemoryLocalHistoryStore();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -1127,7 +1128,7 @@ void main() {
   test('inactive buffers receive independent checkpoint timers', () async {
     final timers = <_FakeTimer>[];
     final store = MemoryLocalHistoryStore();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
         localHistoryStoreProvider.overrideWithValue(store),
@@ -1978,7 +1979,7 @@ void main() {
     () async {
       final settingsStore = _MemorySettingsStore();
       final store = MemoryLocalHistoryStore();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(settingsStore),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -2021,7 +2022,7 @@ void main() {
         const LocalHistoryPolicy(),
       );
       await store.markDeleted('/retired/guides/removed.md', recursive: false);
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -2145,7 +2146,7 @@ void main() {
       await tester.runAsync(
         () => store.markDeleted('/retired/deleted.md', recursive: false),
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -2342,7 +2343,7 @@ void main() {
         await File(bPath).writeAsString('# Unique B\n');
       });
       final store = MemoryLocalHistoryStore();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -2496,7 +2497,7 @@ void main() {
           const LocalHistoryPolicy(),
         );
       });
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -2610,7 +2611,7 @@ void main() {
         );
         final revisionA = initial.revisionsFor(documentA.id).single;
         final store = _BlockingRevisionReadStore(memory, revisionA.id);
-        container = ProviderContainer(
+        container = workspaceTestContainer(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore(),
@@ -5574,7 +5575,7 @@ int _linuxProcessStartIdentity(int processId) {
 ProviderContainer _historyContainer(
   LocalHistoryStore store,
   List<_FakeTimer> timers,
-) => ProviderContainer(
+) => workspaceTestContainer(
   overrides: [
     localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
     localHistoryStoreProvider.overrideWithValue(store),

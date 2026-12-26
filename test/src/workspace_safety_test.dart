@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'package:busymark/src/app/busymark_native_controls.dart';
 import 'package:busymark/src/git/application/shared_git_presentation.dart';
 import 'dart:async';
@@ -40,7 +41,7 @@ void main() {
       bool? safeToContinue;
       late WidgetRef widgetRef;
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore(),
@@ -100,6 +101,56 @@ void main() {
     },
   );
 
+  testWidgets(
+    'destination disappearing during confirmation keeps dirty edits',
+    (tester) async {
+      final service = _IdentityWorkspaceService();
+      final container = workspaceTestContainer(
+        overrides: [
+          localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
+          workspaceServiceProvider.overrideWithValue(service),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            localizationsDelegates: busyMarkLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: buildBusyMarkTheme(
+              brightness: Brightness.light,
+              accentColor: Colors.green,
+            ),
+            home: const Scaffold(),
+          ),
+        ),
+      );
+      final controller = container.read(workspaceControllerProvider.notifier);
+      await controller.openPath(service.rootPath);
+      controller.updateActiveText('# Dirty\n');
+      var available = true;
+      final departure = confirmWorkspaceDeparture(
+        tester.element(find.byType(Scaffold)),
+        container,
+        validateDestination: () async => available,
+      );
+      await tester.pumpAndSettle();
+      available = false;
+      await tester.tap(find.text(l10n.discard));
+      await tester.pumpAndSettle();
+      expect(await departure, isFalse);
+      expect(
+        container.read(workspaceControllerProvider).activeBuffer?.text,
+        '# Dirty\n',
+      );
+      expect(
+        container.read(workspaceControllerProvider).hasUnsavedChanges,
+        isTrue,
+      );
+    },
+  );
+
   testWidgets('discarding unsaved changes prevents repeated prompts', (
     tester,
   ) async {
@@ -107,7 +158,7 @@ void main() {
     var safeToContinueCount = 0;
     late WidgetRef widgetRef;
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           workspaceServiceProvider.overrideWithValue(service),
@@ -202,7 +253,7 @@ void main() {
     (tester) async {
       late WidgetRef widgetRef;
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore(),
@@ -275,7 +326,7 @@ void main() {
       bool? saved;
       late WidgetRef widgetRef;
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore()
@@ -350,7 +401,7 @@ void main() {
     final saveRequests = <Future<bool>>[];
     late WidgetRef widgetRef;
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _MemorySettingsStore()
@@ -415,7 +466,7 @@ void main() {
       bool? saved;
       late WidgetRef widgetRef;
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore()
@@ -512,7 +563,7 @@ void main() {
     bool? saved;
     late WidgetRef widgetRef;
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           workspaceServiceProvider.overrideWithValue(service),
@@ -594,7 +645,7 @@ void main() {
       bool? saved;
       late WidgetRef widgetRef;
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore(),
@@ -675,7 +726,7 @@ void main() {
       bool? saved;
       late WidgetRef widgetRef;
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore(),
@@ -756,7 +807,7 @@ void main() {
       bool? saved;
       late WidgetRef widgetRef;
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore(),
@@ -823,7 +874,7 @@ void main() {
     bool? safeToContinue;
     late WidgetRef widgetRef;
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _MemorySettingsStore()
@@ -890,7 +941,7 @@ void main() {
     bool? safeToContinue;
     late WidgetRef widgetRef;
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _MemorySettingsStore()
@@ -956,7 +1007,7 @@ void main() {
       late WidgetRef widgetRef;
       GitHost? host;
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore(),
@@ -1021,7 +1072,7 @@ void main() {
     late BuildContext hostContext;
     bool? approved;
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           workspaceServiceProvider.overrideWithValue(service),
@@ -1134,7 +1185,7 @@ void main() {
       late WidgetRef widgetRef;
       late BuildContext hostContext;
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore()
@@ -1256,7 +1307,7 @@ void main() {
       late WidgetRef widgetRef;
       bool? allowed;
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore()
@@ -1354,7 +1405,7 @@ void main() {
         bool? safeToClose;
         late WidgetRef widgetRef;
         await tester.pumpWidget(
-          ProviderScope(
+          workspaceTestScope(
             overrides: [
               localSettingsStoreProvider.overrideWithValue(
                 _MemorySettingsStore()
@@ -1428,7 +1479,7 @@ void main() {
     bool? result;
     late WidgetRef ref;
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _MemorySettingsStore()

@@ -9,6 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../assets/asset_limits.dart';
+import '../../core/process_identity.dart';
 import '../domain/notes_models.dart';
 import '../domain/notes_search.dart';
 
@@ -378,8 +379,7 @@ class _NotesStoreSession {
 
   static String? _processStart(int process) {
     try {
-      final stat = File('/proc/$process/stat').readAsStringSync();
-      return stat.substring(stat.lastIndexOf(')') + 2).split(' ')[19];
+      return readLinuxProcessStart(process).toString();
     } on FileSystemException catch (error) {
       // Access denial or an I/O failure is not evidence that an owner died.
       // Keep its claim rather than reclassifying a potentially live request.

@@ -84,25 +84,15 @@ class LocalHistoryCurrentSourceSnapshot {
 }
 
 final documentSessionStoreProvider = Provider<DocumentSessionStore>(
-  (ref) => _runningUnderFlutterTest
-      ? MemoryDocumentSessionStore()
-      : JsonDocumentSessionStore(),
+  (ref) => JsonDocumentSessionStore(),
 );
 
 final documentRecoveryStoreProvider = Provider<DocumentRecoveryStore>(
-  (ref) => _runningUnderFlutterTest
-      ? MemoryDocumentRecoveryStore()
-      : JsonDocumentRecoveryStore(),
-);
-
-final _runningUnderFlutterTest = Platform.environment.containsKey(
-  'FLUTTER_TEST',
+  (ref) => JsonDocumentRecoveryStore(),
 );
 
 final documentPersistenceDelayProvider = Provider<Duration>(
-  (ref) => _runningUnderFlutterTest
-      ? Duration.zero
-      : const Duration(milliseconds: 700),
+  (ref) => const Duration(milliseconds: 700),
 );
 
 bool _sameRuntimeDiagnostics(List<Diagnostic> left, List<Diagnostic> right) {

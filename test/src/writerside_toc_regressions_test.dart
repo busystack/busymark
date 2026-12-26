@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import '../support/native_menu_probe.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/busymark_native_controls.dart';
@@ -62,7 +63,7 @@ void main() {
   <toc-element topic="elsewhere/install.md" toc-title="Different file"/>
 </instance-profile>
 ''');
-    container = ProviderContainer(
+    container = workspaceTestContainer(
       overrides: [
         systemAccentColorProvider.overrideWith(
           (ref) => Stream.value(busyMarkDefaultAccentColor),

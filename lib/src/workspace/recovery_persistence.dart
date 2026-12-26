@@ -1,13 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-
-import '../core/state_file_lock.dart';
-
-import 'document_buffer.dart';
 import '../core/private_state_file.dart';
+import '../core/process_identity.dart';
+import '../core/state_file_lock.dart';
+import 'document_buffer.dart';
+import 'document_state_file.dart';
 import 'text_format_metadata.dart';
 import 'workspace_file_snapshot.dart';
 
@@ -250,21 +248,14 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
   JsonDocumentRecoveryStore({this.filePathOverride})
     : ownerId =
           'recovery:$pid:'
-          '${_linuxProcessStartIdentity(pid) ?? DateTime.now().toUtc().microsecondsSinceEpoch}:'
-          '${++_ownerSerial}',
-      _fallbackDirectory = Directory(
-        p.join(
-          Directory.systemTemp.path,
-          'busymark-test-$pid-${DateTime.now().microsecondsSinceEpoch}',
-        ),
-      );
+          '${tryReadLinuxProcessStart(pid) ?? DateTime.now().toUtc().microsecondsSinceEpoch}:'
+          '${++_ownerSerial}';
 
   final String? filePathOverride;
   static var _ownerSerial = 0;
 
   @override
   final String ownerId;
-  final Directory _fallbackDirectory;
   // Track the last published snapshot. A failed rename must leave ownership
   // intact so a retry can retire this window's previous recovery entries.
   final _ownedEntryKeys = <String>{};
@@ -280,22 +271,10 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
     final expectedStart = int.tryParse(match.group(2)!);
     if (ownerPid == null || ownerPid == pid) return false;
     if (Platform.isLinux) {
-      final actualStart = _linuxProcessStartIdentity(ownerPid);
+      final actualStart = tryReadLinuxProcessStart(ownerPid);
       return actualStart != null && actualStart == expectedStart;
     }
-    if (Platform.isMacOS) {
-      return Process.runSync('kill', ['-0', '$ownerPid']).exitCode == 0;
-    }
-    if (Platform.isWindows) {
-      final result = Process.runSync('tasklist', [
-        '/FI',
-        'PID eq $ownerPid',
-        '/NH',
-      ]);
-      return result.exitCode == 0 &&
-          result.stdout.toString().contains('$ownerPid');
-    }
-    return false;
+    return processIsLive(ownerPid);
   }
 
   @override
@@ -526,29 +505,5 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
     });
   }
 
-  Future<File> _file() async {
-    if (filePathOverride case final path?) {
-      return File(path);
-    }
-    late final Directory directory;
-    try {
-      directory = await getApplicationSupportDirectory();
-    } on Object {
-      directory = _fallbackDirectory;
-    }
-    return File(p.join(directory.path, 'recovery.json'));
-  }
-}
-
-int? _linuxProcessStartIdentity(int processId) {
-  if (!Platform.isLinux) return null;
-  try {
-    final stat = File('/proc/$processId/stat').readAsStringSync();
-    final commandEnd = stat.lastIndexOf(') ');
-    if (commandEnd < 0) return null;
-    final fields = stat.substring(commandEnd + 2).trim().split(' ');
-    return fields.length > 19 ? int.tryParse(fields[19]) : null;
-  } on Object {
-    return null;
-  }
+  Future<File> _file() => documentStateFile('recovery.json', filePathOverride);
 }

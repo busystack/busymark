@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../app/app_settings.dart';
+import '../core/process_identity.dart';
 import '../workspace/document_buffer.dart';
 import '../workspace/text_format_metadata.dart';
 import 'local_history_models.dart';
@@ -21,26 +22,11 @@ final localHistoryClockProvider = Provider<LocalHistoryClock>(
 );
 
 final localHistoryTimerFactoryProvider = Provider<LocalHistoryTimerFactory>(
-  (ref) => Platform.environment.containsKey('FLUTTER_TEST')
-      ? (delay, callback) => _InactiveLocalHistoryTimer()
-      : (delay, callback) => Timer(delay, callback),
+  (ref) => Timer.new,
 );
 
-class _InactiveLocalHistoryTimer implements Timer {
-  @override
-  void cancel() {}
-
-  @override
-  bool get isActive => false;
-
-  @override
-  int get tick => 0;
-}
-
 final localHistoryStoreProvider = Provider<LocalHistoryStore>(
-  (ref) => Platform.environment.containsKey('FLUTTER_TEST')
-      ? MemoryLocalHistoryStore()
-      : FileLocalHistoryStore(),
+  (ref) => FileLocalHistoryStore(),
 );
 
 final localHistoryControllerProvider =
@@ -409,7 +395,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   @override
   LocalHistoryState build() {
     _processStartIdentity =
-        _readLinuxProcessStartIdentity(pid) ??
+        tryReadLinuxProcessStart(pid) ??
         DateTime.now().toUtc().microsecondsSinceEpoch;
     _operationOwnerToken =
         'lh${pid}_${_processStartIdentity}_${++_operationOwnerSerial}';
@@ -2755,11 +2741,11 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     final ownerPid = _operationPid(operationId);
     if (ownerPid == null) return false;
     if (ownerPid == pid) return token != null;
-    if (!_processIsLive(ownerPid)) return true;
+    if (!processIsLive(ownerPid)) return true;
     if (!Platform.isLinux) return false;
     final expectedStart = _operationProcessStartIdentity(operationId);
     if (expectedStart == null || expectedStart == 0) return true;
-    return _readLinuxProcessStartIdentity(ownerPid) != expectedStart;
+    return tryReadLinuxProcessStart(ownerPid) != expectedStart;
   }
 
   bool operationOwnerIsLiveOtherProcess(String operationId) {
@@ -2767,14 +2753,14 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     if (token == _operationOwnerToken) return false;
     if (token != null && _liveOperationOwners.contains(token)) return true;
     final ownerPid = _operationPid(operationId);
-    if (ownerPid == null || ownerPid == pid || !_processIsLive(ownerPid)) {
+    if (ownerPid == null || ownerPid == pid || !processIsLive(ownerPid)) {
       return false;
     }
     if (!Platform.isLinux) return true;
     final expectedStart = _operationProcessStartIdentity(operationId);
     return expectedStart != null &&
         expectedStart != 0 &&
-        _readLinuxProcessStartIdentity(ownerPid) == expectedStart;
+        tryReadLinuxProcessStart(ownerPid) == expectedStart;
   }
 
   String? _operationToken(String operationId) => RegExp(
@@ -2797,38 +2783,6 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     final token = _operationToken(operationId);
     if (token == null) return null;
     return int.tryParse(token.split('_')[1]);
-  }
-
-  int? _readLinuxProcessStartIdentity(int processId) {
-    if (!Platform.isLinux) return null;
-    try {
-      final stat = File('/proc/$processId/stat').readAsStringSync();
-      final commandEnd = stat.lastIndexOf(') ');
-      if (commandEnd < 0) return null;
-      final fields = stat.substring(commandEnd + 2).trim().split(' ');
-      // The suffix begins with field 3 (`state`); process start time is field
-      // 22, expressed as clock ticks since boot.
-      return fields.length > 19 ? int.tryParse(fields[19]) : null;
-    } on Object {
-      return null;
-    }
-  }
-
-  bool _processIsLive(int processId) {
-    if (Platform.isLinux) return Directory('/proc/$processId').existsSync();
-    if (Platform.isMacOS) {
-      return Process.runSync('kill', ['-0', '$processId']).exitCode == 0;
-    }
-    if (Platform.isWindows) {
-      final result = Process.runSync('tasklist', [
-        '/FI',
-        'PID eq $processId',
-        '/NH',
-      ]);
-      return result.exitCode == 0 &&
-          result.stdout.toString().contains('$processId');
-    }
-    return false;
   }
 
   Future<T> runStagedPathRemap<T>({

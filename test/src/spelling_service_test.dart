@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -3265,7 +3266,7 @@ void main() {
     );
     addTearDown(controller.dispose);
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           spellingSessionControllerProvider.overrideWith((ref) => controller),
           localSettingsStoreProvider.overrideWithValue(
@@ -3341,7 +3342,7 @@ void main() {
     });
     expect(reads, 1);
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           spellingSessionControllerProvider.overrideWith(
             (ref) => activeController,
@@ -3467,7 +3468,7 @@ void main() {
     expect(loads, 1);
     expect(second.catalog!.installedById('en-Test'), isNotNull);
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           spellingSessionControllerProvider.overrideWith((ref) => second),
           localSettingsStoreProvider.overrideWithValue(
@@ -3526,7 +3527,7 @@ void main() {
       );
       addTearDown(controller.dispose);
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             spellingSessionControllerProvider.overrideWith((ref) => controller),
             localSettingsStoreProvider.overrideWithValue(

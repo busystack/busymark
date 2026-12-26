@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import '../support/document_history_harness.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -1184,7 +1185,7 @@ void main() {
       );
       await tester.pumpWidget(
         providerScope
-            ? ProviderScope(
+            ? workspaceTestScope(
                 overrides: [
                   webRenderHostProvider.overrideWithValue(_ClipboardMathHost()),
                 ],
@@ -3260,7 +3261,7 @@ void main() {
           for (final reference in references) {
             File('${root.path}/$reference').writeAsBytesSync(bytes);
           }
-          final historyScope = ProviderContainer(
+          final historyScope = workspaceTestContainer(
             overrides: [
               localSettingsStoreProvider.overrideWithValue(
                 _ClipboardMemorySettingsStore(),
@@ -5232,7 +5233,7 @@ void main() {
           generation: 31,
         ),
       );
-      final historyScope = ProviderContainer(
+      final historyScope = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _ClipboardMemorySettingsStore(),
@@ -5335,7 +5336,7 @@ void main() {
             generation: 33,
           ),
         );
-        final historyScope = ProviderContainer(
+        final historyScope = workspaceTestContainer(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _ClipboardMemorySettingsStore(),
@@ -5414,7 +5415,7 @@ void main() {
         final sourceFile = File('${root.path}/original.png');
         await tester.runAsync(() => sourceFile.writeAsBytes(original));
         systemData = {'text': sourceFile.path};
-        final historyScope = ProviderContainer(
+        final historyScope = workspaceTestContainer(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _ClipboardMemorySettingsStore(),
@@ -5606,7 +5607,7 @@ void main() {
       final clipboard = _WysiwygHistoryClipboard(
         RichClipboardData(text: sourceFile.path, generation: 80),
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _ClipboardMemorySettingsStore(),
@@ -5920,7 +5921,7 @@ void main() {
         );
         final clip = File('${from.path}/clip.mp4')..writeAsBytesSync(video);
         final poster = File('${from.path}/poster.png')..writeAsBytesSync(png);
-        final historyScope = ProviderContainer(
+        final historyScope = workspaceTestContainer(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _ClipboardMemorySettingsStore(),
@@ -6520,7 +6521,7 @@ void main() {
           'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         );
         final ingestion = _FileSystemFailingAssetIngestionService();
-        final historyScope = ProviderContainer(
+        final historyScope = workspaceTestContainer(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _ClipboardMemorySettingsStore(),

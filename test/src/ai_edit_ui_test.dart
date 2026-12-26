@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 
 import 'package:busymark/src/app/localization.dart';
@@ -30,7 +31,7 @@ void main() {
     'missing AI configuration opens Settings and preserves the document',
     (tester) async {
       final settings = AppSettings.defaults();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _MemorySettingsStore(settings.toJson()),
@@ -449,7 +450,7 @@ void main() {
       aiModelRoutingPreference: AiModelRoutingPreference.automatic,
     );
     final provider = _ImmediateAiProvider(model: 'alternate-model');
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         localSettingsStoreProvider.overrideWithValue(
           _MemorySettingsStore(settings.toJson()),
@@ -536,7 +537,7 @@ void main() {
       kind: AiProviderKind.gemini,
       model: 'gemini-model',
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         localSettingsStoreProvider.overrideWithValue(
           _MemorySettingsStore(settings.toJson()),
@@ -604,7 +605,7 @@ void main() {
       aiProviderPreference: AiProviderPreference.ollamaLocal,
       aiOllamaModel: 'local-model',
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         localSettingsStoreProvider.overrideWithValue(
           _MemorySettingsStore(settings.toJson()),
@@ -665,7 +666,7 @@ void main() {
         aiOllamaModel: 'local-model',
         aiCloudProviderConsentIds: [AiProviderKind.gemini.id],
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _MemorySettingsStore(settings.toJson()),
@@ -775,7 +776,7 @@ void main() {
     );
     final store = _MemorySettingsStore(settings.toJson());
     final provider = _ImmediateAiProvider();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         localSettingsStoreProvider.overrideWithValue(store),
         aiProviderRegistryProvider.overrideWithValue(
@@ -974,7 +975,7 @@ ProviderContainer _aiContainer({
   final settings = AppSettings.defaults().copyWith(
     aiProviderPreference: AiProviderPreference.ollamaLocal,
   );
-  final container = ProviderContainer(
+  final container = workspaceTestContainer(
     overrides: [
       if (remote)
         workspaceControllerProvider.overrideWith(_RemoteWorkspace.new),

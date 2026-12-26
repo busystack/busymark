@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -373,7 +374,7 @@ Widget _harness(
   void Function(WidgetRef)? ready,
   MarkdownPdfExportService? markdown,
   WritersidePdfExportService? writerside,
-}) => ProviderScope(
+}) => workspaceTestScope(
   overrides: [
     localSettingsStoreProvider.overrideWithValue(settings),
     if (markdown != null)

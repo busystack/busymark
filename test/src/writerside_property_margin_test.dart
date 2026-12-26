@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
@@ -8,7 +9,6 @@ import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 BusyDocument parse(String text) => const MarkdownParser()
     .parse(
@@ -19,7 +19,7 @@ BusyDocument parse(String text) => const MarkdownParser()
     )
     .busyDocument;
 Widget app(Widget editor, {TextDirection direction = TextDirection.ltr}) =>
-    ProviderScope(
+    workspaceTestScope(
       child: MaterialApp(
         localizationsDelegates: busyMarkLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,

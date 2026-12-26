@@ -8,6 +8,7 @@ import 'package:busymark/src/core/linux_private_permissions.dart';
 import 'package:busymark/src/core/private_state_file.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/workspace/document_state_file.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
 import 'package:busymark/src/workspace/text_format_metadata.dart';
@@ -20,6 +21,26 @@ typedef _UmaskNative = Uint32 Function(Uint32);
 typedef _UmaskDart = int Function(int);
 
 void main() {
+  test(
+    'directory errors cannot silently redirect durable state to temporary files',
+    () async {
+      Future<Directory> unavailable() async =>
+          throw const FileSystemException('offline');
+      for (final name in ['session.json', 'recovery.json']) {
+        await expectLater(
+          documentStateFile(name, null, supportDirectory: unavailable),
+          throwsA(isA<FileSystemException>()),
+        );
+        final file = await documentStateFile(
+          name,
+          '/explicit/$name',
+          supportDirectory: unavailable,
+        );
+        expect(file.path, '/explicit/$name');
+      }
+    },
+  );
+
   group('session journal lifetime', () {
     late String path;
     const bootA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';

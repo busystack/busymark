@@ -1,3 +1,4 @@
+import '../../support/workspace_providers.dart';
 import 'package:busymark/src/editor/link_destination.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/app/app_theme.dart';
@@ -140,7 +141,7 @@ void main() {
       ),
     ],
   );
-  Widget app(Widget home) => ProviderScope(
+  Widget app(Widget home) => workspaceTestScope(
     overrides: [
       referenceIndexProvider.overrideWith(() => FixtureIndex(index)),
       workspaceControllerProvider.overrideWith(FixtureWorkspace.new),
@@ -158,7 +159,7 @@ void main() {
         tester,
       ) async {
         await tester.pumpWidget(
-          ProviderScope(
+          workspaceTestScope(
             overrides: [
               referenceIndexProvider.overrideWith(() => FixtureIndex(index)),
               workspaceControllerProvider.overrideWith(FixtureWorkspace.new),
@@ -235,7 +236,7 @@ void main() {
         AsyncError(StateError('incoming failure'), StackTrace.empty),
       ]) {
         await tester.pumpWidget(
-          ProviderScope(
+          workspaceTestScope(
             key: UniqueKey(),
             overrides: [
               referenceIndexProvider.overrideWith(() => FixtureIndex(index)),
@@ -271,7 +272,7 @@ void main() {
   testWidgets('disclosures survive leaving and reopening References', (
     tester,
   ) async {
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         referenceIndexProvider.overrideWith(() => FixtureIndex(index)),
         workspaceControllerProvider.overrideWith(FixtureWorkspace.new),
@@ -318,7 +319,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           referenceIndexProvider.overrideWith(() => FixtureIndex(index)),
           workspaceControllerProvider.overrideWith(
@@ -415,7 +416,7 @@ void main() {
         ],
       );
       final controller = NavigableFixtureWorkspace(scopedIndex);
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           referenceIndexProvider.overrideWith(() => FixtureIndex(scopedIndex)),
           workspaceControllerProvider.overrideWith(() => controller),
@@ -499,7 +500,7 @@ void main() {
   testWidgets('empty document has accurate context and an empty native state', (
     tester,
   ) async {
-    final empty = ProviderContainer(
+    final empty = workspaceTestContainer(
       overrides: [
         workspaceControllerProvider.overrideWith(EmptyFixtureWorkspace.new),
         referenceIndexProvider.overrideWith(() => FixtureIndex(index)),
@@ -529,7 +530,7 @@ void main() {
   ) async {
     final loader = RecoverableFixtureIndex(index);
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           workspaceControllerProvider.overrideWith(FixtureWorkspace.new),
           referenceIndexProvider.overrideWith(() => loader),
@@ -595,7 +596,7 @@ void main() {
         Widget child,
         ReferenceIndex value, {
         bool navigate = false,
-      }) => ProviderScope(
+      }) => workspaceTestScope(
         overrides: [
           referenceIndexProvider.overrideWith(() => FixtureIndex(value)),
           workspaceControllerProvider.overrideWith(

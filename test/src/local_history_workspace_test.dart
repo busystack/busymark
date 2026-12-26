@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
@@ -7872,7 +7873,7 @@ Future<_Harness> _harness(
   DocumentSessionStore? sessionStore,
   DocumentRecoveryStore? recoveryStore,
 }) async {
-  final container = ProviderContainer(
+  final container = workspaceTestContainer(
     overrides: [
       localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
       localHistoryStoreProvider.overrideWithValue(store),

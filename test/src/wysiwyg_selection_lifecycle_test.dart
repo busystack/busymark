@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import '../support/document_history_harness.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -17,7 +18,6 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:busymark/src/visualization/visualization_providers.dart';
 import 'package:busymark/src/visualization/visualization_renderer.dart';
 import 'package:busymark/src/visualization/web_render_host.dart';
@@ -130,7 +130,7 @@ Future<WysiwygEditableHarnessState> _mount(
   addTearDown(history.dispose);
   final key = GlobalKey<WysiwygEditableHarnessState>();
   await tester.pumpWidget(
-    ProviderScope(
+    workspaceTestScope(
       overrides: [
         if (renderMath)
           webRenderHostProvider.overrideWithValue(_LifecycleMathHost()),

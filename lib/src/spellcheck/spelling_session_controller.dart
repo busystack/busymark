@@ -48,13 +48,9 @@ Future<SpellingWordStoreSnapshot> _readSpellingWordStore(
 ) => store.read();
 
 final spellingSessionControllerProvider =
-    ChangeNotifierProvider<SpellingSessionController>((ref) {
-      return SpellingSessionController(
-        applicationSupportRoot: Platform.environment.containsKey('FLUTTER_TEST')
-            ? p.join(Directory.systemTemp.path, 'busymark-spelling-tests-$pid')
-            : null,
-      );
-    });
+    ChangeNotifierProvider<SpellingSessionController>(
+      (ref) => SpellingSessionController(),
+    );
 
 enum SpellingDictionaryInstallPhase { downloading, validating, failed }
 

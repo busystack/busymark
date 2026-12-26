@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -185,7 +186,7 @@ void main() {
     repository = _Repository(store);
     await repository.initialize();
     history = _History();
-    container = ProviderContainer(
+    container = workspaceTestContainer(
       overrides: [
         nextcloudNotesRepositoryProvider.overrideWith((_) async => repository),
         localHistoryStoreProvider.overrideWithValue(history),

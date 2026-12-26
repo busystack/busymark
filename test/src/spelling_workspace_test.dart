@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1773,7 +1774,7 @@ Future<_Harness> _pumpWorkspace(
       coordinatorStarter: coordinatorStarter,
     );
   });
-  final container = ProviderContainer(
+  final container = workspaceTestContainer(
     overrides: [
       localSettingsStoreProvider.overrideWithValue(
         _Settings(viewMode, defaultLanguage, automaticSpelling),

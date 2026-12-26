@@ -1,4 +1,5 @@
 // Production Linux authoring smoke harness. Mutates only a disposable fixture.
+import 'workspace_providers.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -223,7 +224,7 @@ Future<void> main(List<String> arguments) async {
     confirmCloseWithUnsavedChanges: false,
   );
   runApp(
-    ProviderScope(
+    workspaceTestScope(
       overrides: [
         writersideTemplateServiceProvider.overrideWithValue(
           WritersideTemplateService(

@@ -1,3 +1,4 @@
+import '../../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -122,7 +123,7 @@ void main() {
       );
       await repository.initialize();
       await repository.upsertAccount(testAccount(appVersion: '6.0.2'));
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (_) async => repository,
@@ -149,7 +150,7 @@ void main() {
   test(
     'dirty settings form ignores background reload and Cancel restores server snapshot',
     () async {
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (_) async => repository,
@@ -186,7 +187,7 @@ void main() {
     test(
       'settings preserve failure reaches terminal state with draft, throws=$throwsLocally',
       () async {
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (_) async => repository,
@@ -223,7 +224,7 @@ void main() {
     test(
       'new settings edit survives held refresh, throws=$localThrow',
       () async {
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (_) async => repository,
@@ -273,7 +274,7 @@ void main() {
               );
         }
         await tester.pumpWidget(
-          ProviderScope(
+          workspaceTestScope(
             overrides: [
               nextcloudNotesRepositoryProvider.overrideWith(
                 (_) async => repository,
@@ -370,7 +371,7 @@ void main() {
     test(
       'acknowledged settings remain authoritative after refresh failure, local=$localThrow',
       () async {
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (_) async => repository,
@@ -414,7 +415,7 @@ void main() {
                   call.method == 'state' ? <String, Object?>{} : null,
             );
       }
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (_) async => repository,
@@ -489,7 +490,7 @@ void main() {
                     call.method == 'state' ? <String, Object?>{} : null,
               );
         }
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (_) async => repository,
@@ -583,7 +584,7 @@ void main() {
     'server settings controls load, save partial custom suffix and show normalization',
     (tester) async {
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (_) async => repository,

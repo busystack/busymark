@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import '../support/document_history_harness.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/editor/document_list_marker.dart';
@@ -15,7 +16,6 @@ import 'package:busymark/src/visualization/visualization_providers.dart';
 import 'package:busymark/src/visualization/visualization_renderer.dart';
 import 'package:busymark/src/visualization/web_render_host.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -759,7 +759,7 @@ void main() {
       addTearDown(history.dispose);
 
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
           ],
@@ -851,7 +851,7 @@ void main() {
     var markdown = document.source;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
         ],
@@ -904,7 +904,7 @@ void main() {
     var markdown = source;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
         ],
@@ -958,7 +958,7 @@ void main() {
         .busyDocument;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
         ],
@@ -1007,7 +1007,7 @@ void main() {
     var markdown = document.source!;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
         ],
@@ -1053,7 +1053,7 @@ void main() {
     var markdown = document.source!;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
         ],

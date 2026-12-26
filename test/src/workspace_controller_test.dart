@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -5597,7 +5598,7 @@ Future<_WorkspaceControllerHarness> _createControllerHarness({
   Duration? persistenceDelay,
   LocalHistoryStore? localHistoryStore,
 }) async {
-  final container = ProviderContainer(
+  final container = workspaceTestContainer(
     overrides: [
       localSettingsStoreProvider.overrideWithValue(
         settingsStore ?? _MemorySettingsStore(),

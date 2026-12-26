@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -216,7 +217,7 @@ Future<_Harness> _open(
     await File(
       p.join(root.path, 'b.md'),
     ).writeAsString('# B\n\n[Broken](missing.md)\n');
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         systemAccentColorProvider.overrideWith((ref) => const Stream.empty()),
         localSettingsStoreProvider.overrideWithValue(

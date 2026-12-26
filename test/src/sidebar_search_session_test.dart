@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/l10n/generated/app_localizations_en.dart';
 import 'package:busymark/src/app/quick_open.dart';
@@ -36,7 +37,7 @@ void main() {
     SourceSearchWorker? worker,
     LocalHistoryController? history,
   }) {
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         if (worker != null)
           searchSessionProvider.overrideWith(

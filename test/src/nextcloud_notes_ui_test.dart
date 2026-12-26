@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import '../support/widget_async.dart';
 import '../support/native_menu_probe.dart';
 import 'dart:async';
@@ -357,7 +358,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (ref) async => repository,
@@ -417,7 +418,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         if (persistenceDelay != null)
           documentPersistenceDelayProvider.overrideWithValue(persistenceDelay),
@@ -1846,7 +1847,7 @@ void main() {
   testWidgets(
     'correction: Recovery search activation opens preview and keeps the current document',
     (tester) async {
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (ref) async => repository,
@@ -1954,7 +1955,7 @@ void main() {
             (call) async => call.method == 'state' ? <String, Object?>{} : null,
           );
     }
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         nextcloudNotesRepositoryProvider.overrideWith(
           (ref) async => repository,
@@ -2020,7 +2021,7 @@ void main() {
     testWidgets(
       'remote tab $action closing keeps notes and disables Copy path',
       (tester) async {
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -2372,7 +2373,7 @@ void main() {
         final fixture = repository as _CachedNotesRepository;
         fixture.serverNotes[8] = fixture.noteById(id)!.remote!;
         await tester.pumpWidget(
-          ProviderScope(
+          workspaceTestScope(
             overrides: [
               nextcloudNotesRepositoryProvider.overrideWith(
                 (_) async => repository,
@@ -2548,7 +2549,7 @@ void main() {
       (tester) async {
         const id = '723e4567-e89b-42d3-a456-426614174000';
         await tester.pumpWidget(
-          ProviderScope(
+          workspaceTestScope(
             overrides: [
               nextcloudNotesRepositoryProvider.overrideWith(
                 (_) async => repository,
@@ -2679,7 +2680,7 @@ void main() {
       '323e4567-e89b-42d3-a456-426614174000',
     ];
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (_) async => repository,
@@ -2726,7 +2727,7 @@ void main() {
     ];
     final reviewed = [for (final id in ids) repository.metadataSnapshot(id)];
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (_) async => repository,
@@ -2969,7 +2970,7 @@ void main() {
     'uncertain attachment controls remain available with fetched remote state',
     (tester) async {
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -3100,7 +3101,7 @@ void main() {
         syncState: NoteSyncState.deletedRemotely,
       );
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -3157,7 +3158,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (ref) async => repository,
@@ -3233,7 +3234,7 @@ void main() {
           addTearDown(tester.view.resetPhysicalSize);
           addTearDown(tester.view.resetDevicePixelRatio);
           await tester.pumpWidget(
-            ProviderScope(
+            workspaceTestScope(
               overrides: [
                 nextcloudNotesRepositoryProvider.overrideWith(
                   (ref) async => repository,
@@ -3370,7 +3371,7 @@ void main() {
         content: note.content,
       );
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -3425,7 +3426,7 @@ void main() {
         await repository.initialize();
       });
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -3454,7 +3455,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (ref) async => repository,
@@ -3490,7 +3491,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (ref) async => repository,
@@ -3547,7 +3548,7 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -3635,7 +3636,7 @@ void main() {
       '${state.name} pending changes offer recovery without overwrite',
       (tester) async {
         await tester.pumpWidget(
-          ProviderScope(
+          workspaceTestScope(
             overrides: [
               nextcloudNotesRepositoryProvider.overrideWith(
                 (ref) async => repository,

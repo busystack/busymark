@@ -1,13 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-
 import '../core/private_state_file.dart';
 import '../core/state_file_lock.dart';
 import '../local_history/local_history_models.dart';
 import 'document_buffer.dart';
+import 'document_state_file.dart';
 
 class DocumentSessionEntry {
   const DocumentSessionEntry({
@@ -367,20 +365,13 @@ class JsonDocumentSessionStore implements DocumentSessionStore {
     Duration lockRetryDelay = const Duration(milliseconds: 25),
   }) : _readBootId = bootId,
        _lockBudget = lockBudget,
-       _lockRetryDelay = lockRetryDelay,
-       _fallbackDirectory = Directory(
-         p.join(
-           Directory.systemTemp.path,
-           'busymark-test-$pid-${DateTime.now().microsecondsSinceEpoch}',
-         ),
-       );
+       _lockRetryDelay = lockRetryDelay;
 
   final String? filePathOverride;
   final Future<String?> Function() _readBootId;
   late final Future<String?> _bootId = _readBootId();
   final Duration _lockBudget;
   final Duration _lockRetryDelay;
-  final Directory _fallbackDirectory;
   Future<T> _locked<T>(
     Future<T> Function(File file, WorkspaceSessionSnapshot? current) action,
   ) async {
@@ -444,18 +435,7 @@ class JsonDocumentSessionStore implements DocumentSessionStore {
     return true;
   });
 
-  Future<File> _file() async {
-    if (filePathOverride case final path?) {
-      return File(path);
-    }
-    late final Directory directory;
-    try {
-      directory = await getApplicationSupportDirectory();
-    } on Object {
-      directory = _fallbackDirectory;
-    }
-    return File(p.join(directory.path, 'session.json'));
-  }
+  Future<File> _file() => documentStateFile('session.json', filePathOverride);
 }
 
 (WorkspaceSessionSnapshot, bool) _markSaveAsCommitted(

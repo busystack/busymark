@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1490,7 +1491,7 @@ class _Harness {
     final sessionStore = session ?? MemoryDocumentSessionStore();
     final recoveryStore = recovery ?? MemoryDocumentRecoveryStore();
     final monitor = _Monitor();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         if (persistenceDelay != null)
           documentPersistenceDelayProvider.overrideWithValue(persistenceDelay)
