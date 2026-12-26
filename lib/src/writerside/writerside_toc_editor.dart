@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import 'writerside_file_publication.dart';
 import '../core/anchored_path_guard.dart';
 import '../core/busymark_exception.dart';
 import '../core/path_utils.dart';
@@ -573,7 +574,7 @@ class WritersideTocEditor {
         args: {'path': error.path},
       );
     }
-    final tree = await _treePath(anchor, target.treePath);
+    final tree = await resolveWritersideTreePath(anchor, target.treePath);
     if (tree.type != FileSystemEntityType.file) {
       throw BusyMarkException(
         'writerside.topic.tree-file-missing',
@@ -601,99 +602,14 @@ class WritersideTocEditor {
   Future<void> _write(
     _TocEditSession session, {
     Future<void> Function()? validateBeforePublish,
-  }) async {
-    final checkedTree = await _treePath(session.anchor, session.treePath);
-    await _ensureTreeUnchanged(session, checkedTree);
-    final targetStat = await File(checkedTree.path).stat();
-    final temporary = await _newTemporaryFile(session.anchor, checkedTree.path);
-    try {
-      await temporary.writeAsString(
-        '${session.document.toXmlString(pretty: true, indent: '  ')}\n',
-        flush: true,
-      );
-      await _copyFileMode(targetStat, temporary);
-      await _beforeTreePublish?.call(checkedTree.path);
-      await validateBeforePublish?.call();
-
-      final publishTarget = await _treePath(session.anchor, session.treePath);
-      await _ensureTreeUnchanged(session, publishTarget);
-      await temporary.rename(publishTarget.path);
-    } finally {
-      if (await temporary.exists()) {
-        await temporary.delete();
-      }
-    }
-  }
-
-  Future<void> _ensureTreeUnchanged(
-    _TocEditSession session,
-    AnchoredPathResolution tree,
-  ) async {
-    if (tree.type != FileSystemEntityType.file ||
-        await File(tree.path).readAsString() != session.originalSource) {
-      throw BusyMarkException(
-        'writerside.toc.tree-changed',
-        args: {'path': tree.path},
-      );
-    }
-  }
-
-  Future<File> _newTemporaryFile(
-    CanonicalPathAnchor anchor,
-    String targetPath,
-  ) async {
-    for (var attempt = 0; attempt < 100; attempt += 1) {
-      final name =
-          '.${p.basename(targetPath)}.busymark-toc-edit-'
-          '$pid-${DateTime.now().microsecondsSinceEpoch}-$attempt';
-      final candidatePath = p.join(p.dirname(targetPath), name);
-      final resolution = await _treePath(anchor, candidatePath);
-      if (resolution.type != FileSystemEntityType.notFound) {
-        continue;
-      }
-      try {
-        return await File(resolution.path).create(exclusive: true);
-      } on FileSystemException {
-        continue;
-      }
-    }
-    throw BusyMarkException(
-      'writerside.toc.temporary-file-failed',
-      args: {'path': targetPath},
-    );
-  }
-
-  Future<void> _copyFileMode(FileStat sourceStat, File target) async {
-    if (Platform.isWindows) {
-      return;
-    }
-    final mode = (sourceStat.mode & 0xfff).toRadixString(8);
-    final result = await Process.run('chmod', [mode, target.path]);
-    if (result.exitCode != 0) {
-      throw FileSystemException(
-        'Failed to apply file mode $mode: ${result.stderr}',
-        target.path,
-      );
-    }
-  }
-
-  Future<AnchoredPathResolution> _treePath(
-    CanonicalPathAnchor anchor,
-    String path,
-  ) async {
-    try {
-      return await resolveAnchoredPath(
-        anchor,
-        normalizePath(path),
-        allowRoot: false,
-      );
-    } on AnchoredPathViolation catch (error) {
-      throw BusyMarkException(
-        'writerside.topic.tree-file-missing',
-        args: {'path': error.path},
-      );
-    }
-  }
+  }) => WritersideFileUpdate.toc.replace(
+    session.anchor,
+    session.treePath,
+    "${session.document.toXmlString(pretty: true, indent: '  ')}\n",
+    expectedCurrentSource: session.originalSource,
+    beforePublish: _beforeTreePublish,
+    validateBeforePublish: validateBeforePublish,
+  );
 
   XmlElement _elementAtPath(
     XmlElement root,

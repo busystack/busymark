@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import 'writerside_file_publication.dart';
 import '../core/anchored_path_guard.dart';
 import '../core/busymark_exception.dart';
 import '../core/path_utils.dart';
@@ -401,7 +402,10 @@ class WritersideTopicCreator {
         args: {'path': error.path},
       );
     }
-    final treeResolution = await _treePath(rootAnchor, target.treePath);
+    final treeResolution = await resolveWritersideTreePath(
+      rootAnchor,
+      target.treePath,
+    );
     if (treeResolution.type != FileSystemEntityType.file) {
       throw BusyMarkException(
         'writerside.topic.tree-file-missing',
@@ -437,10 +441,11 @@ class WritersideTopicCreator {
       _validateXmlTopicSource(topicSource, expectedId: topicId);
     }
 
-    final topicResolution = await _topicTargetPath(
+    final topicResolution = await resolveWritersideEditPath(
       rootAnchor,
       p.join(topicsRootPath, topicFileName),
       allowMissingAncestors: true,
+      unsafeCode: 'writerside.topic.file-exists',
     );
     final topicPath = topicResolution.path;
     if (topicResolution.type != FileSystemEntityType.notFound) {
@@ -471,27 +476,29 @@ class WritersideTopicCreator {
     var topicCreated = false;
     try {
       await validateBeforePublish?.call();
-      await _writeNewFile(rootAnchor, topicPath, topicSource);
+      await createWritersideTopicFile(rootAnchor, topicPath, topicSource);
       topicCreated = true;
-      await _replaceTreeAtomically(
+      await WritersideFileUpdate.topicCreation.replace(
         rootAnchor,
         treePath,
         updatedTree,
         expectedCurrentSource: treeSource,
-        validateBeforePublish: validateBeforePublish,
-        validateTopicIdentityBeforePublish:
-            validateTopicIdentityBeforePublish == null
-            ? null
-            : () => validateTopicIdentityBeforePublish(
-                WritersideTopicIdentityValidation(
-                  topicId: topicId,
-                  candidateTopicPath: topicPath,
-                ),
+        beforePublish: _beforeTreePublish,
+        validateBeforePublish: () async {
+          if (validateTopicIdentityBeforePublish != null) {
+            await validateTopicIdentityBeforePublish(
+              WritersideTopicIdentityValidation(
+                topicId: topicId,
+                candidateTopicPath: topicPath,
               ),
+            );
+          }
+          await validateBeforePublish?.call();
+        },
       );
     } on Object {
       if (topicCreated) {
-        await _deleteCreatedFileBestEffort(rootAnchor, topicPath, topicSource);
+        await rollbackCreatedTopic(rootAnchor, topicPath, topicSource);
       }
       rethrow;
     }
@@ -526,24 +533,6 @@ class WritersideTopicCreator {
     }
   }
 
-  Future<AnchoredPathResolution> _treePath(
-    CanonicalPathAnchor anchor,
-    String path,
-  ) async {
-    try {
-      return await resolveAnchoredPath(
-        anchor,
-        normalizePath(path),
-        allowRoot: false,
-      );
-    } on AnchoredPathViolation catch (error) {
-      throw BusyMarkException(
-        'writerside.topic.tree-file-missing',
-        args: {'path': error.path},
-      );
-    }
-  }
-
   Future<AnchoredPathResolution> _topicsRootPath(
     CanonicalPathAnchor anchor,
     String path,
@@ -557,26 +546,6 @@ class WritersideTopicCreator {
       );
     } on AnchoredPathViolation {
       throw const BusyMarkException('writerside.topic.topics-root-unsafe');
-    }
-  }
-
-  Future<AnchoredPathResolution> _topicTargetPath(
-    CanonicalPathAnchor anchor,
-    String path, {
-    bool allowMissingAncestors = false,
-  }) async {
-    try {
-      return await resolveAnchoredPath(
-        anchor,
-        path,
-        allowRoot: false,
-        allowMissingAncestors: allowMissingAncestors,
-      );
-    } on AnchoredPathViolation catch (error) {
-      throw BusyMarkException(
-        'writerside.topic.file-exists',
-        args: {'path': error.path},
-      );
     }
   }
 
@@ -595,137 +564,6 @@ class WritersideTopicCreator {
       referenceTocPath: request.referenceTocPath,
       referenceTocIdentity: request.referenceTocIdentity,
     );
-  }
-
-  Future<void> _writeNewFile(
-    CanonicalPathAnchor anchor,
-    String path,
-    String content,
-  ) async {
-    final target = await _topicTargetPath(anchor, path);
-    if (target.type != FileSystemEntityType.notFound) {
-      throw BusyMarkException(
-        'writerside.topic.file-exists',
-        args: {'path': target.path},
-      );
-    }
-    final file = File(target.path);
-    var createdByThisOperation = false;
-    try {
-      await file.create(exclusive: true);
-      createdByThisOperation = true;
-      final created = await _topicTargetPath(anchor, target.path);
-      if (created.type != FileSystemEntityType.file) {
-        throw BusyMarkException(
-          'writerside.topic.file-exists',
-          args: {'path': created.path},
-        );
-      }
-      await File(created.path).writeAsString(content, flush: true);
-    } on Object {
-      if (createdByThisOperation) {
-        await _deleteCreatedFileBestEffort(anchor, target.path, content);
-      }
-      rethrow;
-    }
-  }
-
-  Future<void> _replaceTreeAtomically(
-    CanonicalPathAnchor anchor,
-    String path,
-    String source, {
-    required String expectedCurrentSource,
-    Future<void> Function()? validateBeforePublish,
-    Future<void> Function()? validateTopicIdentityBeforePublish,
-  }) async {
-    final tree = await _treePath(anchor, path);
-    await _ensureTreeUnchanged(tree, expectedCurrentSource);
-    final targetStat = await File(tree.path).stat();
-    final temporary = await _newTreeTemporaryFile(anchor, tree.path);
-    try {
-      await temporary.writeAsString(source, flush: true);
-      await _copyFileMode(targetStat, temporary);
-      await _beforeTreePublish?.call(tree.path);
-      await validateTopicIdentityBeforePublish?.call();
-      await validateBeforePublish?.call();
-
-      final publishTarget = await _treePath(anchor, path);
-      await _ensureTreeUnchanged(publishTarget, expectedCurrentSource);
-      await temporary.rename(publishTarget.path);
-    } finally {
-      if (await temporary.exists()) {
-        await temporary.delete();
-      }
-    }
-  }
-
-  Future<void> _ensureTreeUnchanged(
-    AnchoredPathResolution tree,
-    String expectedSource,
-  ) async {
-    if (tree.type != FileSystemEntityType.file ||
-        await File(tree.path).readAsString() != expectedSource) {
-      throw BusyMarkException(
-        'writerside.topic.tree-changed',
-        args: {'path': tree.path},
-      );
-    }
-  }
-
-  Future<File> _newTreeTemporaryFile(
-    CanonicalPathAnchor anchor,
-    String targetPath,
-  ) async {
-    for (var attempt = 0; attempt < 100; attempt += 1) {
-      final name =
-          '.${p.basename(targetPath)}.busymark-topic-create-'
-          '$pid-${DateTime.now().microsecondsSinceEpoch}-$attempt';
-      final candidatePath = p.join(p.dirname(targetPath), name);
-      final resolution = await _treePath(anchor, candidatePath);
-      if (resolution.type != FileSystemEntityType.notFound) {
-        continue;
-      }
-      try {
-        return await File(resolution.path).create(exclusive: true);
-      } on FileSystemException {
-        continue;
-      }
-    }
-    throw BusyMarkException(
-      'writerside.topic.temporary-file-failed',
-      args: {'path': targetPath},
-    );
-  }
-
-  Future<void> _copyFileMode(FileStat sourceStat, File target) async {
-    if (Platform.isWindows) {
-      return;
-    }
-    final mode = (sourceStat.mode & 0xfff).toRadixString(8);
-    final result = await Process.run('chmod', [mode, target.path]);
-    if (result.exitCode != 0) {
-      throw FileSystemException(
-        'Failed to apply file mode $mode: ${result.stderr}',
-        target.path,
-      );
-    }
-  }
-
-  Future<void> _deleteCreatedFileBestEffort(
-    CanonicalPathAnchor anchor,
-    String path,
-    String expectedContent,
-  ) async {
-    try {
-      final resolution = await _topicTargetPath(anchor, path);
-      if (resolution.type == FileSystemEntityType.file &&
-          await File(resolution.path).readAsString() == expectedContent) {
-        await File(resolution.path).delete();
-      }
-    } on Object {
-      // Best effort cleanup after a failed multi-file publication. Never
-      // delete a path whose anchored identity and contents were not verified.
-    }
   }
 
   String _safeRelativeDirectory(String value) {
