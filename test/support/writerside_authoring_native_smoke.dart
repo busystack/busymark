@@ -1,7 +1,6 @@
 // Production Linux authoring smoke harness. Mutates only a disposable fixture.
 import 'workspace_providers.dart';
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:busymark/l10n/generated/app_localizations.dart';
@@ -29,6 +28,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import 'linux_accessibility_probe.dart';
 
 const _invalidationCases = [
   (true, false, false),
@@ -276,52 +277,7 @@ class _HarnessState extends ConsumerState<_Harness> {
   final _checks = <String>[];
   var _pointer = 0;
   var _nativeMenuOpen = false;
-  int? _accessibilitySessionExit;
-
-  Future<void> _startAccessibilitySession() async {
-    if (Platform.environment['BUSYMARK_NATIVE_PROBE'] != '1') return;
-    await _pause();
-    final process = await Process.start('/usr/bin/python3', [
-      p.absolute('tools/linux_native_menu_probe.py'),
-      '$pid',
-      'hold',
-    ]);
-    process.stderr.transform(utf8.decoder).listen(stderr.write);
-    unawaited(
-      process.exitCode.then((code) {
-        _accessibilitySessionExit = code;
-      }),
-    );
-    final ready = await process.stdout
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .first
-        .timeout(const Duration(seconds: 30));
-    _check(ready == 'ready', 'Native accessibility session connects');
-  }
-
-  Future<String> _native(
-    String command, [
-    String? argument,
-    String? secondArgument,
-  ]) async {
-    if (_accessibilitySessionExit != null) {
-      throw StateError(
-        'Native accessibility session exited: $_accessibilitySessionExit',
-      );
-    }
-    final result = await Process.run('/usr/bin/python3', [
-      p.absolute('tools/linux_native_menu_probe.py'),
-      '$pid',
-      command,
-      ?argument,
-      ?secondArgument,
-    ]);
-    if (result.exitCode != 0) {
-      throw StateError('Native $command failed: ${result.stderr}');
-    }
-    return result.stdout.toString().trim();
-  }
+  final _native = LinuxAccessibilityProbe();
 
   Future<void> _tapLabel(String label) async {
     if (_nativeMenuOpen) {
@@ -3503,7 +3459,8 @@ class _HarnessState extends ConsumerState<_Harness> {
       );
       final controller = ref.read(workspaceControllerProvider.notifier);
       final settings = ref.read(appSettingsControllerProvider.notifier);
-      await _startAccessibilitySession();
+      if (Platform.environment['BUSYMARK_NATIVE_PROBE'] == '1') await _pause();
+      await _native.start(_checks);
       await settings.waitUntilLoaded();
       _check(
         !ref.read(appSettingsControllerProvider).elementPropertiesVisible &&
@@ -5161,30 +5118,17 @@ class _HarnessState extends ConsumerState<_Harness> {
     } on Object catch (error, stack) {
       failure = error;
       stderr.writeln('$error\n$stack');
-      await _capture('failure');
+      await _native.captureFailure(_capture);
     }
     await _finish(failure);
   }
 
-  Future<void> _finish(Object? failure) async {
-    if (Platform.environment['BUSYMARK_NATIVE_PROBE'] == '1') {
-      if (_accessibilitySessionExit != null) {
-        failure ??= StateError('Native accessibility session exited early');
-      } else if (failure == null) {
-        _checks.add(
-          'Native accessibility session remains connected through all input',
-        );
-      }
-    }
-    await File(p.join(widget.output.path, 'result.json')).writeAsString(
-      const JsonEncoder.withIndent('  ').convert({
-        'fixture': widget.root.path,
-        'checks': _checks,
-        'failure': failure?.toString(),
-      }),
-    );
-    exit(failure == null ? 0 : 1);
-  }
+  Future<void> _finish(Object? failure) => _native.finish(
+    root: widget.root,
+    output: widget.output,
+    checks: _checks,
+    failure: failure,
+  );
 }
 
 class _Settings implements LocalSettingsStore {
