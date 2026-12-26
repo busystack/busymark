@@ -518,7 +518,27 @@ void main() {
       expect(sidebar, contains('onEscape: controller.close'));
       expect(sidebar, contains('class SearchSidebar'));
       expect(session, contains('loadWorkspaceTextMatches'));
-      expect(matcher, contains('await loadText(file.absolutePath)'));
+      expect(
+        matcher,
+        matches(
+          RegExp(
+            r'await loadText\(\s*file\.absolutePath,\s*'
+            r'maximumBytes:\s*maxWorkspaceSearchFileBytes,?\s*\)',
+          ),
+        ),
+      );
+      final replacement = File(
+        'lib/src/search/search_replace_service.dart',
+      ).readAsStringSync();
+      expect(
+        replacement,
+        matches(
+          RegExp(
+            r'await workspaceService\.loadTextWithSnapshot\(\s*path,\s*'
+            r'maximumBytes:\s*maximumFileBytes,?\s*\)',
+          ),
+        ),
+      );
       expect(workspace, isNot(contains('readAsStringSync()')));
       expect(workspace, contains('_searchNavigationTargetProvider'));
     },
