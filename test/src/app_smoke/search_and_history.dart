@@ -822,16 +822,15 @@ void _registerSearchAndHistory(AppLocalizationsEn l10n) {
         find.byKey(const ValueKey('workspace-sidebar-outline-row-3')),
         findsOneWidget,
       );
+      final beforeSearch = tester.widget(tree);
       session.open(category: SearchCategory.outline);
       await tester.pumpAndSettle();
       expect(tree, findsNothing);
-      expect(
-        find.byKey(
-          const ValueKey('workspace-sidebar-outline-tree'),
-          skipOffstage: false,
-        ),
-        findsNothing,
+      final coveredTree = find.byKey(
+        const ValueKey('workspace-sidebar-outline-tree'),
+        skipOffstage: false,
       );
+      expect(tester.widget(coveredTree), same(beforeSearch));
       expect(find.text(l10n.searchEnterText), findsOneWidget);
       expect(container.read(searchSessionProvider).results, isEmpty);
       await tester.enterText(
@@ -842,6 +841,7 @@ void _registerSearchAndHistory(AppLocalizationsEn l10n) {
         tester,
         () => !container.read(searchSessionProvider).searching,
       );
+      expect(tester.widget(coveredTree), same(beforeSearch));
       final results = container
           .read(searchSessionProvider)
           .results

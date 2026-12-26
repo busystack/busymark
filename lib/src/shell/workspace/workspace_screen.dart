@@ -7113,6 +7113,7 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
   static const _treeRowExtent =
       BusyMarkSizes.sidebarTreeRowHeight + BusyMarkStroke.hairline * 2;
 
+  Widget _lastTree = const SizedBox.shrink();
   String? _outlineStateKey;
   late Set<String> _expandedNodeKeys;
   final _treeScrollController = ScrollController();
@@ -7201,11 +7202,7 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
   void _syncOutline() {
     // Retain expansion and selection, but only derive the tree and subscribe
     // to viewport updates while this view is visible.
-    if (!widget.active) {
-      _sourceAtBuild = null;
-      _navigationEntries = const [];
-      return;
-    }
+    if (!widget.active) return;
     final nextKey = _outlineStateSignature(
       widget.workspace,
       widget.bufferId,
@@ -7433,7 +7430,20 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.active) return const SizedBox.shrink();
+    // Search captures the focused row as its command origin. Keep the row
+    // mounted until focus returns, without rebuilding the hidden tree or
+    // subscribing to editor viewport changes while another panel is active.
+    if (widget.active) _lastTree = _buildTree(context);
+    return Offstage(
+      offstage: !widget.active,
+      child: ExcludeFocus(
+        excluding: !widget.active,
+        child: TickerMode(enabled: widget.active, child: _lastTree),
+      ),
+    );
+  }
+
+  Widget _buildTree(BuildContext context) {
     final headings = widget.headings;
     if (headings.isEmpty) {
       return WorkspaceSidebarEmptyState(
@@ -7462,7 +7472,6 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
         _outlineNodeKey(headings[index]): index,
     };
     return Focus(
-      key: PageStorageKey(('outline', widget.workspace.id, widget.bufferId)),
       focusNode: _navigationFocus,
       onKeyEvent: _handleNavigationKeyEvent,
       child: ListView.builder(

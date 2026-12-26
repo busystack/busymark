@@ -1,5 +1,7 @@
 # BusyMark architecture review and implementation plan
 
+The [follow-up plan and implementation record](architecture-follow-up.md) covers the changes after this inventory. File paths and measurements below describe the earlier revision.
+
 Baseline `f77e3fa` on release/v0.8.2. This review covers the first-party Flutter application, GTK runner and their test boundaries. It excludes generated localizations and third-party internals. The inventory counts 407 Dart files under `lib/src`, 238,916 lines and 2,253 distinct internal import or export edges. The counts include checked-in schema data. The counts identify places to trace. The review measures success through observable behavior and enforced boundaries.
 
 ## Assessment
