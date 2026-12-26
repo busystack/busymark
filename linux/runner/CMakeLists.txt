@@ -8,6 +8,7 @@ project(runner LANGUAGES CXX)
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME}
   "main.cc"
+  "asset_input_host.cc"
   "audio_player_host.cc"
   "my_application.cc"
   "gtk_accent.cc"
@@ -15,6 +16,7 @@ add_executable(${BINARY_NAME}
   "gtk_header_icons.cc"
   "gtk_window_preferences.cc"
   "linux_chrome_host.cc"
+  "native_menu_host.cc"
   "rich_clipboard_host.cc"
   "save_chooser_host.cc"
   "secure_credential_host.cc"
