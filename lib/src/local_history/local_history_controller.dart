@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
@@ -10,6 +9,7 @@ import '../app/app_settings.dart';
 import '../core/process_identity.dart';
 import '../document/document_buffer.dart';
 import '../document/text_format_metadata.dart';
+import 'identity_promotion_journal.dart';
 import 'local_history_models.dart';
 import 'local_history_store.dart';
 
@@ -278,54 +278,6 @@ class LocalHistoryBufferPathTransition {
   final LocalHistoryBufferPathTransitionKind kind;
 }
 
-class LocalHistoryPendingIdentityPromotion {
-  const LocalHistoryPendingIdentityPromotion({
-    required this.bufferId,
-    required this.documentId,
-    required this.destinationPath,
-    required this.displayName,
-    this.acceptedClearEpoch,
-    this.operationOwnerId,
-  });
-
-  final String bufferId;
-  final String documentId;
-  final String destinationPath;
-  final String displayName;
-  final String? acceptedClearEpoch;
-  final String? operationOwnerId;
-
-  LocalHistoryPendingIdentityPromotion atPath(String path) =>
-      LocalHistoryPendingIdentityPromotion(
-        bufferId: bufferId,
-        documentId: documentId,
-        destinationPath: p.normalize(path),
-        displayName: p.basename(path),
-        acceptedClearEpoch: acceptedClearEpoch,
-        operationOwnerId: operationOwnerId,
-      );
-
-  LocalHistoryPendingIdentityPromotion forBuffer(String id) =>
-      LocalHistoryPendingIdentityPromotion(
-        bufferId: id,
-        documentId: documentId,
-        destinationPath: destinationPath,
-        displayName: displayName,
-        acceptedClearEpoch: acceptedClearEpoch,
-        operationOwnerId: operationOwnerId,
-      );
-
-  LocalHistoryPendingIdentityPromotion atClearEpoch(String epoch) =>
-      LocalHistoryPendingIdentityPromotion(
-        bufferId: bufferId,
-        documentId: documentId,
-        destinationPath: destinationPath,
-        displayName: displayName,
-        acceptedClearEpoch: epoch,
-        operationOwnerId: operationOwnerId,
-      );
-}
-
 class LocalHistoryController extends Notifier<LocalHistoryState> {
   static const _pathRemapOwner = 'history-path-remaps';
   static var _operationOwnerSerial = 0;
@@ -367,12 +319,9 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   final _pendingSaveAsOperations = <String, LocalHistoryPendingSaveAs>{};
   final _externallyOwnedRetainedCaptures =
       <String, LocalHistoryRetainedCapture>{};
-  final _externallyOwnedPromotions =
-      <String, LocalHistoryPendingIdentityPromotion>{};
+  final _promotions = IdentityPromotionJournal();
   final _externallyOwnedSaveAsOperations =
       <String, LocalHistoryPendingSaveAs>{};
-  final _pendingUntitledPromotions =
-      <String, LocalHistoryPendingIdentityPromotion>{};
   final _bufferGenerations = <String, int>{};
   final _captureFailures =
       <String, Map<_LocalHistoryFailureStage, _LocalHistoryCaptureFailure>>{};
@@ -411,12 +360,11 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       _liveOperationOwners.remove(_operationOwnerToken);
       _historyGeneration++;
       _cancelCheckpoints();
-      _pendingUntitledPromotions.clear();
+      _promotions.clear();
       _pendingPathOperations.clear();
       _pendingSaveAsOperations.clear();
       _pendingClearOperations.clear();
       _externallyOwnedRetainedCaptures.clear();
-      _externallyOwnedPromotions.clear();
       _externallyOwnedSaveAsOperations.clear();
       _captureFailures.clear();
       _documentIdsByBuffer.clear();
@@ -633,7 +581,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       )) {
         return;
       }
-      final promotion = _pendingUntitledPromotions[snapshot.bufferId];
+      final promotion = _promotions.pending[snapshot.bufferId];
       if (promotion != null) {
         if (!_sameOptionalPath(snapshot.path, promotion.destinationPath)) {
           _setWarning(
@@ -925,14 +873,12 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         transition.destinationPath,
       );
     }
-    final promotion = _pendingUntitledPromotions[transition.bufferId];
+    final promotion = _promotions.pending[transition.bufferId];
     if (committed &&
         transition.kind == LocalHistoryBufferPathTransitionKind.move &&
         promotion != null &&
         _sameOptionalPath(promotion.destinationPath, transition.sourcePath)) {
-      _pendingUntitledPromotions[transition.bufferId] = promotion.atPath(
-        transition.destinationPath,
-      );
+      _promotions.stage(promotion.atPath(transition.destinationPath));
     }
     _scheduleCheckpoint(transition.bufferId);
   }
@@ -1173,17 +1119,18 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
                 existingSourceId != null &&
                 _documentIdsByBuffer[source.bufferId] == existingSourceId &&
                 !_baselines.containsKey(source.bufferId)) {
-              _pendingUntitledPromotions.putIfAbsent(
-                source.bufferId,
-                () => LocalHistoryPendingIdentityPromotion(
-                  bufferId: source.bufferId,
-                  documentId: existingSourceId,
-                  destinationPath: p.normalize(destinationPath),
-                  displayName: p.basename(destinationPath),
-                  acceptedClearEpoch: source.acceptedClearEpoch,
-                  operationOwnerId: _newDetachedOwner('history-promotion'),
-                ),
-              );
+              if (!_promotions.pending.containsKey(source.bufferId)) {
+                _promotions.stage(
+                  LocalHistoryPendingIdentityPromotion(
+                    bufferId: source.bufferId,
+                    documentId: existingSourceId,
+                    destinationPath: p.normalize(destinationPath),
+                    displayName: p.basename(destinationPath),
+                    acceptedClearEpoch: source.acceptedClearEpoch,
+                    operationOwnerId: _newDetachedOwner('history-promotion'),
+                  ),
+                );
+              }
             }
             return false;
           }
@@ -1231,8 +1178,8 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         // unavailable, detach that source association from the buffer so it can
         // be retried independently without being retargeted to the copy.
         if (!source.untitled &&
-            _pendingUntitledPromotions.containsKey(source.bufferId)) {
-          final promotion = _pendingUntitledPromotions[source.bufferId]!;
+            _promotions.pending.containsKey(source.bufferId)) {
+          final promotion = _promotions.pending[source.bufferId]!;
           if (_sameOptionalPath(source.path, promotion.destinationPath)) {
             promotionCompleted = await _completePendingUntitledPromotion(
               source.bufferId,
@@ -1247,7 +1194,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
               return true;
             }
           }
-          if (_pendingUntitledPromotions.containsKey(source.bufferId)) {
+          if (_promotions.pending.containsKey(source.bufferId)) {
             _detachPendingUntitledPromotion(source.bufferId);
             retainedSourcePromotion = true;
           }
@@ -1314,15 +1261,16 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
                 sideRemainsEnabled(sourceSide: true) &&
                     sideRemainsEnabled(sourceSide: false)) &&
             sourceDocumentId != null) {
-          _pendingUntitledPromotions[source.bufferId] =
-              LocalHistoryPendingIdentityPromotion(
-                bufferId: source.bufferId,
-                documentId: sourceDocumentId,
-                destinationPath: p.normalize(destinationPath),
-                displayName: p.basename(destinationPath),
-                acceptedClearEpoch: source.acceptedClearEpoch,
-                operationOwnerId: _newDetachedOwner('history-promotion'),
-              );
+          _promotions.stage(
+            LocalHistoryPendingIdentityPromotion(
+              bufferId: source.bufferId,
+              documentId: sourceDocumentId,
+              destinationPath: p.normalize(destinationPath),
+              displayName: p.basename(destinationPath),
+              acceptedClearEpoch: source.acceptedClearEpoch,
+              operationOwnerId: _newDetachedOwner('history-promotion'),
+            ),
+          );
           promotionCompleted = await _completePendingUntitledPromotion(
             source.bufferId,
             acceptedHistoryGeneration: historyGeneration,
@@ -1435,7 +1383,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
               source.untitled &&
               !destinationExisted &&
               (retainedSourcePromotion ||
-                  _pendingUntitledPromotions.containsKey(source.bufferId) ||
+                  _promotions.pending.containsKey(source.bufferId) ||
                   retainedBaseline);
           if (!destinationCaptured &&
               sideRemainsEnabled(sourceSide: false) &&
@@ -1456,7 +1404,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         if ((!source.untitled || destinationExisted) &&
             sourceDocumentIdAtStart != null &&
             _documentIdsByBuffer[source.bufferId] == sourceDocumentIdAtStart) {
-          if (_pendingUntitledPromotions[source.bufferId]?.documentId ==
+          if (_promotions.pending[source.bufferId]?.documentId ==
               sourceDocumentIdAtStart) {
             _detachPendingUntitledPromotion(source.bufferId);
             retainedSourcePromotion = true;
@@ -1476,17 +1424,18 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
           // capture was cancelled before promotion registration. Keep it for
           // the existing retry/session path. Unlike disabling recording, Clear
           // removes the binding, so it must never reinstall this association.
-          _pendingUntitledPromotions.putIfAbsent(
-            source.bufferId,
-            () => LocalHistoryPendingIdentityPromotion(
-              bufferId: source.bufferId,
-              documentId: sourceDocumentIdAtStart,
-              destinationPath: p.normalize(destinationPath),
-              displayName: p.basename(destinationPath),
-              acceptedClearEpoch: source.acceptedClearEpoch,
-              operationOwnerId: _newDetachedOwner('history-promotion'),
-            ),
-          );
+          if (!_promotions.pending.containsKey(source.bufferId)) {
+            _promotions.stage(
+              LocalHistoryPendingIdentityPromotion(
+                bufferId: source.bufferId,
+                documentId: sourceDocumentIdAtStart,
+                destinationPath: p.normalize(destinationPath),
+                displayName: p.basename(destinationPath),
+                acceptedClearEpoch: source.acceptedClearEpoch,
+                operationOwnerId: _newDetachedOwner('history-promotion'),
+              ),
+            );
+          }
         }
       }
     });
@@ -1498,7 +1447,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       final operation = _pendingSaveAsOperations[saveAsOperationId];
       if (operation != null &&
           operation.phase == LocalHistoryPathReconciliationPhase.committed) {
-        final promotion = _pendingUntitledPromotions[source.bufferId];
+        final promotion = _promotions.pending[source.bufferId];
         final livePromotionOwnsTransition =
             operation.firstSaveLineageTransition &&
             promotion != null &&
@@ -1531,7 +1480,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     } else if (!source.untitled ||
         destinationExisted ||
         (!sideRemainsEnabled(sourceSide: false) &&
-            !_pendingUntitledPromotions.containsKey(source.bufferId))) {
+            !_promotions.pending.containsKey(source.bufferId))) {
       // The filesystem transition already succeeded. Do not let a later
       // checkpoint reuse the source document identity if history was disabled,
       // excluded, or temporarily unavailable during this Save As.
@@ -1928,7 +1877,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   }
 
   List<LocalHistoryPendingIdentityPromotion> get pendingIdentityPromotions =>
-      List.unmodifiable(_pendingUntitledPromotions.values);
+      List.unmodifiable(_promotions.pending.values);
 
   List<LocalHistoryPathReconciliation> get pendingPathReconciliations =>
       List.unmodifiable(
@@ -2132,15 +2081,16 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
             _documentIdsByBuffer.remove(operation.bufferId);
           }
           _documentIdsByBuffer[owner] = documentId;
-          _pendingUntitledPromotions[owner] =
-              LocalHistoryPendingIdentityPromotion(
-                bufferId: owner,
-                documentId: documentId,
-                destinationPath: destination.path!,
-                displayName: destination.displayName,
-                acceptedClearEpoch: source.acceptedClearEpoch,
-                operationOwnerId: owner,
-              );
+          _promotions.stage(
+            LocalHistoryPendingIdentityPromotion(
+              bufferId: owner,
+              documentId: documentId,
+              destinationPath: destination.path!,
+              displayName: destination.displayName,
+              acceptedClearEpoch: source.acceptedClearEpoch,
+              operationOwnerId: owner,
+            ),
+          );
         } else if (operation.recordSourceHistory && source.text.isNotEmpty) {
           _baselines[owner] = source.forBuffer(owner);
           if (operation.recordDestinationHistory) {
@@ -2363,30 +2313,20 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   }
 
   bool hasPendingIdentityPromotion(String bufferId) =>
-      _pendingUntitledPromotions.containsKey(bufferId);
+      _promotions.pending.containsKey(bufferId);
 
   void restorePendingIdentityPromotion(
     LocalHistoryPendingIdentityPromotion promotion,
   ) {
-    final durableOwner = _promotionDurableOwner(promotion);
-    if (_retiredDurableWorkOwnerIds.contains(durableOwner)) return;
-    if (operationOwnerIsLiveOtherProcess(durableOwner)) {
-      _externallyOwnedPromotions[durableOwner] = promotion;
-      return;
+    final restored = _promotions.restore(
+      promotion,
+      retired: _retiredDurableWorkOwnerIds,
+      liveElsewhere: operationOwnerIsLiveOtherProcess,
+    );
+    if (restored != null) {
+      _documentIdsByBuffer[restored.bufferId] = restored.documentId;
     }
-    var owner = promotion.bufferId;
-    final existing = _pendingUntitledPromotions[owner];
-    if (existing != null && _promotionDurableOwner(existing) != durableOwner) {
-      owner = durableOwner;
-      promotion = promotion.forBuffer(owner);
-    }
-    _documentIdsByBuffer[owner] = promotion.documentId;
-    _pendingUntitledPromotions[owner] = promotion;
   }
-
-  String _promotionDurableOwner(
-    LocalHistoryPendingIdentityPromotion promotion,
-  ) => promotion.operationOwnerId ?? promotion.bufferId;
 
   Future<bool> restorePendingPathReconciliations(
     Iterable<LocalHistoryPathReconciliation> reconciliations,
@@ -2456,7 +2396,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     try {
       await _drainQueues();
       final owners = {
-        ..._pendingUntitledPromotions.keys,
+        ..._promotions.pending.keys,
         ..._baselineSaveDestinations.keys,
       };
       for (final bufferId in owners) {
@@ -2466,7 +2406,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       }
       await _drainQueues();
       return owners.every((id) => !_hasOutstandingWork(id)) &&
-          _pendingUntitledPromotions.isEmpty &&
+          _promotions.pending.isEmpty &&
           _baselineSaveDestinations.isEmpty;
     } finally {
       _settling--;
@@ -2507,7 +2447,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     ..._baselineSaveDestinations.keys,
     ..._pending.keys,
     ..._protections.keys,
-    ..._pendingUntitledPromotions.keys,
+    ..._promotions.pending.keys,
     ..._bufferQueues.keys,
     if (_pendingPathOperations.isNotEmpty) _pathRemapOwner,
     for (final operation in _pendingPathOperations) ...operation.affectedOwners,
@@ -2675,9 +2615,9 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         captureId: protection.captureId,
       );
     }
-    final promotion = _pendingUntitledPromotions.remove(bufferId);
+    final promotion = _promotions.take(bufferId);
     if (promotion != null) {
-      _pendingUntitledPromotions[detached] = promotion.forBuffer(detached);
+      _promotions.stage(promotion.forBuffer(detached));
       _retiredDurableWorkOwnerIds.add(bufferId);
     }
     final failures = _captureFailures.remove(bufferId);
@@ -3462,7 +3402,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       );
       if (captured) _acknowledgePending(entry.key, entry.value.revision);
     }
-    final affectedPromotions = _pendingUntitledPromotions.entries
+    final affectedPromotions = _promotions.pending.entries
         .where(
           (entry) =>
               p.equals(entry.value.destinationPath, sourcePath) ||
@@ -3553,7 +3493,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     for (final entry in _protections.entries) {
       include(entry.key, entry.value.snapshot.path);
     }
-    for (final entry in _pendingUntitledPromotions.entries) {
+    for (final entry in _promotions.pending.entries) {
       include(entry.key, entry.value.destinationPath);
     }
     for (final entry in _inFlightSnapshots.entries) {
@@ -3626,7 +3566,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
           captureId: protection.captureId,
         );
       }
-      final promotion = _pendingUntitledPromotions[owner];
+      final promotion = _promotions.pending[owner];
       if (promotion != null) {
         final remapped = _remapHistoryPath(
           promotion.destinationPath,
@@ -3634,7 +3574,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
           destinationPath,
         );
         if (remapped != null) {
-          _pendingUntitledPromotions[owner] = promotion.atPath(remapped);
+          _promotions.stage(promotion.atPath(remapped));
         }
       }
       final failures = _captureFailures[owner];
@@ -3669,8 +3609,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       if (_baselines[owner]?.path case final value?) value,
       if (_baselineSaveDestinations[owner]?.path case final value?) value,
       if (_protections[owner]?.snapshot.path case final value?) value,
-      if (_pendingUntitledPromotions[owner]?.destinationPath case final value?)
-        value,
+      if (_promotions.pending[owner]?.destinationPath case final value?) value,
       if (_inFlightSnapshots[owner]?.path case final value?) value,
     };
     var blocked = false;
@@ -4209,7 +4148,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         )
         .map((entry) => entry.key)
         .toSet();
-    final externalPromotionOwners = _externallyOwnedPromotions.entries
+    final externalPromotionOwners = _promotions.external.entries
         .where(
           (entry) =>
               entry.value.documentId == documentId ||
@@ -4315,9 +4254,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     _externallyOwnedRetainedCaptures.removeWhere(
       (owner, _) => externalCaptureOwners.contains(owner),
     );
-    _externallyOwnedPromotions.removeWhere(
-      (owner, _) => externalPromotionOwners.contains(owner),
-    );
+    _promotions.forgetExternal(externalPromotionOwners);
     for (final bufferId in affectedBuffers.where(
       (bufferId) => bufferId != _pathRemapOwner,
     )) {
@@ -4326,14 +4263,11 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     _checkpointTimers.remove(_pathRemapOwner)?.cancel();
     _loadGeneration++;
     _documentIdsByBuffer.removeWhere((_, value) => value == documentId);
-    final retiredPromotions = _pendingUntitledPromotions.values
-        .where((promotion) => promotion.documentId == documentId)
-        .map(_promotionDurableOwner)
-        .toList(growable: false);
-    _pendingUntitledPromotions.removeWhere(
-      (_, promotion) => promotion.documentId == documentId,
+    _retiredDurableWorkOwnerIds.addAll(
+      _promotions.retireWhere(
+        (promotion) => promotion.documentId == documentId,
+      ),
     );
-    _retiredDurableWorkOwnerIds.addAll(retiredPromotions);
     final affectedSaveAs = _pendingSaveAsOperations.values
         .where(
           (operation) =>
@@ -4457,7 +4391,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     _captureFailures.clear();
     _documentIdsByBuffer.clear();
     _retiredDurableWorkOwnerIds.addAll(
-      _pendingUntitledPromotions.values.map(_promotionDurableOwner),
+      _promotions.pending.values.map((promotion) => promotion.durableOwner),
     );
     _retiredDurableWorkOwnerIds.addAll(
       affectedBuffers.where(
@@ -4467,12 +4401,11 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       ),
     );
     _retiredDurableWorkOwnerIds.addAll(_externallyOwnedRetainedCaptures.keys);
-    _retiredDurableWorkOwnerIds.addAll(_externallyOwnedPromotions.keys);
+    _retiredDurableWorkOwnerIds.addAll(_promotions.external.keys);
     _retiredDurableWorkOwnerIds.addAll(_externallyOwnedSaveAsOperations.keys);
     _externallyOwnedRetainedCaptures.clear();
-    _externallyOwnedPromotions.clear();
     _externallyOwnedSaveAsOperations.clear();
-    _pendingUntitledPromotions.clear();
+    _promotions.clear();
     for (final operation in _pendingSaveAsOperations.values.toList()) {
       _pendingSaveAsOperations[operation.operationId] = operation.cancelHistory(
         cancelLineageTransition: true,
@@ -4524,7 +4457,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       _baselines.containsKey(owner) ||
       _baselineSaveDestinations.containsKey(owner) ||
       _protections.containsKey(owner) ||
-      _pendingUntitledPromotions.containsKey(owner) ||
+      _promotions.pending.containsKey(owner) ||
       _inFlightSnapshots.containsKey(owner);
 
   LocalHistoryPendingIdentityPromotion? _adoptPendingPromotionForOpenedBuffer(
@@ -4532,7 +4465,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
   ) {
     final path = snapshot.path;
     if (path == null) return null;
-    final match = _pendingUntitledPromotions.entries
+    final match = _promotions.pending.entries
         .where((entry) => p.equals(entry.value.destinationPath, path))
         .firstOrNull;
     if (match == null) return null;
@@ -4544,12 +4477,12 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     // Re-key synchronously, before the first await in observeOpened(). This
     // prevents a fast edit from scheduling a baseline under a competing file
     // identity while the promotion retry is still in progress.
-    _pendingUntitledPromotions.remove(match.key);
+    _promotions.take(match.key);
     _retiredDurableWorkOwnerIds.add(match.key);
     final failure = _captureFailures.remove(match.key);
     if (failure != null) _captureFailures[snapshot.bufferId] = failure;
     final adopted = match.value.forBuffer(snapshot.bufferId);
-    _pendingUntitledPromotions[snapshot.bufferId] = adopted;
+    _promotions.stage(adopted);
     final pending = _pending.remove(match.key);
     _checkpointTimers.remove(match.key)?.cancel();
     if (pending != null) {
@@ -4592,7 +4525,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     String bufferId, {
     bool retainLiveBinding = false,
   }) {
-    final promotion = _pendingUntitledPromotions.remove(bufferId);
+    final promotion = _promotions.take(bufferId);
     if (promotion == null) return;
     _retiredDurableWorkOwnerIds.add(bufferId);
     final detachedBufferId = _newDetachedOwner(
@@ -4600,9 +4533,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     );
     final failure = _captureFailures.remove(bufferId);
     if (failure != null) _captureFailures[detachedBufferId] = failure;
-    _pendingUntitledPromotions[detachedBufferId] = promotion.forBuffer(
-      detachedBufferId,
-    );
+    _promotions.stage(promotion.forBuffer(detachedBufferId));
     final pending = _pending.remove(bufferId);
     _checkpointTimers.remove(bufferId)?.cancel();
     if (pending != null) {
@@ -4867,7 +4798,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       }
       return !requireProtection;
     }
-    final promotion = _pendingUntitledPromotions[snapshot.bufferId];
+    final promotion = _promotions.pending[snapshot.bufferId];
     if (promotion != null) {
       if (!_sameOptionalPath(snapshot.path, promotion.destinationPath)) {
         _setWarning(
@@ -5109,17 +5040,18 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         _baselinesRequiringVacantPath.remove(snapshot.bufferId);
         final destination = _baselineSaveDestinations.remove(snapshot.bufferId);
         if (destination != null) {
-          _pendingUntitledPromotions[snapshot.bufferId] =
-              LocalHistoryPendingIdentityPromotion(
-                bufferId: snapshot.bufferId,
-                documentId: result.document.id,
-                destinationPath: destination.path!,
-                displayName: destination.displayName,
-                acceptedClearEpoch: snapshot.acceptedClearEpoch,
-                operationOwnerId: snapshot.bufferId.startsWith('history-')
-                    ? snapshot.bufferId
-                    : _newDetachedOwner('history-promotion'),
-              );
+          _promotions.stage(
+            LocalHistoryPendingIdentityPromotion(
+              bufferId: snapshot.bufferId,
+              documentId: result.document.id,
+              destinationPath: destination.path!,
+              displayName: destination.displayName,
+              acceptedClearEpoch: snapshot.acceptedClearEpoch,
+              operationOwnerId: snapshot.bufferId.startsWith('history-')
+                  ? snapshot.bufferId
+                  : _newDetachedOwner('history-promotion'),
+            ),
+          );
           _protections.putIfAbsent(
             snapshot.bufferId,
             () => (
@@ -5237,9 +5169,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         captureId: protection.captureId,
       ),
     );
-    _pendingUntitledPromotions.updateAll(
-      (_, promotion) => promotion.atClearEpoch(epoch),
-    );
+    _promotions.advanceClearEpoch(epoch);
     final current = state.snapshot;
     state = state.copyWith(
       snapshot: LocalHistorySnapshot(
@@ -5289,19 +5219,21 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     int? acceptedHistoryGeneration,
     int? acceptedBufferGeneration,
   }) async {
-    final promotion = _pendingUntitledPromotions[bufferId];
+    final promotion = _promotions.pending[bufferId];
     if (promotion == null) return true;
     final promotionHistoryGeneration =
         acceptedHistoryGeneration ?? _historyGeneration;
     final promotionBufferGeneration =
         acceptedBufferGeneration ?? _bufferGeneration(bufferId);
-    if (!_operationIsCurrent(
-      bufferId,
-      promotionHistoryGeneration,
-      promotionBufferGeneration,
-    )) {
-      return true;
-    }
+    LocalHistoryPendingIdentityPromotion? expected = promotion;
+    bool stillCurrent() =>
+        _operationIsCurrent(
+          bufferId,
+          promotionHistoryGeneration,
+          promotionBufferGeneration,
+        ) &&
+        identical(_promotions.pending[bufferId], expected);
+    if (!stillCurrent()) return true;
     _pathOperationBlocksOwner(bufferId, promotion.destinationPath);
     if (!await _settlePromotionPathDependencies(
       bufferId,
@@ -5310,24 +5242,10 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     )) {
       return false;
     }
-    if (!_operationIsCurrent(
-          bufferId,
-          promotionHistoryGeneration,
-          promotionBufferGeneration,
-        ) ||
-        !identical(_pendingUntitledPromotions[bufferId], promotion)) {
-      return true;
-    }
+    if (!stillCurrent()) return true;
     try {
-      final staleOwner = await _stalePromotionOwner(promotion);
-      if (!_operationIsCurrent(
-            bufferId,
-            promotionHistoryGeneration,
-            promotionBufferGeneration,
-          ) ||
-          !identical(_pendingUntitledPromotions[bufferId], promotion)) {
-        return true;
-      }
+      final staleOwner = await stalePromotionOwner(_store, promotion);
+      if (!stillCurrent()) return true;
       final document = await _store.promoteUntitledDocument(
         documentId: promotion.documentId,
         destinationPath: promotion.destinationPath,
@@ -5335,24 +5253,19 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         updatedAt: _clock().toUtc(),
         staleDestinationOwner: staleOwner,
       );
-      if (!_operationIsCurrent(
-            bufferId,
-            promotionHistoryGeneration,
-            promotionBufferGeneration,
-          ) ||
-          !identical(_pendingUntitledPromotions[bufferId], promotion)) {
-        return true;
-      }
+      if (!stillCurrent()) return true;
       if (document == null) {
         final current = await _store.load();
+        if (!stillCurrent()) return true;
         if (promotion.acceptedClearEpoch case final accepted?
             when accepted != current.clearEpoch) {
-          _pendingUntitledPromotions.remove(bufferId);
+          _promotions.take(bufferId);
+          expected = null;
           if (_documentIdsByBuffer[bufferId] == promotion.documentId) {
             _documentIdsByBuffer.remove(bufferId);
           }
           _clearFailure(bufferId, _LocalHistoryFailureStage.promotion);
-          _retiredDurableWorkOwnerIds.add(_promotionDurableOwner(promotion));
+          _retiredDurableWorkOwnerIds.add(promotion.durableOwner);
           await _publishSnapshot(current);
           _showCaptureFailure();
           return true;
@@ -5369,7 +5282,8 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         return false;
       }
       _documentIdsByBuffer[bufferId] = document.id;
-      _pendingUntitledPromotions.remove(bufferId);
+      _promotions.take(bufferId);
+      expected = null;
       final protection = _protections[bufferId];
       if (protection != null &&
           protection.reason == LocalHistoryCaptureReason.saved &&
@@ -5391,7 +5305,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         );
       }
       if (!_ownerHasRetainedCaptureWork(bufferId)) {
-        _retiredDurableWorkOwnerIds.add(_promotionDurableOwner(promotion));
+        _retiredDurableWorkOwnerIds.add(promotion.durableOwner);
       }
       _clearFailure(bufferId, _LocalHistoryFailureStage.promotion);
       _showCaptureFailure();
@@ -5402,13 +5316,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       );
       return true;
     } on Object catch (error) {
-      if (!_operationIsCurrent(
-        bufferId,
-        promotionHistoryGeneration,
-        promotionBufferGeneration,
-      )) {
-        return true;
-      }
+      if (!stillCurrent()) return true;
       _recordFailure(
         bufferId,
         _LocalHistoryCaptureFailure(
@@ -5420,48 +5328,6 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
       );
       _scheduleCheckpoint(bufferId);
       return false;
-    }
-  }
-
-  Future<LocalHistoryDocument?> _stalePromotionOwner(
-    LocalHistoryPendingIdentityPromotion promotion,
-  ) async {
-    // Pending promotions are recorded only after a successful first save to a
-    // vacant pathname. Older versions did not retire stale pathname owners.
-    // Recover those sessions only with evidence that the saved file is still
-    // this lineage; never claim a replacement written since that save.
-    final snapshot = await _store.load();
-    final document = snapshot.documents
-        .where((d) => d.id == promotion.documentId)
-        .firstOrNull;
-    if (document == null ||
-        !document.untitled ||
-        document.currentPath != null) {
-      return null;
-    }
-    final owner = snapshot.documents
-        .where(
-          (d) =>
-              !d.deleted &&
-              d.id != document.id &&
-              d.currentPath != null &&
-              p.equals(d.currentPath!, promotion.destinationPath),
-        )
-        .firstOrNull;
-    if (owner == null || !owner.updatedAt.isBefore(document.updatedAt)) {
-      return null;
-    }
-    final summary = snapshot.revisionsFor(document.id).firstOrNull;
-    if (summary == null) return null;
-    final revision = await _store.readRevision(summary.id);
-    if (revision == null) return null;
-    try {
-      final bytes = await File(promotion.destinationPath).readAsBytes();
-      return listEquals(bytes, revision.format.encode(revision.source))
-          ? owner
-          : null;
-    } on FileSystemException {
-      return null;
     }
   }
 
@@ -5763,7 +5629,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         (owner) =>
             (owner.startsWith('history-capture:') ||
                 owner.startsWith('history-promotion:')) &&
-            !_pendingUntitledPromotions.containsKey(owner),
+            !_promotions.pending.containsKey(owner),
       );
       _historyGeneration++;
       _cancelCheckpoints(clearTransitions: false);
@@ -5788,17 +5654,11 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
     for (final owner in captureOwners) {
       _removeExcludedCaptureSides(owner);
     }
-    final excludedPromotions = _pendingUntitledPromotions.values
-        .where((promotion) => policy.excludes(promotion.destinationPath))
-        .map(
-          (promotion) =>
-              (promotion.bufferId, _promotionDurableOwner(promotion)),
-        )
-        .toList(growable: false);
-    for (final entry in excludedPromotions) {
-      _pendingUntitledPromotions.remove(entry.$1);
-      _retiredDurableWorkOwnerIds.add(entry.$2);
-    }
+    _retiredDurableWorkOwnerIds.addAll(
+      _promotions.retireWhere(
+        (promotion) => policy.excludes(promotion.destinationPath),
+      ),
+    );
     for (final operation in _pendingSaveAsOperations.values.toList()) {
       var narrowed = operation.withRecordedSides(
         source: !policy.excludes(operation.source.path),
@@ -5886,7 +5746,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
         !retryable(_LocalHistoryFailureStage.baseline)) {
       return false;
     }
-    if (_pendingUntitledPromotions.containsKey(id) &&
+    if (_promotions.pending.containsKey(id) &&
         !retryable(_LocalHistoryFailureStage.promotion)) {
       return false;
     }
@@ -5896,7 +5756,7 @@ class LocalHistoryController extends Notifier<LocalHistoryState> {
             retryable(_LocalHistoryFailureStage.checkpoint)) ||
         (_protections.containsKey(id) &&
             retryable(_LocalHistoryFailureStage.protection)) ||
-        (_pendingUntitledPromotions.containsKey(id) &&
+        (_promotions.pending.containsKey(id) &&
             retryable(_LocalHistoryFailureStage.promotion));
   }
 

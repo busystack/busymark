@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/app/busymark_design.dart';
+import 'package:busymark/src/local_history/identity_promotion_journal.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/shell/history/local_history_panel.dart';
@@ -347,6 +348,31 @@ void main() {
       },
     );
   }
+
+  test('a late recovery read cannot retire a replacement promotion', () async {
+    final store = _DelayedPromotionRecoveryStore();
+    final container = _historyContainer(store, <_FakeTimer>[]);
+    addTearDown(container.dispose);
+    final controller = container.read(localHistoryControllerProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+    const original = LocalHistoryPendingIdentityPromotion(
+      bufferId: 'draft',
+      documentId: 'prior',
+      destinationPath: '/workspace/old.md',
+      displayName: 'old.md',
+      acceptedClearEpoch: 'previous',
+    );
+    controller.restorePendingIdentityPromotion(original);
+    final flushing = controller.flushPendingIdentityPromotions();
+    await store.loading.future;
+    final next = original.atPath('/workspace/new.md');
+    controller.restorePendingIdentityPromotion(next);
+    store.release.complete();
+    expect(await flushing, isFalse);
+    expect(controller.pendingIdentityPromotions.single, same(next));
+    expect(controller.documentIdForBuffer('draft'), 'prior');
+    expect(controller.retiredDurableWorkOwnerIds, isNot(contains('draft')));
+  });
 
   test('committed promotion stays associated when refresh fails', () async {
     final store = _RepairStore();
@@ -6363,4 +6389,31 @@ class _FakeTimer implements Timer {
 
   @override
   int get tick => _active ? 0 : 1;
+}
+
+class _DelayedPromotionRecoveryStore extends MemoryLocalHistoryStore {
+  final loading = Completer<void>();
+  final release = Completer<void>();
+  var _recovering = false;
+
+  @override
+  Future<LocalHistoryDocument?> promoteUntitledDocument({
+    required String documentId,
+    required String destinationPath,
+    required String displayName,
+    required DateTime updatedAt,
+    LocalHistoryDocument? staleDestinationOwner,
+  }) async {
+    _recovering = true;
+    return null;
+  }
+
+  @override
+  Future<LocalHistorySnapshot> load() async {
+    if (_recovering && !loading.isCompleted) {
+      loading.complete();
+      await release.future;
+    }
+    return super.load();
+  }
 }

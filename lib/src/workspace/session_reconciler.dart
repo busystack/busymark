@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:path/path.dart' as p;
 
+import '../local_history/identity_promotion_journal.dart';
 import '../local_history/local_history_controller.dart';
 import '../local_history/local_history_models.dart';
 import 'recovery_persistence.dart';
