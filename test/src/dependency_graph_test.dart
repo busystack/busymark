@@ -18,47 +18,70 @@ Iterable<String> _directives(String source) sync* {
 }
 
 void main() {
-  test('BusyMark libraries have no dependency cycles', () async {
-    final dependencies = <String, Set<String>>{};
-    await for (final file in Directory(
-      'lib',
-    ).list(recursive: true, followLinks: false)) {
-      if (file is! File || !file.path.endsWith('.dart')) continue;
-      final path = p.relative(file.path, from: 'lib');
-      // Flutter generates mutually importing locale classes and their base.
-      if (p.isWithin('l10n/generated', path)) continue;
-      final imports = dependencies[path] = {};
-      for (final uri in _directives(await file.readAsString())) {
-        const package = 'package:busymark/';
-        if (uri.startsWith(package)) {
-          imports.add(p.normalize(uri.substring(package.length)));
-        } else if (!Uri.parse(uri).hasScheme) {
-          imports.add(p.normalize(p.join(p.dirname(path), uri)));
+  test(
+    'BusyMark libraries respect dependency direction and have no cycles',
+    () async {
+      final dependencies = <String, Set<String>>{};
+      await for (final file in Directory(
+        'lib',
+      ).list(recursive: true, followLinks: false)) {
+        if (file is! File || !file.path.endsWith('.dart')) continue;
+        final path = p.relative(file.path, from: 'lib');
+        // Flutter generates mutually importing locale classes and their base.
+        if (p.isWithin('l10n/generated', path)) continue;
+        final imports = dependencies[path] = {};
+        const notesDomain = 'src/nextcloud_notes/domain';
+        final domain = p.isWithin(notesDomain, path);
+        for (final uri in _directives(await file.readAsString())) {
+          if (domain &&
+              (uri.startsWith('package:flutter/') ||
+                  uri.startsWith('package:flutter_riverpod/') ||
+                  uri.startsWith('package:material_ui/') ||
+                  uri == 'dart:ui' ||
+                  uri == 'dart:io')) {
+            fail('$path depends on $uri outside the Notes domain');
+          }
+          const package = 'package:busymark/';
+          if (uri.startsWith(package)) {
+            imports.add(p.normalize(uri.substring(package.length)));
+          } else if (!Uri.parse(uri).hasScheme) {
+            imports.add(p.normalize(p.join(p.dirname(path), uri)));
+          }
+        }
+        for (final target in imports) {
+          if (p.isWithin('src/core', path) && !p.isWithin('src/core', target)) {
+            fail('Core depends on a feature or UI adapter: $path -> $target');
+          }
+          if (domain &&
+              !p.isWithin(notesDomain, target) &&
+              !p.isWithin('src/core', target)) {
+            fail('Notes domain depends on a higher layer: $path -> $target');
+          }
         }
       }
-    }
 
-    final visited = <String>{};
-    final stack = <String>[];
-    void visit(String path) {
-      if (!dependencies.containsKey(path)) return;
-      final start = stack.indexOf(path);
-      if (start >= 0) {
-        fail(
-          'Circular dependency\n${[...stack.skip(start), path].join(' -> ')}',
-        );
+      final visited = <String>{};
+      final stack = <String>[];
+      void visit(String path) {
+        if (!dependencies.containsKey(path)) return;
+        final start = stack.indexOf(path);
+        if (start >= 0) {
+          fail(
+            'Circular dependency\n${[...stack.skip(start), path].join(' -> ')}',
+          );
+        }
+        if (!visited.add(path)) return;
+        stack.add(path);
+        for (final target in dependencies[path]!) {
+          visit(target);
+        }
+        stack.removeLast();
       }
-      if (!visited.add(path)) return;
-      stack.add(path);
-      for (final target in dependencies[path]!) {
-        visit(target);
-      }
-      stack.removeLast();
-    }
 
-    expect(dependencies, contains('src/markdown/markdown_parser.dart'));
-    for (final path in dependencies.keys) {
-      visit(path);
-    }
-  });
+      expect(dependencies, contains('src/markdown/markdown_parser.dart'));
+      for (final path in dependencies.keys) {
+        visit(path);
+      }
+    },
+  );
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-import '../app/localization.dart';
-import 'diagnostic.dart';
+import 'localization.dart';
+import '../core/diagnostic.dart';
 
 String localizeDiagnostic(BuildContext context, Diagnostic diagnostic) {
   final l10n = context.l10n;

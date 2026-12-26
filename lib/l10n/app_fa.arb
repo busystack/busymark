@@ -3443,6 +3443,8 @@
   "localHistoryRestoreOriginalLocation": "بازگرداندن به محل اصلی",
   "localHistoryRestoreNewLocation": "بازگرداندن به محل جدید…",
   "localHistoryRestoreChange": "بازگرداندن تغییر",
+  "markdownMoveFailed": "انتقال فایل ممکن نشد. مبدأ و مقصد را بررسی کنید و دوباره تلاش کنید.",
+  "localHistoryComparisonFailed": "مقایسهٔ این نسخه‌ها ممکن نشد.",
   "localHistoryRestoreUnavailable": "این تغییر قابل بازگشت نیست زیرا مقایسه دیگر معتبر نیست.",
   "localHistoryComparisonSimplified": "این مقایسه بزرگ ساده شده است. بازگرداندن تغییرات فردی امکان پذیر نیست.",
   "localHistoryOlderChange": "تغییر در نسخه قدیمی: {text}",

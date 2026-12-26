@@ -4683,6 +4683,14 @@ class AppLocalizationsId extends AppLocalizations {
   String get localHistoryRestoreChange => 'Kembalikan Perubahan';
 
   @override
+  String get markdownMoveFailed =>
+      'Berkas tidak dapat dipindahkan. Periksa sumber dan tujuan, lalu coba lagi.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Versi ini tidak dapat dibandingkan.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Perubahan ini tidak dapat dikembalikan karena perbandingan tidak lagi berlaku.';
 

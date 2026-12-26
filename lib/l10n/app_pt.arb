@@ -3401,6 +3401,8 @@
   "localHistoryRestoreOriginalLocation": "Restaurar para Localização Original",
   "localHistoryRestoreNewLocation": "Restaurar para Nova Localização…",
   "localHistoryRestoreChange": "Restaurar Alteração",
+  "markdownMoveFailed": "Não foi possível mover o ficheiro. Verifique a origem e o destino e tente novamente.",
+  "localHistoryComparisonFailed": "Não foi possível comparar estas versões.",
   "localHistoryRestoreUnavailable": "Esta alteração não pode ser restaurada porque a comparação não está mais atualizada.",
   "localHistoryComparisonSimplified": "Esta alteração grande foi simplificada. Restaurar alterações individuais não está disponível.",
   "localHistoryOlderChange": "Alteração de versão anterior: {text}",

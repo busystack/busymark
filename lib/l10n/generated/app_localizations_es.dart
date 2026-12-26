@@ -4718,6 +4718,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get localHistoryRestoreChange => 'Restaurar Cambio';
 
   @override
+  String get markdownMoveFailed =>
+      'No se pudo mover el archivo. Comprueba el origen y el destino e inténtalo de nuevo.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'No se pudieron comparar estas versiones.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Este cambio no puede ser restaurado porque la comparación ya no es válida.';
 

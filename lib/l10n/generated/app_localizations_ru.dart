@@ -4736,6 +4736,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get localHistoryRestoreChange => 'Восстановить изменения';
 
   @override
+  String get markdownMoveFailed =>
+      'Не удалось переместить файл. Проверьте исходное и конечное расположение и повторите попытку.';
+
+  @override
+  String get localHistoryComparisonFailed => 'Не удалось сравнить эти версии.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Эти изменения нельзя восстановить, так как сравнение больше не актуально.';
 

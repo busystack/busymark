@@ -2822,6 +2822,8 @@
   "localHistoryRestoreOriginalLocation": "Restore to Original Location",
   "localHistoryRestoreNewLocation": "Restore to New Location…",
   "localHistoryRestoreChange": "Restore Change",
+  "markdownMoveFailed": "Could not move the file. Check the source and destination and try again.",
+  "localHistoryComparisonFailed": "Could not compare these versions.",
   "localHistoryRestoreUnavailable": "This change cannot be restored because the comparison is no longer current.",
   "localHistoryComparisonSimplified": "This large comparison is simplified. Restore individual changes is unavailable.",
   "localHistoryOlderChange": "Older revision change: {text}",

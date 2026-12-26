@@ -3861,6 +3861,8 @@
   "localHistoryRestoreOriginalLocation": "Taasta algsele asukohale",
   "localHistoryRestoreNewLocation": "Taasta uuele asukohale…",
   "localHistoryRestoreChange": "Taasta muudatus",
+  "markdownMoveFailed": "Faili ei saanud teisaldada. Kontrolli lähte- ja sihtkohta ning proovi uuesti.",
+  "localHistoryComparisonFailed": "Neid versioone ei saanud võrrelda.",
   "localHistoryRestoreUnavailable": "Seda muudatust ei saa taastada, kuna võrdlemine pole enam kehtiv.",
   "localHistoryComparisonSimplified": "See suur võrdlemine on lihtsustatud. Eraldi muudatuste taastamine pole võimalik.",
   "localHistoryOlderChange": "Vana versiooni muudatus: {text}",

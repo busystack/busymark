@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
 import '../app/localization.dart';
+import '../core/debug_log.dart';
 import '../app/save_destination_picker.dart';
 import '../comparison/source_comparison.dart';
 import '../core/save_destination.dart';
@@ -107,7 +108,13 @@ class _LocalHistoryComparisonViewState
         _recoveryError = null;
       }
       _request = request;
-      _future = _buildSnapshot(document, revision, request);
+      _future = _buildSnapshot(document, revision, request).onError<Object>((
+        error,
+        stack,
+      ) {
+        busyMarkDebugLogError('Local History comparison failed', error, stack);
+        Error.throwWithStackTrace(error, stack);
+      });
     }
     return FutureBuilder<_ComparisonSnapshot?>(
       future: _future,
@@ -116,7 +123,7 @@ class _LocalHistoryComparisonViewState
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(BusyMarkSpacing.lg),
-              child: Text(snapshot.error.toString()),
+              child: Text(context.l10n.localHistoryComparisonFailed),
             ),
           );
         }

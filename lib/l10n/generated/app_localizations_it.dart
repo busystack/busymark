@@ -4716,6 +4716,14 @@ class AppLocalizationsIt extends AppLocalizations {
   String get localHistoryRestoreChange => 'Ripristina Modifica';
 
   @override
+  String get markdownMoveFailed =>
+      'Impossibile spostare il file. Controlla l’origine e la destinazione e riprova.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Impossibile confrontare queste versioni.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Questa modifica non può essere ripristinata perché il confronto non è più valido.';
 

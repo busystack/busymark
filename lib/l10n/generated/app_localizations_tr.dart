@@ -4680,6 +4680,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get localHistoryRestoreChange => 'Değişikliği Geri Yükle';
 
   @override
+  String get markdownMoveFailed =>
+      'Dosya taşınamadı. Kaynağı ve hedefi kontrol edip tekrar deneyin.';
+
+  @override
+  String get localHistoryComparisonFailed => 'Bu sürümler karşılaştırılamadı.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Bu değişiklik geri alınamaz çünkü karşılaştırma artık geçerli değil.';
 

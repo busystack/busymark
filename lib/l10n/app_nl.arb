@@ -4928,6 +4928,8 @@
   "localHistoryRestoreOriginalLocation": "Herstel naar Originele Locatie",
   "localHistoryRestoreNewLocation": "Herstel naar Nieuwe Locatie…",
   "localHistoryRestoreChange": "Herstel Wijziging",
+  "markdownMoveFailed": "Het bestand kon niet worden verplaatst. Controleer de bron en de bestemming en probeer het opnieuw.",
+  "localHistoryComparisonFailed": "Deze versies konden niet worden vergeleken.",
   "localHistoryRestoreUnavailable": "Deze wijziging kan niet worden hersteld omdat de vergelijking niet meer actueel is.",
   "localHistoryComparisonSimplified": "Deze grote vergelijking is vereenvoudigd. Het herstellen van individuele wijzigingen is niet mogelijk.",
   "localHistoryOlderChange": "Oudere versie wijziging: {text}",

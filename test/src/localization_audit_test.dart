@@ -6,7 +6,7 @@ import 'package:busymark/l10n/generated/app_localizations_ar.dart';
 import 'package:busymark/l10n/generated/app_localizations_en.dart';
 import 'package:busymark/l10n/generated/app_localizations_fa.dart';
 import 'package:busymark/src/core/diagnostic.dart';
-import 'package:busymark/src/core/diagnostic_localizations.dart';
+import 'package:busymark/src/app/diagnostic_localizations.dart';
 import 'package:busymark/src/app/app_locale.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';

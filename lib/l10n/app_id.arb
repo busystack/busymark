@@ -4928,6 +4928,8 @@
   "localHistoryRestoreOriginalLocation": "Kembalikan ke Lokasi Asli",
   "localHistoryRestoreNewLocation": "Kembalikan ke Lokasi Baru…",
   "localHistoryRestoreChange": "Kembalikan Perubahan",
+  "markdownMoveFailed": "Berkas tidak dapat dipindahkan. Periksa sumber dan tujuan, lalu coba lagi.",
+  "localHistoryComparisonFailed": "Versi ini tidak dapat dibandingkan.",
   "localHistoryRestoreUnavailable": "Perubahan ini tidak dapat dikembalikan karena perbandingan tidak lagi berlaku.",
   "localHistoryComparisonSimplified": "Perbandingan besar ini disederhanakan. Kembalikan perubahan individual tidak tersedia.",
   "localHistoryOlderChange": "Perubahan revisi yang lebih lama: {text}",

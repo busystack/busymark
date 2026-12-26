@@ -4928,6 +4928,8 @@
   "localHistoryRestoreOriginalLocation": "恢复到原始位置",
   "localHistoryRestoreNewLocation": "恢复到新位置…",
   "localHistoryRestoreChange": "恢复更改",
+  "markdownMoveFailed": "无法移动文件。请检查源位置和目标位置，然后重试。",
+  "localHistoryComparisonFailed": "无法比较这些版本。",
   "localHistoryRestoreUnavailable": "无法恢复此更改，因为比较已过时。",
   "localHistoryComparisonSimplified": "此大型比较已简化。 无法恢复单个更改。",
   "localHistoryOlderChange": "较旧的版本更改： {text}",

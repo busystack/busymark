@@ -4720,6 +4720,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String get localHistoryRestoreChange => 'Änderung Wiederherstellen';
 
   @override
+  String get markdownMoveFailed =>
+      'Die Datei konnte nicht verschoben werden. Prüfen Sie Quelle und Ziel und versuchen Sie es erneut.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Diese Versionen konnten nicht verglichen werden.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Diese Änderung kann nicht wiederhergestellt werden, da der Vergleich nicht mehr aktuell ist.';
 

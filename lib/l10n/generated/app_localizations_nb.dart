@@ -4681,6 +4681,14 @@ class AppLocalizationsNb extends AppLocalizations {
   String get localHistoryRestoreChange => 'Gjenopprett Endring';
 
   @override
+  String get markdownMoveFailed =>
+      'Kunne ikke flytte filen. Kontroller kilden og målet, og prøv igjen.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Kunne ikke sammenligne disse versjonene.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Denne endringen kan ikke gjenopprettes fordi sammenligningen er ikke lenger aktuell.';
 

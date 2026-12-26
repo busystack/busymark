@@ -3427,6 +3427,8 @@
   "localHistoryRestoreOriginalLocation": "Przywróć do Oryginalnej Lokalizacji",
   "localHistoryRestoreNewLocation": "Przywróć do Nowej Lokalizacji…",
   "localHistoryRestoreChange": "Przywróć Zmianę",
+  "markdownMoveFailed": "Nie udało się przenieść pliku. Sprawdź źródło i miejsce docelowe i spróbuj ponownie.",
+  "localHistoryComparisonFailed": "Nie udało się porównać tych wersji.",
   "localHistoryRestoreUnavailable": "Ta zmiana nie może być przywrócona, ponieważ porównanie nie jest już aktualne.",
   "localHistoryComparisonSimplified": "To duże porównanie zostało uproszczone. Przywracanie pojedynczych zmian jest niedostępne.",
   "localHistoryOlderChange": "Stara wersja zmiany: {text}",

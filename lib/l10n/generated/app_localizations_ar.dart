@@ -4708,6 +4708,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get localHistoryRestoreChange => 'استعادة التغيير';
 
   @override
+  String get markdownMoveFailed =>
+      'تعذّر نقل الملف. تحقّق من المصدر والوجهة وحاول مرة أخرى.';
+
+  @override
+  String get localHistoryComparisonFailed => 'تعذّرت مقارنة هذين الإصدارين.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'لا يمكن استعادة هذا التغيير لأن المقارنة لم تعد حديثة.';
 

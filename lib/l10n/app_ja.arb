@@ -4936,6 +4936,8 @@
   "localHistoryRestoreOriginalLocation": "元の位置に復元",
   "localHistoryRestoreNewLocation": "新しい位置に復元…",
   "localHistoryRestoreChange": "変更を復元",
+  "markdownMoveFailed": "ファイルを移動できませんでした。移動元と移動先を確認して、もう一度お試しください。",
+  "localHistoryComparisonFailed": "これらのバージョンを比較できませんでした。",
   "localHistoryRestoreUnavailable": "この変更は復元できません。比較が最新ではありません。",
   "localHistoryComparisonSimplified": "この大きな比較は簡略化されています。個別の変更の復元はできません。",
   "localHistoryOlderChange": "以前の変更: {text}",

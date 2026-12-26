@@ -4732,6 +4732,14 @@ class AppLocalizationsPt extends AppLocalizations {
   String get localHistoryRestoreChange => 'Restaurar Alteração';
 
   @override
+  String get markdownMoveFailed =>
+      'Não foi possível mover o ficheiro. Verifique a origem e o destino e tente novamente.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Não foi possível comparar estas versões.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Esta alteração não pode ser restaurada porque a comparação não está mais atualizada.';
 
@@ -14328,6 +14336,14 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get localHistoryRestoreChange => 'Restaurar Alteração';
+
+  @override
+  String get markdownMoveFailed =>
+      'Não foi possível mover o arquivo. Verifique a origem e o destino e tente novamente.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Não foi possível comparar estas versões.';
 
   @override
   String get localHistoryRestoreUnavailable =>

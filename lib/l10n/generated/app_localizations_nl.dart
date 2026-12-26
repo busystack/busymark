@@ -4723,6 +4723,14 @@ class AppLocalizationsNl extends AppLocalizations {
   String get localHistoryRestoreChange => 'Herstel Wijziging';
 
   @override
+  String get markdownMoveFailed =>
+      'Het bestand kon niet worden verplaatst. Controleer de bron en de bestemming en probeer het opnieuw.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Deze versies konden niet worden vergeleken.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Deze wijziging kan niet worden hersteld omdat de vergelijking niet meer actueel is.';
 

@@ -68,6 +68,7 @@ class WorkspaceNavigation {
 
   Future<bool> confirmDeparture({
     required bool Function() canContinue,
+    Future<bool> Function()? validateDestination,
     bool deferDiscard = false,
   }) async {
     final context = dialogContext;
@@ -77,6 +78,7 @@ class WorkspaceNavigation {
           context,
           container,
           canContinue: canContinue,
+          validateDestination: validateDestination,
           deferDiscard: deferDiscard,
         );
   }

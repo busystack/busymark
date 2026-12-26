@@ -4673,6 +4673,14 @@ class AppLocalizationsEt extends AppLocalizations {
   String get localHistoryRestoreChange => 'Taasta muudatus';
 
   @override
+  String get markdownMoveFailed =>
+      'Faili ei saanud teisaldada. Kontrolli lähte- ja sihtkohta ning proovi uuesti.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Neid versioone ei saanud võrrelda.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Seda muudatust ei saa taastada, kuna võrdlemine pole enam kehtiv.';
 

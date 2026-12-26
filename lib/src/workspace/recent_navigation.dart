@@ -89,20 +89,21 @@ Future<void> _openRecentResource(
       );
     }
   } else {
-    bool available() {
-      final type = FileSystemEntity.typeSync(resource.path);
-      return (resource.isDocument
-              ? type == FileSystemEntityType.file
-              : type == FileSystemEntityType.file ||
-                    type == FileSystemEntityType.directory) &&
-          (resource.ownerRoot == null ||
-              Directory(resource.ownerRoot!).existsSync());
+    Future<bool> available() async {
+      final type = await FileSystemEntity.type(resource.path);
+      if (type != FileSystemEntityType.file &&
+          (resource.isDocument || type != FileSystemEntityType.directory)) {
+        return false;
+      }
+      final root = resource.ownerRoot;
+      return root == null || await Directory(root).exists();
     }
 
-    if (!available()) {
+    if (!await available()) {
       unavailable();
       return;
     }
+    if (!currentRequest()) return;
     final currentRoot = current?.filesystemRootPath;
     final sameOwner =
         currentRoot != null &&
@@ -118,10 +119,11 @@ Future<void> _openRecentResource(
       );
     } else {
       if (!await navigation.confirmDeparture(
-            canContinue: () => currentRequest() && available(),
+            canContinue: currentRequest,
+            validateDestination: available,
           ) ||
           !currentRequest()) {
-        if (!available()) unavailable();
+        if (currentRequest() && !await available()) unavailable();
         return;
       }
       var published = false;

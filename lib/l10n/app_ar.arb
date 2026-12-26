@@ -3409,6 +3409,8 @@
   "localHistoryRestoreOriginalLocation": "استعادة إلى الموقع الأصلي",
   "localHistoryRestoreNewLocation": "استعادة إلى موقع جديد…",
   "localHistoryRestoreChange": "استعادة التغيير",
+  "markdownMoveFailed": "تعذّر نقل الملف. تحقّق من المصدر والوجهة وحاول مرة أخرى.",
+  "localHistoryComparisonFailed": "تعذّرت مقارنة هذين الإصدارين.",
   "localHistoryRestoreUnavailable": "لا يمكن استعادة هذا التغيير لأن المقارنة لم تعد حديثة.",
   "localHistoryComparisonSimplified": "تم تبسيط هذا المقارنة الكبير. لا يمكن استعادة التغييرات الفردية.",
   "localHistoryOlderChange": "تغيير الإصدار الأقدم: {text}",

@@ -3401,6 +3401,8 @@
   "localHistoryRestoreOriginalLocation": "मूल स्थान पर पुनर्स्थापित करें",
   "localHistoryRestoreNewLocation": "नए स्थान पर पुनर्स्थापित करें…",
   "localHistoryRestoreChange": "परिवर्तन को पुनर्स्थापित करें",
+  "markdownMoveFailed": "फ़ाइल को स्थानांतरित नहीं किया जा सका। स्रोत और गंतव्य की जाँच करें और फिर से प्रयास करें।",
+  "localHistoryComparisonFailed": "इन संस्करणों की तुलना नहीं की जा सकी।",
   "localHistoryRestoreUnavailable": "इस परिवर्तन को पुनर्स्थापित नहीं किया जा सकता क्योंकि तुलना अब अद्यतित नहीं है।",
   "localHistoryComparisonSimplified": "यह बड़ा परिवर्तन सरलीकृत है। व्यक्तिगत परिवर्तनों को पुनर्स्थापित करना संभव नहीं है।",
   "localHistoryOlderChange": "पुराने संस्करण में परिवर्तन: {text}",

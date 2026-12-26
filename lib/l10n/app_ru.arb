@@ -3427,6 +3427,8 @@
   "localHistoryRestoreOriginalLocation": "Восстановить в исходное местоположение",
   "localHistoryRestoreNewLocation": "Восстановить в новое местоположение…",
   "localHistoryRestoreChange": "Восстановить изменения",
+  "markdownMoveFailed": "Не удалось переместить файл. Проверьте исходное и конечное расположение и повторите попытку.",
+  "localHistoryComparisonFailed": "Не удалось сравнить эти версии.",
   "localHistoryRestoreUnavailable": "Эти изменения нельзя восстановить, так как сравнение больше не актуально.",
   "localHistoryComparisonSimplified": "Это большое сравнение упрощено. Восстановление отдельных изменений недоступно.",
   "localHistoryOlderChange": "Изменения в более старой версии: {text}",

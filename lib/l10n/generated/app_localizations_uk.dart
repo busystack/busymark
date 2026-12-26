@@ -4741,6 +4741,13 @@ class AppLocalizationsUk extends AppLocalizations {
   String get localHistoryRestoreChange => 'Відновити зміни';
 
   @override
+  String get markdownMoveFailed =>
+      'Не вдалося перемістити файл. Перевірте джерело та місце призначення й повторіть спробу.';
+
+  @override
+  String get localHistoryComparisonFailed => 'Не вдалося порівняти ці версії.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Ці зміни не можуть бути відновлені, оскільки порівняння більше не актуальне.';
 

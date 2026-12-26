@@ -4449,6 +4449,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get localHistoryRestoreChange => '恢复更改';
 
   @override
+  String get markdownMoveFailed => '无法移动文件。请检查源位置和目标位置，然后重试。';
+
+  @override
+  String get localHistoryComparisonFailed => '无法比较这些版本。';
+
+  @override
   String get localHistoryRestoreUnavailable => '无法恢复此更改，因为比较已过时。';
 
   @override
@@ -13546,6 +13552,12 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get localHistoryRestoreChange => '恢复更改';
+
+  @override
+  String get markdownMoveFailed => '无法移动文件。请检查源位置和目标位置，然后重试。';
+
+  @override
+  String get localHistoryComparisonFailed => '无法比较这些版本。';
 
   @override
   String get localHistoryRestoreUnavailable => '无法恢复此更改，因为比较已过时。';

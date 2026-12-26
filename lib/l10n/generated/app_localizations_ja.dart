@@ -4542,6 +4542,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get localHistoryRestoreChange => '変更を復元';
 
   @override
+  String get markdownMoveFailed => 'ファイルを移動できませんでした。移動元と移動先を確認して、もう一度お試しください。';
+
+  @override
+  String get localHistoryComparisonFailed => 'これらのバージョンを比較できませんでした。';
+
+  @override
   String get localHistoryRestoreUnavailable => 'この変更は復元できません。比較が最新ではありません。';
 
   @override

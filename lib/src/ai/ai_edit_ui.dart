@@ -27,40 +27,15 @@ Future<AiEditApplication?> showBusyMarkAiEdit(
   AiEditorSnapshot snapshot, {
   AiEditTargetKind? fixedTarget,
 }) async {
-  final settings = ref.read(appSettingsControllerProvider);
-  final List<AiProviderKind> availableProviders;
-  try {
-    availableProviders = await _availableAiProviders(ref, settings);
-  } on AiException catch (error) {
-    if (context.mounted) {
-      await _showAiMessage(context, error.message, offerSettings: true);
-    }
-    return null;
-  }
-  if (availableProviders.isEmpty) {
-    if (context.mounted) {
-      await _showAiMessage(
-        context,
-        context.l10n.aiConfigureFirst,
-        offerSettings: true,
-      );
-    }
-    return null;
-  }
-  if (!context.mounted) {
-    return null;
-  }
-  final defaultProvider = settings.defaultAiProviderKind;
-  final initialProvider = availableProviders.contains(defaultProvider)
-      ? defaultProvider!
-      : availableProviders.first;
+  final availableProviders = await _resolveAiProviders(context, ref);
+  if (availableProviders == null || !context.mounted) return null;
   final configuration = await showBusyMarkModalDialog<_AiEditConfiguration>(
     context,
     builder: (dialogContext) => _AiEditConfigurationDialog(
       snapshot: snapshot,
       fixedTarget: fixedTarget,
       availableProviders: availableProviders,
-      initialProvider: initialProvider,
+      initialProvider: availableProviders.first,
     ),
   );
   if (configuration == null || !context.mounted) {
@@ -202,6 +177,22 @@ Future<AiProviderKind?> chooseBusyMarkAiProvider(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  final availableProviders = await _resolveAiProviders(context, ref);
+  if (availableProviders == null || !context.mounted) return null;
+  return showBusyMarkModalDialog<AiProviderKind>(
+    context,
+    builder: (dialogContext) => _AiProviderChoiceDialog(
+      availableProviders: availableProviders,
+      initialProvider: availableProviders.first,
+    ),
+  );
+}
+
+/// The configured default is first whenever its credentials are available.
+Future<List<AiProviderKind>?> _resolveAiProviders(
+  BuildContext context,
+  WidgetRef ref,
+) async {
   final settings = ref.read(appSettingsControllerProvider);
   final List<AiProviderKind> availableProviders;
   try {
@@ -222,20 +213,7 @@ Future<AiProviderKind?> chooseBusyMarkAiProvider(
     }
     return null;
   }
-  if (!context.mounted) {
-    return null;
-  }
-  final defaultProvider = settings.defaultAiProviderKind;
-  final initialProvider = availableProviders.contains(defaultProvider)
-      ? defaultProvider!
-      : availableProviders.first;
-  return showBusyMarkModalDialog<AiProviderKind>(
-    context,
-    builder: (dialogContext) => _AiProviderChoiceDialog(
-      availableProviders: availableProviders,
-      initialProvider: initialProvider,
-    ),
-  );
+  return availableProviders;
 }
 
 Future<List<AiProviderKind>> _availableAiProviders(

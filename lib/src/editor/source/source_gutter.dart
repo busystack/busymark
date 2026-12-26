@@ -6,7 +6,7 @@ import 'package:yaru/yaru.dart';
 import '../../app/busymark_design.dart';
 import '../../app/localization.dart';
 import '../../core/diagnostic.dart';
-import '../../core/diagnostic_localizations.dart';
+import '../../app/diagnostic_localizations.dart';
 import '../source_highlighter.dart';
 import '../source_folding.dart';
 import 'source_diagnostics.dart';

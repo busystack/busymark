@@ -4729,6 +4729,14 @@ class AppLocalizationsPl extends AppLocalizations {
   String get localHistoryRestoreChange => 'Przywróć Zmianę';
 
   @override
+  String get markdownMoveFailed =>
+      'Nie udało się przenieść pliku. Sprawdź źródło i miejsce docelowe i spróbuj ponownie.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Nie udało się porównać tych wersji.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Ta zmiana nie może być przywrócona, ponieważ porównanie nie jest już aktualne.';
 

@@ -3401,6 +3401,8 @@
   "localHistoryRestoreOriginalLocation": "Gjenopprett til Opprinnelig Sted",
   "localHistoryRestoreNewLocation": "Gjenopprett til Nytt Sted…",
   "localHistoryRestoreChange": "Gjenopprett Endring",
+  "markdownMoveFailed": "Kunne ikke flytte filen. Kontroller kilden og målet, og prøv igjen.",
+  "localHistoryComparisonFailed": "Kunne ikke sammenligne disse versjonene.",
   "localHistoryRestoreUnavailable": "Denne endringen kan ikke gjenopprettes fordi sammenligningen er ikke lenger aktuell.",
   "localHistoryComparisonSimplified": "Denne store sammenligningen er forenklet. Gjenopprett individuelle endringer er ikke tilgjengelig.",
   "localHistoryOlderChange": "Eldre versjonsendring: {text}",

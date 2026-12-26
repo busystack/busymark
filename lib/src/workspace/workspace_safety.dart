@@ -35,9 +35,11 @@ Future<bool> confirmWorkspaceDeparture(
   BuildContext context,
   ProviderContainer container, {
   bool Function()? canContinue,
+  Future<bool> Function()? validateDestination,
   bool deferDiscard = false,
 }) async {
   if (!await container.read(busyMarkGitDismissalProvider).mayDismiss() ||
+      (validateDestination != null && !await validateDestination()) ||
       !context.mounted ||
       canContinue?.call() == false) {
     return false;
@@ -55,6 +57,7 @@ Future<bool> confirmWorkspaceDeparture(
     container,
     dirtyBufferIds: state.dirtyBuffers.map((buffer) => buffer.id).toList(),
     canContinue: canContinue,
+    validateDestination: validateDestination,
     deferDiscard: deferDiscard,
   );
 }
@@ -156,6 +159,7 @@ Future<bool> _confirmUnsavedChanges(
   required List<String> dirtyBufferIds,
   bool withoutActivatingBuffers = false,
   bool Function()? canContinue,
+  Future<bool> Function()? validateDestination,
   bool deferDiscard = false,
 }) async {
   final initialState = container.read(workspaceControllerProvider);
@@ -244,7 +248,11 @@ Future<bool> _confirmUnsavedChanges(
     ),
   );
 
-  if (canContinue?.call() == false || !context.mounted) {
+  // Check disk availability again after the dialog, before approving
+  // a destructive discard. Recheck navigation and buffer identity after I/O.
+  if ((validateDestination != null && !await validateDestination()) ||
+      canContinue?.call() == false ||
+      !context.mounted) {
     return false;
   }
   final currentState = container.read(workspaceControllerProvider);

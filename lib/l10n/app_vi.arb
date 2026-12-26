@@ -4928,6 +4928,8 @@
   "localHistoryRestoreOriginalLocation": "Khôi phục về Vị trí Ban đầu",
   "localHistoryRestoreNewLocation": "Khôi phục về Vị trí Mới…",
   "localHistoryRestoreChange": "Khôi phục Thay đổi",
+  "markdownMoveFailed": "Không thể di chuyển tệp. Hãy kiểm tra nguồn và đích rồi thử lại.",
+  "localHistoryComparisonFailed": "Không thể so sánh các phiên bản này.",
   "localHistoryRestoreUnavailable": "Thay đổi này không thể khôi phục vì so sánh không còn hợp lệ.",
   "localHistoryComparisonSimplified": "So sánh này rất lớn, khôi phục thay đổi riêng không khả thi.",
   "localHistoryOlderChange": "Thay đổi phiên bản cũ: {text}",

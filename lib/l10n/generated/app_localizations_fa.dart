@@ -4719,6 +4719,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get localHistoryRestoreChange => 'بازگرداندن تغییر';
 
   @override
+  String get markdownMoveFailed =>
+      'انتقال فایل ممکن نشد. مبدأ و مقصد را بررسی کنید و دوباره تلاش کنید.';
+
+  @override
+  String get localHistoryComparisonFailed => 'مقایسهٔ این نسخه‌ها ممکن نشد.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'این تغییر قابل بازگشت نیست زیرا مقایسه دیگر معتبر نیست.';
 

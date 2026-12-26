@@ -4672,6 +4672,14 @@ class AppLocalizationsVi extends AppLocalizations {
   String get localHistoryRestoreChange => 'Khôi phục Thay đổi';
 
   @override
+  String get markdownMoveFailed =>
+      'Không thể di chuyển tệp. Hãy kiểm tra nguồn và đích rồi thử lại.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Không thể so sánh các phiên bản này.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Thay đổi này không thể khôi phục vì so sánh không còn hợp lệ.';
 

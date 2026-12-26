@@ -3401,6 +3401,8 @@
   "localHistoryRestoreOriginalLocation": "Ripristina alla Posizione Originale",
   "localHistoryRestoreNewLocation": "Ripristina alla Nuova Posizione…",
   "localHistoryRestoreChange": "Ripristina Modifica",
+  "markdownMoveFailed": "Impossibile spostare il file. Controlla l’origine e la destinazione e riprova.",
+  "localHistoryComparisonFailed": "Impossibile confrontare queste versioni.",
   "localHistoryRestoreUnavailable": "Questa modifica non può essere ripristinata perché il confronto non è più valido.",
   "localHistoryComparisonSimplified": "Questo confronto ampio è semplificato. Il ripristino di singole modifiche non è disponibile.",
   "localHistoryOlderChange": "Modifica di una versione precedente: {text}",

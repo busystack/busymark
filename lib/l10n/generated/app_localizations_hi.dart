@@ -4674,6 +4674,14 @@ class AppLocalizationsHi extends AppLocalizations {
   String get localHistoryRestoreChange => 'परिवर्तन को पुनर्स्थापित करें';
 
   @override
+  String get markdownMoveFailed =>
+      'फ़ाइल को स्थानांतरित नहीं किया जा सका। स्रोत और गंतव्य की जाँच करें और फिर से प्रयास करें।';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'इन संस्करणों की तुलना नहीं की जा सकी।';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'इस परिवर्तन को पुनर्स्थापित नहीं किया जा सकता क्योंकि तुलना अब अद्यतित नहीं है।';
 

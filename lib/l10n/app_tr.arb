@@ -4928,6 +4928,8 @@
   "localHistoryRestoreOriginalLocation": "Orijinal Konuma Geri Yükle",
   "localHistoryRestoreNewLocation": "Yeni Konuma Geri Yükle…",
   "localHistoryRestoreChange": "Değişikliği Geri Yükle",
+  "markdownMoveFailed": "Dosya taşınamadı. Kaynağı ve hedefi kontrol edip tekrar deneyin.",
+  "localHistoryComparisonFailed": "Bu sürümler karşılaştırılamadı.",
   "localHistoryRestoreUnavailable": "Bu değişiklik geri alınamaz çünkü karşılaştırma artık geçerli değil.",
   "localHistoryComparisonSimplified": "Bu büyük karşılaştırma basitleştirildi. Tek tek değişiklikleri geri yüklemek mümkün değil.",
   "localHistoryOlderChange": "Eski versiyon değişikliği: {text}",

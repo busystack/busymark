@@ -77,7 +77,7 @@ import '../../app/window_control_service.dart';
 import '../../core/busymark_exception.dart';
 import '../../core/atomic_file_writer.dart';
 import '../../core/diagnostic.dart';
-import '../../core/diagnostic_localizations.dart';
+import '../../app/diagnostic_localizations.dart';
 import '../../core/path_utils.dart' show slugForHeading;
 
 import '../../core/source_span.dart';

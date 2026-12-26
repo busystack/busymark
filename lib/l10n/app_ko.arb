@@ -4928,6 +4928,8 @@
   "localHistoryRestoreOriginalLocation": "원래 위치로 복원",
   "localHistoryRestoreNewLocation": "새로운 위치로 복원…",
   "localHistoryRestoreChange": "변경 사항 복원",
+  "markdownMoveFailed": "파일을 이동할 수 없습니다. 원본과 대상 위치를 확인한 후 다시 시도하세요.",
+  "localHistoryComparisonFailed": "이 버전들을 비교할 수 없습니다.",
   "localHistoryRestoreUnavailable": "이 변경 사항은 더 이상 비교가 불가능합니다.",
   "localHistoryComparisonSimplified": "이 큰 비교는 단순화되었습니다. 개별 변경 사항 복원은 불가능합니다.",
   "localHistoryOlderChange": "이전 버전의 변경: {text}",

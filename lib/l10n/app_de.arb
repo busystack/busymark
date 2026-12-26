@@ -3409,6 +3409,8 @@
   "localHistoryRestoreOriginalLocation": "Zur Originalposition Wiederherstellen",
   "localHistoryRestoreNewLocation": "Zur neuen Position Wiederherstellen…",
   "localHistoryRestoreChange": "Änderung Wiederherstellen",
+  "markdownMoveFailed": "Die Datei konnte nicht verschoben werden. Prüfen Sie Quelle und Ziel und versuchen Sie es erneut.",
+  "localHistoryComparisonFailed": "Diese Versionen konnten nicht verglichen werden.",
   "localHistoryRestoreUnavailable": "Diese Änderung kann nicht wiederhergestellt werden, da der Vergleich nicht mehr aktuell ist.",
   "localHistoryComparisonSimplified": "Dieser große Vergleich wurde vereinfacht. Einzelne Änderungen können nicht wiederhergestellt werden.",
   "localHistoryOlderChange": "Ältere Revision Änderung: {text}",

@@ -4539,6 +4539,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get localHistoryRestoreChange => '변경 사항 복원';
 
   @override
+  String get markdownMoveFailed => '파일을 이동할 수 없습니다. 원본과 대상 위치를 확인한 후 다시 시도하세요.';
+
+  @override
+  String get localHistoryComparisonFailed => '이 버전들을 비교할 수 없습니다.';
+
+  @override
   String get localHistoryRestoreUnavailable => '이 변경 사항은 더 이상 비교가 불가능합니다.';
 
   @override

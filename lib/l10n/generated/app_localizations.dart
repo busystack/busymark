@@ -7908,6 +7908,18 @@ abstract class AppLocalizations {
   /// **'Restore Change'**
   String get localHistoryRestoreChange;
 
+  /// No description provided for @markdownMoveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not move the file. Check the source and destination and try again.'**
+  String get markdownMoveFailed;
+
+  /// No description provided for @localHistoryComparisonFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not compare these versions.'**
+  String get localHistoryComparisonFailed;
+
   /// No description provided for @localHistoryRestoreUnavailable.
   ///
   /// In en, this message translates to:
