@@ -1095,7 +1095,7 @@
   "@noHomePageReplacement": {"description": "Home Page replacement in the Remove TOC Element dialog."},
   "topicIsStartPageRemovalWarning": "This topic is a Home Page for an instance. Assign another Home Page before deleting its source file.",
   "@topicIsStartPageRemovalWarning": {"description": "Warning that blocks Safe Delete of a Writerside Home Page."},
-  "topicUsagesCount": "{count} usages found.",
+  "topicUsagesCount": "{count, plural, =1{{count} usage found.} other{{count} usages found.}}",
   "@topicUsagesCount": {
     "description": "Sentence reporting the number of Writerside topic usages in the removal dialog.",
     "placeholders": {"count": {"type": "int"}}

@@ -3,6 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
+String _topicReviewSource() => File(
+  'lib/src/shell/workspace/writerside_topic_review.dart',
+).readAsStringSync();
+
 void main() {
   test('source tree has BusyMark identity and no removed domain surfaces', () {
     final files = <File>[
@@ -256,7 +260,7 @@ void main() {
       r'  String\? _titleError',
     ).firstMatch(workspace)!.group(0)!;
 
-    expect(workspace, contains('BusyMarkPushButton.standardIcon('));
+    expect(_topicReviewSource(), contains('BusyMarkPushButton.standardIcon('));
     expect(workspace, isNot(contains('FilledButton.icon(')));
     expect(createTopicDialog, contains('BusyMarkModalEditorScaffold('));
     expect(createTopicDialog, isNot(contains('BusyMarkDialogShell(')));
@@ -1278,7 +1282,7 @@ void main() {
     expect(settings, isNot(contains('class _LanguageSelectorButton')));
     expect(workspace, isNot(contains('DropdownButtonFormField')));
     expect(
-      workspace,
+      _topicReviewSource(),
       contains('BusyMarkPopupSelector<WritersideTopicRedirectTarget>'),
     );
     expect(
@@ -1522,8 +1526,12 @@ void main() {
       RegExp(r'''shortcut:\s*['"]Delete['"]''').hasMatch(workspace),
       isFalse,
     );
-    expect(workspace, contains('class _WritersideTopicRemovalDialog'));
-    expect(workspace, contains('class _WritersideTopicUsagesSidebar'));
+    final review = _topicReviewSource();
+    expect(workspace, contains('WritersideTopicRemovalDialog('));
+    expect(workspace, contains('WritersideTopicUsagesSidebar('));
+    expect(review, contains('TopicRemovalDecision.review('));
+    expect(review, contains('TopicRemovalDecision.apply('));
+    expect(review, isNot(contains('workspaceControllerProvider')));
     expect(workspace, contains('analyzeWritersideTopicRemoval('));
     expect(workspace, contains('applyWritersideTopicRemoval('));
     expect(workspace, contains('context.l10n.tocSafeDelete'));
@@ -2045,9 +2053,7 @@ void main() {
 
   test('native context menus wait for the secondary pointer release', () {
     final contextMenuSources = <String>[
-      File(
-        'lib/src/shell/workspace/workspace_screen.dart',
-      ).readAsStringSync(),
+      File('lib/src/shell/workspace/workspace_screen.dart').readAsStringSync(),
       File(
         '.dart_tool/resolved_git/busystack_git_flutter/lib/src/historical_change_tree.dart',
       ).readAsStringSync(),

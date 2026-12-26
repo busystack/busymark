@@ -189,3 +189,32 @@ class RecentSidebarPanel extends ConsumerWidget {
     );
   }
 }
+
+class WorkspaceSidebarEmptyState extends StatelessWidget {
+  const WorkspaceSidebarEmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+  });
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = BusyMarkSurfaceColors.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(BusyMarkSpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: colors.mutedForeground),
+            const SizedBox(height: BusyMarkSpacing.sm),
+            Text(title, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+}

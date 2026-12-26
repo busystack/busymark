@@ -2763,7 +2763,7 @@
   "@topicIsStartPageRemovalWarning": {
     "description": "Warning shown when the topic is used as an instance start page."
   },
-  "topicUsagesCount": "{count} Verwendungen gefunden.",
+  "topicUsagesCount": "{count, plural, =1{{count} Verwendung gefunden.} other{{count} Verwendungen gefunden.}}",
   "@topicUsagesCount": {
     "description": "Number of discovered topic usages.",
     "placeholders": {

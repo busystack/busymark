@@ -2755,7 +2755,7 @@
   "@topicIsStartPageRemovalWarning": {
     "description": "Warning shown when the topic is used as an instance start page."
   },
-  "topicUsagesCount": "{count} utilizações encontradas.",
+  "topicUsagesCount": "{count, plural, =1{{count} utilização encontrada.} other{{count} utilizações encontradas.}}",
   "@topicUsagesCount": {
     "description": "Number of discovered topic usages.",
     "placeholders": {

@@ -186,8 +186,6 @@ const _legacyCalls = <String, Map<String, int>>{
     '_DiagnosticRow.build Material': 1,
     '_EditorPreviewSplitState._withProperties Material': 1,
     '_SidebarHeaderLine.build Tooltip': 2,
-    '_SidebarNavigationResultRow.build InkWell': 1,
-    '_SidebarNavigationResultRow.build Material': 1,
     '_TocHeader.build Tooltip': 1,
     '_TocTabState.build Material': 1,
     '_WorkspaceReplacementProgressState.build CircularProgressIndicator': 1,

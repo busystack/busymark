@@ -1888,7 +1888,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return '$count utilisations trouvées.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count utilisations trouvées.',
+      one: '$count utilisation trouvée.',
+    );
+    return '$_temp0';
   }
 
   @override

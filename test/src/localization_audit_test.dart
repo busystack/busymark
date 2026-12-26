@@ -12,6 +12,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('Safe Delete reports singular and plural usage counts', () {
+    final en = AppLocalizationsEn();
+    expect(en.topicUsagesCount(0), '0 usages found.');
+    expect(en.topicUsagesCount(1), '1 usage found.');
+    expect(en.topicUsagesCount(2), '2 usages found.');
+  });
+
   testWidgets('standalone Material loads Arabic controls and direction', (
     tester,
   ) async {

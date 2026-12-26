@@ -1759,7 +1759,7 @@
   "@topicIsStartPageRemovalWarning": {
     "description": "Warning that blocks Safe Delete of a Writerside Home Page."
   },
-  "topicUsagesCount": "{count} gebruikslocaties gevonden.",
+  "topicUsagesCount": "{count, plural, =1{{count} gebruikslocatie gevonden.} other{{count} gebruikslocaties gevonden.}}",
   "@topicUsagesCount": {
     "description": "Heading with the number of Writerside topic usages.",
     "placeholders": {

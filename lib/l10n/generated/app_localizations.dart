@@ -3430,7 +3430,7 @@ abstract class AppLocalizations {
   /// Sentence reporting the number of Writerside topic usages in the removal dialog.
   ///
   /// In en, this message translates to:
-  /// **'{count} usages found.'**
+  /// **'{count, plural, =1{{count} usage found.} other{{count} usages found.}}'**
   String topicUsagesCount(int count);
 
   /// Safe-delete message when no breaking references were found.

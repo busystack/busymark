@@ -1860,7 +1860,13 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return 'Leiti $count kasutuskohta.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Leiti $count kasutuskohta.',
+      one: 'Leiti $count kasutuskoht.',
+    );
+    return '$_temp0';
   }
 
   @override

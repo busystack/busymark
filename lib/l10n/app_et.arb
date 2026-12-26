@@ -1683,7 +1683,7 @@
   "@topicIsStartPageRemovalWarning": {
     "description": "Warning that blocks Safe Delete of a Writerside Home Page."
   },
-  "topicUsagesCount": "Leiti {count} kasutuskohta.",
+  "topicUsagesCount": "{count, plural, =1{Leiti {count} kasutuskoht.} other{Leiti {count} kasutuskohta.}}",
   "@topicUsagesCount": {
     "description": "Heading with the number of Writerside topic usages.",
     "placeholders": {
