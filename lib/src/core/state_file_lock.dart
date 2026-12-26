@@ -44,8 +44,9 @@ Future<T> _withProcessLock<T>(
   required Duration retryDelay,
 }) async {
   await file.parent.create(recursive: true);
-  if (privateDirectory)
+  if (privateDirectory) {
     await restrictStateFilePermissions(file.parent, directory: true);
+  }
   final lockFile = File('${file.path}.lock');
   final handle = await lockFile.open(mode: FileMode.append);
   var acquired = false;

@@ -2001,10 +2001,9 @@ void main() {
     final imageBlockEditor = blockWidgets.substring(
       blockWidgets.indexOf('class _ImageBlockEditor'),
     );
-    final imageDialog = RegExp(
-      r'class _ImageDialog extends.*?class _TableDialogResult',
-      dotAll: true,
-    ).firstMatch(editor)!.group(0)!;
+    final imageDialog = File(
+      'lib/src/editor/wysiwyg/wysiwyg_image_dialog.dart',
+    ).readAsStringSync();
 
     final imageRendering = imageView
         .split('class _RemoteImageBlockedPlaceholder')

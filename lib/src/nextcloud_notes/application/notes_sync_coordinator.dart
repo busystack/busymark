@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../domain/notes_models.dart';
+import '../domain/notes_write_policy.dart';
 import 'notes_repository.dart';
 
 enum NotesSyncTrigger {
@@ -42,7 +43,7 @@ class NotesSyncCoordinator {
   final void Function(Object, StackTrace)? onError;
   static const pollInterval = Duration(seconds: 60);
   static const focusCoalescing = Duration(seconds: 10);
-  static const retryIntervals = NotesRepository.retryIntervals;
+  static const retryIntervals = notesRetryIntervals;
   String? _account;
   bool _visible = true;
   bool _disposed = false;

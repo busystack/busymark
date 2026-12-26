@@ -13,7 +13,6 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -77,6 +76,13 @@ import '../../writerside/writerside_editing_adapter.dart';
 import 'writerside_properties.dart' show writersideElementLabel;
 import '../../writerside/writerside_project.dart';
 import '../../writerside/writerside_video.dart';
+
+import '../../assets/image_asset_transaction.dart';
+import 'wysiwyg_image_dialog.dart';
+import 'wysiwyg_table_dialog.dart';
+
+export 'wysiwyg_image_dialog.dart' show BusyMarkImageDialogKeys;
+export 'wysiwyg_table_dialog.dart' show BusyMarkTableDialogKeys;
 
 typedef BusyMarkWysiwygSourceChanged =
     void Function(String filePath, String source);
@@ -3017,7 +3023,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       return;
     }
     final target = _captureDialogTarget();
-    final assets = _ImageAssetTransaction(
+    final assets = ImageAssetTransaction(
       service: widget.assetIngestionService,
       request: _assetIngestionRequest,
     );
@@ -6359,7 +6365,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       return;
     }
     final target = _captureDialogTarget();
-    final assets = _ImageAssetTransaction(
+    final assets = ImageAssetTransaction(
       service: widget.assetIngestionService,
       request: _assetIngestionRequest,
     );
@@ -7139,7 +7145,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     final insertLabel = context.l10n.insert;
     final fallbackAltText = context.l10n.image;
     final target = _captureDialogTarget();
-    final assets = _ImageAssetTransaction(
+    final assets = ImageAssetTransaction(
       service: widget.assetIngestionService,
       request: _assetIngestionRequest,
     );
@@ -7476,19 +7482,19 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     );
   }
 
-  Future<_ImageDialogResult?> _showImageDialog(
+  Future<WysiwygImageDialogResult?> _showImageDialog(
     BuildContext context, {
     required String title,
     String initialSource = '',
     String initialAlt = '',
     required String submitLabel,
-    required _ImageAssetTransaction assets,
+    required ImageAssetTransaction assets,
     IngestedAsset? initialAsset,
   }) {
     if (initialAsset != null) assets.register(initialAsset);
-    return _showEditorDialog<_ImageDialogResult>(
+    return _showEditorDialog<WysiwygImageDialogResult>(
       context,
-      builder: (context) => _ImageDialog(
+      builder: (context) => WysiwygImageDialog(
         title: title,
         initialSource: initialSource,
         initialAlt: initialAlt,
@@ -7502,7 +7508,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }
 
   Future<void> _finalizeAcceptedImageAssets(
-    _ImageAssetTransaction assets,
+    ImageAssetTransaction assets,
     IngestedAsset? selected,
   ) async {
     try {
@@ -7867,7 +7873,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
     final fallbackAltText = context.l10n.image;
     final target = _captureDialogTarget();
-    final assets = _ImageAssetTransaction(
+    final assets = ImageAssetTransaction(
       service: widget.assetIngestionService,
       request: _assetIngestionRequest,
     );
@@ -7937,15 +7943,15 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
   }
 
-  Future<_TableDialogResult?> _showTableDialog(
+  Future<WysiwygTableDialogResult?> _showTableDialog(
     BuildContext context, {
     required int initialColumns,
     required int initialRows,
   }) {
-    return _showEditorDialog<_TableDialogResult>(
+    return _showEditorDialog<WysiwygTableDialogResult>(
       context,
       maxWidth: BusyMarkSizes.tableDialogWidth,
-      builder: (context) => _TableDialog(
+      builder: (context) => WysiwygTableDialog(
         initialColumns: initialColumns,
         initialRows: initialRows,
       ),
@@ -11054,645 +11060,4 @@ class _RedoEditorIntent extends Intent {
 
 class _MoveToBlockEnd {
   const _MoveToBlockEnd();
-}
-
-class _ImageDialogResult {
-  const _ImageDialogResult({
-    required this.source,
-    required this.alt,
-    this.asset,
-  });
-
-  final String source;
-  final String alt;
-  final IngestedAsset? asset;
-}
-
-class _ImageAssetTransaction {
-  _ImageAssetTransaction({required this.service, required this.request});
-
-  final AssetIngestionService service;
-  final AssetIngestionRequest request;
-  final List<IngestedAsset> _assets = [];
-  bool _closed = false;
-
-  void register(IngestedAsset asset) {
-    if (_assets.any((candidate) => identical(candidate, asset))) return;
-    if (_closed) {
-      unawaited(service.rollback(asset));
-      return;
-    }
-    _assets.add(asset);
-  }
-
-  IngestedAsset? assetForMarkdownPath(String markdownPath) {
-    for (final asset in _assets.reversed) {
-      if (asset.markdownPath == markdownPath) return asset;
-    }
-    return null;
-  }
-
-  Future<IngestedAsset> ingestSelectedImage(String sourcePath) async {
-    final asset = await service.ingestFile(
-      sourcePath: sourcePath,
-      request: request,
-      origin: AssetIngestionOrigin.imagePicker,
-    );
-    if (_closed) {
-      await service.rollback(asset);
-      return asset;
-    }
-    register(asset);
-    return asset;
-  }
-
-  Future<void> rollbackAll() async {
-    if (_closed) return;
-    _closed = true;
-    await service.rollbackAll(_assets);
-  }
-
-  Future<void> commitSelected(IngestedAsset? selected) async {
-    if (_closed) return;
-    _closed = true;
-    Object? finalizationError;
-    StackTrace? finalizationStack;
-    if (selected != null &&
-        _assets.any((asset) => identical(asset, selected))) {
-      try {
-        await service.commit(selected);
-      } on Object catch (error, stack) {
-        // The document already references this file. Preserve the file and
-        // its pending record; only unused alternatives remain rollback-safe.
-        finalizationError = error;
-        finalizationStack = stack;
-      }
-    }
-    await service.rollbackAll(
-      _assets.where((asset) => !identical(asset, selected)),
-    );
-    if (finalizationError != null) {
-      Error.throwWithStackTrace(finalizationError, finalizationStack!);
-    }
-  }
-}
-
-abstract final class BusyMarkImageDialogKeys {
-  static const source = ValueKey<String>('wysiwyg-image-source-field');
-  static const alt = ValueKey<String>('wysiwyg-image-alt-field');
-  static const choose = ValueKey<String>('wysiwyg-image-choose');
-  static const cancel = ValueKey<String>('wysiwyg-image-cancel');
-  static const submit = ValueKey<String>('wysiwyg-image-submit');
-}
-
-class _ImageDialog extends StatefulWidget {
-  const _ImageDialog({
-    required this.title,
-    this.initialSource = '',
-    this.initialAlt = '',
-    required this.submitLabel,
-    required this.ingestSelectedImage,
-    required this.findSelectedAsset,
-    this.initialAsset,
-    this.onSaveRequired,
-  });
-
-  final String title;
-  final String initialSource;
-  final String initialAlt;
-  final String submitLabel;
-  final IngestedAsset? initialAsset;
-  final Future<IngestedAsset> Function(String sourcePath) ingestSelectedImage;
-  final IngestedAsset? Function(String markdownPath) findSelectedAsset;
-  final VoidCallback? onSaveRequired;
-
-  @override
-  State<_ImageDialog> createState() => _ImageDialogState();
-}
-
-class _ImageDialogState extends State<_ImageDialog> {
-  final _sourceController = TextEditingController();
-  final _altController = TextEditingController();
-  String? _errorMessage;
-  IngestedAsset? _selectedAsset;
-
-  @override
-  void initState() {
-    super.initState();
-    _sourceController.text = widget.initialSource;
-    _altController.text = widget.initialAlt;
-    _selectedAsset = widget.initialAsset;
-    _sourceController.addListener(_handleSourceChanged);
-  }
-
-  @override
-  void dispose() {
-    _sourceController.removeListener(_handleSourceChanged);
-    _sourceController.dispose();
-    _altController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return BusyMarkModalEditorScaffold(
-      title: widget.title,
-      cancelLabel: context.l10n.cancel,
-      saveLabel: widget.submitLabel,
-      cancelKey: BusyMarkImageDialogKeys.cancel,
-      saveKey: BusyMarkImageDialogKeys.submit,
-      onCancel: () => Navigator.pop(context),
-      onSave: _canSubmit ? _submit : null,
-      children: [
-        BusyMarkGroupedList(
-          filled: true,
-          children: [
-            BusyMarkGroupedTextEntry(
-              key: BusyMarkImageDialogKeys.source,
-              label: context.l10n.source,
-              controller: _sourceController,
-              hintText: 'images/example.png',
-              autofocus: true,
-              textDirection: TextDirection.ltr,
-              textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontFamily: BusyMarkTypography.monoFontFamily,
-                fontFamilyFallback: BusyMarkTypography.monoFontFamilyFallback,
-              ),
-              textInputAction: TextInputAction.next,
-              trailing: BusyMarkPushButton.standardIcon(
-                key: BusyMarkImageDialogKeys.choose,
-                icon: const Icon(BusyMarkGlyphs.folderOpen),
-                label: Text(context.l10n.choose),
-                onPressed: _chooseImage,
-              ),
-            ),
-            if (_errorMessage case final message?)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  BusyMarkSpacing.md,
-                  BusyMarkSpacing.xs,
-                  BusyMarkSpacing.md,
-                  BusyMarkSpacing.sm,
-                ),
-                child: Text(
-                  message,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                ),
-              ),
-            BusyMarkGroupedTextEntry(
-              key: BusyMarkImageDialogKeys.alt,
-              label: context.l10n.altText,
-              controller: _altController,
-              hintText: context.l10n.describeTheImage,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-            ),
-          ],
-        ),
-        const SizedBox(height: BusyMarkSpacing.lg),
-      ],
-    );
-  }
-
-  bool get _canSubmit => _sourceController.text.trim().isNotEmpty;
-
-  void _handleSourceChanged() {
-    final source = _sourceController.text.trim();
-    if (source != _selectedAsset?.markdownPath) {
-      _selectedAsset = widget.findSelectedAsset(source);
-    }
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  Future<void> _chooseImage() async {
-    final file = await openFile(
-      acceptedTypeGroups: [
-        XTypeGroup(
-          label: context.l10n.fileTypeImages,
-          extensions: const ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'],
-        ),
-      ],
-    );
-    if (file == null || !mounted) {
-      return;
-    }
-    try {
-      final asset = await widget.ingestSelectedImage(file.path);
-      if (!mounted) {
-        return;
-      }
-      _selectedAsset = asset;
-      _sourceController.text = asset.markdownPath;
-      if (_altController.text.trim().isEmpty) {
-        _altController.text = p.basenameWithoutExtension(file.name);
-      }
-      setState(() => _errorMessage = null);
-    } on AssetSaveRequiredException {
-      if (!mounted) {
-        return;
-      }
-      Navigator.pop(context);
-      widget.onSaveRequired?.call();
-    } on AssetIngestionException catch (error) {
-      if (mounted) {
-        setState(() => _errorMessage = error.message);
-      }
-    }
-  }
-
-  void _submit() {
-    final source = _sourceController.text.trim();
-    if (source.isEmpty) {
-      return;
-    }
-    Navigator.pop(
-      context,
-      _ImageDialogResult(
-        source: source,
-        alt: _altController.text.trim(),
-        asset: source == _selectedAsset?.markdownPath ? _selectedAsset : null,
-      ),
-    );
-  }
-}
-
-class _TableDialogResult {
-  const _TableDialogResult({required this.columns, required this.rows});
-
-  final int columns;
-  final int rows;
-}
-
-abstract final class BusyMarkTableDialogKeys {
-  static const grid = ValueKey<String>('wysiwyg-table-size-grid');
-  static const columns = ValueKey<String>('wysiwyg-table-columns-field');
-  static const rows = ValueKey<String>('wysiwyg-table-rows-field');
-  static const submit = ValueKey<String>('wysiwyg-table-submit');
-
-  static ValueKey<String> gridCell({required int columns, required int rows}) =>
-      ValueKey<String>('wysiwyg-table-size-$columns-$rows');
-}
-
-class _TableDialog extends StatefulWidget {
-  const _TableDialog({required this.initialColumns, required this.initialRows});
-
-  final int initialColumns;
-  final int initialRows;
-
-  @override
-  State<_TableDialog> createState() => _TableDialogState();
-}
-
-class _TableDialogState extends State<_TableDialog> {
-  late final TextEditingController _columnsController;
-  late final TextEditingController _rowsController;
-  late final FocusNode _rowsFocusNode;
-  late final FocusNode _gridFocusNode;
-  late final ScrollController _gridScrollController;
-  late int _selectedColumns;
-  late int _selectedRows;
-  int? _hoveredColumns;
-  int? _hoveredRows;
-  bool _gridFocused = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedColumns = widget.initialColumns
-        .clamp(BusyMarkSizes.tableMinColumns, BusyMarkSizes.tableMaxColumns)
-        .toInt();
-    _selectedRows = widget.initialRows
-        .clamp(BusyMarkSizes.tableMinRows, BusyMarkSizes.tableMaxRows)
-        .toInt();
-    _columnsController = TextEditingController(text: '$_selectedColumns');
-    _rowsController = TextEditingController(text: '$_selectedRows');
-    _rowsFocusNode = FocusNode(debugLabel: 'BusyMark table rows');
-    _gridFocusNode = FocusNode(debugLabel: 'BusyMark table size grid');
-    _gridScrollController = ScrollController();
-  }
-
-  @override
-  void dispose() {
-    _columnsController.dispose();
-    _rowsController.dispose();
-    _rowsFocusNode.dispose();
-    _gridFocusNode.dispose();
-    _gridScrollController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final columns = _validDimension(
-      _columnsController,
-      min: BusyMarkSizes.tableMinColumns,
-      max: BusyMarkSizes.tableMaxColumns,
-    );
-    final rows = _validDimension(
-      _rowsController,
-      min: BusyMarkSizes.tableMinRows,
-      max: BusyMarkSizes.tableMaxRows,
-    );
-    final previewColumns = _hoveredColumns ?? _selectedColumns;
-    final previewRows = _hoveredRows ?? _selectedRows;
-    return BusyMarkModalEditorScaffold(
-      title: context.l10n.table,
-      cancelLabel: context.l10n.cancel,
-      saveLabel: context.l10n.insert,
-      onCancel: () => Navigator.pop(context),
-      saveKey: BusyMarkTableDialogKeys.submit,
-      onSave: columns != null && rows != null ? _submit : null,
-      children: [
-        _buildSizeGrid(
-          context,
-          previewColumns: previewColumns,
-          previewRows: previewRows,
-        ),
-        const SizedBox(height: BusyMarkSpacing.lg),
-        BusyMarkGroupedList(
-          filled: true,
-          children: [
-            BusyMarkGroupedTextEntry(
-              key: BusyMarkTableDialogKeys.columns,
-              label: context.l10n.columns,
-              controller: _columnsController,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              hintText: '2',
-              errorText: columns == null
-                  ? '${BusyMarkSizes.tableMinColumns}–${BusyMarkSizes.tableMaxColumns}'
-                  : null,
-              textInputAction: TextInputAction.next,
-              onChanged: _handleColumnsChanged,
-              onSubmitted: (_) => _rowsFocusNode.requestFocus(),
-            ),
-            BusyMarkGroupedTextEntry(
-              key: BusyMarkTableDialogKeys.rows,
-              label: context.l10n.rows,
-              controller: _rowsController,
-              focusNode: _rowsFocusNode,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              hintText: '2',
-              errorText: rows == null
-                  ? '${BusyMarkSizes.tableMinRows}–${BusyMarkSizes.tableMaxRows}'
-                  : null,
-              textInputAction: TextInputAction.done,
-              onChanged: _handleRowsChanged,
-              onSubmitted: (_) {
-                if (_canSubmit) {
-                  _submit();
-                }
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: BusyMarkSpacing.lg),
-      ],
-    );
-  }
-
-  Widget _buildSizeGrid(
-    BuildContext context, {
-    required int previewColumns,
-    required int previewRows,
-  }) {
-    final theme = Theme.of(context);
-    final colors = BusyMarkSurfaceColors.of(context);
-    return Semantics(
-      label: context.l10n.table,
-      value:
-          '${context.l10n.columns}: $_selectedColumns, '
-          '${context.l10n.rows}: $_selectedRows',
-      child: Focus(
-        focusNode: _gridFocusNode,
-        onFocusChange: (focused) => setState(() => _gridFocused = focused),
-        onKeyEvent: _handleGridKeyEvent,
-        child: MouseRegion(
-          onExit: (_) => _clearGridPreview(),
-          child: DecoratedBox(
-            key: BusyMarkTableDialogKeys.grid,
-            decoration: BoxDecoration(
-              color: busyMarkGroupedSurfaceColor(context),
-              border: Border.all(
-                color: _gridFocused ? theme.colorScheme.primary : colors.border,
-                width: _gridFocused
-                    ? BusyMarkStroke.focus
-                    : BusyMarkStroke.hairline,
-              ),
-              borderRadius: BorderRadius.circular(BusyMarkRadius.lg),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(BusyMarkSpacing.sm),
-              child: SizedBox(
-                height: BusyMarkSizes.tablePickerHeight,
-                child: Scrollbar(
-                  controller: _gridScrollController,
-                  thumbVisibility: true,
-                  child: GridView.builder(
-                    controller: _gridScrollController,
-                    primary: false,
-                    padding: const EdgeInsetsDirectional.only(
-                      end: BusyMarkSpacing.sm,
-                    ),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: BusyMarkSizes.tableMaxColumns,
-                          mainAxisSpacing: BusyMarkSpacing.xs,
-                          crossAxisSpacing: BusyMarkSpacing.xs,
-                        ),
-                    itemCount:
-                        BusyMarkSizes.tableMaxColumns *
-                        BusyMarkSizes.tableMaxRows,
-                    itemBuilder: (context, index) {
-                      final row = index ~/ BusyMarkSizes.tableMaxColumns + 1;
-                      final column = index % BusyMarkSizes.tableMaxColumns + 1;
-                      final highlighted =
-                          column <= previewColumns && row <= previewRows;
-                      final selected =
-                          column == _selectedColumns && row == _selectedRows;
-                      final label =
-                          '${context.l10n.columns}: $column, '
-                          '${context.l10n.rows}: $row';
-                      return Semantics(
-                        button: true,
-                        selected: selected,
-                        label: label,
-                        onTap: () => _selectGridSize(column, row),
-                        child: ExcludeSemantics(
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            onEnter: (_) => _previewGridSize(column, row),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                _gridFocusNode.requestFocus();
-                                _selectGridSize(column, row);
-                              },
-                              child: DecoratedBox(
-                                key: BusyMarkTableDialogKeys.gridCell(
-                                  columns: column,
-                                  rows: row,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: highlighted
-                                      ? theme.colorScheme.primary
-                                      : colors.dialog,
-                                  border: Border.all(
-                                    color: highlighted
-                                        ? theme.colorScheme.primary
-                                        : colors.border,
-                                    width: BusyMarkStroke.hairline,
-                                  ),
-                                  borderRadius: BorderRadius.circular(
-                                    BusyMarkRadius.sm,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  int? _validDimension(
-    TextEditingController controller, {
-    required int min,
-    required int max,
-  }) {
-    final value = int.tryParse(controller.text.trim());
-    return value != null && value >= min && value <= max ? value : null;
-  }
-
-  bool get _canSubmit =>
-      _validDimension(
-            _columnsController,
-            min: BusyMarkSizes.tableMinColumns,
-            max: BusyMarkSizes.tableMaxColumns,
-          ) !=
-          null &&
-      _validDimension(
-            _rowsController,
-            min: BusyMarkSizes.tableMinRows,
-            max: BusyMarkSizes.tableMaxRows,
-          ) !=
-          null;
-
-  void _handleColumnsChanged(String _) {
-    final columns = _validDimension(
-      _columnsController,
-      min: BusyMarkSizes.tableMinColumns,
-      max: BusyMarkSizes.tableMaxColumns,
-    );
-    setState(() {
-      _hoveredColumns = null;
-      _hoveredRows = null;
-      if (columns != null) {
-        _selectedColumns = columns;
-      }
-    });
-  }
-
-  void _handleRowsChanged(String _) {
-    final rows = _validDimension(
-      _rowsController,
-      min: BusyMarkSizes.tableMinRows,
-      max: BusyMarkSizes.tableMaxRows,
-    );
-    setState(() {
-      _hoveredColumns = null;
-      _hoveredRows = null;
-      if (rows != null) {
-        _selectedRows = rows;
-      }
-    });
-  }
-
-  void _previewGridSize(int columns, int rows) {
-    if (_hoveredColumns == columns && _hoveredRows == rows) {
-      return;
-    }
-    setState(() {
-      _hoveredColumns = columns;
-      _hoveredRows = rows;
-    });
-  }
-
-  void _clearGridPreview() {
-    if (_hoveredColumns == null && _hoveredRows == null) {
-      return;
-    }
-    setState(() {
-      _hoveredColumns = null;
-      _hoveredRows = null;
-    });
-  }
-
-  void _selectGridSize(int columns, int rows) {
-    _columnsController.text = '$columns';
-    _rowsController.text = '$rows';
-    setState(() {
-      _selectedColumns = columns;
-      _selectedRows = rows;
-      _hoveredColumns = null;
-      _hoveredRows = null;
-    });
-  }
-
-  KeyEventResult _handleGridKeyEvent(FocusNode _, KeyEvent event) {
-    if (event is! KeyDownEvent) {
-      return KeyEventResult.ignored;
-    }
-    final key = event.logicalKey;
-    var columns = _selectedColumns;
-    var rows = _selectedRows;
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      columns = math.max(BusyMarkSizes.tableMinColumns, columns - 1);
-    } else if (key == LogicalKeyboardKey.arrowRight) {
-      columns = math.min(BusyMarkSizes.tableMaxColumns, columns + 1);
-    } else if (key == LogicalKeyboardKey.arrowUp) {
-      rows = math.max(BusyMarkSizes.tableMinRows, rows - 1);
-    } else if (key == LogicalKeyboardKey.arrowDown) {
-      rows = math.min(BusyMarkSizes.tableMaxRows, rows + 1);
-    } else if (key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter ||
-        key == LogicalKeyboardKey.space) {
-      return KeyEventResult.handled;
-    } else {
-      return KeyEventResult.ignored;
-    }
-    _selectGridSize(columns, rows);
-    return KeyEventResult.handled;
-  }
-
-  void _submit() {
-    final columns = _validDimension(
-      _columnsController,
-      min: BusyMarkSizes.tableMinColumns,
-      max: BusyMarkSizes.tableMaxColumns,
-    );
-    final rows = _validDimension(
-      _rowsController,
-      min: BusyMarkSizes.tableMinRows,
-      max: BusyMarkSizes.tableMaxRows,
-    );
-    if (columns == null || rows == null) {
-      return;
-    }
-    Navigator.pop(context, _TableDialogResult(columns: columns, rows: rows));
-  }
 }

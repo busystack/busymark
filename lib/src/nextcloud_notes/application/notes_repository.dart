@@ -12,6 +12,7 @@ import '../data/notes_attachment_references.dart';
 import '../data/notes_store.dart';
 import '../data/notes_capabilities.dart';
 import '../domain/notes_models.dart';
+import '../domain/notes_write_policy.dart';
 import '../domain/notes_retrieval.dart';
 import '../domain/notes_conflict.dart';
 import 'notes_navigation.dart';
@@ -175,30 +176,18 @@ class NotesRepository {
     }
   }
 
-  static const retryIntervals = [5, 10, 20, 40, 80, 160];
-
-  static DateTime? _later(DateTime? a, DateTime? b) =>
-      a == null || (b != null && b.isAfter(a)) ? b : a;
-
-  DateTime? _accountDeadline(String id) => _later(
+  DateTime? _accountDeadline(String id) => laterNotesDeadline(
     _accounts[id]?.throttleNotBefore,
     accountError(id)?.retryNotBefore,
   );
 
   bool canRetry(NextcloudNote note) {
-    final deadline = _later(
+    final deadline = laterNotesDeadline(
       _accountDeadline(note.accountId),
       note.retryNotBefore,
     );
     return deadline == null || !clock().isBefore(deadline);
   }
-
-  DateTime? _writeDeadline(NextcloudNote note) =>
-      _later(note.automaticRetryAt, note.retryNotBefore);
-
-  bool _writeEligible(NextcloudNote note) =>
-      note.retryCount <= retryIntervals.length &&
-      _writeDeadline(note)?.isAfter(clock()) != true;
 
   bool hasRetryableWork(String id) => nextWriteRetry(id) != null;
 
@@ -211,21 +200,13 @@ class NotesRepository {
         _settingsTransitions.contains(id)) {
       return null;
     }
-    DateTime? earliest;
-    for (final note in _notes.values) {
-      if (note.accountId != id ||
-          !note.hasPendingChanges ||
-          _isBlocked(note) ||
-          _deletingNotes.contains(note.localId) ||
-          note.retryCount > retryIntervals.length ||
-          (note.retryCount == 0 && note.retryNotBefore == null)) {
-        continue;
-      }
-      // Older records may have a retry count but no stored client deadline.
-      final due = _writeDeadline(note) ?? clock();
-      if (earliest == null || due.isBefore(earliest)) earliest = due;
-    }
-    return earliest == null ? null : _later(earliest, _accountDeadline(id));
+    return nextNotesWriteRetry(
+      notes: _notes.values,
+      accountId: id,
+      deleting: _deletingNotes,
+      now: clock(),
+      accountDeadline: _accountDeadline(id),
+    );
   }
 
   Future<void> retryWrites(String id, {String? localId}) => _mutate(() async {
@@ -241,7 +222,7 @@ class NotesRepository {
                 NotesFailureCode.locked,
                 NotesFailureCode.throttled,
               }.contains(n.failureCode) &&
-              !_isBlocked(n),
+              !noteWriteBlocked(n),
         )
         .map((n) => n.copyWith(retryCount: 0))
         .toList();
@@ -257,7 +238,7 @@ class NotesRepository {
           (n) =>
               n.accountId == id &&
               n.failureCode == NotesFailureCode.network &&
-              !_isBlocked(n),
+              !noteWriteBlocked(n),
         )
         .map(
           (n) => n.copyWith(
@@ -423,7 +404,8 @@ class NotesRepository {
           : metadataConflict != null ||
                 current.syncState == NoteSyncState.conflict
           ? NoteSyncState.conflict
-          : _isBlocked(current) && current.syncState != NoteSyncState.rejected
+          : noteWriteBlocked(current) &&
+                current.syncState != NoteSyncState.rejected
           ? current.syncState
           : NoteSyncState.pending,
       failureCode: null,
@@ -1532,11 +1514,7 @@ class NotesRepository {
         .where(
           (n) =>
               n.accountId == accountId &&
-              n.hasPendingChanges &&
-              (!onlyFreshWrites ||
-                  (n.retryCount == 0 && n.failureCode == null)) &&
-              !_isBlocked(n) &&
-              _writeEligible(n),
+              noteWriteEligible(n, clock(), onlyFresh: onlyFreshWrites),
         )
         .map((n) => n.localId)
         .toList();
@@ -1545,10 +1523,7 @@ class NotesRepository {
       var note = _notes[id];
       if (note == null ||
           _deletingNotes.contains(id) ||
-          _isBlocked(note) ||
-          !_writeEligible(note) ||
-          (onlyFreshWrites &&
-              (note.retryCount != 0 || note.failureCode != null))) {
+          !noteWriteEligible(note, clock(), onlyFresh: onlyFreshWrites)) {
         continue;
       }
       try {
@@ -1584,10 +1559,10 @@ class NotesRepository {
             continue;
           }
         }
-        if (_isBlocked(_require(id))) continue;
+        if (noteWriteBlocked(_require(id))) continue;
         await _publishAttachments(id, client);
         note = _require(id);
-        if (note.hasPendingChanges && !_isBlocked(note)) {
+        if (note.hasPendingChanges && !noteWriteBlocked(note)) {
           final sent = await _markSending(id);
           final remote = await client.update(sent);
           await _acknowledge(sent, remote);
@@ -1601,27 +1576,6 @@ class NotesRepository {
       }
     }
   }
-
-  bool _isBlocked(NextcloudNote note) =>
-      note.metadataConflict != null ||
-      (note.serverId == null && note.creationAttempt != null) ||
-      note.error ||
-      (note.readonly &&
-          (note.base == null ||
-              note.content != note.base!.content ||
-              note.title != note.base!.title ||
-              note.category != note.base!.category)) ||
-      {
-        NoteSyncState.conflict,
-        NoteSyncState.creationUncertain,
-        NoteSyncState.deletedRemotely,
-        NoteSyncState.unavailable,
-        NoteSyncState.rejected,
-        NoteSyncState.forbidden,
-        NoteSyncState.reconnectRequired,
-        NoteSyncState.storageFull,
-        NoteSyncState.recoveryRequired,
-      }.contains(note.syncState);
 
   bool _readonlyBlocks(NextcloudNote note, NoteState remote) =>
       remote.readonly &&
@@ -1969,7 +1923,7 @@ class NotesRepository {
     final current = _require(id);
     if (current.serverId != null ||
         current.creationAttempt != null ||
-        _isBlocked(current)) {
+        noteWriteBlocked(current)) {
       throw const NotesException(
         NotesFailureCode.conflict,
         'Resolve the previous creation attempt before creating another.',
@@ -2053,7 +2007,7 @@ class NotesRepository {
     final current = _require(id);
     // Revalidate inside the mutation boundary: a properties review can become
     // conflicted while attachment publication or an earlier queue entry awaits.
-    if (_isBlocked(current)) {
+    if (noteWriteBlocked(current)) {
       throw const NotesException(
         NotesFailureCode.conflict,
         'Resolve the outstanding note conflict before publishing another revision.',
@@ -2239,11 +2193,8 @@ class NotesRepository {
         failureCode: error.code,
         failureScope: error.scope,
         retryNotBefore: error.retryNotBefore,
-        automaticRetryAt:
-            error.retryable && current.retryCount < retryIntervals.length
-            ? clock().toUtc().add(
-                Duration(seconds: retryIntervals[current.retryCount]),
-              )
+        automaticRetryAt: error.retryable
+            ? automaticWriteRetryAt(current.retryCount, clock())
             : null,
         retryCount: error.retryable
             ? current.retryCount + 1
@@ -3186,7 +3137,7 @@ class NotesRepository {
       if (storedAttachment == null) continue;
       var attachment = storedAttachment;
       final note = _require(localId);
-      if (_isBlocked(note)) return;
+      if (noteWriteBlocked(note)) return;
       if (attachment.state == 'deleted') continue;
       if (attachment.state == 'deletePending') {
         try {

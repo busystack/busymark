@@ -1,7 +1,6 @@
-import 'dart:async';
 import 'dart:io';
-import 'dart:isolate';
 
+import '../core/cancellable_map_worker.dart';
 import '../editor/source/source_document.dart';
 import '../editor/source/source_search.dart';
 import '../workspace/text_format_metadata.dart';
@@ -641,10 +640,10 @@ class WorkspaceReplacementCancellation {
 /// A newer request immediately invalidates and terminates the preceding one,
 /// matching the cancellation contract used by interactive Source search.
 class SearchReplacementWorker {
-  Isolate? _isolate;
-  ReceivePort? _receivePort;
-  Completer<TextReplacementPreview?>? _completer;
-  var _generation = 0;
+  final _worker = CancellableMapWorker(
+    _previewReplacement,
+    debugName: 'BusyMark source replacement',
+  );
 
   Future<TextReplacementPreview?> previewText({
     required String source,
@@ -653,31 +652,7 @@ class SearchReplacementWorker {
     int maximumMatches = 5000,
     int? targetStart,
     int? targetEnd,
-  }) {
-    cancel();
-    final generation = ++_generation;
-    final receivePort = ReceivePort();
-    final completer = Completer<TextReplacementPreview?>();
-    _receivePort = receivePort;
-    _completer = completer;
-    receivePort.listen((message) {
-      if (generation != _generation || completer.isCompleted) {
-        return;
-      }
-      if (message is Map<Object?, Object?>) {
-        completer.complete(
-          _decodeReplacementPreview(
-            message,
-            source: source,
-            options: options,
-            replacement: replacement,
-          ),
-        );
-      } else {
-        completer.complete(null);
-      }
-      _releaseWorker(kill: true);
-    });
+  }) async {
     final request = <String, Object?>{
       'source': source,
       'query': options.query,
@@ -686,54 +661,22 @@ class SearchReplacementWorker {
       'targetStart': targetStart,
       'targetEnd': targetEnd,
     };
-    Isolate.spawn<List<Object?>>(
-          _replacementWorkerMain,
-          <Object?>[receivePort.sendPort, request],
-          debugName: 'BusyMark source replacement',
-          onError: receivePort.sendPort,
-          onExit: receivePort.sendPort,
-        )
-        .then((isolate) {
-          if (generation != _generation || completer.isCompleted) {
-            isolate.kill(priority: Isolate.immediate);
-          } else {
-            _isolate = isolate;
-          }
-        })
-        .catchError((Object _) {
-          if (generation == _generation && !completer.isCompleted) {
-            completer.complete(null);
-            _releaseWorker(kill: false);
-          }
-        });
-    return completer.future;
+    final message = await _worker.run(request);
+    if (message == null) return null;
+    return _decodeReplacementPreview(
+      message,
+      source: source,
+      options: options,
+      replacement: replacement,
+    );
   }
 
-  void cancel() {
-    _generation++;
-    final completer = _completer;
-    if (completer != null && !completer.isCompleted) {
-      completer.complete(null);
-    }
-    _releaseWorker(kill: true);
-  }
+  void cancel() => _worker.cancel();
 
   void dispose() => cancel();
-
-  void _releaseWorker({required bool kill}) {
-    if (kill) {
-      _isolate?.kill(priority: Isolate.immediate);
-    }
-    _isolate = null;
-    _receivePort?.close();
-    _receivePort = null;
-    _completer = null;
-  }
 }
 
-void _replacementWorkerMain(List<Object?> payload) {
-  final sendPort = payload[0] as SendPort;
-  final request = payload[1] as Map<Object?, Object?>;
+WorkerMessage _previewReplacement(WorkerMessage request) {
   final options = SourceSearchOptions(query: request['query']! as String);
   final service = SearchReplacementService(
     maximumMatches: request['maximumMatches']! as int,
@@ -755,7 +698,7 @@ void _replacementWorkerMain(List<Object?> payload) {
           options: options,
           replacement: replacement,
         );
-  sendPort.send(<Object?, Object?>{
+  return <Object?, Object?>{
     'truncated': preview.truncated,
     'matches': [
       for (final match in preview.matches)
@@ -767,7 +710,7 @@ void _replacementWorkerMain(List<Object?> payload) {
           match.replacement,
         ],
     ],
-  });
+  };
 }
 
 TextReplacementPreview _decodeReplacementPreview(
