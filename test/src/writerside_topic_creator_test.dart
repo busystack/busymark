@@ -107,7 +107,9 @@ void main() {
 
   test('new Markdown topics keep heading markup literal', () async {
     final root = await tempModule();
-    const title = 'C# {demo} %product% ~~strike~~';
+    const title =
+        'C# {demo} %product% ~~strike~~ '
+        r'Using <code>$x$</code> {id="fake"}';
     final topic = await creator.create(
       WritersideTopicCreateTarget(
         rootPath: root.path,

@@ -273,10 +273,30 @@ class WritersideTemplateService {
     final escapedTitle = template.format == WritersideTopicFormat.xml
         ? _escapeXml10(title)
         : title;
-    return template.source.replaceAllMapped(
-      RegExp(r'\$\{(TITLE|ID)\}'),
-      (match) => match[1] == 'TITLE' ? escapedTitle : id,
-    );
+    // Keep literal substitution in the body. A title placeholder inside
+    // the Markdown heading must survive the inline grammar as plain text.
+    final heading = template.format == WritersideTopicFormat.markdown
+        ? const WritersideTopicParser()
+              .parseMarkdown(
+                filePath: 'template.md',
+                source: template.source,
+                topicsRoot: '.',
+              )
+              .document
+              .markdownTitleHeading
+              ?.span
+        : null;
+    return template.source.replaceAllMapped(RegExp(r'\$\{(TITLE|ID)\}'), (
+      match,
+    ) {
+      if (match[1] == 'ID') return id;
+      if (heading != null &&
+          match.start >= heading.startOffset &&
+          match.end <= heading.endOffset) {
+        return writersideMarkdownTitleText(title);
+      }
+      return escapedTitle;
+    });
   }
 
   static String filenameFromTitle(String title) => title

@@ -94,16 +94,15 @@ List<({int start, int end, String destination})> busyMarkBareUrlRanges(
   return ranges;
 }
 
-// An escaped '<', or '<' followed by a character reference, is literal
-// Markdown text. Keep it in a distinct node so the HTML adapter cannot turn
-// the decoded text back into markup. The latter form preserves a bare URL's
-// boundary without inserting a backslash that its grammar would consume.
+// Keep escaped and entity-encoded '<' separate so the HTML adapter cannot
+// turn literal text back into markup. A '<' followed by a character reference
+// also preserves a bare URL boundary without a backslash the URL would consume.
 class _LiteralLessThanSyntax extends md.InlineSyntax {
-  _LiteralLessThanSyntax() : super(r'\\<|<&#[0-9]{1,7};');
+  _LiteralLessThanSyntax() : super(r'\\<|&lt;|<&#[0-9]{1,7};');
 
   @override
   bool onMatch(md.InlineParser parser, Match match) {
-    final text = match[0] == r'\<'
+    final text = match[0] == r'\<' || match[0] == '&lt;'
         ? '<'
         : '<${parser.document.parseInline(match[0]!.substring(1)).map((node) => node.textContent).join()}';
     parser.addNode(md.Element(busyMarkLiteralLessThanTag, [md.Text(text)]));

@@ -92,6 +92,17 @@ void main() {
     'C# {demo}',
     'Ruby ==value==',
     'A & "B"',
+    r'Cost $alpha$ literal',
+    r'Alt ^upper^ and ~lower~',
+    r'Math $x^2$ and $y$',
+    'Title {id="hello"}',
+    'Title --- ... &amp; &#93;',
+    'Control <b>**test**</b>',
+    'Using <b>bold</b>',
+    'Using <code>text</code>',
+    'Using <kbd>Ctrl</kbd>',
+    'List<T> and Map<K, V>',
+    'The <img> element',
   ]) {
     test(
       'Markdown title stays literal after saving and reopening "$title"',

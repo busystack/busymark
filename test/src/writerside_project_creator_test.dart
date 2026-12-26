@@ -169,6 +169,7 @@ void main() {
       'C# {demo} ~~strike~~',
       '[Bad](missing.md)',
       'Bad\n# Other',
+      r'Using <code>$x$</code> {id="fake"}',
       '<script>alert(1)</script>',
     ];
 

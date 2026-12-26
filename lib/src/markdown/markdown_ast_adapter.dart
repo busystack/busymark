@@ -387,24 +387,32 @@ class MarkdownAstAdapter {
     }
     if (_headingLevel(tag) case final level?) {
       final rawText = node.textContent.trim();
-      final attrId = _attributeValue(rawText, 'id');
-      final trailingAttributes = mode == MarkdownMode.writersideMarkdown
-          ? _trailingAttributeBlock(rawText)
-          : const <String, String>{};
+      final parsedInlines = _inlinesFromNodes(children);
+      // Entity-decoded title text can look exactly like an attribute block.
+      // Only accept a token recognized in the original Writerside source.
+      final authored = mode == MarkdownMode.writersideMarkdown
+          ? _trailingAttributeInline(parsedInlines)
+          : null;
+      final trailingAttributes =
+          authored?.attributes ?? const <String, String>{};
+      final attrId = authored == null
+          ? _attributeValue(rawText, 'id')
+          : trailingAttributes['id'];
       final hasSupportedAttributeBlock =
           attrId != null || trailingAttributes.isNotEmpty;
       final text = hasSupportedAttributeBlock
           ? _stripTrailingAttributeBlock(rawText)
           : rawText;
       final anchorId = attrId ?? slugForHeading(text);
-      final parsedInlines = _inlinesFromNodes(children);
       return [
         BusyBlock(
           id: nextId(),
           kind: BusyBlockKind.heading,
-          inlines: hasSupportedAttributeBlock
-              ? _stripTrailingAttributeInline(parsedInlines)
-              : parsedInlines,
+          inlines:
+              authored?.inlines ??
+              (attrId == null
+                  ? parsedInlines
+                  : _stripTrailingAttributeInline(parsedInlines)),
           attributes: {
             'level': '$level',
             'id': anchorId,
@@ -444,7 +452,7 @@ class MarkdownAstAdapter {
         return [imageBlock];
       }
       final paragraphProperties = mode == MarkdownMode.writersideMarkdown
-          ? _paragraphAttributeInline(inlines)
+          ? _trailingAttributeInline(inlines)
           : (attributes: const <String, String>{}, inlines: inlines);
       return [
         BusyBlock(
@@ -1638,7 +1646,7 @@ class MarkdownAstAdapter {
   }
 
   ({Map<String, String> attributes, List<BusyInline> inlines})
-  _paragraphAttributeInline(List<BusyInline> inlines) {
+  _trailingAttributeInline(List<BusyInline> inlines) {
     var index = inlines.length - 1;
     while (index >= 0 &&
         inlines[index].kind == BusyInlineKind.text &&
@@ -1722,11 +1730,6 @@ class MarkdownAstAdapter {
 
   String _stripTrailingAttributeBlock(String value) {
     return value.replaceFirst(RegExp(r'\s*\{[^}]+\}\s*$'), '').trim();
-  }
-
-  Map<String, String> _trailingAttributeBlock(String value) {
-    final match = RegExp(r'(\{[^{}]+\})\s*$').firstMatch(value);
-    return match == null ? const {} : _parseAttributeBlock(match.group(1)!);
   }
 
   List<BusyBlock> _attachWritersideCodeAttributes(List<BusyBlock> blocks) {

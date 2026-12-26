@@ -1,10 +1,8 @@
 /// Encode a plain title for a Markdown heading. Backslash escapes alone
 /// still leave Writerside variables and attribute lists visible to scanners.
-String writersideMarkdownHeading(String title, {String? original}) {
+String writersideMarkdownTitleText(String title) {
   final line = title.replaceAll(RegExp(r'\s+'), ' ').trim();
-  final text = line.replaceAllMapped(RegExp(r'[&<>%\[\]()!`*_{}#\\=:~]'), (
-    match,
-  ) {
+  return line.replaceAllMapped(RegExp(r'[&<>$%\[\]()!`*_{}#\\=:~]'), (match) {
     final character = match[0]!;
     return switch (character) {
       '&' => '&amp;',
@@ -13,6 +11,10 @@ String writersideMarkdownHeading(String title, {String? original}) {
       _ => '&#${character.codeUnitAt(0)};',
     };
   });
+}
+
+String writersideMarkdownHeading(String title, {String? original}) {
+  final text = writersideMarkdownTitleText(title);
   if (original == null) return '# $text';
   final attributes = RegExp(
     r'\s+(\{[^\r\n]*\})\s*$',
