@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:busymark/src/editor/source/source_search.dart';
 import 'package:busymark/src/search/search_replace_service.dart';
+import 'package:busymark/src/search/workspace_text_search.dart';
 import 'package:busymark/src/workspace/document_buffer.dart';
 import 'package:busymark/src/workspace/workspace_model.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
@@ -12,6 +13,77 @@ import 'package:path/path.dart' as p;
 
 void main() {
   const replacementService = SearchReplacementService();
+
+  test(
+    'closed search targets use current byte counts, including exact fits',
+    () async {
+      final dir = await Directory.systemTemp.createTemp();
+      addTearDown(() => dir.delete(recursive: true));
+      final file = await File(p.join(dir.path, 'a.md')).writeAsString('cat');
+      const service = WorkspaceService();
+      final state = WorkspaceState(
+        workspace: Workspace(
+          id: dir.path,
+          rootPath: dir.path,
+          kind: WorkspaceKind.markdownFolder,
+          openedAt: DateTime(2026),
+          files: [await _documentFile(file, dir.path)],
+          diagnostics: const [],
+        ),
+      );
+      final worker = SourceSearchWorker();
+      addTearDown(worker.dispose);
+      const options = SourceSearchOptions(query: 'cat');
+      Future<WorkspaceTextOutcome> search() => loadWorkspaceTextMatches(
+        state,
+        options,
+        loadText: service.loadText,
+        isCancelled: () => false,
+        worker: worker,
+        maximumResults: 80,
+      );
+      Future<WorkspaceReplacementPreview> preview() =>
+          replacementService.previewWorkspace(
+            state: state,
+            workspaceService: service,
+            options: options,
+            replacement: 'dog',
+          );
+
+      final exact = 'cat\né${'x' * (maxWorkspaceSearchFileBytes - 6)}';
+      await file.writeAsString(exact);
+      expect((await search()).matches, hasLength(1));
+      expect((await preview()).matchCount, 1);
+      await file.writeAsString('x', mode: FileMode.append);
+      final skipped = await search();
+      expect(skipped.matches, isEmpty);
+      expect(skipped.skippedFiles, ['a.md']);
+      final rejected = await preview();
+      expect(rejected.matchCount, 0);
+      expect(
+        rejected.issues.single.kind,
+        WorkspaceReplacementIssueKind.oversized,
+      );
+      expect(await service.loadText(file.path), '${exact}x');
+    },
+  );
+
+  test('a file growing during the read is bounded before decoding', () async {
+    final dir = await Directory.systemTemp.createTemp();
+    addTearDown(() => dir.delete(recursive: true));
+    final file = await File(p.join(dir.path, 'a.md')).writeAsString('cat');
+    final growing = _GrowingFile(file);
+    await IOOverrides.runZoned(() async {
+      await expectLater(
+        const WorkspaceService().loadTextWithSnapshot(
+          file.path,
+          maximumBytes: 3,
+        ),
+        throwsA(isA<WorkspaceFileTooLarge>()),
+      );
+    }, createFile: (_) => growing);
+    expect(growing.readEnd, 4);
+  });
 
   test('Unicode literal replacement preserves complete characters', () async {
     const options = SourceSearchOptions(query: '😀');
@@ -815,4 +887,28 @@ class _CountedFiles extends ListBase<DocumentFile> {
   @override
   void operator []=(int index, DocumentFile value) =>
       throw UnsupportedError('read-only');
+}
+
+class _GrowingFile implements File {
+  _GrowingFile(this.file);
+  final File file;
+  int? readEnd;
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) =>
+      file.open(mode: mode);
+
+  @override
+  Future<FileStat> stat() => file.stat();
+
+  @override
+  Stream<List<int>> openRead([int? start, int? end]) async* {
+    readEnd = end;
+    yield await file.readAsBytes();
+    await file.writeAsBytes([0xff, 0xff], mode: FileMode.append);
+    yield* file.openRead(3, end);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

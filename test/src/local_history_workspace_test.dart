@@ -7909,9 +7909,12 @@ class _ReplaceUndecodableFileService extends WorkspaceService {
   var replaced = false;
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     try {
-      return await super.loadTextWithSnapshot(path);
+      return await super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
     } on FormatException {
       if (p.equals(path, this.path) && !replaced) {
         replaced = true;
@@ -8382,12 +8385,15 @@ class _FailOncePathLoadWorkspaceService extends WorkspaceService {
   var failedLoads = 0;
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) {
     if (failedLoads == 0 && p.equals(path, targetPath)) {
       failedLoads++;
       throw const FormatException('Injected invalid UTF-8');
     }
-    return super.loadTextWithSnapshot(path);
+    return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
   }
 }
 
@@ -8412,12 +8418,15 @@ class _BlockingTargetLoadWorkspaceService extends WorkspaceService {
   final release = Completer<void>();
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     if (p.equals(path, targetPath)) {
       if (!started.isCompleted) started.complete();
       await release.future;
     }
-    return super.loadTextWithSnapshot(path);
+    return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
   }
 }
 
@@ -8446,12 +8455,15 @@ class _BlockingReplacementOpenAndTargetLoadService extends WorkspaceService {
   }
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     if (p.equals(path, targetPath)) {
       if (!targetLoadStarted.isCompleted) targetLoadStarted.complete();
       await releaseTargetLoad.future;
     }
-    return super.loadTextWithSnapshot(path);
+    return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
   }
 }
 

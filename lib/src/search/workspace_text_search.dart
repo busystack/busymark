@@ -5,6 +5,8 @@ import '../editor/source/source_document.dart';
 import '../nextcloud_notes/domain/notes_search.dart';
 import 'workspace_search_scope.dart';
 
+export 'workspace_search_scope.dart' show maxWorkspaceSearchFileBytes;
+
 class WorkspaceTextMatch {
   const WorkspaceTextMatch({
     required this.filePath,
@@ -32,7 +34,6 @@ class WorkspaceTextMatch {
 }
 
 const int maxWorkspaceSearchResults = 80;
-const int maxWorkspaceSearchFileBytes = 1024 * 1024;
 
 class WorkspaceTextOutcome {
   const WorkspaceTextOutcome({
@@ -49,7 +50,7 @@ class WorkspaceTextOutcome {
 Future<WorkspaceTextOutcome> loadWorkspaceTextMatches(
   WorkspaceState state,
   SourceSearchOptions options, {
-  required Future<String> Function(String path) loadText,
+  required Future<String> Function(String path, {int? maximumBytes}) loadText,
   required bool Function() isCancelled,
   required SourceSearchWorker worker,
   required int maximumResults,
@@ -73,9 +74,12 @@ Future<WorkspaceTextOutcome> loadWorkspaceTextMatches(
     if (file.absolutePath == state.activeBuffer?.filePath) {
       return state.activeText;
     }
-    if (file.size > maxWorkspaceSearchFileBytes || isCancelled()) return null;
+    if (isCancelled()) return null;
     try {
-      return await loadText(file.absolutePath);
+      return await loadText(
+        file.absolutePath,
+        maximumBytes: maxWorkspaceSearchFileBytes,
+      );
     } on Object {
       return null;
     }

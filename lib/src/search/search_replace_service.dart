@@ -168,7 +168,7 @@ class WorkspaceReplacementApplyResult {
 
 class SearchReplacementService {
   const SearchReplacementService({
-    this.maximumFileBytes = 1024 * 1024,
+    this.maximumFileBytes = maxWorkspaceSearchFileBytes,
     this.maximumMatches = 5000,
   });
 
@@ -316,7 +316,15 @@ class SearchReplacementService {
           format = buffer.format;
           snapshot = buffer.diskSnapshot;
         } else {
-          if (candidates[path]!.size > maximumFileBytes) {
+          try {
+            final loaded = await workspaceService.loadTextWithSnapshot(
+              path,
+              maximumBytes: maximumFileBytes,
+            );
+            text = loaded.text;
+            format = loaded.format;
+            snapshot = loaded.snapshot;
+          } on WorkspaceFileTooLarge {
             issues.add(
               WorkspaceReplacementIssue(
                 kind: WorkspaceReplacementIssueKind.oversized,
@@ -324,12 +332,6 @@ class SearchReplacementService {
               ),
             );
             continue;
-          }
-          try {
-            final loaded = await workspaceService.loadTextWithSnapshot(path);
-            text = loaded.text;
-            format = loaded.format;
-            snapshot = loaded.snapshot;
           } on FormatException {
             issues.add(
               WorkspaceReplacementIssue(

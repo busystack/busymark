@@ -25483,12 +25483,15 @@ class _StartupWorkspaceService extends WorkspaceService {
   }
 
   @override
-  Future<String> loadText(String path) async {
+  Future<String> loadText(String path, {int? maximumBytes}) async {
     return '# Basic Markdown\n';
   }
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     return WorkspaceFileLoad(
       text: '# Basic Markdown\n',
       snapshot: WorkspaceFileSnapshot(
@@ -25668,7 +25671,10 @@ class _TabbedWorkspaceService extends WorkspaceService {
   }
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     final text = _sources[path] ?? _sourceFor(path);
     final decoded = decodeUtf8Document(utf8.encode(text));
     return WorkspaceFileLoad(
@@ -25876,7 +25882,7 @@ class _SearchRegressionService extends WorkspaceService {
   );
 
   @override
-  Future<String> loadText(String path) async {
+  Future<String> loadText(String path, {int? maximumBytes}) async {
     if (unreadable.contains(p.basename(path))) {
       throw FileSystemException('unreadable', path);
     }
@@ -25884,9 +25890,12 @@ class _SearchRegressionService extends WorkspaceService {
   }
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     await beforeLoad?.call(path);
-    final text = await loadText(path);
+    final text = await loadText(path, maximumBytes: maximumBytes);
     return WorkspaceFileLoad(
       text: text,
       snapshot: WorkspaceFileSnapshot(
@@ -25931,10 +25940,13 @@ class _SearchWorkspaceService extends WorkspaceService {
   }
 
   @override
-  Future<String> loadText(String path) async => source;
+  Future<String> loadText(String path, {int? maximumBytes}) async => source;
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     return WorkspaceFileLoad(
       text: source,
       snapshot: WorkspaceFileSnapshot(
@@ -25990,7 +26002,7 @@ class _DeferredWorkspaceSearchService extends WorkspaceService {
   }
 
   @override
-  Future<String> loadText(String path) {
+  Future<String> loadText(String path, {int? maximumBytes}) {
     if (path == secondaryPath) {
       searchReadCount += 1;
       return _searchRead.future;
@@ -25999,7 +26011,10 @@ class _DeferredWorkspaceSearchService extends WorkspaceService {
   }
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     return WorkspaceFileLoad(
       text: _activeSource,
       snapshot: WorkspaceFileSnapshot(

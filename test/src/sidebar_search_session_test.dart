@@ -1718,7 +1718,7 @@ class _GatedService extends WorkspaceService {
   final started = Completer<void>();
   final release = Completer<String>();
   @override
-  Future<String> loadText(String path) {
+  Future<String> loadText(String path, {int? maximumBytes}) {
     started.complete();
     return release.future;
   }
@@ -1728,7 +1728,7 @@ class _ReadAheadService extends _GatedService {
   int reads = 0;
   final windowStarted = Completer<void>();
   @override
-  Future<String> loadText(String path) {
+  Future<String> loadText(String path, {int? maximumBytes}) {
     reads++;
     if (reads == 8) windowStarted.complete();
     return release.future;
@@ -1737,7 +1737,7 @@ class _ReadAheadService extends _GatedService {
 
 class _ProgressService extends _GatedService {
   @override
-  Future<String> loadText(String path) =>
+  Future<String> loadText(String path, {int? maximumBytes}) =>
       path.endsWith('/a.md') ? Future.value('needle') : release.future;
 }
 

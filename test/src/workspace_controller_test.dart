@@ -6124,7 +6124,10 @@ class _AutosaveWorkspaceService extends WorkspaceService {
   }
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     return WorkspaceFileLoad(
       text: '# Initial\n',
       snapshot: WorkspaceFileSnapshot(
@@ -6210,13 +6213,16 @@ class _ClosingAutosaveWorkspaceService extends _AutosaveWorkspaceService {
   final releaseLoad = Completer<void>();
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     if (pauseLoad) {
       pauseLoad = false;
       loadStarted.complete();
       await releaseLoad.future;
     }
-    return super.loadTextWithSnapshot(path);
+    return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
   }
 
   @override
@@ -6309,7 +6315,10 @@ class _DelayedValidationWorkspaceService extends WorkspaceService {
   }
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     _ensureDocuments();
     return WorkspaceFileLoad(
       text: _documents[path]!,
@@ -6424,11 +6433,14 @@ class _TocCreationMonitorService extends WorkspaceService {
   }
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     if (path.endsWith('/created.md')) {
       await Future<void>.delayed(const Duration(milliseconds: 400));
     }
-    return super.loadTextWithSnapshot(path);
+    return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
   }
 }
 
@@ -6468,8 +6480,14 @@ class _BlockingRefreshWorkspaceService extends WorkspaceService {
   }
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
-    final loaded = await super.loadTextWithSnapshot(path);
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
+    final loaded = await super.loadTextWithSnapshot(
+      path,
+      maximumBytes: maximumBytes,
+    );
     if (_pausedLoadPath != null &&
         p.equals(_pausedLoadPath!, p.normalize(path))) {
       _pausedLoadPath = null;
@@ -7139,7 +7157,10 @@ class _WritersideCreationService extends WorkspaceService {
   final entered = Completer<void>();
   final release = Completer<void>();
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     if (p.basename(path) == 'getting-started.md') {
       if (pause) {
         entered.complete();
@@ -7149,7 +7170,7 @@ class _WritersideCreationService extends WorkspaceService {
         throw FileSystemException('Injected initial-topic read failure', path);
       }
     }
-    return super.loadTextWithSnapshot(path);
+    return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
   }
 }
 
@@ -8193,9 +8214,12 @@ class _RestoreReadGateService extends WorkspaceService {
       : super.pathExists(path);
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     if (!armed || !paths.contains(path)) {
-      return super.loadTextWithSnapshot(path);
+      return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
     }
     pending++;
     if (pending > maximumPending) maximumPending = pending;
@@ -8207,7 +8231,7 @@ class _RestoreReadGateService extends WorkspaceService {
       if (failFirst && path == paths.first) {
         throw StateError('injected restore read failure');
       }
-      return await super.loadTextWithSnapshot(path);
+      return await super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
     } finally {
       pending--;
       if (!done.isCompleted) done.complete();
@@ -8242,14 +8266,17 @@ class _InitialReadGateService extends WorkspaceService {
   final started = Completer<void>();
   final release = Completer<void>();
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     if (armed) {
       armed = false;
       this.path = path;
       started.complete();
       await release.future;
     }
-    return super.loadTextWithSnapshot(path);
+    return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
   }
 
   @override

@@ -2144,7 +2144,10 @@ class _IdentityWorkspaceService extends WorkspaceService {
   }
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     final text = documents[path] ?? '';
     return WorkspaceFileLoad(text: text, snapshot: _snapshot(text));
   }

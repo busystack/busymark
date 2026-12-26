@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
@@ -59,6 +60,10 @@ class WritersideTitleEditSession {
   final WritersideTocNodeIdentity identity;
   final WorkspaceFileLoad topicLoad;
   final WorkspaceFileLoad treeLoad;
+}
+
+class WorkspaceFileTooLarge implements Exception {
+  const WorkspaceFileTooLarge();
 }
 
 class WorkspaceBatchTextWrite {
@@ -1142,12 +1147,19 @@ class WorkspaceService {
     return type.toString();
   }
 
-  Future<String> loadText(String path) async {
-    return (await loadTextWithSnapshot(path)).text;
+  Future<String> loadText(String path, {int? maximumBytes}) async {
+    return (await loadTextWithSnapshot(path, maximumBytes: maximumBytes)).text;
   }
 
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
-    final (bytes, stat) = await _readRegularFile(path, followLinks: true);
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
+    final (bytes, stat) = await _readRegularFile(
+      path,
+      followLinks: true,
+      maximumBytes: maximumBytes,
+    );
     final snapshot = _snapshotFromBytes(stat, bytes);
     final DecodedUtf8Document decoded;
     try {
@@ -1170,6 +1182,7 @@ class WorkspaceService {
   Future<(List<int>, FileStat)> _readRegularFile(
     String path, {
     required bool followLinks,
+    int? maximumBytes,
   }) async {
     final descriptor = Platform.isLinux
         ? await Isolate.run(
@@ -1190,7 +1203,22 @@ class WorkspaceService {
           (Platform.isLinux && stat.mode & 0xf000 != 0x8000)) {
         throw FileSystemException('Expected a regular file', path);
       }
-      return (await file.readAsBytes(), await file.stat());
+      if (maximumBytes == null) {
+        return (await file.readAsBytes(), await file.stat());
+      }
+      if (stat.size > maximumBytes) throw const WorkspaceFileTooLarge();
+      // Bound the actual read, including when the pinned file grows after
+      // stat. The extra byte distinguishes an exact fit from a truncated hit.
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in file.openRead(0, maximumBytes + 1)) {
+        if (bytes.length + chunk.length > maximumBytes) {
+          throw const WorkspaceFileTooLarge();
+        }
+        bytes.add(chunk);
+      }
+      final current = await file.stat();
+      if (current.size > maximumBytes) throw const WorkspaceFileTooLarge();
+      return (bytes.takeBytes(), current);
     } finally {
       if (descriptor != null) {
         LinuxAtomicFileApi.instance.closeDescriptor(descriptor);

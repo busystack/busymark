@@ -195,11 +195,11 @@ class _TraceWorkspaceService extends WorkspaceService {
   int reads = 0;
   int readMicroseconds = 0;
   @override
-  Future<String> loadText(String path) async {
+  Future<String> loadText(String path, {int? maximumBytes}) async {
     reads++;
     final watch = Stopwatch()..start();
     try {
-      return await super.loadText(path);
+      return await super.loadText(path, maximumBytes: maximumBytes);
     } finally {
       readMicroseconds += watch.elapsedMicroseconds;
     }

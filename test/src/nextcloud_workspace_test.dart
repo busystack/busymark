@@ -1625,9 +1625,12 @@ class _GatedLocalOpenService extends WorkspaceService {
   var reads = 0;
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) {
     reads++;
-    return super.loadTextWithSnapshot(path);
+    return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
   }
 
   @override
