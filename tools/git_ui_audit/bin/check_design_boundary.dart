@@ -46,7 +46,10 @@ const mounts = <String, Set<String>>{
   },
 };
 const presentationMounts = <String, Set<String>>{
-  'src/bootstrap/busymark_app.dart': {'sharedGitReviewProvider', 'SharedGitReviews'},
+  'src/bootstrap/busymark_app.dart': {
+    'sharedGitReviewProvider',
+    'SharedGitReviews',
+  },
   'src/shell/workspace_tab_actions.dart': {
     'sharedGitReviewProvider',
     'SharedGitReviews',

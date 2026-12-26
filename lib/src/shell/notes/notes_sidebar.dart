@@ -27,7 +27,8 @@ import 'notes_messages.dart';
 import '../../nextcloud_notes/application/attachment_markdown.dart';
 import '../../nextcloud_notes/domain/notes_models.dart';
 import '../../nextcloud_notes/domain/notes_conflict.dart';
-import '../../nextcloud_notes/data/notes_api_client.dart' show isManagedNoteAttachmentPath;
+import '../../nextcloud_notes/data/notes_api_client.dart'
+    show isManagedNoteAttachmentPath;
 import '../../nextcloud_notes/data/notes_attachment_references.dart';
 
 final nextcloudNotesChangesProvider = StreamProvider<int>((ref) async* {
