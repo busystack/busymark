@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import '../support/controlled_image_http_client.dart';
 import '../support/document_history_harness.dart';
 import 'package:busymark/src/core/save_destination.dart';
@@ -246,7 +247,7 @@ void main() {
               documentViewMode: DocumentViewModePreference.editor,
             )
             .toJson();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           startupPathProvider.overrideWithValue(doc.path),
@@ -438,7 +439,7 @@ void main() {
           ..value = AppSettings.defaults()
               .copyWith(autoSave: false, documentViewMode: view)
               .toJson();
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             startupPathProvider.overrideWithValue(sourcePath),
@@ -1331,7 +1332,7 @@ void main() {
         addTearDown(() {
           if (!settings.release.isCompleted) settings.release.complete();
         });
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(settings),
@@ -1457,7 +1458,7 @@ void main() {
           ..value = AppSettings.defaults()
               .copyWith(autoSave: false, documentViewMode: mode)
               .toJson();
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(store),
@@ -2430,7 +2431,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1280, 720);
       addTearDown(tester.view.reset);
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -2519,7 +2520,7 @@ void main() {
       const original = '## About the job\n';
       final file = File('${root.path}/header_test_text.md')
         ..writeAsStringSync(original);
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(
@@ -2708,7 +2709,7 @@ void main() {
               _inlineAnchorTree(anchor.inline),
             ],
         ];
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(
@@ -2879,7 +2880,7 @@ void main() {
   testWidgets('workspace coalesces pixel viewport sessions without edits', (
     tester,
   ) async {
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(
@@ -2988,7 +2989,7 @@ void main() {
             )
             .toJson();
       const service = _SearchWorkspaceService('start');
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -3249,7 +3250,7 @@ void main() {
               documentViewMode: DocumentViewModePreference.editor,
             )
             .toJson();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settings),
@@ -3361,7 +3362,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
         child: const BusyMarkApp(),
       ),
@@ -3406,7 +3407,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
         child: const BusyMarkApp(),
       ),
@@ -3516,7 +3517,7 @@ void main() {
               ),
             ],
           );
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(
@@ -3588,7 +3589,7 @@ void main() {
     testWidgets(
       'Welcome creates a fresh Markdown workspace after leaving basic.md (close tab: $closeTabFirst)',
       (tester) async {
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(
@@ -3646,7 +3647,7 @@ void main() {
   testWidgets('main menu and F11 toggle full-screen mode', (tester) async {
     final nativeWindow = _FakeNativeWindowController();
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           ..._smokeAccentOverrides,
           nativeWindowControllerProvider.overrideWithValue(nativeWindow),
@@ -3722,7 +3723,7 @@ void main() {
 
   testWidgets('Alt+Left activates the header Back command', (tester) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
         child: const BusyMarkApp(),
       ),
@@ -3766,7 +3767,7 @@ void main() {
       ..writeAsStringSync('# Original');
     final settings = _MemorySettingsStore()
       ..value = AppSettings.defaults().copyWith(autoSave: false).toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         startupPathProvider.overrideWithValue(file.path),
@@ -3916,7 +3917,7 @@ void main() {
         );
       final settings = _MemorySettingsStore()
         ..value = AppSettings.defaults().copyWith(autoSave: false).toJson();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settings),
@@ -4058,7 +4059,7 @@ void main() {
 
   testWidgets('Escape closes header popup menus', (tester) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
         child: const BusyMarkApp(),
       ),
@@ -4106,7 +4107,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
         child: const BusyMarkApp(),
       ),
@@ -4143,7 +4144,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
         child: const BusyMarkApp(),
       ),
@@ -4211,7 +4212,7 @@ void main() {
     final settingsStore = _MemorySettingsStore();
     final nativeWindow = _FakeNativeWindowController();
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -4633,7 +4634,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
         child: const BusyMarkApp(),
       ),
@@ -4791,7 +4792,7 @@ void main() {
         );
         await spelling.prepareSettings(null);
       });
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -5481,7 +5482,7 @@ void main() {
             .toJson();
 
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -5523,7 +5524,7 @@ void main() {
       ..value = AppSettings.defaults().copyWith(localeTag: 'de').toJson();
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -5581,7 +5582,7 @@ void main() {
         final settingsStore = _MemorySettingsStore();
 
         await tester.pumpWidget(
-          ProviderScope(
+          workspaceTestScope(
             overrides: [
               ..._smokeAccentOverrides,
               localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -5631,7 +5632,7 @@ void main() {
     });
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
         child: const BusyMarkApp(),
       ),
@@ -5769,7 +5770,7 @@ void main() {
     (tester) async {
       final store = _MemorySettingsStore();
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(store),
@@ -5878,7 +5879,7 @@ void main() {
   ) async {
     final l10n = AppLocalizationsEn();
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
         child: const BusyMarkApp(),
       ),
@@ -6180,7 +6181,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
         child: const BusyMarkApp(),
       ),
@@ -6218,7 +6219,7 @@ void main() {
       ..value = AppSettings.defaults().copyWith(localeTag: 'ar').toJson();
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -6281,7 +6282,7 @@ void main() {
     (tester) async {
       final store = _MemorySettingsStore();
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(store),
@@ -6314,7 +6315,7 @@ void main() {
     (tester) async {
       final store = _MemorySettingsStore();
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(store),
@@ -6389,7 +6390,7 @@ void main() {
       ..value = AppSettings.defaults().copyWith(localeTag: 'fr').toJson();
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -6436,7 +6437,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
         child: const BusyMarkApp(),
       ),
@@ -6524,7 +6525,7 @@ void main() {
     (tester) async {
       final menus = NativeMenuProbe(tester);
       final service = _StartupWorkspaceService();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -6626,7 +6627,7 @@ void main() {
   ) async {
     final service = _StartupWorkspaceService();
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -6660,7 +6661,7 @@ void main() {
   ) async {
     final service = _StartupWorkspaceService();
     final menus = NativeMenuProbe(tester);
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(
@@ -6786,7 +6787,7 @@ void main() {
     addTearDown(() => folder.deleteSync(recursive: true));
     final existing = File(p.join(folder.path, 'existing.md'))
       ..writeAsStringSync('# Existing\n');
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(
@@ -6906,7 +6907,7 @@ void main() {
       binding.platformDispatcher.defaultRouteNameTestValue = '/';
     });
     final root = Directory('test/fixtures/writerside/basic_project').absolute;
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(
@@ -7203,7 +7204,7 @@ code
           await tester.pumpAndSettle();
         }
 
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(
@@ -8308,7 +8309,7 @@ code
               )
               ..topicRenamePlans['setup.topic'] = setupPlan
               ..simulateTopicRename = true;
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(
@@ -8724,7 +8725,7 @@ code
             )
             ..topicRenamePlans['setup.md'] = authoritativePlan
             ..simulateTopicRename = true;
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -8880,7 +8881,7 @@ code
     );
     if (delayDiscovery) sharedClient.discoveryGate = Completer<void>();
     sharedClient.discoveryError = discoveryError;
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides.skip(git ? 2 : 0),
         if (git)
@@ -9477,7 +9478,7 @@ code
         testGitChange('README.md', index: 'M'),
       ]);
       final client = _ComparisonTabReadFixture(gitState);
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           sharedGitDraftStoreProvider.overrideWithValue(
             shared.MemoryGitDraftStore(),
@@ -9713,7 +9714,7 @@ code
         ..writeAsStringSync('# Intro.md\n');
       final gitState = _gitSidebarShortcutState(temp.path);
       final client = _SearchableGitReadFixture(gitState);
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           sharedGitDraftStoreProvider.overrideWithValue(
             shared.MemoryGitDraftStore(),
@@ -10863,7 +10864,7 @@ code
       rootPath: temp.path,
       paths: [first.path, second.path, third.path],
     ).._sources[second.path] = '# B\r\n';
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -11165,7 +11166,7 @@ code
         ..value = AppSettings.defaults()
             .copyWith(documentViewMode: DocumentViewModePreference.split)
             .toJson();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           sharedGitDraftStoreProvider.overrideWithValue(
             shared.MemoryGitDraftStore(),
@@ -11374,7 +11375,7 @@ code
       rootPath: temp.path,
       paths: [readme.path],
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -11413,6 +11414,20 @@ code
     await tester.pumpAndSettle();
 
     expect(nativeMenus.isOpen, isFalse);
+
+    final treeRow = find.widgetWithText(BusyMarkSidebarTreeRow, 'README.md');
+    final row = tester.widget<BusyMarkSidebarTreeRow>(treeRow);
+    final controller = container.read(workspaceControllerProvider.notifier);
+    for (var edit = 0; edit < 5; edit++) {
+      controller.updateActiveText('# Edit $edit\n');
+      await tester.pump();
+      expect(tester.widget<BusyMarkSidebarTreeRow>(treeRow), same(row));
+    }
+    expect(
+      container.read(workspaceControllerProvider).activeBuffer?.text,
+      '# Edit 4\n',
+    );
+    await tester.pumpAndSettle();
   });
 
   for (final hiddenState in ['Log', 'collapsed']) {
@@ -11441,7 +11456,7 @@ code
         final workspaceController = _DraftDuringShutdownController();
         final other = BusyMarkGitDraftStore(directory: () async => directory);
         final native = _FakeNativeWindowController();
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides.skip(2),
             sharedGitClientFactoryProvider.overrideWithValue(
@@ -11679,7 +11694,7 @@ code
         );
         final other = BusyMarkGitDraftStore(directory: () async => directory);
         final native = _FakeNativeWindowController();
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides.skip(2),
             sharedGitClientFactoryProvider.overrideWithValue(
@@ -11918,7 +11933,7 @@ code
         );
         final other = BusyMarkGitDraftStore(directory: () async => directory);
         final native = _FakeNativeWindowController();
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides.skip(2),
             sharedGitDraftStoreProvider.overrideWithValue(store),
@@ -12093,7 +12108,7 @@ code
             trustedGitWorkspacePaths: [temp.path],
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         _smokeAccentOverrides.first,
         ..._smokeAccentOverrides.skip(2),
@@ -12217,7 +12232,7 @@ code
       ..value = AppSettings.defaults()
           .copyWith(documentViewMode: DocumentViewModePreference.editor)
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         _smokeAccentOverrides.first,
         ..._smokeAccentOverrides.skip(2),
@@ -12801,7 +12816,7 @@ code
       var now = DateTime.utc(2026, 3, 4, 10);
       final timers = <_HistoryTestTimer>[];
       final historyStore = MemoryLocalHistoryStore();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -13073,7 +13088,7 @@ code
       var now = DateTime.utc(2026, 3, 4, 11);
       final timers = <_HistoryTestTimer>[];
       final historyStore = MemoryLocalHistoryStore();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -13232,7 +13247,7 @@ code
         activeBufferId: activeBuffer.id,
       ),
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         _smokeAccentOverrides.first,
         ..._smokeAccentOverrides.skip(2),
@@ -13633,7 +13648,7 @@ code
             .copyWith(trustedGitWorkspacePaths: [root.path])
             .toJson();
       var clientsCreated = 0;
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           _smokeAccentOverrides.first,
           ..._smokeAccentOverrides.skip(2),
@@ -13736,7 +13751,7 @@ code
         testGitChange('draft.md', index: '?', worktree: '?'),
       ]),
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         _smokeAccentOverrides.first,
         ..._smokeAccentOverrides.skip(2),
@@ -13811,7 +13826,7 @@ code
           testGitChange('draft.md', index: '?', worktree: '?'),
         ]),
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           _smokeAccentOverrides.first,
           ..._smokeAccentOverrides.skip(2),
@@ -13913,7 +13928,7 @@ code
         activeBufferId: 'fixture',
       ),
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -13993,7 +14008,7 @@ code
             documentViewMode: DocumentViewModePreference.source,
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -14058,7 +14073,7 @@ code
             documentViewMode: DocumentViewModePreference.source,
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -14142,7 +14157,7 @@ code
               documentViewMode: DocumentViewModePreference.source,
             )
             .toJson();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -14257,7 +14272,7 @@ code
     );
     final settingsStore = _MemorySettingsStore()
       ..value = AppSettings.defaults().copyWith(localeTag: 'ar').toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -14392,7 +14407,7 @@ code
         activeBufferId: 'active',
       ),
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         workspaceControllerProvider.overrideWith(() => controller),
@@ -14471,7 +14486,7 @@ code
         activeBufferId: 'active',
       ),
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         workspaceControllerProvider.overrideWith(() => controller),
@@ -14523,7 +14538,7 @@ code
       ..value = AppSettings.defaults()
           .copyWith(documentViewMode: DocumentViewModePreference.source)
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -14626,7 +14641,7 @@ code
             documentViewMode: mode,
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settings),
@@ -16109,7 +16124,7 @@ code
           )
           .toJson();
     const service = _SearchWorkspaceService(source);
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -16260,7 +16275,7 @@ code
           )
           .toJson();
     const service = _SearchWorkspaceService(source);
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -16382,7 +16397,7 @@ code
             automaticSpelling: false,
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -16497,7 +16512,7 @@ code
       ..value = AppSettings.defaults()
           .copyWith(documentViewMode: DocumentViewModePreference.source)
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -16572,7 +16587,7 @@ code
             .copyWith(documentViewMode: DocumentViewModePreference.editor)
             .toJson();
       const service = _SearchWorkspaceService('# Editing toolbar\n');
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -16765,7 +16780,7 @@ code
     const service = _SearchWorkspaceService(
       '# Shared document frame\n\nParagraph line one\nParagraph line two\n',
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -16965,7 +16980,7 @@ code
             .copyWith(documentViewMode: DocumentViewModePreference.editor)
             .toJson();
       const service = _SearchWorkspaceService(source);
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -17090,7 +17105,7 @@ code
             .copyWith(documentViewMode: DocumentViewModePreference.editor)
             .toJson();
       const service = _SearchWorkspaceService(source);
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -17186,7 +17201,7 @@ code
       '- [x] $paragraph\n'
       '- [ ] Pending task\n',
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -17300,7 +17315,7 @@ code
           )
           .toJson();
     const service = _SearchWorkspaceService('> Shared quote.\n');
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -17405,7 +17420,7 @@ code
           )
           .toJson();
     const service = _SearchWorkspaceService('```dart\n$code\n```\n\nمرحبا\n');
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -17546,7 +17561,7 @@ Before break.
 
 After break.
 ''');
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -17765,7 +17780,7 @@ After break.
     addTearDown(() {
       binding.platformDispatcher.defaultRouteNameTestValue = '/';
     });
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -17858,7 +17873,7 @@ After break.
 >
 > > اقتباس متداخل
 ''');
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -17963,7 +17978,7 @@ After break.
             editorToolbarPlacement: EditorToolbarPlacement.bottomLeft,
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -18057,7 +18072,7 @@ After break.
           )
           .toJson();
     final service = _SearchWorkspaceService('Paragraph\n');
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -18144,7 +18159,7 @@ After break.
         if (!recovery.release.isCompleted) recovery.release.complete();
         if (!settings.release.isCompleted) settings.release.complete();
       });
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settings),
@@ -18231,7 +18246,7 @@ After break.
     final menus = NativeMenuProbe(tester);
     final nativeWindow = _FakeNativeWindowController();
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -18300,7 +18315,7 @@ After break.
         final native = _FakeNativeWindowController();
         final settings = _MemorySettingsStore()
           ..value = AppSettings.defaults().copyWith(autoSave: false).toJson();
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(settings),
@@ -18434,7 +18449,7 @@ After break.
       final sessions = _WindowDiscardSessionGate();
       final recovery = _WindowCloseRecoveryStore();
       final history = MemoryLocalHistoryStore();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -18562,7 +18577,7 @@ After break.
   testWidgets('window close flushes autosave for saved files', (tester) async {
     final nativeWindow = _FakeNativeWindowController();
     final service = _StartupWorkspaceService();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -18611,7 +18626,7 @@ After break.
   testWidgets('startup path opens a Markdown file workspace', (tester) async {
     const startupPath = 'test/fixtures/markdown/basic.md';
     final service = _StartupWorkspaceService();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -18709,7 +18724,7 @@ Body.
               documentViewMode: DocumentViewModePreference.source,
             )
             .toJson();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -18850,7 +18865,7 @@ Gamma body.
           )
           .toJson();
     const service = _SearchWorkspaceService(source);
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -19035,7 +19050,7 @@ Gamma body.
               documentViewMode: DocumentViewModePreference.preview,
             )
             .toJson();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settings),
@@ -19152,7 +19167,7 @@ Gamma body.
             documentViewMode: DocumentViewModePreference.preview,
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -19379,7 +19394,7 @@ Gamma body.
             documentViewMode: DocumentViewModePreference.editor,
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -19527,7 +19542,7 @@ Draft paragraph.
             documentViewMode: DocumentViewModePreference.source,
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -19594,7 +19609,7 @@ Draft paragraph.
       ..value = AppSettings.defaults()
           .copyWith(documentViewMode: DocumentViewModePreference.preview)
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -19679,7 +19694,7 @@ Draft paragraph.
         ..value = AppSettings.defaults()
             .copyWith(documentViewMode: DocumentViewModePreference.preview)
             .toJson();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -19839,7 +19854,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
           ..value = AppSettings.defaults()
               .copyWith(documentViewMode: DocumentViewModePreference.preview)
               .toJson();
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -19987,7 +20002,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
       ..value = AppSettings.defaults()
           .copyWith(documentViewMode: DocumentViewModePreference.preview)
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -20040,7 +20055,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
                 automaticSpelling: false,
               )
               .toJson();
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             startupPathProvider.overrideWithValue(null),
@@ -20240,7 +20255,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
           ..writeAsStringSync(source);
         File(p.join(other.path, 'other.md')).writeAsStringSync(source);
 
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             startupPathProvider.overrideWithValue(null),
@@ -20390,7 +20405,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
       );
       if (!service.release.isCompleted) service.release.complete();
     });
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         startupPathProvider.overrideWithValue(null),
@@ -20472,7 +20487,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
         p.join(fixture.path, 'deleted.md'),
         recursive: false,
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           startupPathProvider.overrideWithValue('first.md'),
@@ -20595,7 +20610,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
       ),
     );
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -20640,7 +20655,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
           )
           .toJson();
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settings),
@@ -20691,7 +20706,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
             ],
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -20794,7 +20809,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
             ],
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -21767,7 +21782,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
             ],
           )
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         startupPathProvider.overrideWithValue(null),
@@ -21854,7 +21869,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
                   documentViewMode: mode,
                 )
                 .toJson();
-          final container = ProviderContainer(
+          final container = workspaceTestContainer(
             overrides: [
               ..._smokeAccentOverrides,
               workspaceFileMonitorProvider.overrideWith(
@@ -22653,7 +22668,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
     tester,
   ) async {
     final service = _StartupWorkspaceService();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
@@ -22751,7 +22766,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
               documentViewMode: DocumentViewModePreference.preview,
             )
             .toJson();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           ..._smokeAccentOverrides,
           systemAccentColorProvider.overrideWith((ref) => const Stream.empty()),
@@ -23506,7 +23521,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
         ],
       ].join('\n'),
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -23593,7 +23608,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
           .copyWith(documentViewMode: DocumentViewModePreference.preview)
           .toJson();
     final service = _SearchWorkspaceService(source);
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -23670,7 +23685,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
         ],
       ].join('\n'),
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -23744,7 +23759,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
           .copyWith(documentViewMode: DocumentViewModePreference.preview)
           .toJson();
     final service = _SearchWorkspaceService(_technicalReadmeSearchSource());
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -23815,7 +23830,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
       '\n'
       'After list paragraph.\n',
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -23899,7 +23914,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
       '  * Еще один вложенный элемент\n'
       '  * **Ссылка:** [Яндекс](https://yandex.ru)\n',
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -23946,7 +23961,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
       '  <tr><td>A</td></tr>\n'
       '</table>\n',
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -24007,7 +24022,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
                 validateOnEdit: false,
               )
               .toJson();
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             ..._smokeAccentOverrides,
             localSettingsStoreProvider.overrideWithValue(settings),
@@ -24153,7 +24168,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
       ..value = AppSettings.defaults()
           .copyWith(documentViewMode: DocumentViewModePreference.preview)
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settings),
@@ -24235,7 +24250,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
       ..value = AppSettings.defaults()
           .copyWith(documentViewMode: DocumentViewModePreference.preview)
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settings),
@@ -24331,7 +24346,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
       '| :---: | ---: |\n'
       '| Center value | Right value |\n',
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -24378,7 +24393,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
           .copyWith(documentViewMode: DocumentViewModePreference.preview)
           .toJson();
     final service = _SearchWorkspaceService(_technicalReadmeSearchSource());
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -24435,7 +24450,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
           )
           .toJson();
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           ..._smokeAccentOverrides,
           localSettingsStoreProvider.overrideWithValue(settings),
@@ -24499,7 +24514,7 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
       ..value = AppSettings.defaults()
           .copyWith(documentViewMode: DocumentViewModePreference.source)
           .toJson();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         ..._smokeAccentOverrides,
         localSettingsStoreProvider.overrideWithValue(settingsStore),
@@ -25820,7 +25835,7 @@ Future<({ProviderContainer container})> _pumpSearchRegression(
     ..value = AppSettings.defaults()
         .copyWith(autoSave: false, documentViewMode: mode)
         .toJson();
-  final container = ProviderContainer(
+  final container = workspaceTestContainer(
     overrides: [
       ..._smokeAccentOverrides,
       systemAccentColorProvider.overrideWith((ref) => const Stream.empty()),
@@ -26244,7 +26259,7 @@ Future<_SettingsSpellingHarness> _pumpSettingsSpellingHarness(
     await spelling.prepareSettings(workspace);
   });
 
-  final container = ProviderContainer(
+  final container = workspaceTestContainer(
     overrides: [
       ..._smokeAccentOverrides,
       localSettingsStoreProvider.overrideWithValue(settingsStore),

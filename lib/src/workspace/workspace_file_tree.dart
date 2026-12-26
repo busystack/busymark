@@ -36,6 +36,22 @@ class WorkspaceFileTree {
   List<WorkspaceFileTreeEntry>? _visible;
   final _byPath = <String, WorkspaceFileTreeEntry>{};
 
+  String? get workspaceId => _id;
+  String? get activeFilePath => _active;
+
+  static Object? inputs(WorkspaceState state) {
+    final workspace = state.workspace;
+    return workspace == null
+        ? null
+        : (
+            workspace.id,
+            workspace.filesystemRootPath,
+            workspace.files,
+            workspace.directories,
+            workspace.activeFilePath,
+          );
+  }
+
   void update(Workspace workspace) {
     final reset = _id != workspace.id || _root != workspace.filesystemRootPath;
     final changed =

@@ -1242,6 +1242,14 @@ class _Sidebar extends ConsumerStatefulWidget {
 }
 
 class _SidebarState extends ConsumerState<_Sidebar> {
+  // Keep Files mounted across source-only workspace updates. Its consumer
+  // selects the inventory independently of the surrounding editor.
+  late final _filesTab = _FilesTab(
+    onShowFileHistory: _showFileHistory,
+    onRenameTopic: (path) => _startWritersideTopicRename(context, path),
+    onRequestTopicRemoval: (target) =>
+        _runWritersideTopicRemoval(context, target),
+  );
   final _outlineKey = GlobalKey<_OutlineTabState>();
   final _notesKey = GlobalKey<NextcloudNotesSidebarState>();
   late final WorkspaceController _topicActionController;
@@ -1452,14 +1460,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
                           key: _notesKey,
                           accountId: widget.workspace.nextcloudAccountId!,
                         ),
-                        _SidebarTab.files => _FilesTab(
-                          workspace: widget.workspace,
-                          onShowFileHistory: _showFileHistory,
-                          onRenameTopic: (path) =>
-                              _startWritersideTopicRename(context, path),
-                          onRequestTopicRemoval: (target) =>
-                              _runWritersideTopicRemoval(context, target),
-                        ),
+                        _SidebarTab.files => _filesTab,
                         _SidebarTab.toc => _TocTab(
                           workspace: widget.workspace,
                           onShowFileHistory: _showFileHistory,
@@ -3190,13 +3191,11 @@ Future<bool> _confirmDeleteOrphanTopicFile(
 
 class _FilesTab extends ConsumerStatefulWidget {
   const _FilesTab({
-    required this.workspace,
     required this.onShowFileHistory,
     required this.onRenameTopic,
     required this.onRequestTopicRemoval,
   });
 
-  final Workspace workspace;
   final Future<void> Function(DocumentFile file) onShowFileHistory;
   final Future<bool> Function(String topicPath) onRenameTopic;
   final Future<WritersideTopicRemovalResult?> Function(
@@ -3209,35 +3208,15 @@ class _FilesTab extends ConsumerStatefulWidget {
 }
 
 class _FilesTabState extends ConsumerState<_FilesTab> {
-  late String _workspaceId;
   final _tree = WorkspaceFileTree();
-  late final FocusNode _treeFocusNode;
+  final _treeFocusNode = FocusNode(debugLabel: 'BusyMark files tree');
   final _selectedRowMenuKey = GlobalKey<BusyMarkSidebarTreeRowState>();
   String? _selectedPath;
   _FileTreeClipboardEntry? _cutEntry;
 
-  @override
-  void initState() {
-    super.initState();
-    _workspaceId = widget.workspace.id;
-    _tree.update(widget.workspace);
-    _treeFocusNode = FocusNode(debugLabel: 'BusyMark files tree');
-    _selectedPath = widget.workspace.activeFilePath;
-  }
-
-  @override
-  void didUpdateWidget(covariant _FilesTab oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _tree.update(widget.workspace);
-    if (widget.workspace.id != _workspaceId) {
-      _workspaceId = widget.workspace.id;
-      _selectedPath = widget.workspace.activeFilePath;
-      _cutEntry = null;
-      return;
-    }
-    if (widget.workspace.activeFilePath != oldWidget.workspace.activeFilePath) {
-      _selectedPath = widget.workspace.activeFilePath;
-    }
+  Workspace? get _currentWorkspace {
+    final workspace = ref.read(workspaceControllerProvider).workspace;
+    return workspace?.id == _tree.workspaceId ? workspace : null;
   }
 
   @override
@@ -3248,13 +3227,22 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(workspaceControllerProvider.select(WorkspaceFileTree.inputs));
+    final workspace = ref.read(workspaceControllerProvider).workspace;
+    if (workspace == null) return const SizedBox.shrink();
+    if (workspace.id != _tree.workspaceId) {
+      _cutEntry = null;
+      _selectedPath = workspace.activeFilePath;
+    } else if (workspace.activeFilePath != _tree.activeFilePath) {
+      _selectedPath = workspace.activeFilePath;
+    }
+    _tree.update(workspace);
     final entries = _tree.visibleEntries;
     final snapshot = ref.watch(gitWorkspaceSnapshotProvider);
     final vcsDecorations = snapshot == null
         ? null
         : shared.GitFileTreeDecorations.fromSnapshot(snapshot);
-    if (widget.workspace.files.isEmpty &&
-        widget.workspace.directories.isEmpty) {
+    if (workspace.files.isEmpty && workspace.directories.isEmpty) {
       return _SidebarEmptyState(
         icon: BusyMarkGlyphs.folder,
         title: context.l10n.noFiles,
@@ -3283,11 +3271,11 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
         actions: {
           BusyMarkContextCommandIntent: BusyMarkContextCommandAction(
             captureTarget: () {
-              final selected = _selectedPath, workspaceId = widget.workspace.id;
+              final selected = _selectedPath, workspaceId = _tree.workspaceId;
               return BusyMarkContextCommandSnapshot(
                 () =>
                     mounted &&
-                    widget.workspace.id == workspaceId &&
+                    _currentWorkspace?.id == workspaceId &&
                     _selectedPath == selected,
               );
             },
@@ -3327,11 +3315,13 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
               CallbackAction<_RenameSelectedTopicFileIntent>(
                 onInvoke: (_) {
                   final path = _selectedPath;
-                  final file = path == null
-                      ? null
-                      : widget.workspace.fileByPath(path);
+                  final current = _currentWorkspace;
                   if (path != null &&
-                      _isWritersideTopicFile(widget.workspace, file)) {
+                      current != null &&
+                      _isWritersideTopicFile(
+                        current,
+                        current.fileByPath(path),
+                      )) {
                     unawaited(widget.onRenameTopic(path));
                   }
                   return null;
@@ -3421,7 +3411,9 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     DocumentFile? historyFile,
     Offset position,
   ) async {
-    final isTopic = _isWritersideTopicFile(widget.workspace, historyFile);
+    final workspace = _currentWorkspace;
+    if (workspace == null) return;
+    final isTopic = _isWritersideTopicFile(workspace, historyFile);
     final cutEntry = _cutEntry;
     final canPaste =
         cutEntry != null &&
@@ -3575,8 +3567,10 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     if (path == null) {
       return;
     }
-    final file = widget.workspace.fileByPath(path);
-    if (_isWritersideTopicFile(widget.workspace, file)) {
+    final workspace = _currentWorkspace;
+    if (workspace == null) return;
+    final file = workspace.fileByPath(path);
+    if (_isWritersideTopicFile(workspace, file)) {
       final result = await widget.onRequestTopicRemoval(
         _WritersideTopicRemovalTarget(
           mode: WritersideTopicRemovalMode.safeDeleteFile,
@@ -3601,7 +3595,9 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     final node = entry.node;
     final file = node.file;
     final path = entry.node.absolutePath;
-    final isTopic = _isWritersideTopicFile(widget.workspace, file);
+    final workspace = _currentWorkspace;
+    if (workspace == null) return;
+    final isTopic = _isWritersideTopicFile(workspace, file);
     if (isTopic) {
       final result = await widget.onRequestTopicRemoval(
         _WritersideTopicRemovalTarget(
