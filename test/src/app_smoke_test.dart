@@ -25901,9 +25901,7 @@ class _SearchRegressionService extends WorkspaceService {
           kind: entry.key.endsWith('.cfg')
               ? DocumentKind.config
               : DocumentKind.markdown,
-          size: oversized.contains(entry.key)
-              ? 1024 * 1024 + 1
-              : entry.value.length,
+          size: entry.value.length,
           lastModified: DateTime(2026),
         ),
     ],
@@ -25916,10 +25914,15 @@ class _SearchRegressionService extends WorkspaceService {
 
   @override
   Future<String> loadText(String path, {int? maximumBytes}) async {
-    if (unreadable.contains(p.basename(path))) {
+    final name = p.basename(path);
+    if (unreadable.contains(name)) {
       throw FileSystemException('unreadable', path);
     }
-    return sources[p.basename(path)]!;
+    // Simulate growth after the workspace scan, visible only at read time.
+    if (maximumBytes != null && oversized.contains(name)) {
+      throw const WorkspaceFileTooLarge();
+    }
+    return sources[name]!;
   }
 
   @override
