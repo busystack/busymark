@@ -1472,13 +1472,14 @@ void main() {
     expect(workspace, contains('class _TocTab extends ConsumerStatefulWidget'));
     expect(workspace, contains('_toc.visibleEntries(instance)'));
     expect(workspace, contains('_toc.isExpanded(key)'));
-    expect(workspace, contains('_expandedNodeKeys'));
+    expect(workspace, contains('_outline.isExpanded(headingIndex)'));
     expect(
       workspace,
       contains('class _OutlineTab extends ConsumerStatefulWidget'),
     );
-    expect(workspace, contains('_buildOutlineTree'));
-    expect(workspace, contains('_visibleOutlineTreeEntries'));
+    expect(workspace, contains('_outline.update('));
+    expect(workspace, contains('_outline.visibleRows'));
+    expect(workspace, contains('_outline.viewportRow('));
     expect(workspace, contains('onToggle: hasChildren ? toggle : null'));
     expect(shared, contains('AnimatedRotation'));
     expect(shared, contains('BusyMarkGlyphs.collapsedTreeArrowFor('));

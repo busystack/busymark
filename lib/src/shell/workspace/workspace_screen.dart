@@ -157,6 +157,7 @@ import 'welcome_screen.dart';
 import 'workspace_sidebar.dart';
 import 'writerside_instance_dialog.dart';
 import 'writerside_markdown_import_dialog.dart';
+import 'outline_tree.dart';
 import 'tree_selection.dart';
 import 'writerside_toc_dialogs.dart';
 import 'writerside_toc_navigation_state.dart';
@@ -6421,13 +6422,9 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
       BusyMarkSizes.sidebarTreeRowHeight + BusyMarkStroke.hairline * 2;
 
   Widget _lastTree = const SizedBox.shrink();
-  String? _outlineStateKey;
-  late Set<String> _expandedNodeKeys;
+  final _outline = OutlineTree();
   final _treeScrollController = ScrollController();
-  String? _revealedActiveNodeKey;
-  Set<String> _selectedNodeKeys = {};
-  String? _selectionAnchorKey;
-  List<_OutlineTreeEntry> _navigationEntries = const [];
+  int? _revealedRow;
   int _keyboardIndex = -1;
   String? _sourceAtBuild;
 
@@ -6435,11 +6432,11 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
   void requestNavigationFocus() => _navigationFocus.requestFocus();
 
   void _moveOutlineSelection(int delta) {
-    if (_navigationEntries.isEmpty) return;
+    if (_outline.visibleRows.isEmpty) return;
     setState(
       () => _keyboardIndex = (_keyboardIndex + delta).clamp(
         0,
-        _navigationEntries.length - 1,
+        _outline.visibleRows.length - 1,
       ),
     );
     // Navigation belongs to the tree; retain it as rows are virtualized away.
@@ -6455,15 +6452,9 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
   }
 
   void _activateOutlineSelection() {
-    if (_navigationEntries.isEmpty) return;
-    final heading =
-        _navigationEntries[_keyboardIndex.clamp(
-              0,
-              _navigationEntries.length - 1,
-            )]
-            .node
-            .heading;
-    _navigateHeading(heading);
+    final rows = _outline.visibleRows;
+    if (rows.isEmpty) return;
+    _navigateHeading(rows[_keyboardIndex.clamp(0, rows.length - 1)].heading);
   }
 
   KeyEventResult _handleNavigationKeyEvent(FocusNode node, KeyEvent event) {
@@ -6510,18 +6501,14 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
     // Retain expansion and selection, but only derive the tree and subscribe
     // to viewport updates while this view is visible.
     if (!widget.active) return;
-    final nextKey = _outlineStateSignature(
-      widget.workspace,
-      widget.bufferId,
-      widget.headings,
-    );
-    if (nextKey != _outlineStateKey) {
-      _outlineStateKey = nextKey;
+    final reset = _outline.update((
+      workspaceId: widget.workspace.id,
+      bufferId: widget.bufferId,
+      filePath: widget.workspace.activeFilePath,
+    ), widget.headings);
+    if (reset) {
       _keyboardIndex = -1;
-      _expandedNodeKeys = _initialExpandedOutlineNodeKeys(widget.headings);
-      _revealedActiveNodeKey = null;
-      _selectedNodeKeys = {};
-      _selectionAnchorKey = null;
+      _revealedRow = null;
     }
   }
 
@@ -6532,27 +6519,14 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
     super.dispose();
   }
 
-  void _scheduleActiveNodeReveal(
-    List<_OutlineTreeEntry> entries,
-    String? activeNodeKey,
-  ) {
-    if (activeNodeKey == null) {
-      _revealedActiveNodeKey = null;
-      return;
-    }
-    if (activeNodeKey == _revealedActiveNodeKey) {
-      return;
-    }
-    final index = entries.indexWhere(
-      (entry) => _outlineNodeKey(entry.node.heading) == activeNodeKey,
-    );
-    if (index < 0) {
-      return;
-    }
-    _revealedActiveNodeKey = activeNodeKey;
+  void _scheduleActiveNodeReveal(int? index) {
+    if (index == _revealedRow) return;
+    _revealedRow = index;
+    if (index == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_treeScrollController.hasClients) {
-        _revealedActiveNodeKey = null;
+      if (!mounted || !widget.active || _revealedRow != index) return;
+      if (!_treeScrollController.hasClients) {
+        _revealedRow = null;
         return;
       }
       final position = _treeScrollController.position;
@@ -6571,38 +6545,26 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
     });
   }
 
-  Future<void> _showSectionMenu(
-    List<_OutlineTreeEntry> entries,
-    Map<String, int> headingIndexes,
-    int clickedEntryIndex,
-    Offset position,
-  ) async {
-    final clickedHeading = entries[clickedEntryIndex].node.heading;
-    final clickedKey = _outlineNodeKey(clickedHeading);
-    if (!_selectedNodeKeys.contains(clickedKey)) {
-      setState(() {
-        _selectedNodeKeys = {clickedKey};
-        _selectionAnchorKey = clickedKey;
-      });
+  Future<void> _showSectionMenu(int clickedEntryIndex, Offset position) async {
+    final clicked = _outline.visibleRows[clickedEntryIndex];
+    if (!_outline.isSelected(clicked.index)) {
+      setState(
+        () =>
+            _outline.select(clickedEntryIndex, (shift: false, control: false)),
+      );
     }
-    final selectedHeadings = <({DocumentOutlineHeading heading, int index})>[
-      for (final entry in entries)
-        if (_selectedNodeKeys.contains(_outlineNodeKey(entry.node.heading)))
-          (
-            heading: entry.node.heading,
-            index: headingIndexes[_outlineNodeKey(entry.node.heading)]!,
-          ),
-    ];
-    if (selectedHeadings.isEmpty) {
-      selectedHeadings.add((
-        heading: clickedHeading,
-        index: headingIndexes[clickedKey]!,
-      ));
+    final selectedHeadings = _outline.selectedRows;
+    if (selectedHeadings.isEmpty) return;
+    final buffer = ref.read(workspaceControllerProvider).activeBuffer;
+    if (buffer == null ||
+        buffer.id != widget.bufferId ||
+        buffer.text != _sourceAtBuild) {
+      return;
     }
     final multiple = selectedHeadings.length > 1;
     final capabilities = multiple
         ? null
-        : _outlineSectionCapabilities(
+        : outlineSectionCapabilities(
             widget.headings,
             selectedHeadings.single.index,
           );
@@ -6615,14 +6577,19 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
         multipleSelection: multiple,
       ),
     );
-    if (action == null || !mounted) {
+    if (action == null || !mounted) return;
+    final current = ref.read(workspaceControllerProvider).activeBuffer;
+    if (!identical(current?.opening, buffer.opening) ||
+        current?.revision != buffer.revision ||
+        current?.filePath != buffer.filePath ||
+        current?.text != buffer.text) {
       return;
     }
     await _runSectionAction(selectedHeadings, action);
   }
 
   Future<void> _runSectionAction(
-    List<({DocumentOutlineHeading heading, int index})> selectedHeadings,
+    List<OutlineRow> selectedHeadings,
     _OutlineSectionAction action,
   ) async {
     final initialState = ref.read(workspaceControllerProvider);
@@ -6758,26 +6725,21 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
         title: context.l10n.noOutline,
       );
     }
-    final tree = _buildOutlineTree(headings);
-    final entries = _visibleOutlineTreeEntries(
-      tree,
-      _expandedNodeKeys,
-    ).toList();
-    _navigationEntries = entries;
+    final entries = _outline.visibleRows;
     _sourceAtBuild = ref.read(workspaceControllerProvider).activeText;
-    final viewportTarget = ref.watch(outlineViewportTargetProvider);
-    final activeNodeKey = _activeVisibleOutlineNodeKey(
-      workspace: widget.workspace,
-      bufferId: widget.bufferId,
-      headings: headings,
-      entries: entries,
-      target: viewportTarget,
-    );
-    _scheduleActiveNodeReveal(entries, activeNodeKey);
-    final headingIndexes = {
-      for (var index = 0; index < headings.length; index += 1)
-        _outlineNodeKey(headings[index]): index,
-    };
+    final target = ref.watch(outlineViewportTargetProvider);
+    final activeRow =
+        target == null ||
+            target.workspaceId != widget.workspace.id ||
+            target.bufferId != widget.bufferId ||
+            target.filePath != widget.workspace.activeFilePath
+        ? 0
+        : _outline.viewportRow(
+            editorBlockId: target.editorBlockId,
+            sourceStartOffset: target.sourceStartOffset,
+            headingId: target.headingId,
+          );
+    _scheduleActiveNodeReveal(activeRow);
     return Focus(
       focusNode: _navigationFocus,
       onKeyEvent: _handleNavigationKeyEvent,
@@ -6789,25 +6751,19 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
         itemCount: entries.length,
         itemBuilder: (context, index) {
           final entry = entries[index];
-          final node = entry.node;
-          final heading = node.heading;
-          final key = _outlineNodeKey(heading);
-          final headingIndex = headingIndexes[key]!;
-          final expanded = _expandedNodeKeys.contains(key);
-          final hasChildren = node.children.isNotEmpty;
+          final heading = entry.heading;
+          final headingIndex = entry.index;
+          final expanded = _outline.isExpanded(headingIndex);
+          final hasChildren = _outline.hasChildren(headingIndex);
           final selected = _keyboardIndex >= 0
               ? index == _keyboardIndex
-              : _selectedNodeKeys.isEmpty
-              ? key == activeNodeKey
-              : _selectedNodeKeys.contains(key);
+              : _outline.hasSelection
+              ? _outline.isSelected(headingIndex)
+              : index == activeRow;
           void toggle() {
             setState(() {
-              _revealedActiveNodeKey = null;
-              if (expanded) {
-                _expandedNodeKeys.remove(key);
-              } else {
-                _expandedNodeKeys.add(key);
-              }
+              _revealedRow = null;
+              _outline.toggle(headingIndex);
             });
           }
 
@@ -6832,7 +6788,7 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
                   setState(() => _keyboardIndex = index);
                 }
               },
-              depth: entry.depth,
+              depth: (heading.level - 1).clamp(0, 5),
               icon: BusyMarkGlyphs.tag,
               leading: _HeadingBadge(level: heading.level),
               hasChildren: hasChildren,
@@ -6841,42 +6797,20 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
               onToggle: hasChildren ? toggle : null,
               onTap: () {
                 final modifiers = _treeSelectionModifiers();
-                _updateOutlineSelection(entries, index, modifiers);
+                setState(() => _outline.select(index, modifiers));
                 if (modifiers.control || modifiers.shift) {
                   return;
                 }
                 _keyboardIndex = index;
                 _navigateHeading(heading);
               },
-              onMenuRequested: (anchorContext, position) => unawaited(
-                _showSectionMenu(entries, headingIndexes, index, position),
-              ),
+              onMenuRequested: (anchorContext, position) =>
+                  unawaited(_showSectionMenu(index, position)),
             ),
           );
         },
       ),
     );
-  }
-
-  void _updateOutlineSelection(
-    List<_OutlineTreeEntry> entries,
-    int clickedIndex,
-    TreeSelectionModifiers modifiers,
-  ) {
-    final keys = [
-      for (final entry in entries) _outlineNodeKey(entry.node.heading),
-    ];
-    final update = updatedTreeSelection(
-      visibleKeys: keys,
-      selectedKeys: _selectedNodeKeys,
-      anchorKey: _selectionAnchorKey,
-      clickedIndex: clickedIndex,
-      modifiers: modifiers,
-    );
-    setState(() {
-      _selectedNodeKeys = update.selectedKeys;
-      _selectionAnchorKey = update.anchorKey;
-    });
   }
 }
 
@@ -6892,48 +6826,9 @@ enum _OutlineSectionAction {
   moveDown,
 }
 
-typedef _OutlineSectionCapabilities = ({
-  bool canPromote,
-  bool canDemote,
-  bool canMoveUp,
-  bool canMoveDown,
-});
-
-_OutlineSectionCapabilities _outlineSectionCapabilities(
-  List<DocumentOutlineHeading> headings,
-  int headingIndex,
-) {
-  final level = headings[headingIndex].level;
-  var sectionEndIndex = headingIndex + 1;
-  while (sectionEndIndex < headings.length &&
-      headings[sectionEndIndex].level > level) {
-    sectionEndIndex += 1;
-  }
-  var canMoveUp = false;
-  for (var index = headingIndex - 1; index >= 0; index -= 1) {
-    if (headings[index].level < level) {
-      break;
-    }
-    if (headings[index].level == level) {
-      canMoveUp = true;
-      break;
-    }
-  }
-  return (
-    canPromote: level > 1,
-    canDemote: headings
-        .getRange(headingIndex, sectionEndIndex)
-        .every((candidate) => candidate.level < 6),
-    canMoveUp: canMoveUp,
-    canMoveDown:
-        sectionEndIndex < headings.length &&
-        headings[sectionEndIndex].level == level,
-  );
-}
-
 List<PopupMenuEntry<_OutlineSectionAction>> _outlineSectionMenuItems(
   BuildContext context,
-  _OutlineSectionCapabilities? capabilities, {
+  OutlineSectionCapabilities? capabilities, {
   required bool multipleSelection,
 }) {
   final direction = Directionality.of(context);
@@ -7066,182 +6961,6 @@ Future<bool> _confirmDeleteOutlineSection(
     ),
   );
   return confirmed ?? false;
-}
-
-String? _activeVisibleOutlineNodeKey({
-  required Workspace workspace,
-  required String? bufferId,
-  required List<DocumentOutlineHeading> headings,
-  required List<_OutlineTreeEntry> entries,
-  required OutlineViewportTarget? target,
-}) {
-  if (target == null ||
-      target.workspaceId != workspace.id ||
-      target.bufferId != bufferId ||
-      target.filePath != workspace.activeFilePath) {
-    return headings.isEmpty ? null : _outlineNodeKey(headings.first);
-  }
-  final targetIndex = _outlineViewportHeadingIndex(headings, target);
-  if (targetIndex < 0) {
-    return null;
-  }
-  final visibleKeys = {
-    for (final entry in entries) _outlineNodeKey(entry.node.heading),
-  };
-  for (var index = targetIndex; index >= 0; index -= 1) {
-    final key = _outlineNodeKey(headings[index]);
-    if (visibleKeys.contains(key)) {
-      return key;
-    }
-  }
-  return null;
-}
-
-int _outlineViewportHeadingIndex(
-  List<DocumentOutlineHeading> headings,
-  OutlineViewportTarget target,
-) {
-  final editorBlockId = target.editorBlockId;
-  if (editorBlockId != null) {
-    final index = headings.indexWhere(
-      (heading) => heading.editorBlockId == editorBlockId,
-    );
-    if (index >= 0) {
-      return index;
-    }
-  }
-  final sourceStartOffset = target.sourceStartOffset;
-  if (sourceStartOffset != null) {
-    final index = headings.indexWhere(
-      (heading) => heading.sourceStartOffset == sourceStartOffset,
-    );
-    if (index >= 0) {
-      return index;
-    }
-  }
-  final headingId = target.headingId;
-  return headingId == null
-      ? -1
-      : headings.indexWhere((heading) => heading.id == headingId);
-}
-
-class _OutlineTreeNode {
-  const _OutlineTreeNode({required this.heading, required this.children});
-
-  final DocumentOutlineHeading heading;
-  final List<_OutlineTreeNode> children;
-}
-
-class _MutableOutlineTreeNode {
-  _MutableOutlineTreeNode(this.heading);
-
-  final DocumentOutlineHeading heading;
-  final children = <_MutableOutlineTreeNode>[];
-}
-
-class _OutlineTreeEntry {
-  const _OutlineTreeEntry({required this.node, required this.depth});
-
-  final _OutlineTreeNode node;
-  final int depth;
-}
-
-List<_OutlineTreeNode> _buildOutlineTree(
-  List<DocumentOutlineHeading> headings,
-) {
-  final roots = <_MutableOutlineTreeNode>[];
-  final stack = <_MutableOutlineTreeNode>[];
-
-  for (final heading in headings) {
-    final node = _MutableOutlineTreeNode(heading);
-    while (stack.isNotEmpty && stack.last.heading.level >= heading.level) {
-      stack.removeLast();
-    }
-    if (stack.isEmpty) {
-      roots.add(node);
-    } else {
-      stack.last.children.add(node);
-    }
-    stack.add(node);
-  }
-
-  return roots.map(_immutableOutlineTreeNode).toList();
-}
-
-_OutlineTreeNode _immutableOutlineTreeNode(_MutableOutlineTreeNode node) {
-  return _OutlineTreeNode(
-    heading: node.heading,
-    children: node.children.map(_immutableOutlineTreeNode).toList(),
-  );
-}
-
-List<_OutlineTreeEntry> _visibleOutlineTreeEntries(
-  List<_OutlineTreeNode> nodes,
-  Set<String> expandedNodeKeys,
-) {
-  final entries = <_OutlineTreeEntry>[];
-  void visit(_OutlineTreeNode node) {
-    entries.add(
-      _OutlineTreeEntry(
-        node: node,
-        depth: (node.heading.level - 1).clamp(0, 5).toInt(),
-      ),
-    );
-    if (!expandedNodeKeys.contains(_outlineNodeKey(node.heading))) {
-      return;
-    }
-    for (final child in node.children) {
-      visit(child);
-    }
-  }
-
-  for (final node in nodes) {
-    visit(node);
-  }
-  return entries;
-}
-
-Set<String> _initialExpandedOutlineNodeKeys(
-  List<DocumentOutlineHeading> headings,
-) {
-  return {
-    for (final node in _flattenOutlineTree(_buildOutlineTree(headings)))
-      if (node.children.isNotEmpty) _outlineNodeKey(node.heading),
-  };
-}
-
-Iterable<_OutlineTreeNode> _flattenOutlineTree(
-  List<_OutlineTreeNode> nodes,
-) sync* {
-  for (final node in nodes) {
-    yield node;
-    yield* _flattenOutlineTree(node.children);
-  }
-}
-
-String _outlineNodeKey(DocumentOutlineHeading heading) {
-  return [
-    heading.id,
-    heading.editorBlockId ?? heading.sourceStartOffset ?? 'live',
-  ].join(':');
-}
-
-String _outlineStateSignature(
-  Workspace workspace,
-  String? bufferId,
-  List<DocumentOutlineHeading> headings,
-) {
-  return [
-    workspace.id,
-    bufferId ?? '',
-    workspace.activeFilePath ?? '',
-    for (final heading in headings)
-      [
-        heading.id,
-        heading.level,
-        heading.editorBlockId ?? heading.sourceStartOffset ?? 'live',
-      ].join(':'),
-  ].join('|');
 }
 
 class _HeadingBadge extends StatelessWidget {

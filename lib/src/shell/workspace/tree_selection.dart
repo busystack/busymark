@@ -1,12 +1,15 @@
 import 'dart:math' as math;
 
 typedef TreeSelectionModifiers = ({bool control, bool shift});
-typedef TreeSelectionUpdate = ({Set<String> selectedKeys, String anchorKey});
+typedef TreeSelectionUpdate<K extends Object> = ({
+  Set<K> selectedKeys,
+  K anchorKey,
+});
 
-TreeSelectionUpdate updatedTreeSelection({
-  required List<String> visibleKeys,
-  required Set<String> selectedKeys,
-  required String? anchorKey,
+TreeSelectionUpdate<K> updatedTreeSelection<K extends Object>({
+  required List<K> visibleKeys,
+  required Set<K> selectedKeys,
+  required K? anchorKey,
   required int clickedIndex,
   required TreeSelectionModifiers modifiers,
 }) {
