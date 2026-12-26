@@ -62,24 +62,6 @@ List<MarkdownDestinationEdit> audioReferenceRelocationEdits({
   return edits..sort((left, right) => left.start.compareTo(right.start));
 }
 
-Future<Map<String, List<MarkdownDestinationEdit>>>
-planAudioReferenceRelocations({
-  required List<String> sources,
-  required String sourcePath,
-  required String fromDirectory,
-  required String toDirectory,
-}) => Isolate.run(
-  () => {
-    for (final source in sources)
-      source: audioReferenceRelocationEdits(
-        source: source,
-        sourcePath: sourcePath,
-        fromDirectory: fromDirectory,
-        toDirectory: toDirectory,
-      ),
-  },
-);
-
 // Compute the authored path without opening it or conferring file access.
 String? _audioReferenceTarget(String destination, String directory) {
   final uri = Uri.tryParse(destination.trim());

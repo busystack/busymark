@@ -64,6 +64,40 @@ void main() {
     },
   );
 
+  test('Linux directory moves leave sibling watches intact', () async {
+    await monitor.dispose();
+    final listed = <String>[];
+    monitor = WorkspaceFileMonitor(
+      debounce: const Duration(milliseconds: 40),
+      directoryLister: (directory, {required followLinks}) {
+        listed.add(directory.path);
+        return directory.list(followLinks: followLinks);
+      },
+    );
+    final sibling = await Directory(
+      p.join(root.path, 'other', 'nested'),
+    ).create(recursive: true);
+    final source = await root.createTemp('original-');
+    await Directory(p.join(source.path, 'inside')).create();
+    await monitor.start(rootPath: root.path, openFilePaths: const []);
+    expect(listed, contains(sibling.path));
+    listed.clear();
+    final renamed = eventFor(source.path);
+    final target = await source.rename(p.join(root.path, 'renamed'));
+    await renamed;
+    for (final directory in [p.join(target.path, 'inside'), sibling.path]) {
+      final file = File(p.join(directory, 'updated.md'));
+      final change = eventFor(file.path);
+      await file.writeAsString('new');
+      await change;
+    }
+    expect(listed, contains(p.join(target.path, 'inside')));
+    expect(
+      listed,
+      everyElement(anyOf(target.path, p.join(target.path, 'inside'))),
+    );
+  }, skip: !Platform.isLinux);
+
   test('stop can supersede a start waiting for the previous watches', () async {
     final start = monitor.start(rootPath: root.path, openFilePaths: const []);
     await monitor.stop();

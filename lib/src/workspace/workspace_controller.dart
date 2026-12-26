@@ -1,5 +1,6 @@
 import '../editor/wysiwyg/writerside_property_session.dart';
 import 'markdown_move_service.dart';
+import 'markdown_save_relocation.dart';
 import '../nextcloud_notes/application/notes_navigation.dart';
 import 'dart:async';
 import 'dart:io';
@@ -16,17 +17,16 @@ import '../app/app_settings.dart';
 import '../app/busymark_deferred_editor_focus.dart';
 import '../comparison/source_comparison.dart';
 import '../core/debug_log.dart';
-import '../core/anchored_path_guard.dart';
+import 'file_event_queue.dart';
 import '../core/atomic_file_writer.dart';
 import '../core/save_destination.dart';
-import '../core/busymark_temporary_path.dart';
+import 'reconciled_files.dart';
 import '../core/busymark_exception.dart';
 import '../core/diagnostic.dart';
 import '../core/source_span.dart';
 import '../core/path_utils.dart' show isMarkdownPath, isTextDocumentationPath;
 import '../document/wysiwyg_session_state.dart';
 import '../markup/busymark_document.dart';
-import '../markdown/audio_syntax.dart';
 import '../markdown/document_outline.dart';
 import '../preview/preview_model.dart';
 import '../local_history/local_history_controller.dart';
@@ -40,7 +40,6 @@ import '../nextcloud_notes/application/notes_media.dart';
 import 'markdown_copy_export_service.dart';
 import '../writerside/writerside_project_creator.dart';
 import '../writerside/writerside_project.dart';
-import '../writerside/writerside_model.dart';
 import '../writerside/writerside_input_snapshot.dart';
 import '../writerside/writerside_instance_service.dart';
 import '../writerside/writerside_topic_removal_service.dart';
@@ -115,13 +114,6 @@ final workspaceFileMonitorProvider = Provider<WorkspaceFileMonitor>((ref) {
   ref.onDispose(() => unawaited(monitor.dispose()));
   return monitor;
 });
-
-class _QueuedFileMonitorEvent {
-  const _QueuedFileMonitorEvent(this.event, this.workspaceGeneration);
-
-  final WorkspaceFileMonitorEvent event;
-  final int workspaceGeneration;
-}
 
 final workspaceControllerProvider =
     NotifierProvider<WorkspaceController, WorkspaceState>(
@@ -253,10 +245,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   bool _windowCloseFrozen = false;
   var _restoringLocalHistorySession = false;
   StreamSubscription<WorkspaceFileMonitorEvent>? _fileMonitorSubscription;
-  Future<void>? _fileMonitorLifecycle;
-  final _pendingFileMonitorEvents = <_QueuedFileMonitorEvent>[];
-  Timer? _fileMonitorDrainTimer;
-  var _fileMonitorDrainRunning = false;
+  late final _fileEvents = FileEventQueue(
+    isCurrent: _fileMonitorOperationIsCurrent,
+    blocked: () => _workspaceFileOperationDepth > 0,
+    handle: _handleFileMonitorEvent,
+  );
   final _writes = DocumentWriteScheduler();
   Timer? _workspaceRefreshDebounce;
   var _derivedRefreshRunning = false;
@@ -305,14 +298,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   // A disk refresh can replace Workspace metadata without opening a workspace.
   var _workspaceGeneration = 0;
   var _acceptFileMonitorEvents = false;
-  _ReconciledFileNotifications? _reconciledNotifications;
+  ReconciledFiles? _reconciledNotifications;
   int _preparationsRunning = 0;
   _PendingPreparation? _pendingPreparation;
   int? _acceptedRefreshRevision;
   final _preparedInputs = Expando<_PreparedDocumentInputs>();
   var _workspaceFileOperationDepth = 0;
   int? _fileOperationNavigationRevision;
-  final _deferredFileMonitorEvents = <_QueuedFileMonitorEvent>[];
   var _untitledSequence = 0;
   final _removalAuthorizations = <String, _RemovalBufferAuthorization>{};
   final _historyOperationsAwaitingWorkspaceRefresh = <String>{};
@@ -385,9 +377,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       await flushPersistence();
       return true;
     });
-    _fileMonitorSubscription = _fileMonitor.events.listen(
-      _queueFileMonitorEvent,
-    );
+    _fileMonitorSubscription = _fileMonitor.events.listen((event) {
+      if (_acceptFileMonitorEvents) {
+        _fileEvents.add(event, _workspaceGeneration);
+      }
+    });
     _recoveryStart = _recoveryStore.beginRun();
     ref.listen<bool>(
       appSettingsControllerProvider.select((settings) => settings.autoSave),
@@ -410,8 +404,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       _cancelPendingDerivedRefresh();
       _writes.dispose();
       _workspaceRefreshDebounce?.cancel();
-      _fileMonitorDrainTimer?.cancel();
-      _pendingFileMonitorEvents.clear();
+      _fileEvents.clear();
       _restoredRecoveryOwnerIdsByBuffer.clear();
       unawaited(_fileMonitorSubscription?.cancel());
       unawaited(_notesSubscription?.cancel());
@@ -453,84 +446,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       case RemoteImagePermission.image:
       case RemoteImagePermission.document:
         break;
-    }
-  }
-
-  void _queueFileMonitorEvent(WorkspaceFileMonitorEvent event) {
-    if (!_acceptFileMonitorEvents) return;
-    _queueCapturedFileMonitorEvent(
-      _QueuedFileMonitorEvent(event, _workspaceGeneration),
-    );
-  }
-
-  void _queueCapturedFileMonitorEvent(_QueuedFileMonitorEvent event) {
-    if (!_fileMonitorOperationIsCurrent(event.workspaceGeneration)) return;
-    _pendingFileMonitorEvents.add(event);
-    if (_fileMonitorDrainRunning || _fileMonitorDrainTimer != null) return;
-    _fileMonitorDrainTimer = Timer(Duration.zero, () {
-      _fileMonitorDrainTimer = null;
-      unawaited(_drainFileMonitorEvents());
-    });
-  }
-
-  Future<void> _drainFileMonitorEvents() async {
-    if (_fileMonitorDrainRunning) return;
-    _fileMonitorDrainRunning = true;
-    try {
-      while (ref.mounted && _pendingFileMonitorEvents.isNotEmpty) {
-        var queued = _pendingFileMonitorEvents.removeAt(0);
-        var event = queued.event;
-        while (event.kind == WorkspaceFileEventKind.moved &&
-            event.destinationPath != null &&
-            _pendingFileMonitorEvents.isNotEmpty) {
-          // WorkspaceFileMonitor preserves insertion order by source path, so
-          // an event in another namespace may sit between two legs of one
-          // already-committed move chain. Follow the first queued event whose
-          // source is the current destination without consuming unrelated
-          // work; otherwise A -> B can be treated as a deletion after the
-          // filesystem has already advanced B -> C.
-          final nextIndex = _pendingFileMonitorEvents.indexWhere(
-            (candidate) =>
-                candidate.workspaceGeneration == queued.workspaceGeneration &&
-                candidate.event.isDirectory == event.isDirectory &&
-                p.equals(candidate.event.path, event.destinationPath!) &&
-                (candidate.event.kind == WorkspaceFileEventKind.moved ||
-                    candidate.event.kind == WorkspaceFileEventKind.deleted),
-          );
-          if (nextIndex < 0) break;
-          final next = _pendingFileMonitorEvents[nextIndex].event;
-          if (next.kind == WorkspaceFileEventKind.moved &&
-              next.destinationPath != null) {
-            _pendingFileMonitorEvents.removeAt(nextIndex);
-            event = WorkspaceFileMonitorEvent(
-              kind: WorkspaceFileEventKind.moved,
-              path: event.path,
-              destinationPath: next.destinationPath,
-              isDirectory: event.isDirectory,
-            );
-          } else if (next.kind == WorkspaceFileEventKind.deleted) {
-            _pendingFileMonitorEvents.removeAt(nextIndex);
-            event = WorkspaceFileMonitorEvent(
-              kind: WorkspaceFileEventKind.deleted,
-              path: event.path,
-              isDirectory: event.isDirectory,
-            );
-          } else {
-            break;
-          }
-        }
-        await _handleFileMonitorEvent(event, queued.workspaceGeneration);
-      }
-    } finally {
-      _fileMonitorDrainRunning = false;
-      if (ref.mounted &&
-          _pendingFileMonitorEvents.isNotEmpty &&
-          _fileMonitorDrainTimer == null) {
-        _fileMonitorDrainTimer = Timer(Duration.zero, () {
-          _fileMonitorDrainTimer = null;
-          unawaited(_drainFileMonitorEvents());
-        });
-      }
     }
   }
 
@@ -2501,14 +2416,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
 
   Future<void> _startMonitoring(Workspace workspace) async {
     final workspaceGeneration = _workspaceGeneration;
-    final lifecycle = _runFileMonitorLifecycle(() async {
+    final lifecycle = _fileEvents.transition(() async {
       if (!_fileMonitorWorkspaceIsCurrent(workspace, workspaceGeneration)) {
         return;
       }
       if (workspace.isRemote ||
           workspace.kind == WorkspaceKind.untitledMarkdown ||
-          workspace.rootPath.isEmpty ||
-          !Directory(workspace.rootPath).existsSync()) {
+          workspace.rootPath.isEmpty) {
         await _fileMonitor.stop();
         return;
       }
@@ -2525,44 +2439,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     await lifecycle;
   }
 
-  Future<void> _runFileMonitorLifecycle(Future<void> Function() operation) {
-    final prior = _fileMonitorLifecycle;
-    // Start the first operation in the caller's zone. A synthetic
-    // Future.value() created while a widget-test fake clock is active cannot
-    // complete for a caller awaiting from runAsync, which would deadlock the
-    // first monitor transition. Later transitions still serialize on the
-    // real operation tail.
-    final result = prior == null
-        ? Future.sync(operation)
-        : prior.then((_) => operation());
-    // A monitor backend failure belongs to the transition that observed it.
-    // Keep the serialized tail usable so a later workspace can stop/restart
-    // monitoring instead of inheriting one permanently failed Future.
-    _fileMonitorLifecycle = result.then<void>(
-      (_) {},
-      onError: (Object error, StackTrace stackTrace) {
-        busyMarkDebugLogError(
-          '[BusyMark] File monitor lifecycle failed',
-          error,
-          stackTrace,
-        );
-      },
-    );
-    return result;
-  }
-
   Future<void> _handleFileMonitorEvent(
     WorkspaceFileMonitorEvent event,
     int workspaceGeneration,
   ) async {
     if (!_fileMonitorOperationIsCurrent(workspaceGeneration) ||
         state.workspace?.isRemote == true) {
-      return;
-    }
-    if (_workspaceFileOperationDepth > 0) {
-      _deferredFileMonitorEvents.add(
-        _QueuedFileMonitorEvent(event, workspaceGeneration),
-      );
       return;
     }
     final reconcilesHistory =
@@ -2638,45 +2520,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _scheduleMonitoredWorkspaceRefresh();
   }
 
-  Map<String, _IncorporatedDiskState> _incorporatedDiskStates(
-    Workspace workspace,
-    Iterable<DocumentBuffer> buffers,
-  ) {
-    final result = <String, _IncorporatedDiskState>{};
-    for (final module
-        in workspace.writersideProject?.modules ?? const <WritersideModule>[]) {
-      final snapshot = module.inputSnapshot;
-      if (snapshot == null ||
-          !snapshot.consistent ||
-          !snapshot.discoveryComplete) {
-        continue;
-      }
-      for (final input in snapshot.reads.entries) {
-        if (!input.value.override) {
-          result[input.key] = (exists: true, hash: input.value.hash);
-        }
-      }
-      for (final input in snapshot.types.entries) {
-        if (input.value == FileSystemEntityType.notFound) {
-          result[input.key] = (exists: false, hash: null);
-        }
-      }
-    }
-    for (final buffer in buffers) {
-      final path = buffer.filePath;
-      if (path != null &&
-          !buffer.isDirty &&
-          buffer.diskState == DocumentDiskState.present &&
-          buffer.diskSnapshot != null) {
-        result[path] = (exists: true, hash: buffer.diskSnapshot!.contentHash);
-      }
-    }
-    return result;
-  }
-
   void _recordReconciledNotifications(
     Workspace original,
-    Map<String, _IncorporatedDiskState> before,
+    Map<String, IncorporatedDiskState> before,
   ) {
     final workspace = state.workspace;
     final project = workspace?.writersideProject;
@@ -2695,136 +2541,41 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         _acceptedRefreshRevision != _workspaceRefreshRevision) {
       return;
     }
-    final after = _incorporatedDiskStates(workspace, state.documentBuffers);
-    for (final path in before.keys.where((path) => !after.containsKey(path))) {
-      // Absence is evidence only when a completed loader inventory contains
-      // the parent directory and did not find this path.
-      final inventories = project.modules.expand(
-        (m) =>
-            m.inputSnapshot?.directories.entries ??
-            const <MapEntry<String, List<String>>>[],
-      );
-      if (inventories.any(
-        (dir) =>
-            p.equals(dir.key, p.dirname(path)) &&
-            !dir.value.any((entry) => entry.startsWith('${p.basename(path)}:')),
-      )) {
-        after[path] = (exists: false, hash: null);
-      }
-    }
-    final changed = <String, _IncorporatedDiskState>{
-      for (final entry in after.entries)
-        if (before[entry.key] != entry.value) entry.key: entry.value,
-    };
-    if (changed.isEmpty || changed.length > 2048) return;
-    _reconciledNotifications = _ReconciledFileNotifications(
-      workspace.id,
-      workspace.rootPath,
-      project.modules,
+    _reconciledNotifications = ReconciledFiles.afterRefresh(
+      workspace,
+      state.documentBuffers,
+      before,
       _workspaceRefreshRevision,
-      changed,
-      DateTime.now().add(const Duration(seconds: 5)),
     );
   }
 
   Future<bool> _acknowledgeReconciledNotification(
     WorkspaceFileMonitorEvent event,
-    int workspaceGeneration,
+    int generation,
   ) async {
-    if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return false;
     final coverage = _reconciledNotifications;
-    final workspace = state.workspace;
-    if (coverage == null || workspace == null) return false;
-    if (coverage.workspaceId != workspace.id ||
-        coverage.rootPath != workspace.rootPath ||
-        coverage.refreshRevision != _workspaceRefreshRevision ||
-        !identical(coverage.modules, workspace.writersideProject?.modules) ||
-        DateTime.now().isAfter(coverage.expires)) {
+    if (coverage == null || !_fileMonitorOperationIsCurrent(generation)) {
+      return false;
+    }
+    WorkspaceState? current() {
+      if (!_fileMonitorOperationIsCurrent(generation) ||
+          !identical(coverage, _reconciledNotifications)) {
+        return null;
+      }
+      final workspace = state.workspace;
+      if (workspace == null ||
+          !coverage.appliesTo(workspace, _workspaceRefreshRevision) ||
+          !_preparedInputsCurrent(workspace, state.documentBuffers)) {
+        return null;
+      }
+      return state;
+    }
+
+    if (current() == null) {
       _reconciledNotifications = null;
       return false;
     }
-    final paths = [
-      event.path,
-      if (event.destinationPath != null) event.destinationPath!,
-    ].where((path) => !isBusyMarkTopicStagingPath(path)).toSet();
-    if (paths.isEmpty ||
-        event.isDirectory ||
-        !_preparedInputsCurrent(workspace, state.documentBuffers)) {
-      return false;
-    }
-    final CanonicalPathAnchor anchor;
-    try {
-      anchor = await captureCanonicalDirectoryAnchor(coverage.rootPath);
-    } on Object {
-      return false;
-    }
-    if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) {
-      return false;
-    }
-    for (final path in paths) {
-      final incorporated = coverage.states[path];
-      if (incorporated == null) return false;
-      final matching = state.documentBuffers.where((b) => b.filePath == path);
-      // A model overlay alone cannot prove that dirty/conflicted editor state
-      // or history has handled an external notification.
-      if (matching.any(
-        (b) =>
-            b.isDirty ||
-            (incorporated.exists &&
-                (b.diskState != DocumentDiskState.present ||
-                    b.diskSnapshot?.contentHash != incorporated.hash)) ||
-            (!incorporated.exists && b.diskState != DocumentDiskState.deleted),
-      )) {
-        return false;
-      }
-      try {
-        final resolution = await resolveAnchoredPath(
-          anchor,
-          path,
-          allowRoot: false,
-          allowMissingAncestors: true,
-        );
-        if (!incorporated.exists) {
-          if (resolution.type != FileSystemEntityType.notFound) return false;
-        } else {
-          if (resolution.type != FileSystemEntityType.file) return false;
-          final disk = await _service.fileSnapshot(resolution.path);
-          if (disk.contentHash != incorporated.hash ||
-              await _service.fileChangedSince(resolution.path, disk)) {
-            return false;
-          }
-        }
-      } on Object {
-        return false;
-      }
-      if (!_fileMonitorOperationIsCurrent(workspaceGeneration) ||
-          !identical(coverage, _reconciledNotifications) ||
-          state.workspace?.id != coverage.workspaceId ||
-          !_preparedInputsCurrent(state.workspace!, state.documentBuffers) ||
-          !identical(
-            coverage.modules,
-            state.workspace?.writersideProject?.modules,
-          )) {
-        return false;
-      }
-    }
-    for (final path in paths) {
-      final incorporated = coverage.states[path]!;
-      if (state.documentBuffers
-          .where((b) => b.filePath == path)
-          .any(
-            (b) =>
-                b.isDirty ||
-                (incorporated.exists &&
-                    (b.diskState != DocumentDiskState.present ||
-                        b.diskSnapshot?.contentHash != incorporated.hash)) ||
-                (!incorporated.exists &&
-                    b.diskState != DocumentDiskState.deleted),
-          )) {
-        return false;
-      }
-    }
-    return true;
+    return coverage.acknowledges(event, _service, current);
   }
 
   void _scheduleMonitoredWorkspaceRefresh() {
@@ -3540,10 +3291,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   void _invalidateFileMonitorWorkspace() {
     _acceptFileMonitorEvents = false;
     _workspaceGeneration++;
-    _pendingFileMonitorEvents.clear();
-    _deferredFileMonitorEvents.clear();
+    _fileEvents.clear();
     _reconciledNotifications = null;
-    unawaited(_runFileMonitorLifecycle(_fileMonitor.stop));
+    unawaited(_fileEvents.transition(_fileMonitor.stop));
   }
 
   void _updateBufferFromMonitor(
@@ -7395,94 +7145,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  ({String from, String to})? _markdownRelocationDirectories(
-    String? sourcePath,
-    String destination,
-  ) {
-    if (sourcePath == null ||
-        !isMarkdownPath(sourcePath) ||
-        !isMarkdownPath(destination)) {
-      return null;
-    }
-    String resolveParent(String path) {
-      final directory = p.dirname(p.absolute(path));
-      try {
-        return Directory(directory).resolveSymbolicLinksSync();
-      } on FileSystemException {
-        // A Save As can recover a draft whose former directory disappeared.
-        return directory;
-      }
-    }
-
-    final from = resolveParent(sourcePath);
-    final to = resolveParent(destination);
-    return p.equals(from, to) ? null : (from: from, to: to);
-  }
-
-  DocumentEditorState _rebaseSavedAsEditor(
-    DocumentBuffer buffer,
-    List<MarkdownDestinationEdit> Function(String) editsFor,
-  ) {
-    TextSelection mapSelection(
-      TextSelection selection,
-      List<MarkdownDestinationEdit> edits,
-    ) {
-      if (!selection.isValid || edits.isEmpty) return selection;
-      int move(int offset) {
-        var delta = 0;
-        for (final edit in edits) {
-          if (offset < edit.start) break;
-          if (offset < edit.end) {
-            return edit.start +
-                delta +
-                math.min(offset - edit.start, edit.after.length);
-          }
-          delta += edit.after.length - edit.before.length;
-        }
-        return offset + delta;
-      }
-
-      return selection.copyWith(
-        baseOffset: move(selection.baseOffset),
-        extentOffset: move(selection.extentOffset),
-      );
-    }
-
-    final relocated = <DocumentHistoryState, DocumentHistoryState>{};
-    DocumentHistoryState mapEntry(DocumentHistoryState entry) =>
-        relocated.putIfAbsent(entry, () {
-          final edits = editsFor(entry.text);
-          if (edits.isEmpty) return entry;
-          return DocumentHistoryState(
-            text: applyMarkdownDestinationEdits(entry.text, edits),
-            selection: mapSelection(entry.selection, edits),
-            format: entry.format,
-            wysiwygState: entry.wysiwygState,
-          );
-        });
-
-    final editor = buffer.editorState;
-    final history = editor.undoState;
-    final selection = mapSelection(editor.selection, editsFor(buffer.text));
-    final undo = history.undo.map(mapEntry).toList();
-    final redo = history.redo.map(mapEntry).toList();
-    final restored = history.restoredEntry == null
-        ? null
-        : mapEntry(history.restoredEntry!);
-    if (selection == editor.selection &&
-        relocated.entries.every((entry) => identical(entry.key, entry.value))) {
-      return editor;
-    }
-    return editor.copyWith(
-      selection: selection,
-      undoState: DocumentUndoState(
-        undo: List.unmodifiable(undo),
-        redo: List.unmodifiable(redo),
-        restoredEntry: restored,
-      ),
-    );
-  }
-
   Future<bool> _writeMarkdownCopy(
     String path, {
     required ActiveDocumentSaveTarget target,
@@ -7516,18 +7178,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         );
       } else {
         final reviewed = authorization!;
-        final directories = _markdownRelocationDirectories(target.path, path);
-        final copyText = directories == null
-            ? target.text
-            : applyMarkdownDestinationEdits(
-                target.text,
-                audioReferenceRelocationEdits(
-                  source: target.text,
-                  sourcePath: target.path!,
-                  fromDirectory: directories.from,
-                  toDirectory: directories.to,
-                ),
-              );
+        final relocation = await MarkdownSaveRelocation.prepare(
+          sourcePath: target.path,
+          destination: path,
+          text: target.text,
+        );
+        if (!stillCurrent()) return false;
+        final copyText = relocation?.rebaseText(target.text) ?? target.text;
         final text = target.format.formattedText(
           copyText,
           mixedNormalization: normalization,
@@ -7617,37 +7274,14 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           ? target.format.normalized(mixedLineEndingNormalization)
           : target.format;
       final history = _bufferForSaveBinding(target)?.editorState.undoState;
-      final sources = {
-        target.text,
-        ...?history?.undo.map((entry) => entry.text),
-        ...?history?.redo.map((entry) => entry.text),
-        if (history?.restoredEntry case final restored?) restored.text,
-      }.where(authoredAudioOpening.hasMatch).toList(growable: false);
-      final sourcePath = target.path;
-      final directories = _markdownRelocationDirectories(sourcePath, path);
-      List<MarkdownDestinationEdit> prepareEdits(String source) =>
-          directories == null
-          ? const []
-          : audioReferenceRelocationEdits(
-              source: source,
-              sourcePath: sourcePath!,
-              fromDirectory: directories.from,
-              toDirectory: directories.to,
-            );
-      final plannedEdits = directories == null || sources.isEmpty
-          ? <String, List<MarkdownDestinationEdit>>{}
-          : await planAudioReferenceRelocations(
-              sources: sources,
-              sourcePath: sourcePath!,
-              fromDirectory: directories.from,
-              toDirectory: directories.to,
-            );
-      List<MarkdownDestinationEdit> editsFor(String source) =>
-          plannedEdits.putIfAbsent(source, () => prepareEdits(source));
-      final relocatedSaveText = applyMarkdownDestinationEdits(
-        target.text,
-        editsFor(target.text),
+      final relocation = await MarkdownSaveRelocation.prepare(
+        sourcePath: target.path,
+        destination: path,
+        text: target.text,
+        history: history,
       );
+      final relocatedSaveText =
+          relocation?.rebaseText(target.text) ?? target.text;
       final sourceHistorySnapshot = LocalHistoryBufferSnapshot(
         bufferId: target.bufferId,
         displayName: target.path == null
@@ -7802,19 +7436,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           currentBuffer.revision != target.editRevision ||
           currentBuffer.text != target.text;
       final rebasedBufferText = hasNewerEdits
-          ? applyMarkdownDestinationEdits(
-              currentBuffer.text,
-              editsFor(currentBuffer.text),
-            )
+          ? relocation?.rebaseText(currentBuffer.text) ?? currentBuffer.text
           : relocatedSaveText;
       final savedBuffer = currentBuffer.copyWith(
         filePath: path,
         untitledName: null,
         text: rebasedBufferText,
         lastSavedText: relocatedSaveText,
-        editorState: directories == null
-            ? currentBuffer.editorState
-            : _rebaseSavedAsEditor(currentBuffer, editsFor),
+        editorState:
+            relocation?.rebaseEditor(currentBuffer) ??
+            currentBuffer.editorState,
         dirty: hasNewerEdits,
         diskSnapshot: savedSnapshot,
         lastSavedFormat: savedFormat,
@@ -9192,7 +8823,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       return false;
     }
     final initialNavigation = _activeDocumentRevision;
-    final before = _incorporatedDiskStates(workspace, state.documentBuffers);
+    final before = captureDiskStates(workspace, state.documentBuffers);
     _reconciledNotifications = null;
     _workspaceFileOperationDepth++;
     var reconciled = false;
@@ -9265,16 +8896,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           // preparation through the existing bounded derived-work scheduler.
           _requestDerivedRefresh(rebuildPreview: true);
         }
-        final pending = List<_QueuedFileMonitorEvent>.of(
-          _deferredFileMonitorEvents,
-        );
-        _deferredFileMonitorEvents.clear();
-        // Observe notifications only after reconciliation/opening completes.
-        // Own writes then match the refreshed snapshots, while unrelated
-        // external changes retain their normal monitoring behavior.
-        for (final event in pending) {
-          _queueCapturedFileMonitorEvent(event);
-        }
+        _fileEvents.resume();
       }
     }
   }
@@ -10119,25 +9741,6 @@ class _PreparedDocumentInputs {
   final int diskRevision;
   final int operationRevision;
   final String? workspaceId;
-}
-
-typedef _IncorporatedDiskState = ({bool exists, String? hash});
-
-class _ReconciledFileNotifications {
-  const _ReconciledFileNotifications(
-    this.workspaceId,
-    this.rootPath,
-    this.modules,
-    this.refreshRevision,
-    this.states,
-    this.expires,
-  );
-  final String workspaceId;
-  final String rootPath;
-  final List<WritersideModule> modules;
-  final int refreshRevision;
-  final Map<String, _IncorporatedDiskState> states;
-  final DateTime expires;
 }
 
 class _PendingPreparation {
