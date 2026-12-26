@@ -53,6 +53,7 @@ import 'document_write_scheduler.dart';
 import 'remote_image_permissions.dart';
 import 'recovery_persistence.dart';
 import 'session_persistence.dart';
+import 'workspace_session_checkpoint.dart';
 import 'session_reconciler.dart';
 import 'text_format_metadata.dart';
 import 'workspace_model.dart';
@@ -2048,33 +2049,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       await _recoveryStore.writeEntries(recoveryEntries);
     }
     await _sessionStore.save(
-      WorkspaceSessionSnapshot(
+      captureSessionJournal(_localHistory).withWorkspace(
         workspacePath: workspacePath,
         nextcloudAccountId: original.nextcloudAccountId,
         tabs: tabs,
         activeBufferId: original.activeBufferId,
         workspaceLocalHistoryReconciliationIds:
             original.workspaceLocalHistoryReconciliationIds,
-        pendingLocalHistoryAssociations: [
-          for (final promotion in _localHistory.pendingIdentityPromotions)
-            PendingLocalHistoryAssociation(
-              bufferId: promotion.bufferId,
-              documentId: promotion.documentId,
-              destinationPath: promotion.destinationPath,
-              displayName: promotion.displayName,
-              acceptedClearEpoch: promotion.acceptedClearEpoch,
-              operationOwnerId: promotion.operationOwnerId,
-            ),
-        ],
-        pendingLocalHistoryReconciliations:
-            _localHistory.pendingPathReconciliations,
-        retiredLocalHistoryReconciliationIds:
-            _localHistory.retiredPathReconciliationIds,
-        retiredLocalHistoryWorkOwnerIds:
-            _localHistory.retiredDurableWorkOwnerIds,
-        pendingLocalHistoryClears: _localHistory.pendingClearOperations,
-        pendingLocalHistorySaveAs: _localHistory.pendingSaveAsOperations,
-        retainedLocalHistoryCaptures: _localHistory.retainedDetachedCaptures,
       ),
     );
   }
@@ -2215,36 +2196,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (_windowCloseFrozen) return _writes.persistenceWrites;
     _writes.cancelPersistence();
     final snapshot = state;
-    final pendingHistoryAssociations = [
-      for (final promotion in _localHistory.pendingIdentityPromotions)
-        PendingLocalHistoryAssociation(
-          bufferId: promotion.bufferId,
-          documentId: promotion.documentId,
-          destinationPath: promotion.destinationPath,
-          displayName: promotion.displayName,
-          acceptedClearEpoch: promotion.acceptedClearEpoch,
-          operationOwnerId: promotion.operationOwnerId,
-        ),
-    ];
-    final pendingHistoryReconciliations =
-        _localHistory.pendingPathReconciliations;
-    final retiredHistoryReconciliationIds =
-        _localHistory.retiredPathReconciliationIds;
-    final retiredHistoryWorkOwnerIds = _localHistory.retiredDurableWorkOwnerIds;
-    final pendingHistoryClears = _localHistory.pendingClearOperations;
-    final pendingHistorySaveAs = _localHistory.pendingSaveAsOperations;
-    final retainedHistoryCaptures = _localHistory.retainedDetachedCaptures;
+    final journal = captureSessionJournal(_localHistory);
     return _writes.enqueuePersistence(() async {
-      await _persistSnapshot(
-        snapshot,
-        pendingHistoryAssociations: pendingHistoryAssociations,
-        pendingHistoryReconciliations: pendingHistoryReconciliations,
-        retiredHistoryReconciliationIds: retiredHistoryReconciliationIds,
-        retiredHistoryWorkOwnerIds: retiredHistoryWorkOwnerIds,
-        pendingHistoryClears: pendingHistoryClears,
-        pendingHistorySaveAs: pendingHistorySaveAs,
-        retainedHistoryCaptures: retainedHistoryCaptures,
-      );
+      await _persistSnapshot(snapshot, journal);
       if (ref.mounted && state.recoveryWriteFailed) {
         state = state.copyWith(recoveryWriteFailed: false);
       }
@@ -2265,57 +2219,21 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }
 
   Future<void> _persistSnapshot(
-    WorkspaceState snapshot, {
-    required List<PendingLocalHistoryAssociation> pendingHistoryAssociations,
-    required List<LocalHistoryPathReconciliation> pendingHistoryReconciliations,
-    required List<String> retiredHistoryReconciliationIds,
-    required List<String> retiredHistoryWorkOwnerIds,
-    required List<LocalHistoryPendingClear> pendingHistoryClears,
-    required List<LocalHistoryPendingSaveAs> pendingHistorySaveAs,
-    required List<LocalHistoryRetainedCapture> retainedHistoryCaptures,
-  }) async {
+    WorkspaceState snapshot,
+    WorkspaceSessionSnapshot journal,
+  ) async {
     await _recoveryStart;
     final workspace = snapshot.workspace;
     if (workspace == null) {
-      if (pendingHistoryAssociations.isEmpty &&
-          pendingHistoryReconciliations.isEmpty &&
-          retiredHistoryReconciliationIds.isEmpty &&
-          retiredHistoryWorkOwnerIds.isEmpty &&
-          pendingHistoryClears.isEmpty &&
-          pendingHistorySaveAs.isEmpty &&
-          retainedHistoryCaptures.isEmpty) {
-        await _recoveryStore.writeEntries(const []);
-        await _sessionStore.clear();
+      await _recoveryStore.writeEntries(const []);
+      if (journal.hasJournal) {
+        await _sessionStore.save(journal);
       } else {
-        await _recoveryStore.writeEntries(const []);
-        await _sessionStore.save(
-          WorkspaceSessionSnapshot(
-            workspacePath: null,
-            tabs: const [],
-            activeBufferId: null,
-            pendingLocalHistoryAssociations: pendingHistoryAssociations,
-            pendingLocalHistoryReconciliations: pendingHistoryReconciliations,
-            retiredLocalHistoryReconciliationIds:
-                retiredHistoryReconciliationIds,
-            retiredLocalHistoryWorkOwnerIds: retiredHistoryWorkOwnerIds,
-            pendingLocalHistoryClears: pendingHistoryClears,
-            pendingLocalHistorySaveAs: pendingHistorySaveAs,
-            retainedLocalHistoryCaptures: retainedHistoryCaptures,
-          ),
-        );
+        await _sessionStore.clear();
       }
       return;
     }
-    final workspacePath = switch (workspace.kind) {
-      WorkspaceKind.untitledMarkdown || WorkspaceKind.nextcloudNotes => null,
-      WorkspaceKind.singleMarkdown =>
-        snapshot.documentBuffers
-            .map((buffer) => buffer.filePath)
-            .whereType<String>()
-            .firstOrNull,
-      WorkspaceKind.markdownFolder ||
-      WorkspaceKind.writersideModule => workspace.rootPath,
-    };
+    final workspacePath = sessionWorkspacePath(snapshot);
     // Remote recovery and the outbox share one transactional authority. Never
     // serialize a second pending-content copy into the path-based recovery file.
     for (final buffer in snapshot.documentBuffers) {
@@ -2365,63 +2283,14 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           ),
     ]);
     await _sessionStore.save(
-      WorkspaceSessionSnapshot(
+      buildDocumentSession(
+        snapshot,
         workspacePath: workspacePath,
-        nextcloudAccountId: workspace.nextcloudAccountId,
-        activeBufferId: snapshot.activeBufferId,
-        workspaceLocalHistoryReconciliationIds: [
-          for (final operation in pendingHistoryReconciliations)
-            if (operation.operationId.isNotEmpty &&
-                snapshot.documentBuffers.any((buffer) {
-                  final documentId = _localHistory.documentIdForBuffer(
-                    buffer.id,
-                  );
-                  return operation.ownerIds.contains(buffer.id) ||
-                      documentId != null &&
-                          operation.documentIds.contains(documentId);
-                }))
-              operation.operationId,
-        ],
-        tabs: [
-          for (final buffer in snapshot.documentBuffers)
-            DocumentSessionEntry(
-              id: buffer.id,
-              filePath: buffer.filePath,
-              untitledName: buffer.untitledName,
-              editorState: buffer.editorState,
-              localHistoryDocumentId: _localHistory.documentIdForBuffer(
-                buffer.id,
-              ),
-              pendingLocalHistorySaveAsOperationId:
-                  switch (_saveAsSessionBindings[buffer.id]) {
-                    final binding?
-                        when snapshot.workspace?.id == binding.workspaceId =>
-                      binding.operationId,
-                    _ => null,
-                  },
-              localHistoryPathReconciliationIds: [
-                for (final operation in pendingHistoryReconciliations)
-                  if (operation.operationId.isNotEmpty &&
-                      (operation.ownerIds.contains(buffer.id) ||
-                          operation.documentIds.contains(
-                            _localHistory.documentIdForBuffer(buffer.id),
-                          )))
-                    operation.operationId,
-              ],
-              recoveryOwnerId: buffer.isRemote
-                  ? null
-                  : _restoredRecoveryOwnerIdsByBuffer[buffer.id] ??
-                        _recoveryStore.ownerId,
-              remoteNote: buffer.remoteNote,
-            ),
-        ],
-        pendingLocalHistoryAssociations: pendingHistoryAssociations,
-        pendingLocalHistoryReconciliations: pendingHistoryReconciliations,
-        retiredLocalHistoryReconciliationIds: retiredHistoryReconciliationIds,
-        retiredLocalHistoryWorkOwnerIds: retiredHistoryWorkOwnerIds,
-        pendingLocalHistoryClears: pendingHistoryClears,
-        pendingLocalHistorySaveAs: pendingHistorySaveAs,
-        retainedLocalHistoryCaptures: retainedHistoryCaptures,
+        journal: journal,
+        documentIdForBuffer: _localHistory.documentIdForBuffer,
+        saveAsBindings: _saveAsSessionBindings,
+        recoveryOwners: _restoredRecoveryOwnerIdsByBuffer,
+        ownerId: _recoveryStore.ownerId,
       ),
     );
   }
@@ -9449,7 +9318,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         _remapMovedPath(path, sourcePath, targetPath) ?? path,
     ];
     if (remappedActive == null &&
-        _samePathLists(remappedTabs, current.openFilePaths)) {
+        _samePathList(remappedTabs, current.openFilePaths)) {
       return;
     }
     state = state.copyWith(
@@ -10227,18 +10096,6 @@ String? _remapMovedPath(String? path, String source, String target) {
       p.relative(normalizedPath, from: normalizedSource),
     ),
   );
-}
-
-bool _samePathLists(List<String> first, List<String> second) {
-  if (first.length != second.length) {
-    return false;
-  }
-  for (var index = 0; index < first.length; index += 1) {
-    if (!p.equals(first[index], second[index])) {
-      return false;
-    }
-  }
-  return true;
 }
 
 typedef _BufferSourceInput = ({

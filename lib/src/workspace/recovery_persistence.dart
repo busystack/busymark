@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/state_file_lock.dart';
 
 import 'document_buffer.dart';
-import 'session_persistence.dart';
+import '../core/private_state_file.dart';
 import 'text_format_metadata.dart';
 import 'workspace_file_snapshot.dart';
 
