@@ -309,11 +309,14 @@ class _ServerNotesSettingsState extends ConsumerState<_ServerNotesSettings> {
   @override
   void initState() {
     super.initState();
+    _scheduleLoad();
+  }
+
+  void _scheduleLoad() {
+    final id = widget.accountId;
     Future.microtask(() {
-      if (mounted) {
-        unawaited(
-          ref.read(notesSettingsProvider.notifier).load(widget.accountId),
-        );
+      if (mounted && widget.accountId == id) {
+        unawaited(ref.read(notesSettingsProvider.notifier).load(id));
       }
     });
   }
@@ -322,11 +325,7 @@ class _ServerNotesSettingsState extends ConsumerState<_ServerNotesSettings> {
   void didUpdateWidget(_ServerNotesSettings oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.accountId != oldWidget.accountId) {
-      unawaited(
-        ref
-            .read(notesSettingsProvider.notifier)
-            .load(widget.accountId, discard: true),
-      );
+      _scheduleLoad();
     }
   }
 
@@ -339,13 +338,16 @@ class _ServerNotesSettingsState extends ConsumerState<_ServerNotesSettings> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(notesSettingsProvider);
+    final current = ref.watch(notesSettingsProvider);
+    final settings = current.accountId == widget.accountId
+        ? current
+        : const NotesSettingsState();
     final controller = ref.read(notesSettingsProvider.notifier);
     final draft = settings.draft;
-    if (draft != null) {
-      if (_path.text != draft.notesPath) _path.text = draft.notesPath;
-      if (_suffix.text != draft.fileSuffix) _suffix.text = draft.fileSuffix;
-    }
+    final path = draft?.notesPath ?? '';
+    final suffix = draft?.fileSuffix ?? '';
+    if (_path.text != path) _path.text = path;
+    if (_suffix.text != suffix) _suffix.text = suffix;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -387,7 +389,7 @@ class _ServerNotesSettingsState extends ConsumerState<_ServerNotesSettings> {
                 : context.l10n.nextcloudSettingsSaving,
           ),
         ],
-        if (settings.failure != null || settings.error != null)
+        if (settings.failure != null)
           BusyMarkStatusBox(
             message: settings.failure == NotesSettingsFailure.buffersNotSaved
                 ? context.l10n.notesBuffersNotSaved

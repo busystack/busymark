@@ -21,12 +21,10 @@ class SourceLine {
 }
 
 class SourceLineIndex {
-  SourceLineIndex(String source) : source = source {
-    _lines = _buildLines(source);
-  }
+  SourceLineIndex(this.source);
 
   SourceLineIndex._({required this.source, required List<SourceLine> lines})
-    : _lines = lines;
+    : _cachedLines = lines;
 
   factory SourceLineIndex.updated({
     required SourceLineIndex previous,
@@ -100,7 +98,10 @@ class SourceLineIndex {
   }
 
   final String source;
-  late final List<SourceLine> _lines;
+  // Literal matching works on offsets. Search workers and documents without
+  // hits never need to split the text into individual line objects.
+  List<SourceLine>? _cachedLines;
+  List<SourceLine> get _lines => _cachedLines ??= _buildLines(source);
 
   List<SourceLine> get lines => _lines;
 

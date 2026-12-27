@@ -105,12 +105,6 @@ const _legacyCalls = <String, Map<String, int>>{
   'src/export/html_export_ui.dart': {
     '_ProgressState.build LinearProgressIndicator': 1,
   },
-  'src/export/markdown_pdf_export_ui.dart': {
-    '_MarkdownPdfProgressDialogState.build CircularProgressIndicator': 1,
-  },
-  'src/export/writerside_pdf_export_ui.dart': {
-    '_WritersidePdfProgressDialogState.build CircularProgressIndicator': 1,
-  },
   'src/feedback/presentation/feedback_dialog.dart': {
     '_BusyMarkFeedbackDialogState.build TextField': 3,
   },
@@ -188,7 +182,6 @@ const _legacyCalls = <String, Map<String, int>>{
     '_SidebarHeaderLine.build Tooltip': 2,
     '_TocHeader.build Tooltip': 1,
     '_TocTabState.build Material': 1,
-    '_WorkspaceReplacementProgressState.build CircularProgressIndicator': 1,
     '_WorkspaceTabButton.build InkWell': 1,
     '_WorkspaceTabButton.build Material': 1,
     '_previewInlineSpan InkWell': 1,

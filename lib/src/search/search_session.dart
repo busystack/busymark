@@ -1,30 +1,31 @@
-import 'package:flutter/foundation.dart';
-import '../app/command_presentation.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
-import '../app/window_routes.dart';
 import '../app/app_settings.dart';
 import '../app/busymark_design.dart';
+import '../app/command_presentation.dart';
 import '../app/command_registry.dart';
-import '../navigation/quick_open.dart';
-import '../text/source_document.dart';
-import '../text/source_search.dart';
+import '../app/window_routes.dart';
+import '../core/source_digest.dart';
+import '../document/document_buffer.dart';
+import '../document/workspace_model.dart';
 import '../local_history/local_history_controller.dart';
-import '../local_history/local_history_state.dart';
 import '../local_history/local_history_models.dart';
+import '../local_history/local_history_state.dart';
 import '../markdown/document_outline.dart';
-import '../workspace/outline_navigation.dart';
+import '../navigation/quick_open.dart';
 import '../nextcloud_notes/application/nextcloud_connection.dart';
 import '../nextcloud_notes/application/notes_navigation.dart';
 import '../nextcloud_notes/application/notes_search_controller.dart';
 import '../nextcloud_notes/domain/notes_search.dart';
-import '../document/document_buffer.dart';
+import '../text/source_document.dart';
+import '../text/source_search.dart';
+import '../workspace/outline_navigation.dart';
 import '../workspace/workspace_controller.dart';
-import '../document/workspace_model.dart';
 import 'workspace_search_scope.dart';
 import 'workspace_text_search.dart';
 
@@ -231,7 +232,7 @@ class SearchSessionState {
             context?.bufferId == buffer.id &&
                 context?.revision == buffer.revision)) {
       final remote = buffer.remoteNote;
-      final digest = notesSearchDigest(buffer.text);
+      final digest = sourceDigest(buffer.text);
       for (final result in results) {
         if (result is TextSearchResult &&
             result.match.digest == digest &&
@@ -1011,7 +1012,7 @@ class SearchSessionController extends Notifier<SearchSessionState> {
         case SearchCategory.outline:
           final buffer = workspaceState.activeBuffer;
           if (workspace == null || buffer == null || !workspaceVisible) return;
-          final digest = notesSearchDigest(buffer.text);
+          final digest = sourceDigest(buffer.text);
           final matches = [
             for (final match in matchDocumentOutline(
               activeDocumentOutline(workspaceState),
@@ -1249,7 +1250,11 @@ class SearchSessionController extends Notifier<SearchSessionState> {
     _sourceNavigation = selected != null && navigation?.request.reveal == true
         ? navigation
         : null;
-    final digest = notesSearchDigest(buffer.text);
+    final digest = sourceDigest(buffer.text);
+    final fileKind = resolveWorkspaceDocumentContext(
+      workspace.workspace!,
+      buffer,
+    ).kind;
     state = state.copyWith(
       documentMatchCount: matches.totalMatchCount,
       documentFirstMatchIndex: matches.firstMatchIndex,
@@ -1271,26 +1276,11 @@ class SearchSessionController extends Notifier<SearchSessionState> {
               bufferId: buffer.id,
               digest: digest,
               relativePath: buffer.displayName,
-              fileKind: resolveWorkspaceDocumentContext(
-                workspace.workspace!,
-                buffer,
-              ).kind,
-              line: document.lineIndex.lineNumberAtOffset(match.fullStart),
+              fileKind: fileKind,
+              sourceLine: document.lineIndex.lineAtOffset(match.fullStart),
               startOffset: match.fullStart,
               endOffset: match.fullEnd,
               query: snapshot.query,
-              lineText: boundedSearchSnippet(
-                document.lineIndex
-                    .lineAt(
-                      document.lineIndex.lineNumberAtOffset(match.fullStart),
-                    )
-                    .text,
-                matchStart:
-                    match.fullStart -
-                    document.lineIndex.offsetForLine(
-                      document.lineIndex.lineNumberAtOffset(match.fullStart),
-                    ),
-              ),
             ),
           ),
       ],

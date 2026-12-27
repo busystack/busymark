@@ -328,8 +328,8 @@ class _DriverState extends ConsumerState<_Driver> {
       environment: {'BUSYMARK_NATIVE_ACCEPTANCE': '1'},
     );
     check(result.exitCode == 0, 'native $key delivery');
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    if (verifySearch &&
+    final opensSearch =
+        verifySearch &&
         const {
           'ctrl+f',
           'ctrl+shift+f',
@@ -339,7 +339,14 @@ class _DriverState extends ConsumerState<_Driver> {
           'ctrl+shift+h',
           'ctrl+shift+l',
           'ctrl+shift+p',
-        }.contains(key)) {
+        }.contains(key);
+    // XTest can finish while Flutter is still building the new workspace.
+    // Wait for dispatch, then retain the settling window to catch duplicates.
+    if (opensSearch) {
+      await wait(() => search.focusRequest != focusRequest, 'dispatch $key');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (opensSearch) {
       check(
         search.focusRequest == focusRequest + 1,
         'native $key opens search exactly once '

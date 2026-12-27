@@ -1,36 +1,16 @@
-import '../core/save_destination.dart';
-import '../assets/document_media_context.dart';
 import 'package:flutter/foundation.dart';
 
+import '../assets/document_media_context.dart';
+import '../core/save_destination.dart';
+import '../markup/busymark_document.dart';
 import '../markup/markdown_model.dart';
 import '../preferences/export_options.dart';
+import 'pdf_export_models.dart';
 import 'pdf_title_page.dart';
-import '../markup/busymark_document.dart';
 
 export '../preferences/export_options.dart';
+export 'pdf_export_models.dart';
 export 'pdf_title_page.dart';
-
-enum MarkdownPdfWarningCode {
-  remoteImageSkipped,
-  imageNotFound,
-  imageUnsupported,
-  imageTooLarge,
-  imageLimitReached,
-  imageReadFailed,
-  visualizationRenderFailed,
-  visualizationLimitReached,
-  mathRenderFailed,
-  mathLimitReached,
-  writersideResolution,
-}
-
-@immutable
-class MarkdownPdfWarning {
-  const MarkdownPdfWarning(this.code, this.destination);
-
-  final MarkdownPdfWarningCode code;
-  final String destination;
-}
 
 @immutable
 class MarkdownPdfExportRequest {
@@ -66,19 +46,6 @@ class MarkdownPdfExportRequest {
   final PdfTitlePageData? titlePage;
 }
 
-@immutable
-class MarkdownPdfExportResult {
-  const MarkdownPdfExportResult({
-    required this.destinationPath,
-    required this.pageCount,
-    required this.warnings,
-  });
-
-  final String destinationPath;
-  final int? pageCount;
-  final List<MarkdownPdfWarning> warnings;
-}
-
 enum MarkdownPdfFailureCode {
   compilerUnavailable,
   compilerFailed,
@@ -102,34 +69,8 @@ class MarkdownPdfExportException implements Exception {
       : 'Markdown PDF export failed: ${code.name}: $detail';
 }
 
-class MarkdownPdfCancellationToken {
-  bool _cancelled = false;
-  void Function()? _onCancel;
-
-  bool get isCancelled => _cancelled;
-
-  void cancel() {
-    if (_cancelled) {
-      return;
-    }
-    _cancelled = true;
-    _onCancel?.call();
-  }
-
-  void throwIfCancelled() {
-    if (_cancelled) {
-      throw const MarkdownPdfExportException(MarkdownPdfFailureCode.cancelled);
-    }
-  }
-
-  void attach(void Function() onCancel) {
-    _onCancel = onCancel;
-    if (_cancelled) {
-      onCancel();
-    }
-  }
-
-  void detach() {
-    _onCancel = null;
-  }
+class MarkdownPdfCancellationToken extends PdfCancellationToken {
+  @override
+  Exception get cancellationError =>
+      const MarkdownPdfExportException(MarkdownPdfFailureCode.cancelled);
 }

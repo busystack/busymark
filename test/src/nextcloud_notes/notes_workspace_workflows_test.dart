@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:busymark/src/core/source_digest.dart';
 import 'package:busymark/src/nextcloud_notes/application/notes_navigation.dart';
 import 'package:busymark/src/nextcloud_notes/application/notes_offline_controller.dart';
 import 'package:busymark/src/nextcloud_notes/application/notes_repository.dart';
@@ -1065,6 +1066,47 @@ void main() {
     },
   );
 
+  test('joined emoji advance once per authored range across pages', () async {
+    const family = '👩‍👩‍👧';
+    const source = '$family 👩';
+    final note = await f.repository.create(testAccount().id, content: source);
+    final query = NotesSearchQuery('👩');
+    final expected = [(0, family.length), (family.length + 1, source.length)];
+    final hits = matchNotesDocument(
+      query: query,
+      localId: note.localId,
+      revision: note.revision,
+      title: '',
+      category: '',
+      source: source,
+    );
+    expect(hits.map((h) => (h.start, h.end)), expected);
+    final first = await f.repository.store.searchChunk(
+      testAccount().id,
+      query,
+      after: 0,
+      limit: 1,
+    );
+    final next = await f.repository.store.searchChunk(
+      testAccount().id,
+      query,
+      after: first['after'] as int,
+      continuation: Map<String, dynamic>.from(first['continuation'] as Map),
+      limit: 1,
+    );
+    expect(next['more'], isFalse);
+    expect((next['hits'] as List).single['start'], family.length + 1);
+    final search = NotesSearchController(f.repository.store, testAccount().id);
+    addTearDown(search.dispose);
+    await search.search(
+      '👩',
+      limit: 2,
+      overlays: [NotesSearchOverlay(note.localId, 99, '', '', source)],
+    );
+    expect(search.state.hits.map((h) => (h.start, h.end)), expected);
+    expect(search.state.truncated, isFalse);
+  });
+
   test(
     'correction: overlapping terms continue at the same start without duplication',
     () async {
@@ -1116,7 +1158,7 @@ void main() {
       expect(hit!.start, 350 * 7 + 2);
       expect(hit.end, 350 * 7 + 8);
       expect(hit.revision, 11);
-      expect(hit.digest, notesSearchDigest(source));
+      expect(hit.digest, sourceDigest(source));
     },
   );
 
@@ -1326,7 +1368,7 @@ void main() {
         source: 'prefix dirty needle',
       );
       expect(changed.single.start, isNot(stale.start));
-      expect(notesSearchDigest('prefix dirty needle'), isNot(stale.digest));
+      expect(sourceDigest('prefix dirty needle'), isNot(stale.digest));
     },
   );
   test(

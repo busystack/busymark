@@ -134,7 +134,7 @@ void main() {
       'busymark-preview-inventory-',
     );
     addTearDown(() => dir.delete(recursive: true));
-    final files = _CountedFiles([
+    final files = _CountedList([
       for (final name in ['c.md', 'b.md', 'a.md'])
         await _documentFile(
           await File(p.join(dir.path, name)).writeAsString('cat'),
@@ -157,6 +157,70 @@ void main() {
     );
     expect(files.reads, files.length);
     expect(preview.files.map((f) => f.relativePath), ['a.md', 'b.md', 'c.md']);
+  });
+
+  test('search and replacement each index open buffers in one pass', () async {
+    final files = [
+      for (var i = 9; i >= 0; i--)
+        DocumentFile(
+          absolutePath: '/docs/$i.md',
+          relativePath: '$i.md',
+          kind: DocumentKind.markdown,
+          size: 0,
+          lastModified: DateTime(2026),
+        ),
+    ];
+    final buffers = _CountedList([
+      for (final file in files)
+        DocumentBuffer(
+          id: file.relativePath,
+          filePath: file.absolutePath,
+          text: 'live cat',
+          lastSavedText: '',
+          dirty: true,
+        ),
+    ]);
+    final state = WorkspaceState(
+      workspace: Workspace(
+        id: 'docs',
+        rootPath: '/docs',
+        kind: WorkspaceKind.markdownFolder,
+        openedAt: DateTime(2026),
+        files: files,
+        diagnostics: const [],
+      ),
+      documentBuffers: buffers,
+      activeBufferId: buffers.first.id,
+    );
+    final worker = SourceSearchWorker();
+    addTearDown(worker.dispose);
+    const options = SourceSearchOptions(query: 'cat');
+    buffers.reads = 0;
+    final search = await loadWorkspaceTextMatches(
+      state,
+      options,
+      loadText: (path, {maximumBytes}) => fail('Unexpected disk read of $path'),
+      isCancelled: () => false,
+      worker: worker,
+      maximumResults: 80,
+    );
+    expect(buffers.reads, buffers.length);
+    expect(search.matches.map((hit) => hit.bufferId), [
+      for (final file in files.reversed) file.relativePath,
+    ]);
+    buffers.reads = 0;
+    final preview = await replacementService.previewWorkspace(
+      state: state,
+      workspaceService: const WorkspaceService(),
+      options: options,
+      replacement: 'dog',
+    );
+    expect(buffers.reads, buffers.length);
+    expect(
+      preview.files.map((f) => f.bufferId),
+      search.matches.map((hit) => hit.bufferId),
+    );
+    expect(preview.files.map((f) => f.originalText), everyElement('live cat'));
   });
 
   for (final count in [4999, 5000, 5001]) {
@@ -871,23 +935,22 @@ Future<DocumentFile> _documentFile(File file, String root) async {
   );
 }
 
-class _CountedFiles extends ListBase<DocumentFile> {
-  _CountedFiles(this.files);
-  final List<DocumentFile> files;
+class _CountedList<T> extends ListBase<T> {
+  _CountedList(this.files);
+  final List<T> files;
   int reads = 0;
   @override
   int get length => files.length;
   @override
   set length(int value) => throw UnsupportedError('read-only');
   @override
-  DocumentFile operator [](int index) {
+  T operator [](int index) {
     reads++;
     return files[index];
   }
 
   @override
-  void operator []=(int index, DocumentFile value) =>
-      throw UnsupportedError('read-only');
+  void operator []=(int index, T value) => throw UnsupportedError('read-only');
 }
 
 class _GrowingFile implements File {

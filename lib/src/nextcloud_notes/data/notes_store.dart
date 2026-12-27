@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../assets/asset_limits.dart';
 import '../../core/process_identity.dart';
+import '../../core/source_digest.dart';
 import '../domain/notes_models.dart';
 import '../domain/notes_search.dart';
 
@@ -855,7 +856,7 @@ Object? _execute(Database db, String action, dynamic argument) {
                 continuation['revision'] != note.revision ||
                 continuation['title'] != note.title ||
                 continuation['category'] != note.category ||
-                continuation['digest'] != notesSearchDigest(note.content))) {
+                continuation['digest'] != sourceDigest(note.content))) {
           throw StateError('Search continuation changed; refresh the query.');
         }
         final deleted =

@@ -12,6 +12,7 @@ import 'package:busymark/src/nextcloud_notes/application/notes_settings_controll
 import 'package:busymark/src/nextcloud_notes/data/notes_api_client.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_capabilities.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_store.dart';
+import 'package:busymark/src/nextcloud_notes/domain/notes_models.dart';
 import 'package:busymark/src/shell/settings/nextcloud_settings.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
@@ -144,6 +145,55 @@ void main() {
       await controller.load(testAccount().id);
       expect(capabilityChecks, 1);
       expect(gets, 2);
+    },
+  );
+
+  test(
+    'failed account switch cannot reuse or submit a previous draft',
+    () async {
+      final original = testAccount();
+      final other = NextcloudAccount(
+        id: 'b8ff08d8-083d-49ee-8990-e1a78774ba54',
+        loginName: 'Other',
+        server: original.server,
+        appVersion: original.appVersion,
+      );
+      await repository.upsertAccount(other);
+      final container = workspaceTestContainer(
+        overrides: [
+          nextcloudNotesRepositoryProvider.overrideWith(
+            (_) async => repository,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final subscription = container.listen(notesSettingsProvider, (_, _) {});
+      addTearDown(subscription.close);
+      final controller = container.read(notesSettingsProvider.notifier);
+      await controller.load('removed');
+      expect(subscription.read().phase, NotesSettingsPhase.failed);
+      expect(subscription.read().busy, isFalse);
+      await controller.load(original.id);
+      controller.edit(notesPath: 'Personal draft');
+      expect(subscription.read().dirty, isTrue);
+      transport = MockClient((_) async => http.Response('{}', 503));
+      await controller.load(original.id, discard: true);
+      expect(subscription.read().phase, NotesSettingsPhase.failed);
+      expect(subscription.read().draft!.notesPath, 'Notes');
+      expect(subscription.read().dirty, isFalse);
+      controller.edit(notesPath: 'Another private draft');
+      final switched = controller.load(other.id, discard: true);
+      final loading = subscription.read();
+      await switched;
+      expect(subscription.read().phase, NotesSettingsPhase.failed);
+      expect(subscription.read().accountId, other.id);
+      expect(subscription.read().draft, isNull);
+      expect(subscription.read().original, isNull);
+      expect(loading.draft, isNull);
+      expect(
+        await controller.save(preserveBuffers: () async => fail('No draft')),
+        isFalse,
+      );
     },
   );
 

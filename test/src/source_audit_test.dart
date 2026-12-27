@@ -544,7 +544,7 @@ void main() {
         ),
       );
       expect(workspace, isNot(contains('readAsStringSync()')));
-      expect(workspace, contains('_searchNavigationTargetProvider'));
+      expect(workspace, contains('ref.listen(documentMatchProvider,'));
     },
   );
 
@@ -1836,19 +1836,22 @@ void main() {
       'lib/src/preview/preview_model.dart',
     ).readAsStringSync();
 
-    expect(workspace, contains('_previewSearchBlockIndex'));
-    expect(workspace, contains('_previewBlockContainsSearchTarget'));
-    expect(workspace, contains('_previewBlockTargetFraction'));
+    final navigation = File(
+      'lib/src/shell/search/preview_navigation.dart',
+    ).readAsStringSync();
+    expect(workspace, contains('previewSearchBlockIndex('));
+    expect(navigation, contains('_previewBlockContainsSearchTarget'));
+    expect(workspace, contains('previewBlockTargetFraction('));
     expect(workspace, contains('_schedulePreviewSearchScroll'));
     expect(workspace, contains('_scrollPreviewToSearchBlock'));
     expect(workspace, contains('localToGlobal'));
     expect(workspace, contains('position.pixels + targetY - viewportTop'));
-    expect(workspace, contains('target.startOffset >= startOffset'));
-    expect(workspace, contains('target.line >= startLine'));
+    expect(navigation, contains('target.start >= startOffset'));
+    expect(navigation, contains('target.line >= startLine'));
     expect(workspace, contains('_scrollPreviewToApproximateLine'));
-    expect(workspace, contains('nearestBeforeIndex'));
-    expect(workspace, isNot(contains('return fallbackIndex')));
-    expect(workspace, contains('Timer(BusyMarkMotion.previewSearchDelay'));
+    expect(navigation, contains('nearestBeforeIndex'));
+    expect(navigation, isNot(contains('return fallbackIndex')));
+    expect(workspace, contains('BusyMarkMotion.previewSearchDelay'));
     expect(preview, contains('sourceStartLine'));
     expect(preview, contains('sourceStartOffset'));
     expect(preview, contains('span.startLine'));

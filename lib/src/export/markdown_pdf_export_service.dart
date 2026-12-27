@@ -45,7 +45,7 @@ class MarkdownPdfExportService {
   final MarkdownVisualizationExportRenderer? visualizationRenderer;
   final MarkdownMathExportRenderer? mathRenderer;
 
-  Future<MarkdownPdfExportResult> export(
+  Future<PdfExportResult> export(
     MarkdownPdfExportRequest request, {
     MarkdownPdfCancellationToken? cancellationToken,
   }) async {
@@ -211,7 +211,7 @@ class MarkdownPdfExportService {
           cause: error,
         );
       }
-      return MarkdownPdfExportResult(
+      return PdfExportResult(
         destinationPath: p.normalize(p.absolute(request.destinationPath)),
         // Without a PDF page-tree parser, the count is unknown. Raw byte
         // matches also count /Pages dictionaries and arbitrary stream contents.

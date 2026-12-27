@@ -43,7 +43,7 @@ class WritersidePdfExportService {
   final int maximumTopics;
   final int maximumCombinedSourceBytes;
 
-  Future<WritersidePdfExportResult> export(
+  Future<PdfExportResult> export(
     WritersidePdfExportRequest request, {
     WritersidePdfCancellationToken? cancellationToken,
   }) async {
@@ -147,7 +147,7 @@ class WritersidePdfExportService {
         ),
         cancellationToken: markdownToken,
       );
-      return WritersidePdfExportResult(
+      return PdfExportResult(
         destinationPath: result.destinationPath,
         pageCount: result.pageCount,
         warnings: [

@@ -4,6 +4,7 @@ import 'package:busymark/l10n/generated/app_localizations_en.dart';
 import 'package:busymark/src/navigation/quick_open.dart';
 import 'package:busymark/src/shell/search/search_sidebar.dart';
 import 'package:busymark/src/search/search_result_presentation.dart';
+import 'package:busymark/src/search/workspace_text_search.dart';
 import 'dart:collection';
 import 'package:busymark/src/text/source_document.dart';
 import 'package:busymark/src/markdown/document_outline.dart';
@@ -628,6 +629,44 @@ void main() {
       expect(find.text(AppLocalizationsEn().noResults), findsNothing);
     },
   );
+
+  testWidgets('XML text results separate paragraphs and keep attribute hits', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        localizationsDelegates: busyMarkLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Text('Topic fixture'),
+      ),
+    );
+    final context = tester.element(find.text('Topic fixture'));
+    const xml =
+        '<topic id="outside-search" title="Outside Search Topic">'
+        '<p>semantic selection</p><chapter id="outline-presentation" '
+        'title="Outline presentation target"><p>Section text.</p></chapter></topic>';
+    final line = SourceDocument(fullText: xml).lineIndex.lineAt(1);
+    String title(String query) {
+      final start = xml.indexOf(query);
+      final match = WorkspaceTextMatch(
+        filePath: '/docs/topic.topic',
+        relativePath: 'topic.topic',
+        fileKind: DocumentKind.writersideXmlTopic,
+        sourceLine: line,
+        startOffset: start,
+        endOffset: start + query.length,
+        query: query,
+        digest: 'fixture',
+      );
+      return presentSearchResult(
+        context,
+        TextSearchResult('docs', match),
+      ).title;
+    }
+
+    expect(title('semantic'), 'semantic selection Section text.');
+    expect(title('outside-search'), contains('id="outside-search"'));
+  });
 
   testWidgets(
     'result metadata stays concise and never exposes remote identities',

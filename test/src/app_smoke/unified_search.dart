@@ -1329,14 +1329,14 @@ void _registerUnifiedSearch(AppLocalizationsEn l10n) {
     await _tapLeftmostText(tester, 'Second needle target');
     await tester.pump();
     await tester.pumpAndSettle();
-    final secondRect = _rightmostTextRect(tester, 'Second needle target');
+    final secondRect = _previewTextRect(tester, 'Second needle target');
     expect(secondRect.top, greaterThan(40));
     expect(secondRect.bottom, lessThan(800));
 
     await _tapLeftmostText(tester, 'First needle target');
     await tester.pump();
     await tester.pumpAndSettle();
-    final firstRect = _rightmostTextRect(tester, 'First needle target');
+    final firstRect = _previewTextRect(tester, 'First needle target');
     expect(firstRect.top, greaterThan(40));
     expect(firstRect.bottom, lessThan(800));
 
@@ -1344,7 +1344,7 @@ void _registerUnifiedSearch(AppLocalizationsEn l10n) {
     await _tapLeftmostText(tester, 'First needle target');
     await tester.pump();
     await tester.pumpAndSettle();
-    final repeatedFirstRect = _rightmostTextRect(tester, 'First needle target');
+    final repeatedFirstRect = _previewTextRect(tester, 'First needle target');
     expect(repeatedFirstRect.top, greaterThan(40));
     expect(repeatedFirstRect.bottom, lessThan(800));
   });
@@ -1489,14 +1489,14 @@ void _registerUnifiedSearch(AppLocalizationsEn l10n) {
     await _tapLeftmostText(tester, 'second code needle target');
     await tester.pump();
     await tester.pumpAndSettle();
-    final secondRect = _rightmostTextRect(tester, 'second code needle target');
+    final secondRect = _previewTextRect(tester, 'second code needle target');
     expect(secondRect.top, greaterThan(40));
     expect(secondRect.bottom, lessThan(800));
 
     await _tapLeftmostText(tester, 'first code needle target');
     await tester.pump();
     await tester.pumpAndSettle();
-    final firstRect = _rightmostTextRect(tester, 'first code needle target');
+    final firstRect = _previewTextRect(tester, 'first code needle target');
     expect(firstRect.top, greaterThan(40));
     expect(firstRect.bottom, lessThan(800));
   });
@@ -1561,9 +1561,23 @@ void _registerUnifiedSearch(AppLocalizationsEn l10n) {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
 
-    final rect = _rightmostTextRect(tester, target);
+    final rect = _previewTextRect(tester, target);
     final offset = _largestScrollableOffset(tester);
     expect(rect.top, greaterThan(40));
     expect(rect.bottom, lessThan(800), reason: 'rect=$rect offset=$offset');
   });
+}
+
+// The sidebar repeats the matched text and remains visible even if Preview
+// never moves. Only a rendered match inside the document proves navigation.
+Rect _previewTextRect(WidgetTester tester, String text) {
+  final viewport = find.byKey(const ValueKey('preview-document-scroll'));
+  final rendered = find.descendant(
+    of: viewport,
+    matching: find.textContaining(text, findRichText: true),
+  );
+  expect(rendered, findsWidgets, reason: 'Preview did not reveal "$text"');
+  final rect = tester.getRect(rendered.first);
+  expect(tester.getRect(viewport).overlaps(rect), isTrue);
+  return rect;
 }

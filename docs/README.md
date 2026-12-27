@@ -35,6 +35,7 @@ are intentionally independent so they can be referenced directly.
 ## Developer notes
 
 - [AI implementation and qualification](development/ai.md)
+- [Code review and refactoring, December 2026](development/review-20261226.md)
 - [Export verification](development/export-verification.md)
 - [History implementation](development/history.md)
 - [Nextcloud Notes architecture, API contract, and verification](development/nextcloud-notes.md)

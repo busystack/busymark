@@ -79,8 +79,6 @@ void main() {
     'independent processes reject stale edits and acknowledgments without revision changes',
     () async {
       final a = await _Peer.open(path), b = await _Peer.open(path);
-      addTearDown(a.stop);
-      addTearDown(b.stop);
       expect(await a.call({'action': 'ack'}), {'ok': true});
       expect(await b.call({'action': 'save', 'content': 'B'}), {
         'conflict': true,
@@ -91,13 +89,14 @@ void main() {
       expect(current['content'], 'body');
       expect(current['ackRevision'], current['revision']);
     },
+    // Each independent Dart process has a 90-second startup deadline.
+    timeout: const Timeout(Duration(minutes: 4)),
   );
 
   test(
     'startup leaves a live request alone; process death permits crash recovery',
     () async {
       final owner = await _Peer.open(path);
-      addTearDown(owner.stop);
       expect(await owner.call({'action': 'hold'}), {'ok': true});
       final observer = await NotesStore.open(path: path);
       expect((await observer.notes()).single.syncState, NoteSyncState.syncing);
@@ -120,6 +119,7 @@ void main() {
       );
       expect((await recovered.notes()).single.content, 'body');
     },
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 
   test(
@@ -245,11 +245,14 @@ class _Peer {
     final messages = StreamIterator(
       process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
     );
+    // Own the child even if its handshake or the next peer's startup fails.
+    final peer = _Peer(process, messages);
+    addTearDown(peer.stop);
     if (!await messages.moveNext().timeout(const Duration(seconds: 90))) {
       throw StateError('Notes peer failed: ${errors.join()}');
     }
     expect(jsonDecode(messages.current)['ready'], isTrue);
-    return _Peer(process, messages);
+    return peer;
   }
 
   Future<Map<String, dynamic>> call(Map<String, Object?> command) async {

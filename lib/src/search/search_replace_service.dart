@@ -148,6 +148,7 @@ class SearchReplacementService extends TextReplacementService {
       }
       final files = <WorkspaceReplacementFilePreview>[];
       final issues = <WorkspaceReplacementIssue>[];
+      final buffers = searchBuffersByPath(state);
       final candidates = <String, DocumentFile>{
         for (final file in workspace.files)
           if (isSearchableWorkspaceDocument(file)) file.absolutePath: file,
@@ -164,7 +165,7 @@ class SearchReplacementService extends TextReplacementService {
           );
           break;
         }
-        final buffer = state.bufferForPath(path);
+        final buffer = buffers[path];
         late final String text;
         late final TextFormatMetadata format;
         WorkspaceFileSnapshot? snapshot;
@@ -221,6 +222,7 @@ class SearchReplacementService extends TextReplacementService {
           options: options,
           replacement: replacement,
           maximumMatches: remaining,
+          reuseWorker: true,
         );
         if (preview == null || operation.isCancelled) {
           issues.add(
@@ -392,9 +394,11 @@ class SearchReplacementService extends TextReplacementService {
           throw WorkspaceBatchWriteConflict(buffer.filePath!);
         }
       }
+      if (openOperations.isEmpty) return;
+      final liveBuffers = searchBuffersByPath(live);
       for (final op in openOperations) {
         final file = op.file;
-        final buffer = live.bufferForPath(file.filePath);
+        final buffer = liveBuffers[file.filePath];
         if (buffer == null ||
             buffer.id != file.bufferId ||
             !identical(buffer.opening, file.bufferOpening) ||

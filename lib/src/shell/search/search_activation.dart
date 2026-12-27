@@ -8,18 +8,19 @@ import '../../app/app_settings.dart';
 import '../../app/busymark_toast.dart';
 import '../../app/command_registry.dart';
 import '../../app/localization.dart';
+import '../../core/source_digest.dart';
 import '../../local_history/local_history_controller.dart';
 import '../../local_history/local_history_models.dart';
 import '../../nextcloud_notes/application/nextcloud_connection.dart';
 import '../../nextcloud_notes/application/notes_navigation.dart';
-import '../../nextcloud_notes/domain/notes_search.dart';
-import '../notes/notes_workspace_ui.dart';
-import '../workspace_tab_actions.dart';
-import '../../workspace/outline_navigation.dart';
-import '../recent_navigation.dart';
-import '../../workspace/workspace_controller.dart';
-import '../../search/search_session.dart';
 import '../../search/search_action_availability.dart';
+import '../../search/search_session.dart';
+import '../../workspace/outline_navigation.dart';
+import '../../workspace/workspace_controller.dart';
+import '../notes/notes_workspace_ui.dart';
+import '../recent_navigation.dart';
+import '../workspace_tab_actions.dart';
+import 'match_navigation.dart';
 
 bool actionEnabled(WidgetRef ref, ActionSearchResult result) {
   final registry = BusyMarkCommandRegistryScope.read(ref.context);
@@ -98,7 +99,7 @@ Future<void> activateSearchResult(
         if (!currentRequest() ||
             buffer?.id != result.bufferId ||
             buffer?.revision != result.revision ||
-            notesSearchDigest(buffer!.text) != result.digest ||
+            sourceDigest(buffer!.text) != result.digest ||
             !navigateOutlineHeading(
               ref,
               workspaceId: result.workspaceId,
@@ -248,7 +249,7 @@ Future<void> activateSearchResult(
             match.startOffset >= 0 &&
             match.endOffset > match.startOffset &&
             match.endOffset <= text.length &&
-            notesSearchDigest(text) == match.digest;
+            sourceDigest(text) == match.digest;
         if (destination != null) {
           if (!validSource(destination.text)) {
             unavailable();
@@ -288,14 +289,8 @@ Future<void> activateSearchResult(
         }
         ref.read(revealOpenedDocumentProvider)();
         ref
-            .read(notesMatchNavigationProvider.notifier)
-            .navigate(
-              buffer.remoteNote?.localId ?? buffer.filePath ?? buffer.id,
-              match.startOffset,
-              match.endOffset,
-              match.digest,
-              accountId: buffer.remoteNote?.accountId,
-            );
+            .read(documentMatchProvider.notifier)
+            .navigate(buffer, match.startOffset, match.endOffset, match.digest);
       case NoteSearchResult(:final accountId, :final hit, :final recovery):
         final repo = await ref.read(nextcloudNotesRepositoryProvider.future);
         final note = repo.noteById(hit.localId);
@@ -327,7 +322,7 @@ Future<void> activateSearchResult(
         final buffer = ref.read(workspaceControllerProvider).activeBuffer;
         if (buffer?.remoteNote?.accountId != accountId ||
             buffer?.remoteNote?.localId != hit.localId ||
-            notesSearchDigest(buffer!.text) != hit.digest) {
+            sourceDigest(buffer!.text) != hit.digest) {
           unavailable();
           return;
         }
@@ -341,14 +336,8 @@ Future<void> activateSearchResult(
         ref.read(revealOpenedDocumentProvider)();
         if (hit.start != null && hit.end != null) {
           ref
-              .read(notesMatchNavigationProvider.notifier)
-              .navigate(
-                hit.localId,
-                hit.start!,
-                hit.end!,
-                hit.digest,
-                accountId: accountId,
-              );
+              .read(documentMatchProvider.notifier)
+              .navigate(buffer, hit.start!, hit.end!, hit.digest);
         }
     }
   } finally {

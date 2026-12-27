@@ -626,7 +626,7 @@ void _registerPreviewRendering() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
 
-    final rect = _rightmostTextRect(tester, target);
+    final rect = _previewTextRect(tester, target);
     final offset = _largestScrollableOffset(tester);
     expect(rect.top, greaterThan(0));
     expect(rect.bottom, lessThan(800), reason: 'rect=$rect offset=$offset');

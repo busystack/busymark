@@ -1,25 +1,26 @@
-import '../../support/workspace_providers.dart';
-import 'package:busymark/src/editor/link_destination.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/app/app_theme.dart';
-import 'package:busymark/src/app/system_accent.dart';
-import 'package:busymark/src/shell/notes/notes_workspace_ui.dart';
+import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/localization.dart';
+import 'package:busymark/src/app/system_accent.dart';
+import 'package:busymark/src/document/document_buffer.dart';
+import 'package:busymark/src/document/workspace_model.dart';
+import 'package:busymark/src/editor/link_destination.dart';
 import 'package:busymark/src/references/reference_controller.dart';
 import 'package:busymark/src/references/reference_index.dart';
 import 'package:busymark/src/shell/references/reference_ui.dart';
-import 'package:busymark/src/document/document_buffer.dart';
+import 'package:busymark/src/shell/search/match_navigation.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/document/workspace_model.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/gestures.dart';
-import 'package:busymark/src/app/busymark_design.dart';
-import '../../support/native_menu_probe.dart';
-import 'package:yaru/yaru.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:yaru/yaru.dart';
+
+import '../../support/native_menu_probe.dart';
+import '../../support/workspace_providers.dart';
 
 class FixtureIndex extends ReferenceController {
   FixtureIndex(this.index);
@@ -351,7 +352,7 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.byType(ReferencesPanel)),
       );
-      expect(container.read(notesMatchNavigationProvider), isNull);
+      expect(container.read(documentMatchProvider), isNull);
     },
   );
   testWidgets(
@@ -490,7 +491,7 @@ void main() {
         '/workspace/source.md',
       );
       expect(
-        container.read(notesMatchNavigationProvider)?.digest,
+        container.read(documentMatchProvider)?.digest,
         scopedIndex.documents['/workspace/source.md']!.revision,
       );
       expect(tester.takeException(), isNull);
@@ -665,17 +666,24 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.byType(ReferencesPanel)),
       );
-      final navigation = container.read(notesMatchNavigationProvider)!;
-      expect(navigation.localId, target.document.identity);
+      final navigation = container.read(documentMatchProvider)!;
+      expect(navigation.documentId, target.document.identity);
       expect(navigation.start, target.headings.single.span.startOffset);
       expect(navigation.end, target.headings.single.span.endOffset);
       expect(navigation.digest, target.document.revision);
-      expect(
-        (container.read(workspaceControllerProvider.notifier)
-                as NavigableFixtureWorkspace)
-            .navigatedMode,
-        DocumentViewModePreference.source,
-      );
+      final workspace =
+          container.read(workspaceControllerProvider.notifier)
+              as NavigableFixtureWorkspace;
+      expect(workspace.navigatedMode, DocumentViewModePreference.source);
+      final opened = container.read(workspaceControllerProvider).activeBuffer!;
+      expect(navigation.appliesTo(opened), isTrue);
+      expect(navigation.appliesTo(opened.edited('changed')), isFalse);
+      // The fixture reopens the same path, content and revision as a new tab.
+      await workspace.openActiveFile(opened.filePath!);
+      final reopened = container
+          .read(workspaceControllerProvider)
+          .activeBuffer!;
+      expect(navigation.appliesTo(reopened), isFalse);
     });
   }
 }

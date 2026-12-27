@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/notes_models.dart';
@@ -21,7 +19,6 @@ class NotesSettingsState {
     this.original,
     this.draft,
     this.phase = NotesSettingsPhase.loading,
-    this.error,
     this.normalized = false,
     this.failure,
     this.refreshFailed = false,
@@ -32,7 +29,6 @@ class NotesSettingsState {
   final NotesSettings? original;
   final NotesSettings? draft;
   final NotesSettingsPhase phase;
-  final String? error;
   final bool normalized;
   final NotesSettingsFailure? failure;
   final bool refreshFailed;
@@ -60,14 +56,21 @@ final notesSettingsProvider =
 
 class NotesSettingsController extends Notifier<NotesSettingsState> {
   int _generation = 0;
-  bool _disposed = false;
+
+  bool _current(int generation) => ref.mounted && generation == _generation;
+
   @override
   NotesSettingsState build() {
-    ref.onDispose(() {
-      _disposed = true;
-      _generation++;
-    });
+    ref.onDispose(() => _generation++);
     return const NotesSettingsState();
+  }
+
+  void _accountRemoved(String id) {
+    state = NotesSettingsState(
+      accountId: id,
+      phase: NotesSettingsPhase.failed,
+      failure: NotesSettingsFailure.operation,
+    );
   }
 
   Future<void> load(String id, {bool discard = false}) async {
@@ -77,28 +80,25 @@ class NotesSettingsController extends Notifier<NotesSettingsState> {
       return;
     }
     final generation = ++_generation;
-    final previous = state;
+    // Only the acknowledged values for this account can survive a reload.
+    // An explicitly discarded draft must stay discarded if the GET fails.
+    final baseline = state.accountId == id ? state.original : null;
     state = NotesSettingsState(
       accountId: id,
-      original: previous.original,
-      draft: previous.draft,
+      original: baseline,
+      draft: baseline,
     );
     try {
       final repository = await ref.read(
         nextcloudNotesRepositoryProvider.future,
       );
+      if (!_current(generation)) return;
       await repository.maintainCapabilities(id);
-      if (_disposed ||
-          generation != _generation ||
-          repository.accountById(id) == null) {
-        return;
-      }
+      if (!_current(generation)) return;
+      if (repository.accountById(id) == null) return _accountRemoved(id);
       final settings = await repository.reconcileSettings(id);
-      if (_disposed ||
-          generation != _generation ||
-          repository.accountById(id) == null) {
-        return;
-      }
+      if (!_current(generation)) return;
+      if (repository.accountById(id) == null) return _accountRemoved(id);
       state = NotesSettingsState(
         accountId: id,
         original: settings,
@@ -106,13 +106,12 @@ class NotesSettingsController extends Notifier<NotesSettingsState> {
         phase: NotesSettingsPhase.ready,
       );
     } on Object catch (error) {
-      if (_disposed || generation != _generation) return;
+      if (!_current(generation)) return;
       state = NotesSettingsState(
         accountId: id,
-        original: previous.original,
-        draft: previous.draft,
+        original: baseline,
+        draft: baseline,
         phase: NotesSettingsPhase.failed,
-        error: error.toString(),
         cause: error,
         failure: NotesSettingsFailure.operation,
       );
@@ -161,7 +160,7 @@ class NotesSettingsController extends Notifier<NotesSettingsState> {
     );
     try {
       if (!await preserveBuffers()) {
-        if (!_disposed && generation == _generation) {
+        if (_current(generation)) {
           state = NotesSettingsState(
             accountId: id,
             original: original,
@@ -172,14 +171,15 @@ class NotesSettingsController extends Notifier<NotesSettingsState> {
         }
         return false;
       }
-      if (_disposed || generation != _generation) return false;
+      if (!_current(generation)) return false;
       final repository = await ref.read(
         nextcloudNotesRepositoryProvider.future,
       );
+      if (!_current(generation)) return false;
       final result = await repository.changeSettings(id, original, patch);
-      if (_disposed ||
-          generation != _generation ||
-          repository.accountById(id) == null) {
+      if (!_current(generation)) return false;
+      if (repository.accountById(id) == null) {
+        _accountRemoved(id);
         return false;
       }
       state = NotesSettingsState(
@@ -197,7 +197,7 @@ class NotesSettingsController extends Notifier<NotesSettingsState> {
       } on Object {
         refreshFailed = true;
       }
-      if (_disposed || generation != _generation) return false;
+      if (!_current(generation)) return false;
       // The acknowledged response is already the baseline. Refresh owns only
       // its progress/warning, never input entered since that acknowledgement.
       state = NotesSettingsState(
@@ -206,20 +206,18 @@ class NotesSettingsController extends Notifier<NotesSettingsState> {
         draft: state.draft,
         phase: state.phase,
         normalized: state.normalized,
-        error: state.error,
         cause: state.cause,
         failure: state.failure,
         refreshFailed: refreshFailed,
       );
       return state.accountId == id && !state.dirty;
     } on Object catch (error) {
-      if (!_disposed && generation == _generation) {
+      if (_current(generation)) {
         state = NotesSettingsState(
           accountId: id,
           original: original,
           draft: draft,
           phase: NotesSettingsPhase.failed,
-          error: error.toString(),
           cause: error,
           failure: switch (error) {
             NotesSettingsConflict(reason: NotesSettingsConflictReason.stale) =>

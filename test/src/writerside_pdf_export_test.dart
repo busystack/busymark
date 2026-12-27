@@ -1152,7 +1152,7 @@ class _RecordingMarkdownExporter extends MarkdownPdfExportService {
   MarkdownPdfExportRequest? request;
 
   @override
-  Future<MarkdownPdfExportResult> export(
+  Future<PdfExportResult> export(
     MarkdownPdfExportRequest request, {
     MarkdownPdfCancellationToken? cancellationToken,
   }) async {
@@ -1161,7 +1161,7 @@ class _RecordingMarkdownExporter extends MarkdownPdfExportService {
       throw error;
     }
     cancellationToken?.throwIfCancelled();
-    return MarkdownPdfExportResult(
+    return PdfExportResult(
       destinationPath: request.destinationPath,
       pageCount: 3,
       warnings: const [],

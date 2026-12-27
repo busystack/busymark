@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
+
 import '../app/localization.dart';
+import '../document/workspace_model.dart';
 import '../text/source_search.dart';
 import 'workspace_text_search.dart';
 
@@ -44,8 +46,21 @@ String stripMarkdownForSearchResult(String line, {BuildContext? context}) {
       : value;
 }
 
-String searchResultTitle(BuildContext context, String line) {
-  final trimmed = stripMarkdownForSearchResult(line, context: context);
+// A bounded XML excerpt can start or end in the middle of a tag. Keep
+// adjacent text nodes separated, and retain literal source for markup hits.
+String _xmlResultText(WorkspaceTextMatch match) {
+  final source = match.lineText.trim();
+  final text = source
+      .replaceAll(RegExp(r'^…[^<>]*>|<[^>]+>|<[^<>]*…$'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return text.toLowerCase().contains(match.query.toLowerCase()) ? text : source;
+}
+
+String searchResultTitle(BuildContext context, WorkspaceTextMatch match) {
+  final trimmed = match.fileKind == DocumentKind.writersideXmlTopic
+      ? _xmlResultText(match)
+      : stripMarkdownForSearchResult(match.lineText, context: context);
   if (trimmed.length <= 120) {
     return trimmed;
   }

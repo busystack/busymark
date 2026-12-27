@@ -1,25 +1,30 @@
 import 'dart:math' as math;
+
+import '../core/source_digest.dart';
 import '../document/workspace_model.dart';
-import '../text/source_search.dart';
 import '../text/source_document.dart';
-import '../nextcloud_notes/domain/notes_search.dart';
+import '../text/source_line_index.dart';
+import '../text/source_search.dart';
 import 'workspace_search_scope.dart';
 
 export 'workspace_search_scope.dart' show maxWorkspaceSearchFileBytes;
 
 class WorkspaceTextMatch {
-  const WorkspaceTextMatch({
+  WorkspaceTextMatch({
     required this.filePath,
     required this.relativePath,
     required this.fileKind,
-    required this.line,
+    required SourceLine sourceLine,
     required this.startOffset,
     required this.endOffset,
     required this.query,
-    this.lineText,
     required this.digest,
     this.bufferId,
-  });
+  }) : line = sourceLine.number,
+       lineText = boundedSearchSnippet(
+         sourceLine.text,
+         matchStart: startOffset - sourceLine.startOffset,
+       );
 
   final String? filePath;
   final String relativePath;
@@ -28,7 +33,7 @@ class WorkspaceTextMatch {
   final int startOffset;
   final int endOffset;
   final String query;
-  final String? lineText;
+  final String lineText;
   final String digest;
   final String? bufferId;
 }
@@ -65,15 +70,13 @@ Future<WorkspaceTextOutcome> loadWorkspaceTextMatches(
   final publicationClock = Stopwatch()..start();
   var publishedMatches = 0;
   var lastPublication = 0;
+  final buffers = searchBuffersByPath(state);
   final sortedFiles =
       workspace.files.where(isSearchableWorkspaceDocument).toList()
         ..sort((a, b) => a.relativePath.compareTo(b.relativePath));
   Future<String?> read(DocumentFile file) async {
-    final buffer = state.bufferForPath(file.absolutePath);
+    final buffer = buffers[file.absolutePath];
     if (buffer != null) return buffer.text;
-    if (file.absolutePath == state.activeBuffer?.filePath) {
-      return state.activeText;
-    }
     if (isCancelled()) return null;
     try {
       return await loadText(
@@ -96,7 +99,7 @@ Future<WorkspaceTextOutcome> loadWorkspaceTextMatches(
       nextRead++;
     }
     final file = sortedFiles[index];
-    final buffer = state.bufferForPath(file.absolutePath);
+    final buffer = buffers[file.absolutePath];
     final text = await pending.remove(index)!;
     if (isCancelled()) return const WorkspaceTextOutcome();
     if (text == null) skippedFiles.add(file.relativePath);
@@ -112,11 +115,9 @@ Future<WorkspaceTextOutcome> loadWorkspaceTextMatches(
       if (isCancelled()) return const WorkspaceTextOutcome();
       if (search == null) {
         skippedFiles.add(file.relativePath);
-      } else {
-        final digest = notesSearchDigest(text);
+      } else if (search.matches.isNotEmpty) {
+        final digest = sourceDigest(text);
         for (final match in search.matches) {
-          final line = document.lineIndex.lineNumberAtOffset(match.fullStart);
-          final sourceLine = document.lineIndex.lineAt(line);
           results.add(
             WorkspaceTextMatch(
               digest: digest,
@@ -124,14 +125,10 @@ Future<WorkspaceTextOutcome> loadWorkspaceTextMatches(
               filePath: file.absolutePath,
               relativePath: file.relativePath,
               fileKind: file.kind,
-              line: line,
+              sourceLine: document.lineIndex.lineAtOffset(match.fullStart),
               startOffset: match.fullStart,
               endOffset: match.fullEnd,
               query: options.query,
-              lineText: boundedSearchSnippet(
-                sourceLine.text,
-                matchStart: match.fullStart - sourceLine.startOffset,
-              ),
             ),
           );
         }
@@ -165,6 +162,8 @@ Future<WorkspaceTextOutcome> loadWorkspaceTextMatches(
   );
 }
 
+/// Bound regex cleanup work on long lines while keeping the match near the
+/// beginning of the shorter display title. The budget includes ellipses.
 String boundedSearchSnippet(String line, {int matchStart = 0}) {
   const maximumLength = 512;
   if (line.length <= 120) return line;

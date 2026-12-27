@@ -165,6 +165,7 @@ class SearchReplacementWorker {
     int maximumMatches = 5000,
     int? targetStart,
     int? targetEnd,
+    bool reuseWorker = false,
   }) async {
     final request = <String, Object?>{
       'source': source,
@@ -174,7 +175,7 @@ class SearchReplacementWorker {
       'targetStart': targetStart,
       'targetEnd': targetEnd,
     };
-    final message = await _worker.run(request);
+    final message = await _worker.run(request, reuse: reuseWorker);
     if (message == null) return null;
     return _decodeReplacementPreview(
       message,

@@ -572,12 +572,12 @@ Iterable<BusyBlock> _blocks(Iterable<BusyBlock> values) sync* {
 class _RecordingExporter extends MarkdownPdfExportService {
   BusyDocument? document;
   @override
-  Future<MarkdownPdfExportResult> export(
+  Future<PdfExportResult> export(
     MarkdownPdfExportRequest request, {
     MarkdownPdfCancellationToken? cancellationToken,
   }) async {
     document = request.document;
-    return MarkdownPdfExportResult(
+    return PdfExportResult(
       destinationPath: request.destinationPath,
       pageCount: null,
       warnings: const [],

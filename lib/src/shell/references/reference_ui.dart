@@ -1,25 +1,27 @@
-import '../../platform/native_menu_service.dart';
-import 'package:yaru/yaru.dart';
-import '../../nextcloud_notes/application/nextcloud_connection.dart';
-import '../../app/busymark_native_controls.dart';
-import '../../editor/link_destination.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
+import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:yaru/yaru.dart';
+
+import '../../app/app_settings.dart';
 import '../../app/busymark_design.dart';
 import '../../app/busymark_dialogs.dart';
 import '../../app/busymark_glyphs.dart';
+import '../../app/busymark_native_controls.dart';
 import '../../app/localization.dart';
-import '../../app/app_settings.dart';
+import '../../core/source_digest.dart';
+import '../../editor/link_destination.dart';
+import '../../nextcloud_notes/application/nextcloud_connection.dart';
 import '../../nextcloud_notes/data/server_uri.dart';
-import '../notes/notes_workspace_ui.dart';
-import '../../workspace/workspace_controller.dart';
+import '../../platform/native_menu_service.dart';
+import '../../references/markdown_move_ui.dart';
 import '../../references/reference_controller.dart';
 import '../../references/reference_index.dart';
-import '../../references/markdown_move_ui.dart';
-import 'dart:io';
-import 'dart:async';
+import '../../workspace/workspace_controller.dart';
+import '../search/match_navigation.dart';
 
 double referenceSidebarMinimumWidth(BuildContext context) {
   var width = BusyMarkSizes.sidebarWidth;
@@ -316,7 +318,7 @@ class _ReferencesPanelState extends ConsumerState<ReferencesPanel> {
       return;
     }
     var span = target ? result.target?.span : result.authored.occurrence;
-    if (referenceRevision(buffer.text) != document.revision) {
+    if (sourceDigest(buffer.text) != document.revision) {
       ref.read(referenceIndexProvider.notifier).refresh();
       // Refresh stale positions instead of selecting unrelated text. The user
       // can navigate again when the refreshed occurrence is visible.
@@ -327,13 +329,8 @@ class _ReferencesPanelState extends ConsumerState<ReferencesPanel> {
       controller.updateActiveEditorMode(DocumentViewModePreference.source);
     }
     ref
-        .read(notesMatchNavigationProvider.notifier)
-        .navigate(
-          document.identity,
-          span.startOffset,
-          span.endOffset,
-          document.revision,
-        );
+        .read(documentMatchProvider.notifier)
+        .navigate(buffer, span.startOffset, span.endOffset, document.revision);
   }
 
   @override

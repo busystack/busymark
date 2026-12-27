@@ -8,7 +8,8 @@ import '../../core/debug_log.dart';
 import '../../navigation/document_view_availability.dart';
 import 'package:busystack_git_flutter/busystack_git_flutter.dart' as shared;
 import '../../editor/document_edit_history.dart';
-import '../../search/search_result_preview.dart';
+import '../search/preview_navigation.dart';
+import '../search/replacement_dialogs.dart';
 import '../../search/search_session.dart';
 import '../search/search_sidebar.dart';
 import '../../app/wysiwyg_commands.dart';
@@ -20,11 +21,11 @@ import '../../editor/wysiwyg/writerside_property_session.dart';
 import '../../editor/wysiwyg/wysiwyg_document_controller.dart';
 import '../../editor/wysiwyg/wysiwyg_inline_controller.dart';
 import '../../references/markdown_move_ui.dart';
-import '../notes/notes_workspace_ui.dart';
+import '../search/match_navigation.dart';
 import '../../nextcloud_notes/data/server_uri.dart';
 import '../references/reference_ui.dart';
 import '../../references/reference_controller.dart';
-import '../../nextcloud_notes/domain/notes_search.dart';
+import '../../core/source_digest.dart';
 import '../../assets/provider_asset_ingestion_service.dart';
 import '../../assets/document_media_context.dart';
 import '../../nextcloud_notes/application/nextcloud_connection.dart';
@@ -100,7 +101,6 @@ import '../../editor/markdown_image_view.dart';
 import '../../editor/markdown_image_permission_scope.dart';
 import '../../editor/source/source_controller.dart';
 import '../../editor/source/source_autocomplete.dart';
-import '../../text/source_document.dart';
 import '../../editor/source/source_editor.dart';
 import '../../editor/wysiwyg/wysiwyg_editor.dart';
 import '../../markup/writerside_editing_adapter.dart';
@@ -206,11 +206,6 @@ final _sourceNavigationTargetProvider =
       _SourceNavigationTargetController,
       _SourceNavigationTarget?
     >(_SourceNavigationTargetController.new);
-final _searchNavigationTargetProvider =
-    NotifierProvider<
-      _SearchNavigationTargetController,
-      _SearchNavigationTarget?
-    >(_SearchNavigationTargetController.new);
 // Only Commit grows the existing sidebar allocation for its full native labels.
 final _sidebarAllocationProvider =
     NotifierProvider<_SidebarAllocation, (String, _SidebarTab)?>(
@@ -235,16 +230,6 @@ class _SourceNavigationTargetController
   _SourceNavigationTarget? build() => null;
 
   void set(_SourceNavigationTarget? target) {
-    state = target;
-  }
-}
-
-class _SearchNavigationTargetController
-    extends Notifier<_SearchNavigationTarget?> {
-  @override
-  _SearchNavigationTarget? build() => null;
-
-  void set(_SearchNavigationTarget? target) {
     state = target;
   }
 }
@@ -278,28 +263,6 @@ class _SourceNavigationTarget {
   final List<int>? tocPath;
   final WritersideTocNodeIdentity? tocIdentity;
   final bool xmlChildren;
-}
-
-class _SearchNavigationTarget {
-  const _SearchNavigationTarget({
-    required this.filePath,
-    required this.line,
-    required this.startOffset,
-    required this.endOffset,
-    required this.query,
-    required this.request,
-    this.localId,
-    this.digest,
-  });
-
-  final String? filePath;
-  final String? localId;
-  final String? digest;
-  final int line;
-  final int startOffset;
-  final int endOffset;
-  final String query;
-  final int request;
 }
 
 class _SelectSidebarTabIntent extends Intent {
@@ -1935,32 +1898,53 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     _replacementCancellation?.cancel();
     final cancellation = WorkspaceReplacementCancellation();
     _replacementCancellation = cancellation;
-    final previewFuture = service.previewWorkspace(
-      state: ref.read(workspaceControllerProvider),
-      workspaceService: ref.read(workspaceServiceProvider),
-      options: request.options,
-      replacement: requested,
-      cancellation: cancellation,
+    final previewFuture = AsyncValue.guard(
+      () => service.previewWorkspace(
+        state: ref.read(workspaceControllerProvider),
+        workspaceService: ref.read(workspaceServiceProvider),
+        options: request.options,
+        replacement: requested,
+        cancellation: cancellation,
+      ),
     );
-    final preview =
-        await showBusyMarkModalEditorDialog<WorkspaceReplacementPreview>(
-          context,
-          maxWidth: BusyMarkSizes.dialogCompact,
-          builder: (dialogContext) => _WorkspaceReplacementProgress(
-            future: previewFuture,
-            cancellation: cancellation,
-          ),
-        );
-    cancellation.cancel();
-    if (identical(_replacementCancellation, cancellation)) {
-      _replacementCancellation = null;
+    final AsyncValue<WorkspaceReplacementPreview>? outcome;
+    try {
+      outcome =
+          await showBusyMarkModalEditorDialog<
+            AsyncValue<WorkspaceReplacementPreview>
+          >(
+            context,
+            maxWidth: BusyMarkSizes.dialogCompact,
+            builder: (_) => WorkspaceReplacementProgress(
+              future: previewFuture,
+              cancellation: cancellation,
+            ),
+          );
+    } finally {
+      cancellation.cancel();
+      if (identical(_replacementCancellation, cancellation)) {
+        _replacementCancellation = null;
+      }
     }
-    if (!mounted ||
-        !currentRequest() ||
-        preview == null ||
-        preview.issues.any(
-          (issue) => issue.kind == WorkspaceReplacementIssueKind.cancelled,
-        )) {
+    if (!mounted || !currentRequest() || outcome == null) return;
+    if (outcome.hasError) {
+      busyMarkDebugLogError(
+        'Workspace replacement preview failed',
+        outcome.error!,
+        outcome.stackTrace!,
+      );
+      BusyMarkToastOverlay.show(
+        context,
+        message: context.l10n.workspaceErrorFileOperationFailed(
+          context.l10n.reviewReplacements,
+        ),
+      );
+      return;
+    }
+    final preview = outcome.requireValue;
+    if (preview.issues.any(
+      (issue) => issue.kind == WorkspaceReplacementIssueKind.cancelled,
+    )) {
       return;
     }
     if (preview.files.isEmpty && preview.issues.isEmpty) {
@@ -1972,7 +1956,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
       maxWidth: BusyMarkSizes.dialogWide,
       maxHeight: 800,
       builder: (dialogContext) =>
-          _WorkspaceReplacementReviewDialog(preview: preview),
+          WorkspaceReplacementReviewDialog(preview: preview),
     );
     if (selected == null || selected.isEmpty || !mounted || !currentRequest()) {
       return;
@@ -2044,7 +2028,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
                 for (final issue in result.issues)
                   BusyMarkActionRow(
                     title: busyMarkLtrIsolateFor(context, issue.filePath),
-                    subtitle: _workspaceReplacementIssueLabel(context, issue),
+                    subtitle: workspaceReplacementIssueLabel(context, issue),
                     leading: const Icon(BusyMarkGlyphs.warning),
                   ),
               ],
@@ -7413,7 +7397,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
   final _previewBlockContexts = <int, BuildContext>{};
   String _lastPath = '';
   final _remoteMedia = <String, NextcloudDocumentMedia>{};
-  var _previewSearchScrollRequest = 0;
+  DocumentMatch? _pendingMatch;
   BusyDocument? _cachedWysiwygDocument;
   String? _cachedWysiwygBufferId;
   String? _cachedWysiwygPath;
@@ -7422,10 +7406,8 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
   DocumentKind? _cachedWysiwygKind;
   String? _wysiwygScrollHeadingId;
   String? _wysiwygScrollBlockId;
-  String? _wysiwygSearchQuery;
   BusyMarkWysiwygSourceRange? _wysiwygSearchRange;
   var _wysiwygScrollRequest = 0;
-  var _lastSearchNavigationRequest = 0;
   String? _pendingSpellingInputIdentity;
   SpellingSessionInput? _currentSpellingInput;
 
@@ -7522,11 +7504,9 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       _previewBlockContexts.clear();
       _outlineStopsPreview = null;
       _previewOutlineStops = const [];
-      _previewSearchScrollRequest = 0;
-      _lastSearchNavigationRequest = 0;
+      _cancelPreviewSearchTimers();
       _wysiwygScrollHeadingId = null;
       _wysiwygScrollBlockId = null;
-      _wysiwygSearchQuery = null;
       _wysiwygSearchRange = null;
       _wysiwygScrollRequest = 0;
     }
@@ -8119,54 +8099,18 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     ref.listen(outlineNavigationTargetProvider, (previous, next) {
       if (next != null) _scrollToOutlineTarget(next);
     });
-    ref.listen(notesMatchNavigationProvider, (previous, next) {
-      final currentDocument = ref.read(workspaceControllerProvider);
-      if (next == null ||
-          next.accountId != null &&
-              next.accountId != currentDocument.workspace?.nextcloudAccountId ||
-          next.request == previous?.request ||
-          (currentDocument.activeBuffer?.remoteNote?.localId ??
-                  currentDocument.activeBuffer?.filePath ??
-                  currentDocument.activeBuffer?.id) !=
-              next.localId) {
-        return;
-      }
-      final source = currentDocument.activeBuffer!.text;
-      if (notesSearchDigest(source) != next.digest) return;
-      final line = SourceDocument(
-        fullText: source,
-      ).lineIndex.lineNumberAtOffset(next.start);
-      ref
-          .read(_searchNavigationTargetProvider.notifier)
-          .set(
-            _SearchNavigationTarget(
-              filePath: null,
-              localId: next.localId,
-              digest: next.digest,
-              line: line,
-              startOffset: next.start,
-              endOffset: next.end,
-              query: '',
-              request: next.request,
-            ),
-          );
+    ref.listen(documentMatchProvider, (_, next) {
+      _cancelPreviewSearchTimers();
+      _pendingMatch = next;
+      if (next != null) _scrollToSearchTarget(next);
     });
     ref.listen(searchSessionProvider, (previous, next) {
       if (previous?.textActive == true &&
           previous?.requestRevision != next.requestRevision) {
         _cancelPreviewSearchTimers();
-        _previewSearchScrollRequest = -1;
-        ref.read(_searchNavigationTargetProvider.notifier).set(null);
+        _pendingMatch = null;
       }
     });
-    final searchTarget = ref.watch(_searchNavigationTargetProvider);
-    if (searchTarget != null &&
-        (searchTarget.localId != null ||
-            (ref.read(searchSessionProvider).textActive &&
-                ref.read(searchSessionProvider).query == searchTarget.query)) &&
-        searchTarget.request != _lastSearchNavigationRequest) {
-      _scrollToSearchTarget(searchTarget);
-    }
     final colors = BusyMarkSurfaceColors.of(context);
     final settings = ref.watch(appSettingsControllerProvider);
     final workspace = widget.state.workspace;
@@ -8509,7 +8453,6 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                                   .setEditorToolbarDirection,
                               scrollToHeadingId: _wysiwygScrollHeadingId,
                               scrollToBlockId: _wysiwygScrollBlockId,
-                              scrollToSearchQuery: _wysiwygSearchQuery,
                               scrollToSourceRange: _wysiwygSearchRange,
                               scrollRequest: _wysiwygScrollRequest,
                               onVisibleHeadingChanged:
@@ -11038,7 +10981,6 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       setState(() {
         _wysiwygScrollHeadingId = target.headingId;
         _wysiwygScrollBlockId = target.editorBlockId;
-        _wysiwygSearchQuery = null;
         _wysiwygSearchRange = null;
         _wysiwygScrollRequest += 1;
       });
@@ -11049,23 +10991,12 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     });
   }
 
-  void _scrollToSearchTarget(_SearchNavigationTarget target) {
+  void _scrollToSearchTarget(DocumentMatch target) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          ref.read(_searchNavigationTargetProvider)?.request !=
-              target.request ||
-          _lastSearchNavigationRequest == target.request ||
-          (target.localId != null
-              ? target.localId !=
-                        (widget.state.activeBuffer?.remoteNote?.localId ??
-                            widget.state.activeBuffer?.filePath ??
-                            widget.state.activeBuffer?.id) ||
-                    notesSearchDigest(widget.state.activeBuffer?.text ?? '') !=
-                        target.digest
-              : target.filePath != widget.state.activeBuffer?.filePath)) {
+      if (!_isCurrentMatch(target) ||
+          sourceDigest(widget.state.activeText) != target.digest) {
         return;
       }
-      _lastSearchNavigationRequest = target.request;
       final editorVisible =
           widget.viewMode == DocumentViewModePreference.editor;
       final wysiwygVisible =
@@ -11083,10 +11014,9 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         setState(() {
           _wysiwygScrollHeadingId = null;
           _wysiwygScrollBlockId = null;
-          _wysiwygSearchQuery = null;
           _wysiwygSearchRange = BusyMarkWysiwygSourceRange(
-            startOffset: target.startOffset,
-            endOffset: target.endOffset,
+            startOffset: target.start,
+            endOffset: target.end,
           );
           _wysiwygScrollRequest += 1;
         });
@@ -11094,14 +11024,15 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       if (sourceVisible) {
         _sourceEditorKey.currentState?.scrollToSearchRange(
           line: target.line,
-          startOffset: target.startOffset,
-          endOffset: target.endOffset,
+          startOffset: target.start,
+          endOffset: target.end,
         );
       }
       if (previewVisible) {
         _schedulePreviewSearchScroll(target);
       }
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _scrollPreviewToHeading(String headingId) {
@@ -11182,17 +11113,12 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     await WidgetsBinding.instance.endOfFrame;
   }
 
-  bool _scrollPreviewToSearchTarget(_SearchNavigationTarget target) {
-    final query = target.query;
-    if (query.isEmpty || !_previewScrollController.isAttached) {
+  bool _scrollPreviewToSearchTarget(DocumentMatch target) {
+    if (!_previewScrollController.isAttached) {
       return false;
     }
     final blocks = widget.state.preview?.blocks ?? const <PreviewBlock>[];
-    final index = _previewSearchBlockIndex(
-      blocks,
-      target,
-      widget.state.activeText,
-    );
+    final index = previewSearchBlockIndex(blocks, target);
     if (index == null) {
       return _scrollPreviewToApproximateLine(target, blocks.length);
     }
@@ -11201,22 +11127,22 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
   }
 
   Future<void> _scrollPreviewToSearchBlock(
-    _SearchNavigationTarget target,
+    DocumentMatch target,
     int index,
     PreviewBlock block,
   ) async {
     await _scrollPreviewToIndex(index, alignment: 0.0);
-    if (!mounted || !_isCurrentPreviewSearchScroll(target)) {
+    if (!_isCurrentPreviewSearchScroll(target)) {
       return;
     }
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !_isCurrentPreviewSearchScroll(target)) {
+    if (!_isCurrentPreviewSearchScroll(target)) {
       return;
     }
     var blockContext = _previewBlockContexts[index];
     if (blockContext == null) {
       await WidgetsBinding.instance.endOfFrame;
-      if (!mounted || !_isCurrentPreviewSearchScroll(target)) {
+      if (!_isCurrentPreviewSearchScroll(target)) {
         return;
       }
       blockContext = _previewBlockContexts[index];
@@ -11229,7 +11155,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
   void _scrollPreviewToBlockOffset(
     BuildContext blockContext,
     PreviewBlock block,
-    _SearchNavigationTarget target,
+    DocumentMatch target,
   ) {
     final renderObject = blockContext.findRenderObject();
     final position = Scrollable.maybeOf(blockContext)?.position;
@@ -11246,11 +11172,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
           Offset(
             0,
             renderObject.size.height *
-                _previewBlockTargetFraction(
-                  block,
-                  target,
-                  widget.state.activeText,
-                ),
+                previewBlockTargetFraction(block, target),
           ),
         )
         .dy;
@@ -11262,56 +11184,47 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     );
   }
 
-  bool _scrollPreviewToApproximateLine(
-    _SearchNavigationTarget target,
-    int blockCount,
-  ) {
+  bool _scrollPreviewToApproximateLine(DocumentMatch target, int blockCount) {
     if (!_previewScrollController.isAttached || blockCount == 0) {
       return false;
     }
-    final sourceLineCount = widget.state.activeText.split('\n').length;
-    final denominator = math.max(1, sourceLineCount - 1);
-    final fraction = ((target.line - 1) / denominator).clamp(0.0, 1.0);
+    final denominator = math.max(1, target.lineCount - 1);
+    final fraction = (target.line - 1) / denominator;
     final index = (fraction * (blockCount - 1)).round();
     unawaited(_scrollPreviewToIndex(index));
     return true;
   }
 
-  void _schedulePreviewSearchScroll(_SearchNavigationTarget target) {
+  void _schedulePreviewSearchScroll(DocumentMatch target) {
     _cancelPreviewSearchTimers();
-    _previewSearchScrollRequest = target.request;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_isCurrentPreviewSearchScroll(target) ||
-          _scrollPreviewToSearchTarget(target)) {
-        return;
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_isCurrentPreviewSearchScroll(target)) {
-          _scrollPreviewToSearchTarget(target);
-        }
-      });
+    // Already in the frame callback for this navigation. An attached list
+    // can move now, even when no animation schedules another frame.
+    if (_scrollPreviewToSearchTarget(target)) return;
+    for (final delay in [
+      BusyMarkMotion.previewSearchDelay,
+      BusyMarkMotion.scroll,
+    ]) {
       _previewSearchTimers.add(
-        Timer(BusyMarkMotion.previewSearchDelay, () {
-          if (_isCurrentPreviewSearchScroll(target)) {
-            _scrollPreviewToSearchTarget(target);
+        Timer(delay, () {
+          if (_isCurrentPreviewSearchScroll(target) &&
+              _scrollPreviewToSearchTarget(target)) {
+            _cancelPreviewSearchTimers();
           }
         }),
       );
-      _previewSearchTimers.add(
-        Timer(BusyMarkMotion.scroll, () {
-          if (_isCurrentPreviewSearchScroll(target)) {
-            _scrollPreviewToSearchTarget(target);
-          }
-        }),
-      );
-    });
+    }
   }
 
-  bool _isCurrentPreviewSearchScroll(_SearchNavigationTarget target) {
-    return mounted &&
-        target.request == _previewSearchScrollRequest &&
-        ref.read(searchSessionProvider).textActive;
-  }
+  bool _isCurrentMatch(DocumentMatch target) =>
+      mounted &&
+      identical(_pendingMatch, target) &&
+      target.appliesTo(widget.state.activeBuffer) &&
+      target.appliesTo(ref.read(workspaceControllerProvider).activeBuffer);
+
+  bool _isCurrentPreviewSearchScroll(DocumentMatch target) =>
+      _isCurrentMatch(target) &&
+      (widget.viewMode == DocumentViewModePreference.preview ||
+          widget.viewMode == DocumentViewModePreference.split);
 
   bool _canUseWysiwyg(Workspace? workspace) {
     final kind = _activeDocumentKind(workspace);
@@ -12604,206 +12517,6 @@ TextAlign _previewTableCellTextAlign(String? value) {
     BusyTableAlignment.center => TextAlign.center,
     BusyTableAlignment.right => TextAlign.right,
   };
-}
-
-String _previewBlockSearchText(PreviewBlock block) {
-  return [
-    block.text,
-    for (final inline in block.inlines) _previewInlineSearchText(inline),
-    for (final child in block.children) _previewBlockSearchText(child),
-  ].where((value) => value.isNotEmpty).join(' ');
-}
-
-int? _previewSearchBlockIndex(
-  List<PreviewBlock> blocks,
-  _SearchNavigationTarget target,
-  String source,
-) {
-  int? nearestBeforeIndex;
-  int? nearestAfterIndex;
-  for (final (index, block) in blocks.indexed) {
-    if (_previewBlockContainsSearchTarget(block, target)) {
-      return index;
-    }
-    final startLine = block.sourceStartLine;
-    if (startLine == null) {
-      continue;
-    }
-    if (startLine <= target.line) {
-      nearestBeforeIndex = index;
-    } else {
-      nearestAfterIndex ??= index;
-    }
-  }
-  return _previewSearchBlockIndexForSourceLine(blocks, source, target) ??
-      _previewSearchBlockIndexForOrdinal(
-        blocks,
-        target.query,
-        _searchResultOrdinalInSource(source, target),
-      ) ??
-      nearestBeforeIndex ??
-      nearestAfterIndex;
-}
-
-int? _previewSearchBlockIndexForSourceLine(
-  List<PreviewBlock> blocks,
-  String source,
-  _SearchNavigationTarget target,
-) {
-  final rawLine = _sourceLineText(source, target.line).trim();
-  if (rawLine.isEmpty) {
-    return null;
-  }
-  final strippedLine = stripMarkdownForSearchResult(rawLine).toLowerCase();
-  final rawNeedle = rawLine.toLowerCase();
-  if (strippedLine.isEmpty && rawNeedle.isEmpty) {
-    return null;
-  }
-  for (final (index, block) in blocks.indexed) {
-    final searchText = _previewBlockSearchText(block).toLowerCase();
-    if ((strippedLine.isNotEmpty && searchText.contains(strippedLine)) ||
-        (rawNeedle.isNotEmpty && searchText.contains(rawNeedle))) {
-      return index;
-    }
-  }
-  return null;
-}
-
-String _sourceLineText(String source, int lineNumber) {
-  if (lineNumber <= 0) {
-    return '';
-  }
-  final lines = source.split('\n');
-  if (lineNumber > lines.length) {
-    return '';
-  }
-  return lines[lineNumber - 1];
-}
-
-int _searchResultOrdinalInSource(
-  String source,
-  _SearchNavigationTarget target,
-) {
-  final normalizedQuery = target.query.toLowerCase();
-  if (normalizedQuery.isEmpty) {
-    return 0;
-  }
-  final lines = source.split('\n');
-  var ordinal = 0;
-  var lineStartOffset = 0;
-  for (final line in lines) {
-    final matchColumn = line.toLowerCase().indexOf(normalizedQuery);
-    if (matchColumn >= 0) {
-      final startOffset = lineStartOffset + matchColumn;
-      if (startOffset == target.startOffset) {
-        return ordinal;
-      }
-      if (startOffset > target.startOffset) {
-        return ordinal;
-      }
-      ordinal += 1;
-    }
-    lineStartOffset += line.length + 1;
-  }
-  return ordinal;
-}
-
-int? _previewSearchBlockIndexForOrdinal(
-  List<PreviewBlock> blocks,
-  String query,
-  int ordinal,
-) {
-  final normalizedQuery = query.toLowerCase();
-  if (normalizedQuery.isEmpty) {
-    return null;
-  }
-  var matchIndex = 0;
-  for (final (index, block) in blocks.indexed) {
-    if (!_previewBlockSearchText(
-      block,
-    ).toLowerCase().contains(normalizedQuery)) {
-      continue;
-    }
-    if (matchIndex == ordinal) {
-      return index;
-    }
-    matchIndex += 1;
-  }
-  return null;
-}
-
-String _previewInlineSearchText(PreviewInline inline) {
-  return [
-    inline.text,
-    for (final child in inline.children) _previewInlineSearchText(child),
-  ].where((value) => value.isNotEmpty).join(' ');
-}
-
-bool _previewBlockContainsSearchTarget(
-  PreviewBlock block,
-  _SearchNavigationTarget target,
-) {
-  final startOffset = block.sourceStartOffset;
-  final endOffset = block.sourceEndOffset;
-  if (startOffset != null &&
-      endOffset != null &&
-      target.startOffset >= startOffset &&
-      target.startOffset < endOffset) {
-    return true;
-  }
-
-  final startLine = block.sourceStartLine;
-  final endLine = block.sourceEndLine;
-  if (startLine != null &&
-      endLine != null &&
-      target.line >= startLine &&
-      target.line <= endLine) {
-    return true;
-  }
-
-  return block.children.any(
-    (child) => _previewBlockContainsSearchTarget(child, target),
-  );
-}
-
-double _previewBlockTargetFraction(
-  PreviewBlock block,
-  _SearchNavigationTarget target,
-  String source,
-) {
-  final startOffset = block.sourceStartOffset;
-  final endOffset = block.sourceEndOffset;
-  if (startOffset != null && endOffset != null && endOffset > startOffset) {
-    return ((target.startOffset - startOffset) / (endOffset - startOffset))
-        .clamp(0.0, 1.0)
-        .toDouble();
-  }
-
-  final startLine = block.sourceStartLine;
-  final endLine = block.sourceEndLine;
-  if (startLine != null && endLine != null && endLine > startLine) {
-    return ((target.line - startLine) / (endLine - startLine))
-        .clamp(0.0, 1.0)
-        .toDouble();
-  }
-
-  final sourceLine = _sourceLineText(source, target.line).trim();
-  if (sourceLine.isNotEmpty && block.text.contains('\n')) {
-    final sourceNeedles = {
-      sourceLine,
-      stripMarkdownForSearchResult(sourceLine),
-    }.where((value) => value.isNotEmpty).map((value) => value.toLowerCase());
-    final blockLines = block.text.split('\n');
-    for (final (index, blockLine) in blockLines.indexed) {
-      final normalizedBlockLine = blockLine.trim().toLowerCase();
-      if (sourceNeedles.any(normalizedBlockLine.contains)) {
-        final denominator = math.max(1, blockLines.length - 1);
-        return (index / denominator).clamp(0.0, 1.0).toDouble();
-      }
-    }
-  }
-
-  return 0.0;
 }
 
 class _PreviewFigure extends StatelessWidget {
@@ -14485,197 +14198,6 @@ String _spellingEmptyStateMessage(
   SpellingPresentationStatus.checking => context.l10n.spellingChecking,
   SpellingPresentationStatus.ready => context.l10n.spellingCheckIncomplete,
 };
-
-class _WorkspaceReplacementProgress extends StatefulWidget {
-  const _WorkspaceReplacementProgress({
-    required this.future,
-    required this.cancellation,
-  });
-
-  final Future<WorkspaceReplacementPreview> future;
-  final WorkspaceReplacementCancellation cancellation;
-
-  @override
-  State<_WorkspaceReplacementProgress> createState() =>
-      _WorkspaceReplacementProgressState();
-}
-
-class _WorkspaceReplacementProgressState
-    extends State<_WorkspaceReplacementProgress> {
-  @override
-  void initState() {
-    super.initState();
-    widget.future.then(
-      (preview) {
-        if (mounted) Navigator.pop(context, preview);
-      },
-      onError: (Object error, StackTrace stack) {
-        if (mounted) Navigator.pop(context);
-      },
-    );
-  }
-
-  @override
-  void dispose() {
-    widget.cancellation.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => BusyMarkModalEditorScaffold(
-    title: context.l10n.reviewReplacements,
-    cancelLabel: context.l10n.cancel,
-    saveLabel: context.l10n.reviewReplacements,
-    onSave: null,
-    onCancel: () {
-      widget.cancellation.cancel();
-      Navigator.pop(context);
-    },
-    children: const [Center(child: CircularProgressIndicator())],
-  );
-}
-
-class _WorkspaceReplacementReviewDialog extends StatefulWidget {
-  const _WorkspaceReplacementReviewDialog({required this.preview});
-
-  final WorkspaceReplacementPreview preview;
-
-  @override
-  State<_WorkspaceReplacementReviewDialog> createState() =>
-      _WorkspaceReplacementReviewDialogState();
-}
-
-class _WorkspaceReplacementReviewDialogState
-    extends State<_WorkspaceReplacementReviewDialog> {
-  late final Set<String> _selected = {
-    for (final file in widget.preview.files)
-      for (final match in file.matches) match.id,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    return BusyMarkModalEditorScaffold(
-      title: context.l10n.reviewReplacements,
-      cancelLabel: context.l10n.cancel,
-      saveLabel: context.l10n.applyReplacements,
-      onCancel: () => Navigator.pop(context),
-      onSave: _selected.isEmpty || !widget.preview.isComplete
-          ? null
-          : () => Navigator.pop(context, Set.unmodifiable(_selected)),
-      children: [
-        for (final file in widget.preview.files)
-          _replacementFileGroup(context, file),
-        if (widget.preview.issues.isNotEmpty)
-          BusyMarkGroupedList(
-            title: context.l10n.skippedFiles,
-            filled: true,
-            children: [
-              for (final issue in widget.preview.issues)
-                BusyMarkActionRow(
-                  title: busyMarkLtrIsolateFor(context, issue.filePath),
-                  subtitle: _workspaceReplacementIssueLabel(context, issue),
-                  leading: const Icon(BusyMarkGlyphs.warning),
-                ),
-            ],
-          ),
-        const SizedBox(height: BusyMarkSpacing.lg),
-      ],
-    );
-  }
-
-  Widget _replacementFileGroup(
-    BuildContext context,
-    WorkspaceReplacementFilePreview file,
-  ) {
-    final ids = file.matches.map((match) => match.id).toSet();
-    final selectedCount = ids.intersection(_selected).length;
-    final bool? allSelected = selectedCount == 0
-        ? false
-        : selectedCount == ids.length
-        ? true
-        : null;
-    void selectFile(bool? selected) => setState(() {
-      if (selected == true) {
-        _selected.addAll(ids);
-      } else {
-        _selected.removeAll(ids);
-      }
-    });
-    void selectMatch(String id, bool? selected) => setState(() {
-      if (selected == true) {
-        _selected.add(id);
-      } else {
-        _selected.remove(id);
-      }
-    });
-    return BusyMarkGroupedList(
-      title: busyMarkLtrIsolateFor(context, file.relativePath),
-      description: file.sourceKind == WorkspaceReplacementSourceKind.dirtyBuffer
-          ? context.l10n.workspaceReplaceDirtyBuffer
-          : context.l10n.workspaceReplaceDiskContent,
-      filled: true,
-      children: [
-        BusyMarkActionRow(
-          title: context.l10n.selectFileMatches(file.matches.length),
-          leading: BusyMarkCheckbox(
-            value: allSelected,
-            tristate: true,
-            onChanged: selectFile,
-          ),
-          onTap: () => selectFile(allSelected == false ? true : false),
-        ),
-        for (final match in file.matches)
-          BusyMarkActionRow(
-            title: '${match.original} → ${match.replacement}',
-            titleWidget: Text(
-              '${match.original} → ${match.replacement}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            leading: BusyMarkCheckbox(
-              value: _selected.contains(match.id),
-              onChanged: (value) => selectMatch(match.id, value),
-            ),
-            onTap: () => selectMatch(match.id, !_selected.contains(match.id)),
-          ),
-      ],
-    );
-  }
-}
-
-String _workspaceReplacementIssueLabel(
-  BuildContext context,
-  WorkspaceReplacementIssue issue,
-) {
-  return switch (issue.kind) {
-    WorkspaceReplacementIssueKind.remoteWorkspaceUnsupported =>
-      context.l10n.nextcloudWorkspaceReplaceUnavailable,
-    WorkspaceReplacementIssueKind.cancelled => context.l10n.cancel,
-    WorkspaceReplacementIssueKind.oversized =>
-      context.l10n.workspaceReplaceIssueOversized,
-    WorkspaceReplacementIssueKind.unreadable =>
-      context.l10n.workspaceReplaceIssueUnreadable,
-    WorkspaceReplacementIssueKind.invalidUtf8 =>
-      context.l10n.workspaceReplaceIssueInvalidUtf8,
-    WorkspaceReplacementIssueKind.truncated =>
-      context.l10n.workspaceReplaceIssueTruncated,
-    WorkspaceReplacementIssueKind.changedSincePreview =>
-      context.l10n.workspaceReplaceIssueFileChanged,
-    WorkspaceReplacementIssueKind.bufferRevisionChanged =>
-      context.l10n.workspaceReplaceIssueBufferChanged,
-    WorkspaceReplacementIssueKind.normalizationRequired =>
-      context.l10n.workspaceReplaceIssueNormalizationRequired,
-    WorkspaceReplacementIssueKind.partialApplicationConflict =>
-      '${context.l10n.workspaceReplaceIssuePartialConflict}'
-          '${issue.preservedPath == null ? '' : '\n${busyMarkLtrIsolateFor(context, issue.preservedPath!)}'}',
-    WorkspaceReplacementIssueKind.applyFailed =>
-      context.l10n.workspaceReplaceIssueApplyFailed,
-  };
-}
-
-// Limit the input to Markdown cleanup, whose regexes can backtrack on malformed
-// markup. Keep the match near the beginning so it survives the title's shorter
-// display limit. The two ellipses are included in the 512-code-unit budget.
 
 String _fileNameFromPath(String path) {
   final normalized = path.replaceAll('\\', '/');

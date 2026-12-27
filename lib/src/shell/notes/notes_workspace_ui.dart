@@ -2,23 +2,23 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/busymark_design.dart';
 import '../../app/busymark_dialogs.dart';
 import '../../app/localization.dart';
 import '../../app/path_label.dart';
-import 'notes_messages.dart';
+import '../../export/notes_transfer_service.dart';
 import '../../local_history/local_history_controller.dart';
 import '../../local_history/local_history_models.dart';
-import '../../workspace/workspace_controller.dart';
 import '../../nextcloud_notes/application/nextcloud_connection.dart';
 import '../../nextcloud_notes/application/notes_navigation.dart';
-import '../../nextcloud_notes/application/notes_repository.dart';
 import '../../nextcloud_notes/application/notes_offline_controller.dart';
-import '../../export/notes_transfer_service.dart';
+import '../../nextcloud_notes/application/notes_repository.dart';
 import '../../nextcloud_notes/domain/notes_models.dart';
+import '../../workspace/workspace_controller.dart';
+import 'notes_messages.dart';
 
 final notesOfflineProvider = FutureProvider.autoDispose
     .family<NotesOfflineController, String>((ref, accountId) async {
@@ -40,46 +40,6 @@ final notesOfflineChangesProvider = StreamProvider.autoDispose
         yield ++generation;
       }
     });
-
-class NotesMatchNavigation {
-  const NotesMatchNavigation(
-    this.localId,
-    this.start,
-    this.end,
-    this.digest,
-    this.request, {
-    this.accountId,
-  });
-  final String localId, digest;
-  final String? accountId;
-  final int start, end, request;
-}
-
-final notesMatchNavigationProvider =
-    NotifierProvider<NotesMatchNavigationController, NotesMatchNavigation?>(
-      NotesMatchNavigationController.new,
-    );
-
-class NotesMatchNavigationController extends Notifier<NotesMatchNavigation?> {
-  @override
-  NotesMatchNavigation? build() => null;
-  void navigate(
-    String id,
-    int start,
-    int end,
-    String digest, {
-    String? accountId,
-  }) {
-    state = NotesMatchNavigation(
-      id,
-      start,
-      end,
-      digest,
-      (state?.request ?? 0) + 1,
-      accountId: accountId,
-    );
-  }
-}
 
 Future<void> showNotesBatch(
   BuildContext context,

@@ -203,6 +203,20 @@ Future<T?> showBusyMarkModalDialog<T>(
   }
 }
 
+/// Complete only the dialog that started asynchronous work. Its widget can
+/// remain mounted during dismissal, or another route may now cover it.
+void completeBusyMarkDialog<T>(BuildContext context, T result) {
+  if (!context.mounted) return;
+  final route = ModalRoute.of<T>(context);
+  if (route == null || !route.isActive) return;
+  final navigator = Navigator.of(context);
+  if (route.isCurrent) {
+    navigator.pop(result);
+  } else {
+    navigator.removeRoute(route, result);
+  }
+}
+
 /// Permission for this one closing surface, not a snapshot of primaryFocus.
 /// A newer owner or lifecycle transition permanently supersedes its release.
 class _ModalFocusRestoration with WidgetsBindingObserver {
