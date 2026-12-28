@@ -82,7 +82,7 @@ Grouping direct source references by the first directory under `lib/src` gives 3
 
 ## Reproducing verification
 
-Use the pinned Flutter 3.50.1 and Dart 3.14.0 SDKs with locked packages. The [Linux workflow](../../.github/workflows/flutter-linux.yml) describes the bundled Git runtime, helper, D2, Typst and verified spelling fixture variables. Use a fresh temporary directory outside the checkout for test files. Set the native dialog display inside the Xvfb session.
+Use the Flutter SDK pinned in `pubspec.yaml` with its bundled Dart SDK and locked packages. The [Linux workflow](../../.github/workflows/flutter-linux.yml) describes the bundled Git runtime, helper, D2, Typst and verified spelling fixture variables. Use a fresh temporary directory outside the checkout for test files. Set the native dialog display inside the Xvfb session.
 
 ```sh
 flutter analyze --no-pub

@@ -19,7 +19,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
-from native_shutdown import FLUTTER_VERSION, XFAIL_FLAG
+from native_shutdown import RELEASE_ENGINE_SHA256
 
 
 class OfficialFlutterWorkflowTest(unittest.TestCase):
@@ -37,6 +37,8 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
         self.assertIsNotNone(match)
         project = yaml.safe_load((ROOT / 'pubspec.yaml').read_text())
         self.assertEqual(project['environment']['flutter'], match[1])
+        lock = yaml.safe_load((ROOT / 'pubspec.lock').read_text())
+        self.assertEqual(lock['sdks']['flutter'], match[1])
         self.assertRegex(sdk['source-checksum'], r'^sha256/[a-f0-9]{64}$')
         selections = [s['with'] for workflow in [self.workflow, self.native] for job in workflow['jobs'].values()
                       for s in job.get('steps', []) if s.get('uses', '').startswith('subosito/flutter-action@')]
@@ -130,20 +132,25 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
                     capture_output=True, text=True, check=False)
                 self.assertEqual(result.returncode == 0, defect is None, result.stderr)
 
-    def test_shutdown_exception_requires_reassessment_on_flutter_upgrade(self):
+    def test_ci_runs_native_shutdown_checks_without_a_version_exception(self):
         jobs = [job for workflow in (self.workflow, self.native) for job in workflow['jobs'].values()]
-        opted_in = [step for job in jobs for step in job.get('steps', [])
-                    if XFAIL_FLAG in step.get('run', '')]
-        self.assertEqual(len(opted_in), 5)
-        for step in opted_in:
-            script = step['run']
-            self.assertTrue(any(tool in script for tool in (
-                'tools/application_close_smoke.py', 'tools/git_native_smoke.py')))
-            self.assertNotIn('matrix.mode', script)
+        smoke_steps = [step for job in jobs for step in job.get('steps', [])
+                       if any(tool in step.get('run', '') for tool in (
+                           'tools/application_close_smoke.py', 'tools/git_native_smoke.py'))]
+        self.assertTrue(smoke_steps)
+        for step in smoke_steps:
+            self.assertNotIn('--xfail-flutter-', step['run'])
             self.assertNotIn('continue-on-error', step)
-        project = yaml.safe_load((ROOT / 'pubspec.yaml').read_text())
-        self.assertEqual(project['environment']['flutter'], FLUTTER_VERSION,
-                         'Reassess the BusyMark Linux shutdown exception on every Flutter upgrade')
+
+    def test_snap_verifies_release_engine_bytes(self):
+        step = next(step for job in self.native['jobs'].values()
+                    for step in job.get('steps', []) if step.get('id') == 'snap-metadata')
+        script = step['run']
+        engine_hash = re.search(r'^expected_hash=([a-f0-9]{64})$', script, re.MULTILINE)
+        self.assertIsNotNone(engine_hash)
+        self.assertNotEqual(engine_hash[1], RELEASE_ENGINE_SHA256)
+        self.assertIn('lib/libflutter_linux_gtk.so > "$evidence/engine.so"', script)
+        self.assertIn('"$expected_hash" "$evidence/engine.so" | sha256sum --check', script)
 
     def test_snap_declares_both_packaged_pinentry_frontends(self):
         packages = set(self.recipe['parts']['busymark']['stage-packages'])
@@ -220,6 +227,7 @@ raise SystemExit(77 if sys.argv[1:2] == ['build'] else 0)
     def test_local_repack_resolves_sdk_names_and_paths_before_building(self):
         # Run the helper, stopping at dependency resolution. No scaffold is
         # consumed, compiled payload staged, or installed application touched.
+        flutter_version = yaml.safe_load((ROOT / 'pubspec.yaml').read_text())['environment']['flutter']
         cases = ['default', 'command', 'absolute', 'relative', 'missing',
                  'nonexecutable', 'wrong-version', 'wrong-base']
         for case in cases:
@@ -255,7 +263,7 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
                 env = {key: value for key, value in os.environ.items()
                        if not key.startswith('BUSYMARK_')}
                 env.update(PATH=str(spy.parent) + ':/usr/bin:/bin', HOME=str(root),
-                           BUILD_CALLS=str(calls), SPY_VERSION='0.0.0' if case == 'wrong-version' else '3.50.1',
+                           BUILD_CALLS=str(calls), SPY_VERSION='0.0.0' if case == 'wrong-version' else flutter_version,
                            BUSYMARK_BUILD_TMP_ROOT=str(root / 'tmp'))
                 if case != 'default':
                     env['BUSYMARK_FLUTTER_BIN'] = {
@@ -272,7 +280,7 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
                 if case in ['missing', 'nonexecutable', 'wrong-version']:
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                     self.assertEqual(observed, [['--version', '--machine']] if case == 'wrong-version' else [])
-                    self.assertIn('official Flutter 3.50.1', result.stderr)
+                    self.assertIn(f'official Flutter {flutter_version}', result.stderr)
                 elif case == 'wrong-base':
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                     self.assertEqual(observed, [['--version', '--machine']])

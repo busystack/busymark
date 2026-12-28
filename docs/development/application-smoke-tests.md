@@ -8,9 +8,9 @@ shutdown and verified descendant retirement. It identifies only the launched
 application's window and records failed prerequisites and native exits.
 `--expected-engine` accepts the actual official `libflutter_linux_gtk.so` and
 verifies its mapped inode, device and bytes through retained descriptors.
-Release CI enables the [Flutter 3.50.1 shutdown exception](linux-engine.md).
-Local runs can opt in with `--xfail-flutter-3.50.1-shutdown` and the verified
-release engine. Each matrix writes the PASS, XFAIL and FAIL totals to
+Release CI requires a clean exit with Flutter 3.50.4. Local checks of historical
+artifacts can use `--xfail-flutter-3.50.1-shutdown` with the [verified 3.50.1
+release engine](linux-engine.md). Each matrix writes the PASS, XFAIL and FAIL totals to
 `summary.json` and the GitHub Actions step summary. Individual case receipts
 retain process status, and the application logs remain in their case directories.
 

@@ -101,7 +101,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.50.1'
+          flutter-version: '3.50.4'
           cache: true
 
       - name: Enable Linux desktop
@@ -138,7 +138,6 @@ jobs:
             dbus-run-session -- env GDK_BACKEND=x11 \
             /usr/bin/python3 -u tools/application_close_smoke.py \
             --output "${RUNNER_TEMP}/close-release" --cycles 100 --plain \
-            --xfail-flutter-3.50.1-shutdown \
             --expected-engine build/linux/x64/release/bundle/lib/libflutter_linux_gtk.so -- \
             build/linux/x64/release/bundle/busymark
 
@@ -155,7 +154,6 @@ jobs:
             dbus-run-session -- env GDK_BACKEND=x11 \
             /usr/bin/python3 -u tools/application_close_smoke.py \
             --output "${RUNNER_TEMP}/close-live-application" --cycles 3 --fresh-profile \
-            --xfail-flutter-3.50.1-shutdown \
             --expected-engine build/linux/x64/release/bundle/lib/libflutter_linux_gtk.so \
             --scenarios plain visualization pending-initialization \
               dirty-save dirty-discard dirty-cancel dirty-discard-newer \
@@ -420,7 +418,8 @@ jobs:
           /usr/bin/python3 tools/verify_core26_recipe.py \
             "$evidence/expanded.yaml" "$evidence/meta.yaml" "$evidence/package-listing.txt"
           unsquashfs -cat "$SNAP_PATH" lib/libflutter_linux_gtk.so > "$evidence/engine.so"
-          expected_hash="$(PYTHONPATH=tools /usr/bin/python3 -c 'from native_shutdown import RELEASE_ENGINE_SHA256; print(RELEASE_ENGINE_SHA256)')"
+          # Official Flutter 3.50.4 Linux x64 release engine.
+          expected_hash=9f9c5d3be95c1a87b8cea862867022bcd09e278a6fafce263ffc52aeef205124
           printf '%s  %s\n' "$expected_hash" "$evidence/engine.so" | sha256sum --check
           readelf --notes "$evidence/engine.so" > "$evidence/engine-notes.txt"
           rm "$evidence/engine.so"
@@ -809,7 +808,6 @@ jobs:
             /usr/bin/python3 -u tools/application_close_smoke.py \
             --output "${RUNNER_TEMP}/close-strict-snap" --cycles 100 \
             --snap-instance busymark_close \
-            --xfail-flutter-3.50.1-shutdown \
             --expected-engine /snap/busymark_close/current/lib/libflutter_linux_gtk.so
 
       - name: Preserve strict natural-close evidence
@@ -846,7 +844,6 @@ jobs:
           xvfb-run -a /usr/bin/python3 tools/application_close_smoke.py \
             --output "$fixture_root/close-live" --cycles 3 --fresh-profile \
             --snap-instance busymark_fixture --snap-fixture \
-            --xfail-flutter-3.50.1-shutdown \
             --expected-engine /snap/busymark_fixture/current/lib/libflutter_linux_gtk.so \
             --scenarios plain visualization pending-initialization dirty-save dirty-discard dirty-cancel video \
             --video "$fixture_root/fixtures/close-testsrc.mp4"
@@ -939,7 +936,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.50.1'
+          flutter-version: '3.50.4'
           cache: true
       - run: |
           flutter pub get --enforce-lockfile

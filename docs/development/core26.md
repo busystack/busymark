@@ -5,8 +5,8 @@ The inventory reviewed on 2026-11-27 was Ubuntu 26.04.1, image
 `20261116.202.1`, with Python 3.14 and Docker. The workflows install the GTK,
 WebKitGTK, media, and desktop-session test dependencies explicitly. Flutter's
 3.50 supported-platform table lists Ubuntu LTS releases through 24.04. BusyMark
-requires its own compiled acceptance on 26.04 with the pinned Flutter 3.50.1
-and Dart 3.14.0 SDK. [GitHub runner inventory][runner] · [Flutter supported platforms][flutter]
+requires its own compiled acceptance on 26.04 with the Flutter SDK pinned in
+`pubspec.yaml`. [GitHub runner inventory][runner] · [Flutter supported platforms][flutter]
 
 The shipping Snap keeps strict confinement and one amd64 build platform.
 Snapcraft 9.2.2 `latest/stable` revision 19607 expanded the v0.8.0 recipe locally.

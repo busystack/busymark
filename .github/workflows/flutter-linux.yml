@@ -114,7 +114,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.50.1'
+          flutter-version: '3.50.4'
           cache: true
 
       - name: Enable Linux desktop
@@ -222,8 +222,7 @@ jobs:
         if: ${{ !cancelled() && steps.release-build.outcome == 'success' }}
         run: |
           /usr/bin/python3 tools/git_native_smoke.py \
-            build/linux/x64/release/bundle/busymark build/git-native-acceptance \
-            --xfail-flutter-3.50.1-shutdown
+            build/linux/x64/release/bundle/busymark build/git-native-acceptance
 
       - name: Preserve native Git acceptance evidence
         if: always()

@@ -45,7 +45,7 @@ for filesystem and Git-integration details.
 ## Run from source
 
 Ubuntu 26.04 LTS (amd64) is the primary Linux build and verification
-environment. BusyMark uses Flutter 3.50.1 with its bundled Dart 3.14.0. Install the Linux
+environment. BusyMark uses Flutter 3.50.4 with its bundled Dart 3.14.4. Install the Linux
 packages required by Flutter and BusyMark's CMake configuration:
 
 ```bash
@@ -185,7 +185,7 @@ import to match exactly.
 checks catalog coverage and named values without translating repository data.
 
 Linux development and packaging use the official Flutter SDK version pinned in
-`pubspec.yaml` (currently 3.50.1).
+`pubspec.yaml`.
 See [Linux development](docs/development/linux-engine.md) for build modes and
 [compiled application checks](docs/development/application-smoke-tests.md) for
 native and document regression commands. A successful widget suite or build

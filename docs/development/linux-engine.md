@@ -1,9 +1,9 @@
 # Linux development with official Flutter
 
-Use the official Flutter 3.50.1 SDK with Dart 3.14.0, as pinned in
+Use the official Flutter 3.50.4 SDK with Dart 3.14.4, as pinned in
 `pubspec.yaml`, on `PATH`. The framework revision is
-`ae9b586f34a8443573f82ef57c3bf914a908cbf7` and the engine revision is
-`4d35714800b9266b6693a58e1225ecd7e9e45ed7`.
+`fd84ba6db81a704a5cc59ea539c3ecc244c930b3` and the engine revision is
+`9cd60c2018612c4602571f959abc20236181c996`.
 The Flutter pin selects the bundled Dart toolchain. The minimum Dart constraint
 in `pubspec.yaml` preserves BusyMark's Dart 3.12 language version.
 BusyMark does not build or select a custom engine or GTK runtime.
@@ -90,7 +90,7 @@ from the engine's call to `g_mutex_clear()`. The mapped engine SHA-256 was
 See the [related Linux shutdown report in Flutter issue #189379](https://github.com/flutter/flutter/issues/189379).
 
 On Ubuntu 26.04.1, a disposable, animated Flutter debug application reproduced
-the diagnostic in 5 of 30 X11 closes. It used the official pinned SDK and
+the diagnostic in 5 of 30 X11 closes. It used the official 3.50.1 SDK and
 unmodified `window_manager` 0.5.2 with the prevent-close and close sequence.
 The official empty template closed normally in 30 X11 and 12 Wayland runs.
 BusyMark also tried the public Flutter application exit API after its save and
@@ -99,8 +99,8 @@ the shipping debug close probe, so the established close path was restored.
 [Tagged OpenGL renderer](https://raw.githubusercontent.com/flutter/flutter/3.50.1/engine/src/flutter/shell/platform/linux/fl_view_renderer_opengl.cc) ·
 [Flutter application exit API](https://api.flutter.dev/flutter/services/ServicesBinding/exitApplication.html)
 
-BusyMark Linux x64 acceptance can explicitly enable
-`--xfail-flutter-3.50.1-shutdown` for this release engine. XFAIL requires a
+Historical BusyMark Linux x64 artifacts can be checked locally with
+`--xfail-flutter-3.50.1-shutdown` for that release engine. XFAIL requires a
 verified BusyMark process, all scenario assertions, a normal close request,
 a fresh durable clean-shutdown checkpoint, and the exact diagnostic in the
 case's application log. The process must report SIGABRT with wait status
@@ -110,12 +110,12 @@ preserves the exit status and sets `naturalExit` to false. The matrix continues,
 including required document-reopen runs. Missing evidence, other signals, and
 other diagnostics fail the gate.
 
-Debug and profile builds, BusyFiles, and the product probes that use Dart
-`exit()` retain their strict checks. CI checks the version pin and the exact
-engine hash. On every Flutter upgrade, explicitly reassess the exception using
-the affected native shutdown cases with the flag disabled. Remove the flag and
-policy when the official replacement passes those cases. Any exception for a
-different artifact requires separate evidence and review.
+CI runs the affected native shutdown cases with strict exit checks on
+Flutter 3.50.4. The [Flutter 3.50 changelog](https://github.com/flutter/flutter/blob/3.50.4/CHANGELOG.md#flutter-350-changes)
+lists Linux rendering and Wayland scaling fixes. The compiled BusyMark cases
+are required to establish shutdown behavior. CI checks the version pin and
+the exact engine hash. Any exception for a new engine requires separate
+evidence and review.
 
 Startup resolves the GTK accent or its portal fallback before building the UI,
 using the existing readiness deadline. A valid GTK accent does not wait for the
