@@ -562,6 +562,9 @@ class AppLocalizationsEt extends AppLocalizations {
       'Tööruum Markdowni dokumentide, Nextcloud Notesi ja Writerside’i projektide jaoks.';
 
   @override
+  String get aboutAppInformation => 'Rakenduse teave';
+
+  @override
   String get aboutLicenseLabel => 'Litsents';
 
   @override

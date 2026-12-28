@@ -563,6 +563,9 @@ class AppLocalizationsFa extends AppLocalizations {
       'فضای کاری برای اسناد Markdown، Nextcloud Notes و پروژه‌های Writerside.';
 
   @override
+  String get aboutAppInformation => 'اطلاعات برنامه';
+
+  @override
   String get aboutLicenseLabel => 'مجوز';
 
   @override

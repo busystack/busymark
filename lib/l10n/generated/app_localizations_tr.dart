@@ -562,6 +562,9 @@ class AppLocalizationsTr extends AppLocalizations {
       'Markdown belgeleri, Nextcloud Notes ve Writerside projeleri için çalışma alanı.';
 
   @override
+  String get aboutAppInformation => 'Uygulama bilgileri';
+
+  @override
   String get aboutLicenseLabel => 'Lisans';
 
   @override

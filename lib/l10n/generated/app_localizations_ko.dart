@@ -542,6 +542,9 @@ class AppLocalizationsKo extends AppLocalizations {
       'Markdown 문서, Nextcloud Notes, Writerside 프로젝트를 위한 작업 공간.';
 
   @override
+  String get aboutAppInformation => '앱 정보';
+
+  @override
   String get aboutLicenseLabel => '라이선스';
 
   @override

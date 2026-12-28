@@ -1105,6 +1105,12 @@ abstract class AppLocalizations {
   /// **'Workspace for Markdown documents, Nextcloud Notes, and Writerside projects.'**
   String get aboutTagline;
 
+  /// Heading for the app information section in the About dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'App information'**
+  String get aboutAppInformation;
+
   /// Label for the license row in the About dialog.
   ///
   /// In en, this message translates to:
@@ -1123,10 +1129,10 @@ abstract class AppLocalizations {
   /// **'Website'**
   String get aboutWebsite;
 
-  /// Label for the source-code repository row in the About dialog.
+  /// Heading for the source code section in the About dialog.
   ///
   /// In en, this message translates to:
-  /// **'Source code'**
+  /// **'Source Code'**
   String get aboutSourceCode;
 
   /// Menu action and dialog title for reporting an issue.

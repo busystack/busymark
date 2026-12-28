@@ -564,6 +564,9 @@ class AppLocalizationsId extends AppLocalizations {
       'Ruang kerja untuk dokumen Markdown, Nextcloud Notes, dan proyek Writerside.';
 
   @override
+  String get aboutAppInformation => 'Informasi aplikasi';
+
+  @override
   String get aboutLicenseLabel => 'Lisensi';
 
   @override

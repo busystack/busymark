@@ -35,6 +35,7 @@ import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/command_registry.dart';
+import 'package:busymark/src/app/busymark_dialog_identity.dart';
 import 'package:busymark/src/app/busymark_dialogs.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/busymark_glyphs.dart';

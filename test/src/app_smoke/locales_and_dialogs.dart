@@ -1017,35 +1017,41 @@ void _registerLocalesAndDialogs(AppLocalizationsEn l10n) {
     expect(find.text(l10n.aboutWebsite), findsOneWidget);
     expect(find.text('https://busystack.org'), findsOneWidget);
     expect(find.text(l10n.aboutSourceCode), findsOneWidget);
-    expect(find.text('https://github.com/busystack/busymark/'), findsOneWidget);
-    final sourceCodeRow = find.ancestor(
-      of: find.text(l10n.aboutSourceCode),
-      matching: find.byType(BusyMarkActionRow),
+    final groups = tester
+        .widgetList<BusyMarkGroupedList>(
+          find.descendant(
+            of: find.byType(BusyMarkInformationalDialog),
+            matching: find.byType(BusyMarkGroupedList),
+          ),
+        )
+        .toList();
+    expect(groups.map((group) => group.title), [
+      'App information',
+      'Source Code',
+    ]);
+    expect(groups.every((group) => group.filled), isTrue);
+    expect(
+      groups.first.children.cast<BusyMarkActionRow>().map((row) => row.title),
+      [l10n.aboutLicenseLabel, l10n.aboutWebsite],
     );
-    expect(sourceCodeRow, findsOneWidget);
+    final sourceRows = groups.last.children.cast<BusyMarkActionRow>();
+    final appRow = sourceRows.first;
+    expect(appRow.title, 'busymark · $busyMarkAppVersion');
+    expect(appRow.subtitle, 'https://github.com/busystack/busymark');
     final lockedLibraries = RegExp(
       r'^  (busystack_\w+):\n(?:    [^\n]+\n)*?    version: "([^"]+)"$',
       multiLine: true,
     ).allMatches(File('pubspec.lock').readAsStringSync());
-    expect(lockedLibraries, hasLength(2));
+    expect(sourceRows, hasLength(1 + lockedLibraries.length));
     for (final library in lockedLibraries) {
-      final row = find.widgetWithText(
-        BusyMarkActionRow,
-        '${library[1]} · v${library[2]}',
-      );
-      expect(row, findsOneWidget);
-      expect(
-        tester.widget<BusyMarkActionRow>(row).subtitle,
-        'https://github.com/busystack/${library[1]}',
-      );
-      expect(
-        tester.getTopLeft(row).dy,
-        greaterThan(tester.getTopLeft(sourceCodeRow).dy),
-      );
+      final row = sourceRows
+          .skip(1)
+          .singleWhere((row) => row.title == '${library[1]} · v${library[2]}');
+      expect(row.subtitle, 'https://github.com/busystack/${library[1]}');
     }
     expect(
       find.descendant(
-        of: sourceCodeRow,
+        of: find.byWidget(appRow),
         matching: find.byIcon(BusyMarkGlyphs.code),
       ),
       findsOneWidget,

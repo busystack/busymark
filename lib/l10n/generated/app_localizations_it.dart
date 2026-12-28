@@ -566,6 +566,9 @@ class AppLocalizationsIt extends AppLocalizations {
       'Spazio di lavoro per documenti Markdown, Nextcloud Notes e progetti Writerside.';
 
   @override
+  String get aboutAppInformation => 'Informazioni sull’app';
+
+  @override
   String get aboutLicenseLabel => 'Licenza';
 
   @override

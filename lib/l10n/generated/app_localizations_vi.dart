@@ -562,6 +562,9 @@ class AppLocalizationsVi extends AppLocalizations {
       'Không gian làm việc cho tài liệu Markdown, Nextcloud Notes và dự án Writerside.';
 
   @override
+  String get aboutAppInformation => 'Thông tin ứng dụng';
+
+  @override
   String get aboutLicenseLabel => 'Giấy phép';
 
   @override

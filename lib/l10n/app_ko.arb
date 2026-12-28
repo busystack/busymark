@@ -215,6 +215,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "앱 정보",
   "aboutLicenseLabel": "라이선스",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."

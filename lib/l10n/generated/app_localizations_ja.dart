@@ -541,6 +541,9 @@ class AppLocalizationsJa extends AppLocalizations {
       'Markdown ドキュメント、Nextcloud Notes、Writerside プロジェクトを扱うワークスペース。';
 
   @override
+  String get aboutAppInformation => 'アプリ情報';
+
+  @override
   String get aboutLicenseLabel => 'ライセンス';
 
   @override

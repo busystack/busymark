@@ -517,6 +517,9 @@ class AppLocalizationsZh extends AppLocalizations {
       '用于处理 Markdown 文档、Nextcloud Notes 和 Writerside 项目的工作区。';
 
   @override
+  String get aboutAppInformation => '应用信息';
+
+  @override
   String get aboutLicenseLabel => '许可证';
 
   @override
@@ -9620,6 +9623,9 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   @override
   String get aboutTagline =>
       '用于处理 Markdown 文档、Nextcloud Notes 和 Writerside 项目的工作区。';
+
+  @override
+  String get aboutAppInformation => '应用信息';
 
   @override
   String get aboutLicenseLabel => '许可证';

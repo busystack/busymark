@@ -559,6 +559,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'مساحة عمل لمستندات Markdown وNextcloud Notes ومشاريع Writerside.';
 
   @override
+  String get aboutAppInformation => 'معلومات التطبيق';
+
+  @override
   String get aboutLicenseLabel => 'الترخيص';
 
   @override
