@@ -70,7 +70,7 @@ Standalone smoke checks use disposable D-Bus sessions to retire desktop helpers.
 
 `Flutter Linux` automatically runs bounded GTK/WebKit, compiled visualization/PDF,
 dictionary installation/offline restart, Wayland and strict-Snap build/install
-checks for PRs and pushes to `main` and `release/v0.8.2`. A push to the
+checks for PRs and pushes to `main` and `release/v0.9.0`. A push to the
 release branch also runs the full `Linux native acceptance` stress campaign
 for the exact pushed commit. The workflow can be dispatched with stress
 enabled for hundred-close, compiled document/media and debug/profile campaigns.

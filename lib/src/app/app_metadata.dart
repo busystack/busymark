@@ -1,1 +1,1 @@
-const busyMarkAppVersion = 'v0.8.2';
+const busyMarkAppVersion = 'v0.9.0';
