@@ -335,3 +335,25 @@ String nextGeneratedHeadingId(
   occurrenceCounts[normalizedBase] = occurrence + 1;
   return occurrence == 0 ? normalizedBase : '$normalizedBase-$occurrence';
 }
+
+/// Maps the moved root or one of its descendants to the new tree.
+String? remapMovedPath(String? path, String source, String target) {
+  if (path == null) {
+    return null;
+  }
+  final normalizedPath = p.normalize(path);
+  final normalizedSource = p.normalize(source);
+  final normalizedTarget = p.normalize(target);
+  if (p.equals(normalizedPath, normalizedSource)) {
+    return normalizedTarget;
+  }
+  if (!p.isWithin(normalizedSource, normalizedPath)) {
+    return null;
+  }
+  return p.normalize(
+    p.join(
+      normalizedTarget,
+      p.relative(normalizedPath, from: normalizedSource),
+    ),
+  );
+}

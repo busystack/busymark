@@ -1,19 +1,19 @@
 import 'package:busymark/src/git/application/shared_git_presentation.dart';
-import '../../../../busystack_git_flutter/test/support/filename_presentation_contract.dart';
-import '../../../../busystack_git_flutter/test/support/history_presentation_contract.dart';
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/test/support/filename_presentation_contract.dart';
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/test/support/history_presentation_contract.dart';
 import 'package:busymark/src/app/busymark_toast.dart';
 import 'package:busymark/src/app/busymark_glyphs.dart';
-import '../../../../busystack_git_flutter/test/support/native_surface_contract.dart';
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/test/support/native_surface_contract.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/system_accent.dart';
 import 'package:busymark/src/git/application/shared_git_integration.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busystack_git_flutter/busystack_git_flutter.dart' as git;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
-import '../../../../busystack_git_flutter/test/support/presentation_fixture.dart'
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/test/support/presentation_fixture.dart'
     show FixtureClient, repo;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -167,7 +167,7 @@ class GeneratedSvgNormalizer {
           continue;
         }
         if (name == 'style') {
-          final safeStyle = _sanitizeBrowserInlineStyle(value);
+          final safeStyle = _filterInlineStyle(value, browser: true);
           if (safeStyle.isEmpty) {
             element.attributes.remove(attribute);
           } else {
@@ -368,7 +368,8 @@ class GeneratedSvgNormalizer {
     };
   }
 
-  String _sanitizeBrowserInlineStyle(String source) {
+  String _filterInlineStyle(String source, {required bool browser}) {
+    final accepts = browser ? _isSafeBrowserPresentation : _isSafePresentation;
     final errors = <css_parser.Message>[];
     final sheet = css_parser.parse('x{$source}', errors: errors);
     if (errors.any((error) => error.level == css_parser.MessageLevel.severe) ||
@@ -384,9 +385,9 @@ class GeneratedSvgNormalizer {
       }
       final property = item.property.toLowerCase();
       final value = _serializeExpression(item.expression!);
-      if (_isSafeBrowserPresentation(property, value)) {
+      if (accepts(property, value)) {
         declarations.add(
-          '$property:$value${item.important ? '!important' : ''}',
+          '$property:$value${browser && item.important ? '!important' : ''}',
         );
       }
     }
@@ -407,29 +408,6 @@ class GeneratedSvgNormalizer {
         !lowered.contains('expression(') &&
         !lowered.contains('javascript:') &&
         _hasOnlySafeCssUrls(value, allowDataImages: true);
-  }
-
-  String _safeInlineStyle(String source) {
-    final errors = <css_parser.Message>[];
-    final sheet = css_parser.parse('x{$source}', errors: errors);
-    if (errors.any((error) => error.level == css_parser.MessageLevel.severe) ||
-        sheet.topLevels.isEmpty ||
-        sheet.topLevels.first is! css.RuleSet) {
-      return '';
-    }
-    final rule = sheet.topLevels.first as css.RuleSet;
-    final declarations = <String>[];
-    for (final item in rule.declarationGroup.declarations) {
-      if (item is! css.Declaration || item.expression == null) {
-        continue;
-      }
-      final property = item.property.toLowerCase();
-      final value = _serializeExpression(item.expression!);
-      if (_isSafePresentation(property, value)) {
-        declarations.add('$property:$value');
-      }
-    }
-    return declarations.join(';');
   }
 
   bool _isSafePresentation(String property, String value) {
@@ -564,7 +542,7 @@ class GeneratedSvgNormalizer {
     String property,
     String value,
   ) {
-    final safeExisting = _safeInlineStyle(existing);
+    final safeExisting = _filterInlineStyle(existing, browser: false);
     if (safeExisting.split(';').any((item) => item.startsWith('$property:'))) {
       return safeExisting;
     }

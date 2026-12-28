@@ -1,6 +1,7 @@
+import '../markdown/markdown_escapes.dart';
 import '../core/source_span.dart';
-import '../markdown/busymark_document.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
 import '../markdown/markdown_parser.dart';
 import 'ai_models.dart';
 
@@ -352,7 +353,7 @@ class AiMarkdownEditResolver {
       final opening = image ? index + 1 : index;
       if (_insideAny(index, fenced) ||
           source.codeUnitAt(opening) != 0x5b ||
-          _isEscaped(source, opening)) {
+          isMarkdownEscaped(source, opening)) {
         index += 1;
         continue;
       }
@@ -396,7 +397,7 @@ class AiMarkdownEditResolver {
       if (codeUnit == 0x0a || codeUnit == 0x0d) {
         return null;
       }
-      if (_isEscaped(source, index)) {
+      if (isMarkdownEscaped(source, index)) {
         continue;
       }
       if (codeUnit == openingCodeUnit) {
@@ -409,18 +410,6 @@ class AiMarkdownEditResolver {
       }
     }
     return null;
-  }
-
-  bool _isEscaped(String source, int offset) {
-    var slashes = 0;
-    for (
-      var index = offset - 1;
-      index >= 0 && source.codeUnitAt(index) == 0x5c;
-      index -= 1
-    ) {
-      slashes += 1;
-    }
-    return slashes.isOdd;
   }
 
   List<SourceSpan> _rawMarkupSpans(String source) => [

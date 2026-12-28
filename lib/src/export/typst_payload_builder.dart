@@ -1,4 +1,4 @@
-import 'markdown_export_document.dart';
+import '../publishing/markdown_export_document.dart';
 import 'markdown_pdf_models.dart';
 
 class TypstPayloadBuilder {

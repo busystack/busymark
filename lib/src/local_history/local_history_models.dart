@@ -4,8 +4,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
-import '../workspace/document_origin.dart';
-import '../workspace/text_format_metadata.dart';
+import '../document/document_origin.dart';
+import '../document/text_format_metadata.dart';
 
 enum LocalHistoryCaptureReason {
   baseline,
@@ -714,105 +714,101 @@ class LocalHistoryPendingSaveAs {
   /// even when both optional revision captures are cancelled.
   final bool firstSaveLineageTransition;
 
-  LocalHistoryPendingSaveAs withPhase(
-    LocalHistoryPathReconciliationPhase value,
-  ) => LocalHistoryPendingSaveAs(
+  LocalHistoryPendingSaveAs _copyWith({
+    String? bufferId,
+    String? recoveryOwnerId,
+    LocalHistoryPathReconciliationPhase? phase,
+    bool? recordSourceHistory,
+    bool? recordDestinationHistory,
+    bool? historyCancelled,
+    bool? firstSaveLineageTransition,
+  }) => LocalHistoryPendingSaveAs(
     operationId: operationId,
-    bufferId: bufferId,
+    bufferId: bufferId ?? this.bufferId,
     sourceDocumentId: sourceDocumentId,
     destinationDocumentId: destinationDocumentId,
     destinationTarget: destinationTarget,
     source: source,
     destination: destination,
     destinationExisted: destinationExisted,
-    phase: value,
-    recoveryOwnerId: recoveryOwnerId,
-    recordSourceHistory: recordSourceHistory,
-    recordDestinationHistory: recordDestinationHistory,
-    historyCancelled: historyCancelled,
-    firstSaveLineageTransition: firstSaveLineageTransition,
+    phase: phase ?? this.phase,
+    recoveryOwnerId: recoveryOwnerId ?? this.recoveryOwnerId,
+    recordSourceHistory: recordSourceHistory ?? this.recordSourceHistory,
+    recordDestinationHistory:
+        recordDestinationHistory ?? this.recordDestinationHistory,
+    historyCancelled: historyCancelled ?? this.historyCancelled,
+    firstSaveLineageTransition:
+        firstSaveLineageTransition ?? this.firstSaveLineageTransition,
   );
+
+  LocalHistoryPendingSaveAs withPhase(
+    LocalHistoryPathReconciliationPhase value,
+  ) => phase == value ? this : _copyWith(phase: value);
 
   LocalHistoryPendingSaveAs withRecordedSides({
     required bool source,
     required bool destination,
-  }) => LocalHistoryPendingSaveAs(
-    operationId: operationId,
-    bufferId: bufferId,
-    sourceDocumentId: sourceDocumentId,
-    destinationDocumentId: destinationDocumentId,
-    destinationTarget: destinationTarget,
-    source: this.source,
-    destination: this.destination,
-    destinationExisted: destinationExisted,
-    phase: phase,
-    recoveryOwnerId: recoveryOwnerId,
-    recordSourceHistory: recordSourceHistory && source,
-    recordDestinationHistory: recordDestinationHistory && destination,
-    historyCancelled: historyCancelled,
-    firstSaveLineageTransition: firstSaveLineageTransition,
-  );
+  }) {
+    if ((!recordSourceHistory || source) &&
+        (!recordDestinationHistory || destination)) {
+      return this;
+    }
+    return _copyWith(
+      recordSourceHistory: recordSourceHistory && source,
+      recordDestinationHistory: recordDestinationHistory && destination,
+    );
+  }
 
   LocalHistoryPendingSaveAs cancelHistory({
     bool cancelLineageTransition = false,
-  }) => LocalHistoryPendingSaveAs(
-    operationId: operationId,
-    bufferId: bufferId,
-    sourceDocumentId: sourceDocumentId,
-    destinationDocumentId: destinationDocumentId,
-    destinationTarget: destinationTarget,
-    source: source,
-    destination: destination,
-    destinationExisted: destinationExisted,
-    phase: phase,
-    recoveryOwnerId: recoveryOwnerId,
-    recordSourceHistory: false,
-    recordDestinationHistory: false,
-    historyCancelled: true,
-    firstSaveLineageTransition:
-        !cancelLineageTransition && firstSaveLineageTransition,
-  );
+  }) {
+    final keepTransition =
+        !cancelLineageTransition && firstSaveLineageTransition;
+    if (historyCancelled &&
+        !recordSourceHistory &&
+        !recordDestinationHistory &&
+        keepTransition == firstSaveLineageTransition) {
+      return this;
+    }
+    return _copyWith(
+      recordSourceHistory: false,
+      recordDestinationHistory: false,
+      historyCancelled: true,
+      firstSaveLineageTransition: keepTransition,
+    );
+  }
 
   LocalHistoryPendingSaveAs withoutFirstSaveLineageTransition() =>
       withFirstSaveLineageTransition(false);
 
   LocalHistoryPendingSaveAs withFirstSaveLineageTransition(bool value) =>
-      LocalHistoryPendingSaveAs(
-        operationId: operationId,
-        bufferId: bufferId,
-        sourceDocumentId: sourceDocumentId,
-        destinationDocumentId: destinationDocumentId,
-        destinationTarget: destinationTarget,
-        source: source,
-        destination: destination,
-        destinationExisted: destinationExisted,
-        phase: phase,
-        recoveryOwnerId: recoveryOwnerId,
-        recordSourceHistory: recordSourceHistory,
-        recordDestinationHistory: recordDestinationHistory,
-        historyCancelled: historyCancelled,
-        firstSaveLineageTransition: value,
-      );
+      value == firstSaveLineageTransition
+      ? this
+      : _copyWith(firstSaveLineageTransition: value);
 
   LocalHistoryPendingSaveAs withRecoveryIdentity({
     required String recoveryOwnerId,
     required String bufferId,
-  }) => LocalHistoryPendingSaveAs(
-    operationId: operationId,
-    bufferId: bufferId,
-    sourceDocumentId: sourceDocumentId,
-    destinationDocumentId: destinationDocumentId,
-    destinationTarget: destinationTarget,
-    source: source,
-    destination: destination,
-    destinationExisted: destinationExisted,
-    phase: phase,
-    recoveryOwnerId: recoveryOwnerId,
-    recordSourceHistory: recordSourceHistory,
-    recordDestinationHistory: recordDestinationHistory,
-    historyCancelled: historyCancelled,
-    firstSaveLineageTransition: firstSaveLineageTransition,
-  );
+  }) => _copyWith(recoveryOwnerId: recoveryOwnerId, bufferId: bufferId);
+
+  /// Returns null when this clear does not affect either side. A first
+  /// save to a new path carries the untitled source's lineage with it.
+  LocalHistoryPendingSaveAs? afterDocumentClear(String id, Set<String> paths) {
+    bool matches(String? documentId, String? path) =>
+        documentId == id ||
+        path != null && paths.any((current) => p.equals(current, path));
+    final clearSource = matches(sourceDocumentId, source.path);
+    final clearDestination = matches(destinationDocumentId, destination.path);
+    if (!clearSource && !clearDestination) return null;
+    final clearLineage = clearSource && source.untitled && !destinationExisted;
+    final narrowed = withRecordedSides(
+      source: !clearSource,
+      destination: !clearDestination && !clearLineage,
+    );
+    return clearLineage
+        ? narrowed.withoutFirstSaveLineageTransition()
+        : narrowed;
+  }
 
   Map<String, Object?> toJson() => {
     'operationId': operationId,

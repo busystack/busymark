@@ -1,9 +1,5 @@
-import '../editor/wysiwyg/writerside_property_session.dart';
-import '../references/markdown_move_service.dart';
-import '../nextcloud_notes/application/notes_navigation.dart';
 import 'dart:async';
 import 'dart:io';
-
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
@@ -15,48 +11,61 @@ import 'package:path/path.dart' as p;
 import '../app/app_settings.dart';
 import '../app/busymark_deferred_editor_focus.dart';
 import '../comparison/source_comparison.dart';
-import '../core/debug_log.dart';
-import '../core/anchored_path_guard.dart';
 import '../core/atomic_file_writer.dart';
-import '../core/save_destination.dart';
-import '../core/busymark_temporary_path.dart';
 import '../core/busymark_exception.dart';
+import '../core/debug_log.dart';
 import '../core/diagnostic.dart';
+import '../core/path_utils.dart'
+    show isMarkdownPath, isTextDocumentationPath, remapMovedPath;
+import '../core/save_destination.dart';
 import '../core/source_span.dart';
-import '../core/path_utils.dart' show isMarkdownPath, isTextDocumentationPath;
-import '../editor/wysiwyg/wysiwyg_session_state.dart';
-import '../markdown/busymark_document.dart';
-import '../markdown/audio_syntax.dart';
-import '../markdown/document_outline.dart';
-import '../markdown/preview_model.dart';
+import '../document/document_buffer.dart';
+import '../document/text_format_metadata.dart';
+import '../document/workspace_message.dart';
+import '../document/workspace_model.dart';
+import '../document/wysiwyg_session_state.dart';
+import '../editor/wysiwyg/writerside_property_session.dart';
 import '../local_history/local_history_controller.dart';
 import '../local_history/local_history_models.dart';
-import '../nextcloud_notes/domain/notes_models.dart';
-import '../nextcloud_notes/domain/notes_conflict.dart';
-import '../nextcloud_notes/application/notes_repository.dart';
-import '../nextcloud_notes/application/notes_sync_coordinator.dart';
+import '../local_history/local_history_state.dart';
+import '../markdown/document_outline.dart';
+import '../markup/busymark_document.dart';
 import '../nextcloud_notes/application/nextcloud_connection.dart';
 import '../nextcloud_notes/application/notes_media.dart';
-import '../export/markdown_copy_export_service.dart';
-import '../writerside/writerside_project_creator.dart';
-import '../writerside/writerside_project.dart';
-import '../writerside/writerside_model.dart';
+import '../nextcloud_notes/application/notes_navigation.dart';
+import '../nextcloud_notes/application/notes_repository.dart';
+import '../nextcloud_notes/application/notes_sync_coordinator.dart';
+import '../nextcloud_notes/domain/notes_conflict.dart';
+import '../nextcloud_notes/domain/notes_models.dart';
 import '../writerside/writerside_input_snapshot.dart';
 import '../writerside/writerside_instance_service.dart';
-import '../writerside/writerside_topic_removal_service.dart';
+import '../writerside/writerside_project.dart';
+import '../writerside/writerside_project_creator.dart';
+import '../writerside/writerside_title_editor.dart';
+import '../writerside/writerside_toc_editor.dart';
 import '../writerside/writerside_topic_creator.dart';
 import '../writerside/writerside_topic_file_editor.dart';
-import '../writerside/writerside_toc_editor.dart';
-import '../writerside/writerside_title_editor.dart';
-import 'document_buffer.dart';
-import 'remote_image_permissions.dart';
+import '../writerside/writerside_topic_removal_service.dart';
+import 'document_authorizations.dart';
+import 'document_preparation.dart';
+import 'document_save_plan.dart';
+import 'document_update_scheduler.dart';
+import 'document_write_scheduler.dart';
+import 'file_event_queue.dart';
+import 'file_monitor_reconciliation.dart';
+import 'markdown_copy_export_service.dart';
+import 'markdown_move_service.dart';
+import 'reconciled_files.dart';
 import 'recovery_persistence.dart';
+import 'remote_image_permissions.dart';
+import 'session_buffer_loader.dart';
+import 'save_as_publication.dart';
 import 'session_persistence.dart';
-import 'text_format_metadata.dart';
-import 'workspace_model.dart';
-import 'workspace_message.dart';
+import 'session_reconciler.dart';
 import 'workspace_file_monitor.dart';
+import 'workspace_refresh_plan.dart';
 import 'workspace_service.dart';
+import 'workspace_session_checkpoint.dart';
 
 final workspaceServiceProvider = Provider<WorkspaceService>(
   (ref) => const WorkspaceService(),
@@ -81,25 +90,15 @@ class LocalHistoryCurrentSourceSnapshot {
 }
 
 final documentSessionStoreProvider = Provider<DocumentSessionStore>(
-  (ref) => _runningUnderFlutterTest
-      ? MemoryDocumentSessionStore()
-      : JsonDocumentSessionStore(),
+  (ref) => JsonDocumentSessionStore(),
 );
 
 final documentRecoveryStoreProvider = Provider<DocumentRecoveryStore>(
-  (ref) => _runningUnderFlutterTest
-      ? MemoryDocumentRecoveryStore()
-      : JsonDocumentRecoveryStore(),
-);
-
-final _runningUnderFlutterTest = Platform.environment.containsKey(
-  'FLUTTER_TEST',
+  (ref) => JsonDocumentRecoveryStore(),
 );
 
 final documentPersistenceDelayProvider = Provider<Duration>(
-  (ref) => _runningUnderFlutterTest
-      ? Duration.zero
-      : const Duration(milliseconds: 700),
+  (ref) => const Duration(milliseconds: 700),
 );
 
 bool _sameRuntimeDiagnostics(List<Diagnostic> left, List<Diagnostic> right) {
@@ -123,55 +122,10 @@ final workspaceFileMonitorProvider = Provider<WorkspaceFileMonitor>((ref) {
   return monitor;
 });
 
-class _QueuedFileMonitorEvent {
-  const _QueuedFileMonitorEvent(this.event, this.workspaceGeneration);
-
-  final WorkspaceFileMonitorEvent event;
-  final int workspaceGeneration;
-}
-
 final workspaceControllerProvider =
     NotifierProvider<WorkspaceController, WorkspaceState>(
       WorkspaceController.new,
     );
-
-/// Identifies the exact editor revision that an asynchronous save-related
-/// operation was started for.
-///
-/// The constructor is private so callers can only obtain a target from the
-/// controller that owns the revision counters. Passing the same target through
-/// disk checks and confirmation UI prevents a later active tab from inheriting
-/// an earlier tab's save or discard approval.
-class ActiveDocumentSaveTarget {
-  const ActiveDocumentSaveTarget._({
-    required this.workspaceId,
-    required this.workspaceGeneration,
-    required this.bufferId,
-    required this.opening,
-    required this.path,
-    required this.documentRevision,
-    required this.editRevision,
-    required this.snapshot,
-    required this.text,
-    required this.workspaceKind,
-    required this.format,
-  });
-
-  final String workspaceId;
-  final int workspaceGeneration;
-  final String bufferId;
-  final Object opening;
-  final String? path;
-  final int documentRevision;
-  final int editRevision;
-  final WorkspaceFileSnapshot? snapshot;
-  final String text;
-  final WorkspaceKind workspaceKind;
-  final TextFormatMetadata format;
-
-  bool get needsSaveLocation =>
-      path == null && workspaceKind != WorkspaceKind.nextcloudNotes;
-}
 
 class SaveAllResult {
   const SaveAllResult({
@@ -201,18 +155,6 @@ enum _BufferWriteResult { saved, failed, conflict }
 
 enum FileSaveConflictResolution { overwrite, recreate }
 
-class WindowCloseAuthorization {
-  WindowCloseAuthorization._(
-    this._workspaceId,
-    this._workspaceGeneration,
-    Iterable<DocumentBuffer> buffers,
-  ) : _buffers = List.unmodifiable(buffers);
-
-  final String? _workspaceId;
-  final int _workspaceGeneration;
-  final List<DocumentBuffer> _buffers;
-}
-
 enum ValidationStatus { published, stale, failed, busy, unavailable }
 
 class ValidationOutcome {
@@ -234,9 +176,13 @@ class ValidationOutcome {
   bool get published => status == ValidationStatus.published;
 }
 
-class WorkspaceController extends Notifier<WorkspaceState> {
-  static const _autoSaveDelay = Duration(milliseconds: 1500);
+typedef _TocEdit<T> =
+    Future<T> Function(
+      Workspace workspace,
+      Future<void> Function() validateBeforePublish,
+    );
 
+class WorkspaceController extends Notifier<WorkspaceState> {
   late WorkspaceService _service;
   late AppSettingsController _settingsController;
   final remoteImages = RemoteImagePermissions();
@@ -254,28 +200,33 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   NotesSyncCoordinator? _notesCoordinator;
   bool _notesApplicationVisible = true;
   bool _notesWorkspaceActive = true;
-  final _remoteDurabilityWrites = <String, int>{};
-  final _remoteCloseSaves = Expando<(DocumentBuffer, DocumentBuffer)>();
+  final _remoteDurabilityWrites = Map<Object, int>.identity();
+  late final _authorizations = DocumentAuthorizations(
+    () => ref.mounted
+        ? (
+            state: state,
+            generation: _workspaceGeneration,
+            revision: _activeDocumentRevision,
+          )
+        : null,
+  );
   final _nextcloudNoteDeletions = <String>{};
   bool _nextcloudBatchDeletion = false;
   final _pendingRemoteDiscards = <String>{};
   bool _windowCloseFrozen = false;
-  var _restoringLocalHistorySession = false;
+  Future<bool>? _sessionRestore;
   StreamSubscription<WorkspaceFileMonitorEvent>? _fileMonitorSubscription;
-  Future<void>? _fileMonitorLifecycle;
-  final _pendingFileMonitorEvents = <_QueuedFileMonitorEvent>[];
-  Timer? _fileMonitorDrainTimer;
-  var _fileMonitorDrainRunning = false;
-  final _autoSaveDebounces = <String, Timer>{};
-  final _bufferWriteQueues = <String, Future<void>>{};
-  Timer? _persistenceDebounce;
+  late final _fileEvents = FileEventQueue(
+    isCurrent: _fileMonitorOperationIsCurrent,
+    blocked: () => _workspaceFileOperationDepth > 0,
+    handle: _handleFileMonitorEvent,
+  );
+  final _writes = DocumentWriteScheduler();
   Timer? _workspaceRefreshDebounce;
-  var _derivedRefreshRunning = false;
-  var _derivedRefreshPending = false;
-  var _pendingPreviewRefresh = false;
-  var _pendingOutlineRefresh = false;
-  _ActivePreviewRevision? _activePreviewRevision;
-  var _manualValidationRunning = false;
+  late final _updates = DocumentUpdateScheduler(
+    validateOnEdit: () => _settingsController.state.validateOnEdit,
+    refresh: _refreshDerivedContent,
+  );
   var _validationSequence = 0;
   var _editRevision = 0;
   var _activeDocumentRevision = 0;
@@ -316,25 +267,26 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   // A disk refresh can replace Workspace metadata without opening a workspace.
   var _workspaceGeneration = 0;
   var _acceptFileMonitorEvents = false;
-  _ReconciledFileNotifications? _reconciledNotifications;
-  int _preparationsRunning = 0;
-  _PendingPreparation? _pendingPreparation;
+  ReconciledFiles? _reconciledNotifications;
   int? _acceptedRefreshRevision;
-  final _preparedInputs = Expando<_PreparedDocumentInputs>();
+  late final _preparation = DocumentPreparation(
+    _service,
+    () => ref.mounted
+        ? (
+            state: state,
+            navigation: _activeDocumentRevision,
+            disk: _workspaceDiskRevision,
+          )
+        : null,
+  );
   var _workspaceFileOperationDepth = 0;
   int? _fileOperationNavigationRevision;
-  final _deferredFileMonitorEvents = <_QueuedFileMonitorEvent>[];
   var _untitledSequence = 0;
   final _removalAuthorizations = <String, _RemovalBufferAuthorization>{};
   final _historyOperationsAwaitingWorkspaceRefresh = <String>{};
-  final _saveAsSessionBindings =
-      <String, ({String operationId, String workspaceId})>{};
-  final _restoredRecoveryOwnerIdsByBuffer = <String, String>{};
-
-  late Future<RecoverySnapshot> _recoveryStart;
+  late final WorkspaceCheckpoints _checkpoints;
   final _workspaceOpenings = <Future<void>>{};
   var _pathOpenRequest = 0;
-  Future<void> _persistenceWrites = Future.value();
 
   int get editRevision => state.activeBuffer?.revision ?? _editRevision;
 
@@ -391,25 +343,33 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _fileMonitor = ref.read(workspaceFileMonitorProvider);
     _localHistory = ref.read(localHistoryControllerProvider.notifier);
     _localHistory.setDurableStatePersistence(() async {
-      if (!ref.mounted || _restoringLocalHistorySession || _windowCloseFrozen) {
+      if (!ref.mounted || _sessionRestore != null || _windowCloseFrozen) {
         return false;
       }
       await flushPersistence();
       return true;
     });
-    _fileMonitorSubscription = _fileMonitor.events.listen(
-      _queueFileMonitorEvent,
-    );
-    _recoveryStart = _recoveryStore.beginRun();
-    ref.listen<AppSettings>(appSettingsControllerProvider, (previous, next) {
-      if (!next.autoSave) {
-        _cancelAllAutoSaves();
-        return;
-      }
-      if (state.dirtyBuffers.any((buffer) => !buffer.isUntitled)) {
-        _scheduleAutoSave();
+    _fileMonitorSubscription = _fileMonitor.events.listen((event) {
+      if (_acceptFileMonitorEvents) {
+        _fileEvents.add(event, _workspaceGeneration);
       }
     });
+    _checkpoints = WorkspaceCheckpoints(
+      recovery: _recoveryStore,
+      sessions: _sessionStore,
+      documentIdForBuffer: _localHistory.documentIdForBuffer,
+      captureHistory: _localHistory.captureJournal,
+    );
+    ref.listen<bool>(
+      appSettingsControllerProvider.select((settings) => settings.autoSave),
+      (_, enabled) {
+        if (enabled) {
+          _scheduleAutoSave();
+        } else {
+          _writes.cancelAllAutoSaves();
+        }
+      },
+    );
     listenSelf(remoteImages.update);
     ref.onDispose(() {
       remoteImages.dispose();
@@ -418,13 +378,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       _cancelCreationFocus();
       _workspaceGeneration++;
       _removalOperationRevision++;
-      _cancelPendingDerivedRefresh();
-      _cancelAllAutoSaves();
-      _persistenceDebounce?.cancel();
+      _updates.dispose();
+      _preparation.dispose();
+      _writes.dispose();
       _workspaceRefreshDebounce?.cancel();
-      _fileMonitorDrainTimer?.cancel();
-      _pendingFileMonitorEvents.clear();
-      _restoredRecoveryOwnerIdsByBuffer.clear();
+      _fileEvents.clear();
       unawaited(_fileMonitorSubscription?.cancel());
       unawaited(_notesSubscription?.cancel());
       _notesCoordinator?.dispose();
@@ -465,84 +423,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       case RemoteImagePermission.image:
       case RemoteImagePermission.document:
         break;
-    }
-  }
-
-  void _queueFileMonitorEvent(WorkspaceFileMonitorEvent event) {
-    if (!_acceptFileMonitorEvents) return;
-    _queueCapturedFileMonitorEvent(
-      _QueuedFileMonitorEvent(event, _workspaceGeneration),
-    );
-  }
-
-  void _queueCapturedFileMonitorEvent(_QueuedFileMonitorEvent event) {
-    if (!_fileMonitorOperationIsCurrent(event.workspaceGeneration)) return;
-    _pendingFileMonitorEvents.add(event);
-    if (_fileMonitorDrainRunning || _fileMonitorDrainTimer != null) return;
-    _fileMonitorDrainTimer = Timer(Duration.zero, () {
-      _fileMonitorDrainTimer = null;
-      unawaited(_drainFileMonitorEvents());
-    });
-  }
-
-  Future<void> _drainFileMonitorEvents() async {
-    if (_fileMonitorDrainRunning) return;
-    _fileMonitorDrainRunning = true;
-    try {
-      while (ref.mounted && _pendingFileMonitorEvents.isNotEmpty) {
-        var queued = _pendingFileMonitorEvents.removeAt(0);
-        var event = queued.event;
-        while (event.kind == WorkspaceFileEventKind.moved &&
-            event.destinationPath != null &&
-            _pendingFileMonitorEvents.isNotEmpty) {
-          // WorkspaceFileMonitor preserves insertion order by source path, so
-          // an event in another namespace may sit between two legs of one
-          // already-committed move chain. Follow the first queued event whose
-          // source is the current destination without consuming unrelated
-          // work; otherwise A -> B can be treated as a deletion after the
-          // filesystem has already advanced B -> C.
-          final nextIndex = _pendingFileMonitorEvents.indexWhere(
-            (candidate) =>
-                candidate.workspaceGeneration == queued.workspaceGeneration &&
-                candidate.event.isDirectory == event.isDirectory &&
-                p.equals(candidate.event.path, event.destinationPath!) &&
-                (candidate.event.kind == WorkspaceFileEventKind.moved ||
-                    candidate.event.kind == WorkspaceFileEventKind.deleted),
-          );
-          if (nextIndex < 0) break;
-          final next = _pendingFileMonitorEvents[nextIndex].event;
-          if (next.kind == WorkspaceFileEventKind.moved &&
-              next.destinationPath != null) {
-            _pendingFileMonitorEvents.removeAt(nextIndex);
-            event = WorkspaceFileMonitorEvent(
-              kind: WorkspaceFileEventKind.moved,
-              path: event.path,
-              destinationPath: next.destinationPath,
-              isDirectory: event.isDirectory,
-            );
-          } else if (next.kind == WorkspaceFileEventKind.deleted) {
-            _pendingFileMonitorEvents.removeAt(nextIndex);
-            event = WorkspaceFileMonitorEvent(
-              kind: WorkspaceFileEventKind.deleted,
-              path: event.path,
-              isDirectory: event.isDirectory,
-            );
-          } else {
-            break;
-          }
-        }
-        await _handleFileMonitorEvent(event, queued.workspaceGeneration);
-      }
-    } finally {
-      _fileMonitorDrainRunning = false;
-      if (ref.mounted &&
-          _pendingFileMonitorEvents.isNotEmpty &&
-          _fileMonitorDrainTimer == null) {
-        _fileMonitorDrainTimer = Timer(Duration.zero, () {
-          _fileMonitorDrainTimer = null;
-          unawaited(_drainFileMonitorEvents());
-        });
-      }
     }
   }
 
@@ -656,7 +536,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         ? state.activeBufferId
         : buffers.firstOrNull?.id;
     if (activeId != state.activeBufferId) {
-      _cancelPendingDerivedRefresh();
+      _updates.cancelPending();
       _invalidateActiveDocumentOperations();
       final workspace = state.workspace!.copyWith(
         markdown: null,
@@ -669,7 +549,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         preview: null,
         liveOutline: null,
       );
-      _activePreviewRevision = null;
+      _updates.invalidatePreview();
       if (activeId != null) {
         unawaited(
           _activateBuffer(
@@ -689,7 +569,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
     state = state.copyWith(documentBuffers: buffers, activeBufferId: activeId);
     if (contentChanged) {
-      _requestDerivedRefresh(
+      _updates.request(
         rebuildPreview: _activeModeShowsPreview,
         refreshOutline: !_activeModeShowsPreview,
       );
@@ -783,10 +663,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         if (first != null) buffers.add(_remoteBuffer(first));
       }
       _invalidateFileMonitorWorkspace();
-      _cancelPendingDerivedRefresh();
-      _cancelAllAutoSaves();
+      _updates.cancelPending();
+      _writes.cancelAllAutoSaves();
       final operationRevision = _invalidateActiveDocumentOperations();
-      _restoredRecoveryOwnerIdsByBuffer.clear();
       state = WorkspaceState(
         workspace: workspace,
         documentBuffers: buffers,
@@ -1020,17 +899,17 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final reference = target.remoteNote;
     final workspace = state.workspace;
     if (reference == null || workspace == null) return false;
-    final saveTarget = _captureBufferSaveTarget(workspace, target);
-    if (_bufferForSaveBinding(saveTarget) == null) return false;
+    final saveTarget = _authorizations.captureSave(workspace, target);
+    if (_authorizations.boundBuffer(saveTarget) == null) return false;
     DocumentSaveActivity? activity;
     _remoteDurabilityWrites.update(
-      target.id,
+      target.opening,
       (count) => count + 1,
       ifAbsent: () => 1,
     );
     try {
       final repository = await _ensureNotesRepository();
-      if (_bufferForSaveBinding(saveTarget) == null) return false;
+      if (_authorizations.boundBuffer(saveTarget) == null) return false;
       activity = _startDocumentWrite(saveTarget);
       final saved = await repository.save(
         reference.localId,
@@ -1038,7 +917,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         editorRevision: target.revision,
         editBase: target.remoteEditBase,
       );
-      final latest = _bufferForSaveBinding(saveTarget);
+      final latest = _authorizations.boundBuffer(saveTarget);
       if (latest != null && latest.remoteNote == reference) {
         final unchanged =
             latest.revision == target.revision && latest.text == target.text;
@@ -1066,15 +945,17 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         // The repository may advance its revision when committing an edit.
         // Retain the exact source and result for window-close authorization.
         if (latest.isDirty) {
-          _remoteCloseSaves[latest.opening] = unchanged && !persisted.isDirty
-              ? (target, persisted)
-              : null;
+          _authorizations.recordRemoteSave(
+            target,
+            persisted,
+            unchanged: unchanged,
+          );
         }
         state = state.copyWith(
           documentBuffers: _replaceBuffer(state.documentBuffers, persisted),
         );
         if (text != latest.text) {
-          _requestDerivedRefresh(
+          _updates.request(
             rebuildPreview: _activeModeShowsPreview,
             refreshOutline: !_activeModeShowsPreview,
           );
@@ -1096,11 +977,22 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       return false;
     } finally {
       _finishDocumentWrite(saveTarget, activity);
-      final remaining = (_remoteDurabilityWrites[target.id] ?? 1) - 1;
+      final remaining = (_remoteDurabilityWrites[target.opening] ?? 1) - 1;
       if (remaining == 0) {
-        _remoteDurabilityWrites.remove(target.id);
+        _remoteDurabilityWrites.remove(target.opening);
+        // The debounce can expire while this write owns the buffer queue.
+        // Re-arm it only for a newer edit to this same opening. Retrying the
+        // failed revision itself here would create an unbounded save loop.
+        final live = _authorizations.boundBuffer(saveTarget);
+        if (live != null &&
+            live.remoteNote == reference &&
+            live.isDirty &&
+            live.revision != target.revision &&
+            !_pendingRemoteDiscards.contains(target.id)) {
+          _schedulePersistence();
+        }
       } else {
-        _remoteDurabilityWrites[target.id] = remaining;
+        _remoteDurabilityWrites[target.opening] = remaining;
       }
     }
   }
@@ -1152,12 +1044,18 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<void> retryRejectedNextcloudNote(String localId) async {
+  Future<void> retryNextcloudNote(NextcloudNote note) async {
     try {
       final repository = await _ensureNotesRepository();
-      await repository.retryRejectedNote(localId);
-      final note = repository.noteById(localId);
-      if (note != null) _scheduleRemoteSync(note.accountId);
+      if (note.syncState == NoteSyncState.locked ||
+          note.syncState == NoteSyncState.offline) {
+        await repository.retryWrites(note.accountId, localId: note.localId);
+      } else {
+        await repository.retryRejectedNote(note.localId);
+      }
+      if (state.workspace?.nextcloudAccountId == note.accountId) {
+        _scheduleRemoteSync(note.accountId);
+      }
     } on Object catch (error) {
       _reportNextcloudFailure(error);
     }
@@ -1639,8 +1537,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<void> closeRemovedNextcloudWorkspace(String accountId) async {
     await _settingsController.removeRecentAccount(accountId);
     if (state.workspace?.nextcloudAccountId != accountId) return;
-    _cancelPendingDerivedRefresh();
-    _cancelAllAutoSaves();
+    _updates.cancelPending();
+    _writes.cancelAllAutoSaves();
     _invalidateActiveDocumentOperations();
     _notesCoordinator?.removeAccount(accountId);
     for (final buffer in state.documentBuffers) {
@@ -1674,204 +1572,85 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<bool> _restorePreviousSession() async {
+  Future<bool> _restorePreviousSession() => _sessionRestore ??=
+      _restoreSession().whenComplete(() => _sessionRestore = null);
+
+  Future<bool> _restoreSession() async {
     if (state.workspace != null) {
       return state.documentBuffers.isNotEmpty;
     }
-    final recovery = await _recoveryStart;
+    final generation = _workspaceGeneration;
+    bool current() =>
+        ref.mounted &&
+        generation == _workspaceGeneration &&
+        state.workspace == null &&
+        !state.isLoading;
+    if (!current()) return false;
+    final recovery = await _checkpoints.startup;
     final session = await _sessionStore.load();
-    late final List<LocalHistoryPathReconciliation> restoredPathReconciliations;
-    late List<LocalHistoryPendingSaveAs> restoredSaveAsOperations;
-    late List<DocumentSessionEntry> sessionEntries;
-    _restoringLocalHistorySession = true;
-    _restoredRecoveryOwnerIdsByBuffer.clear();
-    try {
-      // The controller's initial refresh is intentionally asynchronous. Load
-      // an authoritative snapshot before consuming any durable journal: an
-      // early failure must leave the persisted workspace and its obligations
-      // untouched for the next startup.
-      if (!await _localHistory.refresh()) {
-        return false;
-      }
-      if (session?.pendingLocalHistoryReconciliations.any(
-            (operation) => _localHistoryOperationOwnerIsLiveOtherProcess(
-              operation.operationId,
-            ),
-          ) ??
-          false) {
-        // The owner is still publishing the matching recovery and workspace
-        // paths. Do not consume, mirror, or rewrite its shared session. A
-        // later startup can reconcile the journal after that owner retires.
-        return false;
-      }
-      _localHistory.restoreRetiredPathReconciliationIds(
-        session?.retiredLocalHistoryReconciliationIds ?? const <String>[],
-      );
-      _localHistory.restoreRetiredDurableWorkOwnerIds(
-        session?.retiredLocalHistoryWorkOwnerIds ?? const <String>[],
-      );
-      if (!await _localHistory.restorePendingClearOperations(
-        session?.pendingLocalHistoryClears ??
-            const <LocalHistoryPendingClear>[],
-      )) {
-        return false;
-      }
-      _localHistory.restorePendingSaveAsOperations(
-        session?.pendingLocalHistorySaveAs ??
-            const <LocalHistoryPendingSaveAs>[],
-      );
-      restoredSaveAsOperations = await _resolveRestoredSaveAsOperations(
-        session?.pendingLocalHistorySaveAs ??
-            const <LocalHistoryPendingSaveAs>[],
-      );
-      _localHistory.restoreRetainedDetachedCaptures(
-        session?.retainedLocalHistoryCaptures ??
-            const <LocalHistoryRetainedCapture>[],
-      );
-      restoredPathReconciliations = await _resolveRestoredPathReconciliations(
-        session?.pendingLocalHistoryReconciliations ??
-            const <LocalHistoryPathReconciliation>[],
-        restoredSaveAsOperations,
-      );
-      await _localHistory.restorePendingPathReconciliations(
-        restoredPathReconciliations,
-      );
-      // A committed Save As to a new filesystem path can have a committed
-      // cleanup operation for a stale destination history owner. Publish that
-      // identity-targeted cleanup before resolving the Save As destination;
-      // otherwise the stale owner makes every startup reject the recovery.
-      final originalSessionEntries =
-          session?.tabs ?? const <DocumentSessionEntry>[];
-      for (final operation in restoredSaveAsOperations) {
-        await _localHistory.recoverCommittedSaveAs(
-          operation,
-          sourceRetainsUntitledLineage:
-              _restoredSaveAsSourceRetainsUntitledLineage(
-                operation,
-                originalSessionEntries,
-              ),
-        );
-      }
-      sessionEntries = _reconcileRestoredSessionEntries(
-        originalSessionEntries,
-        restoredPathReconciliations,
-        restoredSaveAsOperations,
-      );
-      for (final association
-          in session?.pendingLocalHistoryAssociations ??
-              const <PendingLocalHistoryAssociation>[]) {
-        _localHistory.restorePendingIdentityPromotion(
-          LocalHistoryPendingIdentityPromotion(
-            bufferId: association.bufferId,
-            documentId: association.documentId,
-            destinationPath: association.destinationPath,
-            displayName: association.displayName,
-            acceptedClearEpoch: association.acceptedClearEpoch,
-            operationOwnerId: association.operationOwnerId,
-          ),
-        );
-      }
-      await _localHistory.flushPendingIdentityPromotions();
-      await _localHistory.flushAll(const []);
-      for (final entry in sessionEntries) {
-        if (entry.localHistoryDocumentId case final documentId?) {
-          _localHistory.restoreBufferDocumentIdentity(
-            bufferId: entry.id,
-            documentId: documentId,
-            path: entry.filePath,
-          );
-        }
-      }
-      if (session?.nextcloudAccountId case final accountId?) {
-        // Restore and settle the durable Local History journal before opening
-        // remote tabs. This preserves path/clear obligations even though a
-        // Nextcloud workspace has no filesystem recovery payload.
-        await _persistRestoredLocalHistoryJournal(
+    if (!current()) return false;
+    final reconciler = SessionReconciler(_localHistory, _service);
+    final journal = await reconciler.restoreJournal(session);
+    if (journal == null || !current()) return false;
+    if (session?.nextcloudAccountId case final accountId?) {
+      // Restore and settle the durable Local History journal before opening
+      // remote tabs. This preserves path/clear obligations even though a
+      // Nextcloud workspace has no filesystem recovery payload.
+      await _writes.enqueuePersistence(() async {
+        if (!current()) return;
+        await _checkpoints.persistRestoredJournal(
           session!,
           workspacePath: null,
-          tabs: sessionEntries,
+          tabs: journal.tabs,
           recoveryEntries: const [],
           persistRecovery: false,
         );
-        final restored = await openNextcloudWorkspace(
-          accountId,
-          restoredTabs: sessionEntries,
-          activeBufferId: session.activeBufferId,
-        );
-        if (restored) await flushPersistence();
-        return restored;
-      }
-      // Entries are authoritative even if the last shutdown was marked clean.
-      // This protects users when close confirmation is disabled while dirty
-      // buffers still exist.
-      final adoptableRecoveryEntries =
-          recovery.entries
-              .where(
-                (entry) =>
-                    !_recoveryStore.ownerIsLiveOtherProcess(entry.ownerId),
-              )
-              .toList(growable: false)
-            ..sort((left, right) {
-              bool hasSessionOwner(DocumentRecoveryEntry entry) =>
-                  session?.tabs.any(
-                    (tab) =>
-                        tab.id == entry.id &&
-                        (tab.recoveryOwnerId == null ||
-                            tab.recoveryOwnerId == entry.ownerId),
-                  ) ??
-                  false;
-              return (hasSessionOwner(right) ? 1 : 0) -
-                  (hasSessionOwner(left) ? 1 : 0);
-            });
-      final recoveryAdoptions = await _recoveryStore.adoptEntries(
-        adoptableRecoveryEntries,
+      });
+      if (!current()) return false;
+      final restored = await openNextcloudWorkspace(
+        accountId,
+        restoredTabs: journal.tabs,
+        activeBufferId: session!.activeBufferId,
       );
-      var recoveryAdoptionsCommitted = false;
-      sessionEntries = _adoptSessionRecoveryOwnership(
-        sessionEntries,
-        recoveryAdoptions,
-      );
-      restoredSaveAsOperations = _adoptSaveAsRecoveryOwnership(
-        restoredSaveAsOperations,
-        recoveryAdoptions,
-      );
-      final recoverEntries = await _reconcileRestoredRecoveryEntries(
-        recoveryAdoptions,
-        session?.tabs ?? const <DocumentSessionEntry>[],
-        restoredPathReconciliations,
-        restoredSaveAsOperations,
-      );
-      var persistedWorkspacePath = _reconcileRestoredSessionPath(
-        session?.workspacePath,
-        restoredPathReconciliations,
-        operationIds:
-            session?.workspaceLocalHistoryReconciliationIds.toSet() ?? const {},
-      );
-      for (final operation in restoredSaveAsOperations) {
-        final destination = operation.destination.path;
-        if (destination == null) continue;
-        final activeEntry = session?.tabs
-            .where((entry) => entry.id == session.activeBufferId)
-            .firstOrNull;
-        final sessionOwnsOperation =
-            activeEntry?.pendingLocalHistorySaveAsOperationId ==
-            operation.operationId;
-        if ((persistedWorkspacePath == null && sessionOwnsOperation) ||
-            (persistedWorkspacePath != null &&
-                sessionOwnsOperation &&
-                operation.source.path != null &&
-                p.equals(persistedWorkspacePath, operation.source.path!))) {
-          persistedWorkspacePath = destination;
+      if (restored) await flushPersistence();
+      return restored;
+    }
+    // Entries are authoritative even if the last shutdown was marked clean.
+    // This protects users when close confirmation is disabled while dirty
+    // buffers still exist.
+    var journalPublished = false;
+    var workspacePublished = false;
+    try {
+      late final List<DocumentRecoveryAdoption> recoveryAdoptions;
+      await _writes.enqueuePersistence(() async {
+        if (current()) {
+          recoveryAdoptions = await _checkpoints.adopt(recovery, session);
         }
-      }
+      });
+      if (!current()) return false;
+      final (
+        :sessionEntries,
+        :recoverEntries,
+        :persistedWorkspacePath,
+      ) = await reconciler.reconcileRecovery(
+        session,
+        journal,
+        recoveryAdoptions,
+      );
+      if (!current()) return false;
       if (session != null) {
-        await _persistRestoredLocalHistoryJournal(
-          session,
-          workspacePath: persistedWorkspacePath,
-          tabs: sessionEntries,
-          recoveryEntries: recoverEntries,
-        );
+        await _writes.enqueuePersistence(() async {
+          if (!current()) return;
+          await _checkpoints.persistRestoredJournal(
+            session,
+            workspacePath: persistedWorkspacePath,
+            tabs: sessionEntries,
+            recoveryEntries: recoverEntries,
+          );
+        });
+        if (!current()) return false;
       }
+      journalPublished = true;
       final sessionHasRestorableState =
           session != null &&
           (persistedWorkspacePath != null ||
@@ -1882,16 +1661,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               _localHistory.pendingSaveAsOperations.isNotEmpty ||
               _localHistory.retainedDetachedCaptures.isNotEmpty);
       if (!sessionHasRestorableState && recoverEntries.isEmpty) {
-        await _recoveryStore.releaseAdoptions(recoveryAdoptions);
-        if (session != null) {
-          await _persistRestoredLocalHistoryJournal(
-            session,
-            workspacePath: session.workspacePath,
-            tabs: session.tabs,
-            recoveryEntries: const [],
-            persistRecovery: false,
-          );
-        }
         if (recovery.readErrors > 0) {
           state = state.copyWith(
             message: WorkspaceMessage(
@@ -1902,219 +1671,77 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         }
         return false;
       }
-      final workspacePath =
-          persistedWorkspacePath ??
-          recoverEntries
-              .map((entry) => entry.workspacePath)
-              .whereType<String>()
-              .firstOrNull ??
-          recoverEntries
-              .map((entry) => entry.filePath)
-              .whereType<String>()
-              .firstOrNull;
-      try {
-        late final Workspace workspace;
-        if (workspacePath == null) {
-          workspace = _service.createUntitledMarkdown();
-        } else if (await _service.pathExists(workspacePath)) {
-          workspace = await _service.openPath(workspacePath);
-        } else {
-          final activeEntry = sessionEntries
-              .where((entry) => entry.id == session?.activeBufferId)
-              .firstOrNull;
-          final activeRecovery = recoverEntries
-              .where((entry) => entry.id == session?.activeBufferId)
-              .firstOrNull;
-          final activePath =
-              activeEntry?.filePath ??
-              activeRecovery?.filePath ??
-              sessionEntries
-                  .map((entry) => entry.filePath)
-                  .whereType<String>()
-                  .firstOrNull ??
-              recoverEntries
-                  .map((entry) => entry.filePath)
-                  .whereType<String>()
-                  .firstOrNull;
-          final seedText = activeRecovery?.text ?? '';
-          final parsed = _service.createUntitledMarkdown(source: seedText);
-          final standalone = p.extension(workspacePath).isNotEmpty;
-          workspace = Workspace(
-            id: 'missing:$workspacePath',
-            rootPath: workspacePath,
-            kind: standalone
-                ? WorkspaceKind.singleMarkdown
-                : WorkspaceKind.markdownFolder,
-            openedAt: DateTime.now(),
-            activeFilePath: activePath,
-            openFilePaths: [
-              for (final entry in sessionEntries)
-                if (entry.filePath != null) entry.filePath!,
-              for (final entry in recoverEntries)
-                if (entry.filePath != null) entry.filePath!,
-            ],
-            files: const [],
-            diagnostics: parsed.diagnostics,
-            markdown: parsed.markdown,
-          );
-        }
-        final buffers = <DocumentBuffer>[];
-        final consumedRecoveries = <(String?, String)>{};
-        Future<({DocumentBuffer? buffer, DocumentRecoveryEntry? recovery})>
-        loadSessionEntry(DocumentSessionEntry entry) async {
-          final ownedById = recoverEntries
-              .where(
-                (recovery) =>
-                    recovery.id == entry.id &&
-                    (entry.recoveryOwnerId == null ||
-                        recovery.ownerId == entry.recoveryOwnerId),
-              )
-              .toList(growable: false);
-          final ownedByPath = entry.filePath == null
-              ? const <DocumentRecoveryEntry>[]
-              : recoverEntries
-                    .where(
-                      (recovery) =>
-                          recovery.filePath == entry.filePath &&
-                          (entry.recoveryOwnerId == null ||
-                              recovery.ownerId == entry.recoveryOwnerId),
-                    )
-                    .toList(growable: false);
-          final recovered = ownedById.length == 1
-              ? ownedById.single
-              : ownedById.isEmpty && ownedByPath.length == 1
-              ? ownedByPath.single
-              : null;
-
-          final buffer = await _restoreSessionBuffer(entry, recovered);
-          return (buffer: buffer, recovery: recovered);
-        }
-
-        // Bound file reads/decoding while preserving session order. A failed
-        // batch drains every admitted read before recovery can be released;
-        // no partial batch is published or left running after failure.
-        const readBatchSize = 4;
-        for (
-          var offset = 0;
-          offset < sessionEntries.length;
-          offset += readBatchSize
-        ) {
-          if (!ref.mounted) return false;
-          final end = offset + readBatchSize < sessionEntries.length
-              ? offset + readBatchSize
-              : sessionEntries.length;
-          final loaded = await Future.wait([
-            for (var index = offset; index < end; index++)
-              loadSessionEntry(sessionEntries[index]),
-          ], eagerError: false);
-          for (final item in loaded) {
-            final buffer = item.buffer;
-            if (buffer != null) {
-              buffers.add(buffer);
-              final recovered = item.recovery;
-              if (recovered != null) {
-                consumedRecoveries.add((recovered.ownerId, recovered.id));
-              }
-            }
-          }
-        }
-        for (final recovered in recoverEntries) {
-          if (consumedRecoveries.contains((recovered.ownerId, recovered.id))) {
-            continue;
-          }
-          var restoredId = recovered.id;
-          var suffix = 1;
-          while (buffers.any((buffer) => buffer.id == restoredId)) {
-            restoredId = '${recovered.id}:recovered:${suffix++}';
-          }
-          final pathAlreadyOpen =
-              recovered.filePath != null &&
-              buffers.any(
-                (buffer) =>
-                    buffer.filePath != null &&
-                    p.equals(buffer.filePath!, recovered.filePath!),
-              );
-          final buffer = await _restoreRecoveryBuffer(
-            recovered,
-            idOverride: restoredId,
-            detachFromPath: pathAlreadyOpen,
-          );
-          if (buffer != null) {
-            buffers.add(buffer);
-          }
-        }
-        if (buffers.isEmpty) {
-          return false;
-        }
-        final activeId =
-            buffers.any((buffer) => buffer.id == session?.activeBufferId)
-            ? session!.activeBufferId!
-            : buffers.first.id;
-        final active = buffers.firstWhere((buffer) => buffer.id == activeId);
-        final openPaths = [
-          for (final buffer in buffers)
-            if (buffer.filePath != null) buffer.filePath!,
-        ];
-        final nextWorkspace = workspace.copyWith(
-          activeFilePath: active.filePath,
-          openFilePaths: openPaths,
-        );
-        final reparsed = await _reparseWithDocumentBuffers(
-          nextWorkspace,
-          active,
-          buffers: buffers,
-        );
-        if (!ref.mounted || !_preparedInputsCurrent(reparsed, buffers)) {
-          return false;
-        }
-
-        state = WorkspaceState(
-          workspace: reparsed,
-          preview: _safePreview(reparsed, active),
-          documentBuffers: buffers,
-          activeBufferId: active.id,
-          message: recovery.readErrors > 0
-              ? WorkspaceMessage(
-                  WorkspaceMessageCode.recoveryDamaged,
-                  error: recovery.readErrors,
-                )
-              : recoverEntries.isNotEmpty
-              ? WorkspaceMessage(
-                  WorkspaceMessageCode.recoveryRestored,
-                  error: recoverEntries.length,
-                )
-              : null,
-        );
-
-        for (final entry in sessionEntries) {
-          final recoveryOwnerId = entry.recoveryOwnerId;
-          if (recoveryOwnerId != null &&
-              buffers.any((buffer) => buffer.id == entry.id)) {
-            _restoredRecoveryOwnerIdsByBuffer[entry.id] = recoveryOwnerId;
-          }
-        }
-        for (final buffer in buffers) {
-          unawaited(_localHistory.observeOpened(buffer));
-        }
-        _recordActivePreviewRevision();
-        _editRevision = active.revision;
-        await _startMonitoring(reparsed);
-        await _settingsController.setDocumentViewMode(active.editorState.mode);
-        await flushPersistence();
-        recoveryAdoptionsCommitted = true;
-        return true;
-      } on Object catch (error, stackTrace) {
-        busyMarkDebugLogError(
-          '[BusyMark] Session restore failed',
-          error,
-          stackTrace,
-        );
+      final restored = await SessionBufferLoader(_service).load(
+        session: session,
+        persistedWorkspacePath: persistedWorkspacePath,
+        sessionEntries: sessionEntries,
+        recoverEntries: recoverEntries,
+        isCurrent: current,
+      );
+      if (restored == null || !current()) {
         return false;
-      } finally {
-        if (!recoveryAdoptionsCommitted) {
-          await _recoveryStore.releaseAdoptions(recoveryAdoptions);
-          if (session != null) {
-            await _persistRestoredLocalHistoryJournal(
+      }
+      final (:buffers, :active, :workspace) = restored;
+      final nextWorkspace = workspace.copyWith(
+        activeFilePath: active.filePath,
+        openFilePaths: documentPaths(buffers),
+      );
+      final reparsed = await _preparation.prepare(
+        nextWorkspace,
+        active,
+        buffers: buffers,
+      );
+      if (!current() || !_preparation.isCurrent(reparsed, buffers)) {
+        return false;
+      }
+
+      state = WorkspaceState(
+        workspace: reparsed,
+        preview: _preparation.safePreview(reparsed, active),
+        documentBuffers: buffers,
+        activeBufferId: active.id,
+        message: recovery.readErrors > 0
+            ? WorkspaceMessage(
+                WorkspaceMessageCode.recoveryDamaged,
+                error: recovery.readErrors,
+              )
+            : recoverEntries.isNotEmpty
+            ? WorkspaceMessage(
+                WorkspaceMessageCode.recoveryRestored,
+                error: recoverEntries.length,
+              )
+            : null,
+      );
+
+      _checkpoints.restoreOwners(sessionEntries, buffers);
+      workspacePublished = true;
+      for (final buffer in buffers) {
+        unawaited(_localHistory.observeOpened(buffer));
+      }
+      _updates.recordPreview(state);
+      _editRevision = active.revision;
+      await _startMonitoring(reparsed);
+      await _settingsController.setDocumentViewMode(active.editorState.mode);
+      await flushPersistence();
+      return true;
+    } on Object catch (error, stackTrace) {
+      // Preserve journal errors for the startup error handler. Only a
+      // successfully published journal can need its original tabs restored.
+      if (!journalPublished) rethrow;
+      busyMarkDebugLogError(
+        '[BusyMark] Session restore failed',
+        error,
+        stackTrace,
+      );
+      return false;
+    } finally {
+      if (!workspacePublished) {
+        // Release provisional ownership even on cancellation. Roll back
+        // tabs only while this restore still owns the empty workspace.
+        await _writes.enqueuePersistence(() async {
+          await _checkpoints.releaseUnpublished();
+          if (journalPublished && session != null && current()) {
+            await _checkpoints.persistRestoredJournal(
               session,
               workspacePath: session.workspacePath,
               tabs: session.tabs,
@@ -2122,517 +1749,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               persistRecovery: false,
             );
           }
-        }
-      }
-    } finally {
-      // Local History retries may request durable persistence while recovery
-      // ownership is adopted and the workspace is still being reconstructed.
-      // Keep empty-state persistence suppressed until reconstruction commits
-      // or every adoption has been released on failure.
-      _restoringLocalHistorySession = false;
-    }
-  }
-
-  Future<List<LocalHistoryPathReconciliation>>
-  _resolveRestoredPathReconciliations(
-    Iterable<LocalHistoryPathReconciliation> reconciliations,
-    Iterable<LocalHistoryPendingSaveAs> committedSaveAsOperations,
-  ) async {
-    final resolved = <LocalHistoryPathReconciliation>[];
-    for (final reconciliation in reconciliations) {
-      // A live owner may already have committed the shared-store mutation but
-      // still be publishing newer editor recovery and workspace paths. Leave
-      // its journal in the session merge until that owner acknowledges it;
-      // consuming it here would retire the only durable relationship between
-      // the old recovery path and the committed filesystem operation.
-      if (_localHistoryOperationOwnerIsLiveOtherProcess(
-        reconciliation.operationId,
-      )) {
-        // Startup normally returns before reaching this point. Retain a
-        // conservative guard in case ownership changes during restoration.
-        continue;
-      }
-      if (reconciliation.phase ==
-          LocalHistoryPathReconciliationPhase.committed) {
-        resolved.add(reconciliation);
-        continue;
-      }
-      if (reconciliation.phase ==
-          LocalHistoryPathReconciliationPhase.prepared) {
-        // The execution phase is persisted before the filesystem call, so a
-        // prepared operation from a dead owner is known not to have started.
-        // A different live BusyMark process may still be between its prepared
-        // and executing session writes, so never tombstone that operation.
-        if (_localHistoryOperationOwnerIsDefinitelyDead(
-          reconciliation.operationId,
-        )) {
-          await _localHistory.retirePreparedPathReconciliation(
-            reconciliation.operationId,
-          );
-        } else {
-          resolved.add(reconciliation);
-        }
-        continue;
-      }
-      try {
-        final sourceExists = await _service.pathExists(
-          reconciliation.sourcePath,
-        );
-        final commitEvidence = reconciliation.commitEvidenceOperationId;
-        final committedBySaveAs =
-            commitEvidence != null &&
-            committedSaveAsOperations.any(
-              (operation) => operation.operationId == commitEvidence,
-            );
-        final committed = switch (reconciliation.kind) {
-          LocalHistoryPathReconciliationKind.deletion =>
-            committedBySaveAs || !sourceExists,
-          LocalHistoryPathReconciliationKind.remap =>
-            !sourceExists &&
-                await _service.pathExists(reconciliation.destinationPath!),
-        };
-        if (committed) {
-          resolved.add(
-            reconciliation.withPhase(
-              LocalHistoryPathReconciliationPhase.committed,
-            ),
-          );
-        } else if (sourceExists) {
-          // Execution began but the process stopped before recording its
-          // outcome. A same-path replacement is indistinguishable here, so
-          // retain the namespace block for deliberate recovery.
-          resolved.add(reconciliation);
-        } else {
-          // The namespace is ambiguous (for example, another process already
-          // recreated the source). Keep it blocked for deliberate recovery.
-          resolved.add(reconciliation);
-        }
-      } on Object {
-        resolved.add(reconciliation);
+        });
       }
     }
-    return List.unmodifiable(resolved);
-  }
-
-  Future<List<LocalHistoryPendingSaveAs>> _resolveRestoredSaveAsOperations(
-    Iterable<LocalHistoryPendingSaveAs> operations,
-  ) async {
-    final committed = <LocalHistoryPendingSaveAs>[];
-    for (final operation in operations) {
-      if (_localHistoryOperationOwnerIsLiveOtherProcess(
-        operation.operationId,
-      )) {
-        _localHistory.leavePendingSaveAsOwnedExternally(operation.operationId);
-        continue;
-      }
-      if (operation.phase == LocalHistoryPathReconciliationPhase.prepared) {
-        if (_localHistoryOperationOwnerIsDefinitelyDead(
-          operation.operationId,
-        )) {
-          await _localHistory.discardPendingSaveAsRecovery(
-            operation.operationId,
-          );
-        }
-        continue;
-      }
-      if (operation.phase == LocalHistoryPathReconciliationPhase.committed) {
-        committed.add(operation);
-        continue;
-      }
-      // `executing` is deliberately retained. The process persisted it before
-      // entering the filesystem call, so neither equal nor different current
-      // destination bytes prove whether the call committed. Guessing here can
-      // steal another process's in-flight journal or publish a false fork.
-    }
-    return List.unmodifiable(committed);
-  }
-
-  bool _localHistoryOperationOwnerIsDefinitelyDead(String operationId) {
-    return _localHistory.operationOwnerIsDefinitelyDead(operationId);
-  }
-
-  bool _localHistoryOperationOwnerIsLiveOtherProcess(String operationId) {
-    return _localHistory.operationOwnerIsLiveOtherProcess(operationId);
-  }
-
-  String? _reconcileRestoredSessionPath(
-    String? path,
-    Iterable<LocalHistoryPathReconciliation> reconciliations, {
-    String? documentId,
-    String? ownerId,
-    Set<String>? operationIds,
-  }) {
-    if (path == null) return null;
-    var result = p.normalize(path);
-    for (final reconciliation in reconciliations) {
-      if (reconciliation.phase !=
-          LocalHistoryPathReconciliationPhase.committed) {
-        continue;
-      }
-      final appliesByOperation =
-          operationIds?.contains(reconciliation.operationId) ?? false;
-      final appliesByDocument =
-          documentId != null && reconciliation.documentIds.contains(documentId);
-      final appliesByOwner =
-          ownerId != null && reconciliation.ownerIds.contains(ownerId);
-      if ((operationIds != null || documentId != null || ownerId != null) &&
-          !appliesByOperation &&
-          !appliesByDocument &&
-          !appliesByOwner) {
-        continue;
-      }
-      switch (reconciliation.kind) {
-        case LocalHistoryPathReconciliationKind.remap:
-          if (p.equals(result, reconciliation.sourcePath)) {
-            result = reconciliation.destinationPath!;
-          } else if (p.isWithin(reconciliation.sourcePath, result)) {
-            result = p.join(
-              reconciliation.destinationPath!,
-              p.relative(result, from: reconciliation.sourcePath),
-            );
-          }
-        case LocalHistoryPathReconciliationKind.deletion:
-          if (p.equals(result, reconciliation.sourcePath) ||
-              reconciliation.recursive &&
-                  p.isWithin(reconciliation.sourcePath, result)) {
-            return null;
-          }
-      }
-    }
-    return result;
-  }
-
-  LocalHistoryPathReconciliation? _committedRestoredDeletion(
-    String path,
-    Iterable<LocalHistoryPathReconciliation> reconciliations, {
-    String? documentId,
-    String? ownerId,
-    Set<String>? operationIds,
-  }) => reconciliations
-      .where(
-        (reconciliation) =>
-            reconciliation.phase ==
-                LocalHistoryPathReconciliationPhase.committed &&
-            reconciliation.kind ==
-                LocalHistoryPathReconciliationKind.deletion &&
-            ((operationIds?.contains(reconciliation.operationId) ?? false) ||
-                documentId != null &&
-                    reconciliation.documentIds.contains(documentId) ||
-                ownerId != null && reconciliation.ownerIds.contains(ownerId)) &&
-            (p.equals(path, reconciliation.sourcePath) ||
-                reconciliation.recursive &&
-                    p.isWithin(reconciliation.sourcePath, path)),
-      )
-      .lastOrNull;
-
-  List<DocumentSessionEntry> _reconcileRestoredSessionEntries(
-    Iterable<DocumentSessionEntry> entries,
-    Iterable<LocalHistoryPathReconciliation> reconciliations,
-    Iterable<LocalHistoryPendingSaveAs> saveAsOperations,
-  ) {
-    final original = entries.toList(growable: false);
-    final saveAs = saveAsOperations.toList(growable: false);
-    return List.unmodifiable([
-      for (final entry in original)
-        if (entry.filePath == null ||
-            _reconcileRestoredSessionPath(
-                  entry.filePath,
-                  reconciliations,
-                  documentId: entry.localHistoryDocumentId,
-                  ownerId: entry.id,
-                  operationIds: entry.localHistoryPathReconciliationIds.toSet(),
-                ) !=
-                null)
-          (() {
-            final operation = saveAs
-                .where(
-                  (operation) =>
-                      operation.operationId ==
-                      entry.pendingLocalHistorySaveAsOperationId,
-                )
-                .lastOrNull;
-            final sourceKeepsUntitled =
-                operation != null &&
-                _restoredSaveAsSourceRetainsUntitledLineage(
-                  operation,
-                  original,
-                );
-            return DocumentSessionEntry(
-              id: entry.id,
-              filePath:
-                  (!sourceKeepsUntitled ? operation?.destination.path : null) ??
-                  _reconcileRestoredSessionPath(
-                    entry.filePath,
-                    reconciliations,
-                    documentId: entry.localHistoryDocumentId,
-                    ownerId: entry.id,
-                    operationIds: entry.localHistoryPathReconciliationIds
-                        .toSet(),
-                  ),
-              untitledName: operation != null && !sourceKeepsUntitled
-                  ? null
-                  : entry.untitledName,
-              editorState: entry.editorState,
-              localHistoryDocumentId: entry.localHistoryDocumentId,
-              pendingLocalHistorySaveAsOperationId: sourceKeepsUntitled
-                  ? null
-                  : entry.pendingLocalHistorySaveAsOperationId,
-              localHistoryPathReconciliationIds:
-                  entry.localHistoryPathReconciliationIds,
-              recoveryOwnerId: entry.recoveryOwnerId,
-              remoteNote: entry.remoteNote,
-            );
-          })(),
-    ]);
-  }
-
-  bool _restoredSaveAsSourceRetainsUntitledLineage(
-    LocalHistoryPendingSaveAs operation,
-    Iterable<DocumentSessionEntry> entries,
-  ) {
-    final destinationPath = operation.destination.path;
-    if (!operation.firstSaveLineageTransition ||
-        !operation.source.untitled ||
-        destinationPath == null) {
-      return false;
-    }
-    final sourceEntry = entries
-        .where(
-          (entry) =>
-              entry.id == operation.bufferId &&
-              entry.pendingLocalHistorySaveAsOperationId ==
-                  operation.operationId,
-        )
-        .firstOrNull;
-    if (sourceEntry == null || sourceEntry.filePath != null) return false;
-    return entries.any(
-      (entry) =>
-          !identical(entry, sourceEntry) &&
-          entry.filePath != null &&
-          p.equals(entry.filePath!, destinationPath),
-    );
-  }
-
-  Future<List<DocumentRecoveryEntry>> _reconcileRestoredRecoveryEntries(
-    Iterable<DocumentRecoveryAdoption> adoptions,
-    Iterable<DocumentSessionEntry> originalSessionEntries,
-    Iterable<LocalHistoryPathReconciliation> reconciliations,
-    Iterable<LocalHistoryPendingSaveAs> saveAsOperations,
-  ) async {
-    final result = <DocumentRecoveryEntry>[];
-    for (final adoption in adoptions) {
-      final entry = adoption.entry;
-      final sessionEntry = originalSessionEntries
-          .where(
-            (candidate) =>
-                candidate.id == adoption.sourceId &&
-                (candidate.recoveryOwnerId == null ||
-                    adoption.sourceOwnerId == null ||
-                    candidate.recoveryOwnerId == adoption.sourceOwnerId),
-          )
-          .firstOrNull;
-      final operationIds =
-          sessionEntry?.localHistoryPathReconciliationIds.toSet() ?? const {};
-      var detachUncapturedDeletionRecovery = false;
-      if (entry.filePath case final recoveryPath?) {
-        final deletion = _committedRestoredDeletion(
-          recoveryPath,
-          reconciliations,
-          documentId: sessionEntry?.localHistoryDocumentId,
-          ownerId: adoption.sourceId,
-          operationIds: operationIds,
-        );
-        if (deletion != null) {
-          final sessionDocumentId = sessionEntry?.localHistoryDocumentId;
-          final evidenceDocumentIds =
-              sessionDocumentId != null &&
-                  deletion.documentIds.contains(sessionDocumentId)
-              ? <String>[sessionDocumentId]
-              : <String>[
-                  for (final target in deletion.targets)
-                    if (p.equals(target.expectedPath, recoveryPath))
-                      target.documentId,
-                ];
-          final safelyCaptured = await _localHistory.hasExactStoredRevision(
-            documentIds: evidenceDocumentIds,
-            source: entry.text,
-            format: entry.format,
-          );
-          if (safelyCaptured) {
-            // The exact recovery payload is already in the deleted lineage.
-            continue;
-          }
-          // The filesystem deletion committed before this newer editor state
-          // reached history. Preserve it as a detached recovery document so
-          // startup cannot discard it or recreate a live owner at the deleted
-          // pathname.
-          detachUncapturedDeletionRecovery = true;
-        }
-      }
-      var workspacePath = _reconcileRestoredRecoveryPath(
-        entry.workspacePath,
-        reconciliations,
-        documentId: sessionEntry?.localHistoryDocumentId,
-        ownerId: adoption.sourceId,
-        operationIds: operationIds,
-      );
-      var filePath = _reconcileRestoredRecoveryPath(
-        entry.filePath,
-        reconciliations,
-        documentId: sessionEntry?.localHistoryDocumentId,
-        ownerId: adoption.sourceId,
-        operationIds: operationIds,
-      );
-      var untitledName = entry.untitledName;
-      var lastSavedText = entry.lastSavedText;
-      var diskSnapshot = entry.diskSnapshot;
-      if (detachUncapturedDeletionRecovery) {
-        filePath = null;
-        untitledName = entry.filePath == null
-            ? entry.untitledName
-            : '${p.basename(entry.filePath!)} (Recovered)';
-        diskSnapshot = null;
-      }
-      final saveAs = saveAsOperations
-          .where(
-            (operation) =>
-                operation.operationId ==
-                    sessionEntry?.pendingLocalHistorySaveAsOperationId ||
-                operation.recoveryOwnerId != null &&
-                    operation.recoveryOwnerId == entry.ownerId &&
-                    operation.bufferId == entry.id,
-          )
-          .lastOrNull;
-      final destination = saveAs?.destination.path;
-      final sourceKeepsUntitled =
-          saveAs != null &&
-          _restoredSaveAsSourceRetainsUntitledLineage(
-            saveAs,
-            originalSessionEntries,
-          );
-      if (saveAs != null && destination != null && !sourceKeepsUntitled) {
-        filePath = destination;
-        workspacePath ??= destination;
-        untitledName = null;
-        lastSavedText = saveAs.destination.source;
-        try {
-          final bytes = await File(destination).readAsBytes();
-          final disk = await _service.loadTextWithSnapshot(destination);
-          final exactDestination = _sameBytes(
-            bytes,
-            saveAs.destination.format.encode(saveAs.destination.source),
-          );
-          if (exactDestination && entry.text == saveAs.destination.source) {
-            // The committed Save As made this formerly dirty/untitled entry
-            // clean. Let the reconciled session tab load B normally.
-            continue;
-          }
-          diskSnapshot = exactDestination ? disk.snapshot : null;
-        } on Object {
-          diskSnapshot = null;
-        }
-      }
-      result.add(
-        DocumentRecoveryEntry(
-          id: entry.id,
-          workspacePath: workspacePath,
-          filePath: filePath,
-          untitledName: untitledName,
-          text: entry.text,
-          lastSavedText: lastSavedText,
-          diskSnapshot: diskSnapshot,
-          format: entry.format,
-          editorState: entry.editorState,
-          revision: entry.revision,
-          ownerId: entry.ownerId,
-        ),
-      );
-    }
-    return List.unmodifiable(result);
-  }
-
-  List<DocumentSessionEntry> _adoptSessionRecoveryOwnership(
-    Iterable<DocumentSessionEntry> entries,
-    Iterable<DocumentRecoveryAdoption> adoptions,
-  ) => List.unmodifiable([
-    for (final entry in entries)
-      if (adoptions
-              .where(
-                (adoption) =>
-                    adoption.sourceId == entry.id &&
-                    (entry.recoveryOwnerId == null ||
-                        adoption.sourceOwnerId == entry.recoveryOwnerId),
-              )
-              .firstOrNull
-          case final adoption?)
-        DocumentSessionEntry(
-          id: adoption.entry.id,
-          filePath: entry.filePath,
-          untitledName: entry.untitledName,
-          editorState: entry.editorState,
-          localHistoryDocumentId: entry.localHistoryDocumentId,
-          pendingLocalHistorySaveAsOperationId:
-              entry.pendingLocalHistorySaveAsOperationId,
-          localHistoryPathReconciliationIds:
-              entry.localHistoryPathReconciliationIds,
-          recoveryOwnerId: adoption.entry.ownerId,
-          remoteNote: entry.remoteNote,
-        )
-      else
-        entry,
-  ]);
-
-  List<LocalHistoryPendingSaveAs> _adoptSaveAsRecoveryOwnership(
-    Iterable<LocalHistoryPendingSaveAs> operations,
-    Iterable<DocumentRecoveryAdoption> adoptions,
-  ) => List.unmodifiable([
-    for (final operation in operations)
-      if (adoptions
-              .where(
-                (adoption) =>
-                    adoption.sourceId == operation.bufferId &&
-                    operation.recoveryOwnerId != null &&
-                    adoption.sourceOwnerId == operation.recoveryOwnerId,
-              )
-              .firstOrNull
-          case final adoption?)
-        operation.withRecoveryIdentity(
-          recoveryOwnerId: adoption.entry.ownerId!,
-          bufferId: adoption.entry.id,
-        )
-      else
-        operation,
-  ]);
-
-  String? _reconcileRestoredRecoveryPath(
-    String? path,
-    Iterable<LocalHistoryPathReconciliation> reconciliations, {
-    String? documentId,
-    String? ownerId,
-    Set<String>? operationIds,
-  }) {
-    if (path == null) return null;
-    var result = p.normalize(path);
-    for (final reconciliation in reconciliations) {
-      if (reconciliation.phase !=
-              LocalHistoryPathReconciliationPhase.committed ||
-          reconciliation.kind != LocalHistoryPathReconciliationKind.remap ||
-          !((operationIds?.contains(reconciliation.operationId) ?? false) ||
-              documentId != null &&
-                  reconciliation.documentIds.contains(documentId) ||
-              ownerId != null && reconciliation.ownerIds.contains(ownerId))) {
-        continue;
-      }
-      if (p.equals(result, reconciliation.sourcePath)) {
-        result = reconciliation.destinationPath!;
-      } else if (p.isWithin(reconciliation.sourcePath, result)) {
-        result = p.join(
-          reconciliation.destinationPath!,
-          p.relative(result, from: reconciliation.sourcePath),
-        );
-      }
-    }
-    return result;
   }
 
   /// Restores startup state when the previous run needs recovery, or when the
@@ -2640,7 +1759,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<bool> restoreStartupSession({bool? reopenCleanSession}) =>
       _trackWorkspaceOpening(() async {
         await _settingsController.waitUntilLoaded();
-        final recovery = await _recoveryStart;
+        final recovery = await _checkpoints.startup;
         final needsRecovery =
             !recovery.cleanShutdown || recovery.entries.isNotEmpty;
         if (!(reopenCleanSession ??
@@ -2651,203 +1770,52 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         return _restorePreviousSession();
       });
 
-  Future<void> _persistRestoredLocalHistoryJournal(
-    WorkspaceSessionSnapshot original, {
-    required String? workspacePath,
-    required List<DocumentSessionEntry> tabs,
-    required List<DocumentRecoveryEntry> recoveryEntries,
-    bool persistRecovery = true,
-  }) async {
-    // Publish reconciled recovery paths before retiring the journal that made
-    // them authoritative. A crash can replay an old journal over new paths;
-    // it cannot reconstruct new paths after the only journal is retired.
-    if (persistRecovery) {
-      await _recoveryStore.writeEntries(recoveryEntries);
-    }
-    await _sessionStore.save(
-      WorkspaceSessionSnapshot(
-        workspacePath: workspacePath,
-        nextcloudAccountId: original.nextcloudAccountId,
-        tabs: tabs,
-        activeBufferId: original.activeBufferId,
-        workspaceLocalHistoryReconciliationIds:
-            original.workspaceLocalHistoryReconciliationIds,
-        pendingLocalHistoryAssociations: [
-          for (final promotion in _localHistory.pendingIdentityPromotions)
-            PendingLocalHistoryAssociation(
-              bufferId: promotion.bufferId,
-              documentId: promotion.documentId,
-              destinationPath: promotion.destinationPath,
-              displayName: promotion.displayName,
-              acceptedClearEpoch: promotion.acceptedClearEpoch,
-              operationOwnerId: promotion.operationOwnerId,
-            ),
-        ],
-        pendingLocalHistoryReconciliations:
-            _localHistory.pendingPathReconciliations,
-        retiredLocalHistoryReconciliationIds:
-            _localHistory.retiredPathReconciliationIds,
-        retiredLocalHistoryWorkOwnerIds:
-            _localHistory.retiredDurableWorkOwnerIds,
-        pendingLocalHistoryClears: _localHistory.pendingClearOperations,
-        pendingLocalHistorySaveAs: _localHistory.pendingSaveAsOperations,
-        retainedLocalHistoryCaptures: _localHistory.retainedDetachedCaptures,
-      ),
-    );
-  }
-
-  Future<DocumentBuffer?> _restoreSessionBuffer(
-    DocumentSessionEntry session,
-    DocumentRecoveryEntry? recovery,
-  ) async {
-    if (recovery != null) {
-      return _restoreRecoveryBuffer(recovery, editorState: session.editorState);
-    }
-    final path = session.filePath;
-    if (path == null) {
-      return null;
-    }
-    if (!await _service.pathExists(path)) {
-      const text = '';
-      return DocumentBuffer(
-        id: session.id,
-        filePath: path,
-        text: text,
-        lastSavedText: text,
-        dirty: false,
-        format: TextFormatMetadata.utf8Lf,
-        editorState: session.editorState,
-        diskState: DocumentDiskState.deleted,
-      );
-    }
-    final load = await _service.loadTextWithSnapshot(path);
-    return _fileBuffer(
-      path,
-      load,
-      id: session.id,
-    ).copyWith(editorState: session.editorState);
-  }
-
-  Future<DocumentBuffer?> _restoreRecoveryBuffer(
-    DocumentRecoveryEntry recovery, {
-    DocumentEditorState? editorState,
-    String? idOverride,
-    bool detachFromPath = false,
-  }) async {
-    final bufferId = idOverride ?? recovery.id;
-    final path = detachFromPath ? null : recovery.filePath;
-    if (path == null) {
-      return DocumentBuffer.untitled(
-        id: bufferId,
-        name:
-            recovery.untitledName ??
-            (recovery.filePath == null
-                ? 'Untitled'
-                : '${p.basename(recovery.filePath!)} (Recovered)'),
-        text: recovery.text,
-        mode: (editorState ?? recovery.editorState).mode,
-      ).copyWith(
-        editorState: editorState ?? recovery.editorState,
-        lastSavedText: recovery.lastSavedText,
-        // Recovery ownership itself is unsaved state. Even an empty payload
-        // may represent an edited-empty document and must pass through the
-        // protective-discard boundary before it can be removed.
-        dirty: true,
-        format: recovery.format,
-        revision: recovery.revision,
-        recovered: true,
-      );
-    }
-    if (!await _service.pathExists(path)) {
-      return DocumentBuffer(
-        id: bufferId,
-        filePath: path,
-        text: recovery.text,
-        lastSavedText: recovery.lastSavedText,
-        dirty: true,
-        diskSnapshot: recovery.diskSnapshot,
-        format: recovery.format,
-        editorState: editorState ?? recovery.editorState,
-        revision: recovery.revision,
-        diskState: DocumentDiskState.deleted,
-        recovered: true,
-      );
-    }
-    final disk = await _service.loadTextWithSnapshot(path);
-    final conflict =
-        recovery.diskSnapshot == null ||
-        disk.snapshot.differsFrom(recovery.diskSnapshot!);
-    return DocumentBuffer(
-      id: bufferId,
-      filePath: path,
-      text: recovery.text,
-      lastSavedText: recovery.lastSavedText,
-      dirty: true,
-      diskSnapshot: recovery.diskSnapshot,
-      lastSavedFormat: conflict ? null : disk.format,
-      format: recovery.format,
-      editorState: editorState ?? recovery.editorState,
-      revision: recovery.revision,
-      diskState: conflict
-          ? DocumentDiskState.conflict
-          : DocumentDiskState.present,
-      diskVersionText: conflict ? disk.text : null,
-      diskVersionSnapshot: conflict ? disk.snapshot : null,
-      recovered: true,
-    );
-  }
-
   void _schedulePersistence() {
     if (_windowCloseFrozen) return;
-    _persistenceDebounce?.cancel();
-    final delay = ref.read(documentPersistenceDelayProvider);
-    if (delay == Duration.zero) {
-      unawaited(flushPersistence());
-      return;
+    _writes.schedulePersistence(
+      ref.read(documentPersistenceDelayProvider),
+      retryPersistence,
+    );
+  }
+
+  /// Scheduled writes and the banner action report failure in the UI.
+  /// Shutdown and other durability barriers must still await flushPersistence
+  /// directly so a failed write cannot authorize close.
+  Future<void> retryPersistence() async {
+    try {
+      await flushPersistence();
+    } on Object catch (error, stackTrace) {
+      reportRecoveryWriteFailure(error, stackTrace);
     }
-    _persistenceDebounce = Timer(delay, () => unawaited(flushPersistence()));
+  }
+
+  void reportRecoveryWriteFailure(Object error, StackTrace stackTrace) {
+    busyMarkDebugLogError(
+      '[BusyMark] Could not persist document recovery and session data',
+      error,
+      stackTrace,
+    );
+    if (ref.mounted && !state.recoveryWriteFailed) {
+      state = state.copyWith(recoveryWriteFailed: true);
+    }
   }
 
   Future<void> flushPersistence() {
     if (!ref.mounted) return Future<void>.value();
-    if (_windowCloseFrozen) return _persistenceWrites;
-    _persistenceDebounce?.cancel();
+    if (_windowCloseFrozen) return _writes.persistenceWrites;
+    _writes.cancelPersistence();
     final snapshot = state;
-    final pendingHistoryAssociations = [
-      for (final promotion in _localHistory.pendingIdentityPromotions)
-        PendingLocalHistoryAssociation(
-          bufferId: promotion.bufferId,
-          documentId: promotion.documentId,
-          destinationPath: promotion.destinationPath,
-          displayName: promotion.displayName,
-          acceptedClearEpoch: promotion.acceptedClearEpoch,
-          operationOwnerId: promotion.operationOwnerId,
-        ),
-    ];
-    final pendingHistoryReconciliations =
-        _localHistory.pendingPathReconciliations;
-    final retiredHistoryReconciliationIds =
-        _localHistory.retiredPathReconciliationIds;
-    final retiredHistoryWorkOwnerIds = _localHistory.retiredDurableWorkOwnerIds;
-    final pendingHistoryClears = _localHistory.pendingClearOperations;
-    final pendingHistorySaveAs = _localHistory.pendingSaveAsOperations;
-    final retainedHistoryCaptures = _localHistory.retainedDetachedCaptures;
-    final prior = _persistenceWrites.then<void>((_) {}, onError: (_, _) {});
-
-    final write = prior.then(
-      (_) => _persistSnapshot(
+    final journal = _checkpoints.captureJournal();
+    return _writes.enqueuePersistence(() async {
+      await _checkpoints.persist(
         snapshot,
-        pendingHistoryAssociations: pendingHistoryAssociations,
-        pendingHistoryReconciliations: pendingHistoryReconciliations,
-        retiredHistoryReconciliationIds: retiredHistoryReconciliationIds,
-        retiredHistoryWorkOwnerIds: retiredHistoryWorkOwnerIds,
-        pendingHistoryClears: pendingHistoryClears,
-        pendingHistorySaveAs: pendingHistorySaveAs,
-        retainedHistoryCaptures: retainedHistoryCaptures,
-      ),
-    );
-    _persistenceWrites = write;
-    return write;
+        journal,
+        persistRemote: _persistRemoteBuffers,
+      );
+      if (ref.mounted && state.recoveryWriteFailed) {
+        state = state.copyWith(recoveryWriteFailed: false);
+      }
+    });
   }
 
   Future<void> _persistPendingHistoryReconciliation() async {
@@ -2863,66 +1831,15 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<void> _persistSnapshot(
-    WorkspaceState snapshot, {
-    required List<PendingLocalHistoryAssociation> pendingHistoryAssociations,
-    required List<LocalHistoryPathReconciliation> pendingHistoryReconciliations,
-    required List<String> retiredHistoryReconciliationIds,
-    required List<String> retiredHistoryWorkOwnerIds,
-    required List<LocalHistoryPendingClear> pendingHistoryClears,
-    required List<LocalHistoryPendingSaveAs> pendingHistorySaveAs,
-    required List<LocalHistoryRetainedCapture> retainedHistoryCaptures,
-  }) async {
-    await _recoveryStart;
-    final workspace = snapshot.workspace;
-    if (workspace == null) {
-      if (pendingHistoryAssociations.isEmpty &&
-          pendingHistoryReconciliations.isEmpty &&
-          retiredHistoryReconciliationIds.isEmpty &&
-          retiredHistoryWorkOwnerIds.isEmpty &&
-          pendingHistoryClears.isEmpty &&
-          pendingHistorySaveAs.isEmpty &&
-          retainedHistoryCaptures.isEmpty) {
-        await _recoveryStore.writeEntries(const []);
-        await _sessionStore.clear();
-      } else {
-        await _recoveryStore.writeEntries(const []);
-        await _sessionStore.save(
-          WorkspaceSessionSnapshot(
-            workspacePath: null,
-            tabs: const [],
-            activeBufferId: null,
-            pendingLocalHistoryAssociations: pendingHistoryAssociations,
-            pendingLocalHistoryReconciliations: pendingHistoryReconciliations,
-            retiredLocalHistoryReconciliationIds:
-                retiredHistoryReconciliationIds,
-            retiredLocalHistoryWorkOwnerIds: retiredHistoryWorkOwnerIds,
-            pendingLocalHistoryClears: pendingHistoryClears,
-            pendingLocalHistorySaveAs: pendingHistorySaveAs,
-            retainedLocalHistoryCaptures: retainedHistoryCaptures,
-          ),
-        );
-      }
-      return;
-    }
-    final workspacePath = switch (workspace.kind) {
-      WorkspaceKind.untitledMarkdown || WorkspaceKind.nextcloudNotes => null,
-      WorkspaceKind.singleMarkdown =>
-        snapshot.documentBuffers
-            .map((buffer) => buffer.filePath)
-            .whereType<String>()
-            .firstOrNull,
-      WorkspaceKind.markdownFolder ||
-      WorkspaceKind.writersideModule => workspace.rootPath,
-    };
+  Future<void> _persistRemoteBuffers(WorkspaceState snapshot) async {
     // Remote recovery and the outbox share one transactional authority. Never
     // serialize a second pending-content copy into the path-based recovery file.
     for (final buffer in snapshot.documentBuffers) {
       if (buffer.isRemote &&
           buffer.isDirty &&
-          !_remoteDurabilityWrites.containsKey(buffer.id) &&
+          !_remoteDurabilityWrites.containsKey(buffer.opening) &&
           !_pendingRemoteDiscards.contains(buffer.id)) {
-        final saved = await _enqueueBufferWrite(buffer.id, () async {
+        final saved = await _writes.enqueueBufferWrite(buffer.id, () async {
           if (!ref.mounted || _pendingRemoteDiscards.contains(buffer.id)) {
             return true;
           }
@@ -2930,6 +1847,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               .where((candidate) => candidate.id == buffer.id)
               .firstOrNull;
           if (live == null ||
+              !identical(live.opening, buffer.opening) ||
               !live.isDirty ||
               live.revision != buffer.revision ||
               live.text != buffer.text) {
@@ -2944,84 +1862,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         if (!saved) throw StateError('Could not durably store Nextcloud note');
       }
     }
-    // Recovery content is the data side of the session transaction. Publish
-    // it before a session can retire a Save As/path journal; after a crash an
-    // older session may safely coexist with newer recovery, while the reverse
-    // ordering could resurrect stale untitled/source content with no journal.
-    for (final buffer in snapshot.documentBuffers) {
-      if (!buffer.isRemote && (buffer.isDirty || buffer.isUntitled)) {
-        _restoredRecoveryOwnerIdsByBuffer[buffer.id] = _recoveryStore.ownerId;
-      }
-    }
-    await _recoveryStore.writeEntries([
-      for (final buffer in snapshot.documentBuffers)
-        if (!buffer.isRemote && (buffer.isDirty || buffer.isUntitled))
-          DocumentRecoveryEntry.fromBuffer(
-            buffer,
-            workspacePath: workspacePath,
-            ownerId: _recoveryStore.ownerId,
-          ),
-    ]);
-    await _sessionStore.save(
-      WorkspaceSessionSnapshot(
-        workspacePath: workspacePath,
-        nextcloudAccountId: workspace.nextcloudAccountId,
-        activeBufferId: snapshot.activeBufferId,
-        workspaceLocalHistoryReconciliationIds: [
-          for (final operation in pendingHistoryReconciliations)
-            if (operation.operationId.isNotEmpty &&
-                snapshot.documentBuffers.any((buffer) {
-                  final documentId = _localHistory.documentIdForBuffer(
-                    buffer.id,
-                  );
-                  return operation.ownerIds.contains(buffer.id) ||
-                      documentId != null &&
-                          operation.documentIds.contains(documentId);
-                }))
-              operation.operationId,
-        ],
-        tabs: [
-          for (final buffer in snapshot.documentBuffers)
-            DocumentSessionEntry(
-              id: buffer.id,
-              filePath: buffer.filePath,
-              untitledName: buffer.untitledName,
-              editorState: buffer.editorState,
-              localHistoryDocumentId: _localHistory.documentIdForBuffer(
-                buffer.id,
-              ),
-              pendingLocalHistorySaveAsOperationId:
-                  switch (_saveAsSessionBindings[buffer.id]) {
-                    final binding?
-                        when snapshot.workspace?.id == binding.workspaceId =>
-                      binding.operationId,
-                    _ => null,
-                  },
-              localHistoryPathReconciliationIds: [
-                for (final operation in pendingHistoryReconciliations)
-                  if (operation.operationId.isNotEmpty &&
-                      (operation.ownerIds.contains(buffer.id) ||
-                          operation.documentIds.contains(
-                            _localHistory.documentIdForBuffer(buffer.id),
-                          )))
-                    operation.operationId,
-              ],
-              recoveryOwnerId: buffer.isRemote
-                  ? null
-                  : _restoredRecoveryOwnerIdsByBuffer[buffer.id] ??
-                        _recoveryStore.ownerId,
-              remoteNote: buffer.remoteNote,
-            ),
-        ],
-        pendingLocalHistoryAssociations: pendingHistoryAssociations,
-        pendingLocalHistoryReconciliations: pendingHistoryReconciliations,
-        retiredLocalHistoryReconciliationIds: retiredHistoryReconciliationIds,
-        retiredLocalHistoryWorkOwnerIds: retiredHistoryWorkOwnerIds,
-        pendingLocalHistoryClears: pendingHistoryClears,
-        pendingLocalHistorySaveAs: pendingHistorySaveAs,
-        retainedLocalHistoryCaptures: retainedHistoryCaptures,
-      ),
-    );
   }
 
   Future<void> markCleanShutdown({Future<bool> Function()? beginClose}) async {
@@ -3033,7 +1873,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (!await beginClose() || !_windowCloseFrozen) return;
       // A write admitted during the dialog transition or frame drain can
       // still publish recovery. Drain it before writing the clean checkpoint.
-      await _persistenceWrites;
+      await _writes.persistenceWrites;
     }
     if (!ref.mounted ||
         !historySettled ||
@@ -3043,142 +1883,44 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       // Keep the run unclean while recovery data is still needed.
       return;
     }
-    await _sessionStore.runIfNoPendingLocalHistoryWork(
-      _recoveryStore.markCleanShutdown,
-    );
+    await _checkpoints.markCleanIfSettled();
   }
 
   WindowCloseAuthorization captureWindowCloseAuthorization() =>
-      WindowCloseAuthorization._(
-        state.workspace?.id,
-        _workspaceGeneration,
-        state.documentBuffers,
-      );
+      _authorizations.captureWindowCloseAuthorization();
 
-  bool isWindowCloseAuthorizationCurrent(WindowCloseAuthorization reviewed) {
-    if (!ref.mounted || propertyEdits.hasPending) return false;
-    final workspace = state.workspace;
-    final buffers = state.documentBuffers;
-    return workspace?.id == reviewed._workspaceId &&
-        _workspaceGeneration == reviewed._workspaceGeneration &&
-        buffers.length == reviewed._buffers.length &&
-        reviewed._buffers.indexed.every(
-          (entry) => _sameWindowClosingSource(entry.$2, buffers[entry.$1]),
-        );
-  }
+  bool isWindowCloseAuthorizationCurrent(WindowCloseAuthorization reviewed) =>
+      !propertyEdits.hasPending && _authorizations.allCurrent(reviewed);
 
   bool isWindowCloseDocumentCurrent(
     WindowCloseAuthorization reviewed,
     String bufferId,
-  ) {
-    if (!ref.mounted || propertyEdits.hasPending) return false;
-    final workspace = state.workspace;
-    final before = reviewed._buffers.where((b) => b.id == bufferId).firstOrNull;
-    final live = state.documentBuffers
-        .where((b) => b.id == bufferId)
-        .firstOrNull;
-    return workspace?.id == reviewed._workspaceId &&
-        _workspaceGeneration == reviewed._workspaceGeneration &&
-        before != null &&
-        live != null &&
-        _sameWindowClosingSource(before, live);
-  }
+  ) =>
+      !propertyEdits.hasPending &&
+      _authorizations.documentCurrent(reviewed, bufferId);
 
   WindowCloseAuthorization? windowCloseAuthorizationAfterSave(
     WindowCloseAuthorization reviewed,
     ActiveDocumentSaveTarget saved,
-  ) {
-    if (!ref.mounted ||
-        saved.workspaceId != reviewed._workspaceId ||
-        saved.workspaceGeneration != reviewed._workspaceGeneration ||
-        _workspaceGeneration != reviewed._workspaceGeneration) {
-      return null;
-    }
-    final workspace = state.workspace;
-    if (workspace == null) return null;
-    if (workspace.id != reviewed._workspaceId &&
-        (saved.workspaceKind != WorkspaceKind.untitledMarkdown ||
-            !saved.needsSaveLocation ||
-            workspace.kind != WorkspaceKind.singleMarkdown)) {
-      return null;
-    }
-    final before = reviewed._buffers
-        .where((buffer) => buffer.id == saved.bufferId)
-        .firstOrNull;
-    final live = state.documentBuffers
-        .where((buffer) => buffer.id == saved.bufferId)
-        .firstOrNull;
-    if (before == null ||
-        live == null ||
-        !identical(live.opening, saved.opening) ||
-        live.isDirty) {
-      return null;
-    }
-    if (live.isRemote) {
-      if (!_sameWindowClosingSource(before, live)) return null;
-    } else if (live.filePath == null ||
-        (saved.path != null && live.filePath != saved.path) ||
-        !workspace.openFilePaths.contains(live.filePath) ||
-        live.diskSnapshot == null ||
-        live.revision != saved.editRevision ||
-        live.text != saved.text ||
-        live.lastSavedText != saved.text) {
-      return null;
-    }
-    // Advance consent only for the opening explicitly saved by this close.
-    return WindowCloseAuthorization._(
-      workspace.id,
-      reviewed._workspaceGeneration,
-      reviewed._buffers.map((buffer) => buffer == before ? live : buffer),
-    );
-  }
-
-  bool _sameWindowClosingSource(DocumentBuffer before, DocumentBuffer live) {
-    if (before.isRemote && live.isRemote) {
-      if (before.isDirty && !live.isDirty) {
-        final save = _remoteCloseSaves[live.opening];
-        return save != null &&
-            _sameClosingSource(before, save.$1) &&
-            _sameClosingSource(save.$2, live) &&
-            _sameClosingSource(
-              before.copyWith(
-                dirty: false,
-                lastSavedText: before.text,
-                revision: live.revision,
-              ),
-              live,
-            );
-      }
-      return _sameClosingSource(before, live);
-    }
-    if (before.isDirty || live.isDirty) return _sameClosingSource(before, live);
-    // Disk refresh can rebuild a saved buffer's snapshot and format while
-    // keeping the same opening, destination and editor revision.
-    return identical(before.opening, live.opening) &&
-        before.id == live.id &&
-        before.filePath == live.filePath &&
-        before.remoteNote == live.remoteNote &&
-        before.revision == live.revision &&
-        before.text == live.text;
-  }
+  ) => _authorizations.afterSave(reviewed, saved);
 
   bool freezeWindowClose(WindowCloseAuthorization reviewed) {
     if (!isWindowCloseAuthorizationCurrent(reviewed) ||
         _workspaceOpenings.isNotEmpty ||
-        _bufferWriteQueues.isNotEmpty) {
+        _writes.hasPendingWrites) {
       return false;
     }
     _windowCloseFrozen = true;
-    _cancelAllAutoSaves();
-    _persistenceDebounce?.cancel();
+    _writes.cancelAllAutoSaves();
+    _writes.cancelPersistence();
     return true;
   }
 
-  void resumeAfterCancelledWindowClose() {
+  Future<void> resumeAfterCancelledWindowClose() async {
     if (!ref.mounted) return;
     _windowCloseFrozen = false;
-    _schedulePersistence();
     _scheduleAutoSave();
+    await retryPersistence();
   }
 
   Future<bool> discardRecoveryForShutdown(
@@ -3186,7 +1928,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     required Future<bool> Function() beginClose,
   }) async {
     if (!isWindowCloseAuthorizationCurrent(reviewed)) return false;
-    final dirty = reviewed._buffers.where((buffer) => buffer.isDirty);
+    final dirty = reviewed.buffers.where((buffer) => buffer.isDirty);
     final remoteIds = dirty
         .where((buffer) => buffer.isRemote)
         .map((b) => b.id)
@@ -3205,7 +1947,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           return false;
         }
       }
-      final historySettled = await _localHistory.flushAll(reviewed._buffers);
+      final historySettled = await _localHistory.flushAll(reviewed.buffers);
       await flushPersistence();
       if (!historySettled ||
           !isWindowCloseAuthorizationCurrent(reviewed) ||
@@ -3216,7 +1958,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       // A persistence callback admitted before the freeze still owns its
       // write. Let it settle before removing this run's recovery entries.
-      await _persistenceWrites;
+      await _writes.persistenceWrites;
       if (!isWindowCloseAuthorizationCurrent(reviewed)) return false;
       await _recoveryStore.clear();
       return true;
@@ -3228,66 +1970,37 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<void> _settleWritesForShutdown() async {
     await waitForWorkspaceOpening();
     if (!ref.mounted) return;
-    _cancelAllAutoSaves();
-    await _drainBufferWrites();
+    _writes.cancelAllAutoSaves();
+    await _writes.drainBufferWrites();
     if (!ref.mounted) return;
     await _settingsController.flushPersistence();
     // A write that retained a newer dirty revision can schedule another
     // debounce while the queue is draining. Shutdown owns the final save or
     // recovery decision, so do not let that timer outlive it.
-    _cancelAllAutoSaves();
+    _writes.cancelAllAutoSaves();
   }
 
   Future<void> _startMonitoring(Workspace workspace) async {
     final workspaceGeneration = _workspaceGeneration;
-    final lifecycle = _runFileMonitorLifecycle(() async {
+    final lifecycle = _fileEvents.transition(() async {
       if (!_fileMonitorWorkspaceIsCurrent(workspace, workspaceGeneration)) {
         return;
       }
       if (workspace.isRemote ||
           workspace.kind == WorkspaceKind.untitledMarkdown ||
-          workspace.rootPath.isEmpty ||
-          !Directory(workspace.rootPath).existsSync()) {
+          workspace.rootPath.isEmpty) {
         await _fileMonitor.stop();
         return;
       }
       await _fileMonitor.start(
         rootPath: workspace.rootPath,
-        openFilePaths: state.documentBuffers
-            .map((buffer) => buffer.filePath)
-            .whereType<String>(),
+        openFilePaths: documentPaths(state.documentBuffers),
       );
       if (_fileMonitorWorkspaceIsCurrent(workspace, workspaceGeneration)) {
         _acceptFileMonitorEvents = true;
       }
     });
     await lifecycle;
-  }
-
-  Future<void> _runFileMonitorLifecycle(Future<void> Function() operation) {
-    final prior = _fileMonitorLifecycle;
-    // Start the first operation in the caller's zone. A synthetic
-    // Future.value() created while a widget-test fake clock is active cannot
-    // complete for a caller awaiting from runAsync, which would deadlock the
-    // first monitor transition. Later transitions still serialize on the
-    // real operation tail.
-    final result = prior == null
-        ? Future.sync(operation)
-        : prior.then((_) => operation());
-    // A monitor backend failure belongs to the transition that observed it.
-    // Keep the serialized tail usable so a later workspace can stop/restart
-    // monitoring instead of inheriting one permanently failed Future.
-    _fileMonitorLifecycle = result.then<void>(
-      (_) {},
-      onError: (Object error, StackTrace stackTrace) {
-        busyMarkDebugLogError(
-          '[BusyMark] File monitor lifecycle failed',
-          error,
-          stackTrace,
-        );
-      },
-    );
-    return result;
   }
 
   Future<void> _handleFileMonitorEvent(
@@ -3298,16 +2011,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         state.workspace?.isRemote == true) {
       return;
     }
-    if (_workspaceFileOperationDepth > 0) {
-      _deferredFileMonitorEvents.add(
-        _QueuedFileMonitorEvent(event, workspaceGeneration),
-      );
-      return;
-    }
-    final reconcilesHistory =
-        event.kind == WorkspaceFileEventKind.moved ||
-        event.kind == WorkspaceFileEventKind.deleted;
-    final historyTargets = reconcilesHistory
+    final observed = state.documentBuffers;
+    final historyTargets = event.reconcilesHistory
         ? _localHistory.snapshotPathReconciliationTargets(
             event.path,
             recursive: event.isDirectory,
@@ -3320,39 +2025,30 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _workspaceDiskRevision++;
     _localHistory.invalidateCurrentSourceComparisons();
     _reconciledNotifications = null;
-    final matching = state.documentBuffers.where((buffer) {
-      final path = buffer.filePath;
-      return path != null &&
-          (p.equals(path, event.path) ||
-              event.isDirectory && p.isWithin(event.path, path) ||
-              (event.destinationPath != null &&
-                  (p.equals(path, event.destinationPath!) ||
-                      event.isDirectory &&
-                          p.isWithin(event.destinationPath!, path))));
-    }).toList();
-    if (event.isDirectory &&
-        (event.kind == WorkspaceFileEventKind.moved ||
-            event.kind == WorkspaceFileEventKind.deleted)) {
-      await _applyExternalDirectoryState(
+    final matching = event.matchingBuffers(observed);
+    // Acknowledging a previous refresh can read the disk. A tab opened
+    // during that read must not inherit the original tab's history move.
+    if (!identical(observed, state.documentBuffers)) {
+      matching.removeWhere(
+        (buffer) =>
+            currentMonitoredBuffer(state.documentBuffers, buffer) == null,
+      );
+    }
+    final directoryChange = event.isDirectory && event.reconcilesHistory;
+    if (historyTargets != null &&
+        (directoryChange ||
+            !matching.any(
+              (buffer) => p.equals(buffer.filePath!, event.path),
+            ))) {
+      await _reconcileExternalPathChange(
         event,
-        matching,
-        historyTargets ?? const <LocalHistoryPathTarget>[],
+        directoryChange ? matching : const [],
+        historyTargets,
         workspaceGeneration,
       );
       if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return;
-    } else {
-      final sourceMatching = matching.where(
-        (buffer) =>
-            buffer.filePath != null && p.equals(buffer.filePath!, event.path),
-      );
-      if (reconcilesHistory && sourceMatching.isEmpty) {
-        await _applyExternalClosedFileState(
-          event,
-          historyTargets ?? const <LocalHistoryPathTarget>[],
-          workspaceGeneration,
-        );
-        if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return;
-      }
+    }
+    if (!directoryChange) {
       for (final buffer in matching) {
         await _applyExternalFileState(
           buffer,
@@ -3363,59 +2059,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return;
       }
     }
-    final workspaceRoot = state.workspace?.filesystemRootPath;
-    if (workspaceRoot == null ||
-        ![
-          event.path,
-          if (event.destinationPath != null) event.destinationPath!,
-        ].any(
-          (path) =>
-              p.equals(workspaceRoot, path) || p.isWithin(workspaceRoot, path),
-        )) {
-      return;
-    }
+    if (!event.touchesWorkspace(state.workspace?.filesystemRootPath)) return;
     _scheduleMonitoredWorkspaceRefresh();
-  }
-
-  Map<String, _IncorporatedDiskState> _incorporatedDiskStates(
-    Workspace workspace,
-    Iterable<DocumentBuffer> buffers,
-  ) {
-    final result = <String, _IncorporatedDiskState>{};
-    for (final module
-        in workspace.writersideProject?.modules ?? const <WritersideModule>[]) {
-      final snapshot = module.inputSnapshot;
-      if (snapshot == null ||
-          !snapshot.consistent ||
-          !snapshot.discoveryComplete) {
-        continue;
-      }
-      for (final input in snapshot.reads.entries) {
-        if (!input.value.override) {
-          result[input.key] = (exists: true, hash: input.value.hash);
-        }
-      }
-      for (final input in snapshot.types.entries) {
-        if (input.value == FileSystemEntityType.notFound) {
-          result[input.key] = (exists: false, hash: null);
-        }
-      }
-    }
-    for (final buffer in buffers) {
-      final path = buffer.filePath;
-      if (path != null &&
-          !buffer.isDirty &&
-          buffer.diskState == DocumentDiskState.present &&
-          buffer.diskSnapshot != null) {
-        result[path] = (exists: true, hash: buffer.diskSnapshot!.contentHash);
-      }
-    }
-    return result;
   }
 
   void _recordReconciledNotifications(
     Workspace original,
-    Map<String, _IncorporatedDiskState> before,
+    Map<String, IncorporatedDiskState> before,
   ) {
     final workspace = state.workspace;
     final project = workspace?.writersideProject;
@@ -3430,140 +2080,45 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         ) ||
         workspace.id != original.id ||
         state.isLoading ||
-        !_preparedInputsCurrent(workspace, state.documentBuffers) ||
+        !_preparation.isCurrent(workspace, state.documentBuffers) ||
         _acceptedRefreshRevision != _workspaceRefreshRevision) {
       return;
     }
-    final after = _incorporatedDiskStates(workspace, state.documentBuffers);
-    for (final path in before.keys.where((path) => !after.containsKey(path))) {
-      // Absence is evidence only when a completed loader inventory contains
-      // the parent directory and did not find this path.
-      final inventories = project.modules.expand(
-        (m) =>
-            m.inputSnapshot?.directories.entries ??
-            const <MapEntry<String, List<String>>>[],
-      );
-      if (inventories.any(
-        (dir) =>
-            p.equals(dir.key, p.dirname(path)) &&
-            !dir.value.any((entry) => entry.startsWith('${p.basename(path)}:')),
-      )) {
-        after[path] = (exists: false, hash: null);
-      }
-    }
-    final changed = <String, _IncorporatedDiskState>{
-      for (final entry in after.entries)
-        if (before[entry.key] != entry.value) entry.key: entry.value,
-    };
-    if (changed.isEmpty || changed.length > 2048) return;
-    _reconciledNotifications = _ReconciledFileNotifications(
-      workspace.id,
-      workspace.rootPath,
-      project.modules,
+    _reconciledNotifications = ReconciledFiles.afterRefresh(
+      workspace,
+      state.documentBuffers,
+      before,
       _workspaceRefreshRevision,
-      changed,
-      DateTime.now().add(const Duration(seconds: 5)),
     );
   }
 
   Future<bool> _acknowledgeReconciledNotification(
     WorkspaceFileMonitorEvent event,
-    int workspaceGeneration,
+    int generation,
   ) async {
-    if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return false;
     final coverage = _reconciledNotifications;
-    final workspace = state.workspace;
-    if (coverage == null || workspace == null) return false;
-    if (coverage.workspaceId != workspace.id ||
-        coverage.rootPath != workspace.rootPath ||
-        coverage.refreshRevision != _workspaceRefreshRevision ||
-        !identical(coverage.modules, workspace.writersideProject?.modules) ||
-        DateTime.now().isAfter(coverage.expires)) {
+    if (coverage == null || !_fileMonitorOperationIsCurrent(generation)) {
+      return false;
+    }
+    WorkspaceState? current() {
+      if (!_fileMonitorOperationIsCurrent(generation) ||
+          !identical(coverage, _reconciledNotifications)) {
+        return null;
+      }
+      final workspace = state.workspace;
+      if (workspace == null ||
+          !coverage.appliesTo(workspace, _workspaceRefreshRevision) ||
+          !_preparation.isCurrent(workspace, state.documentBuffers)) {
+        return null;
+      }
+      return state;
+    }
+
+    if (current() == null) {
       _reconciledNotifications = null;
       return false;
     }
-    final paths = [
-      event.path,
-      if (event.destinationPath != null) event.destinationPath!,
-    ].where((path) => !isBusyMarkTopicStagingPath(path)).toSet();
-    if (paths.isEmpty ||
-        event.isDirectory ||
-        !_preparedInputsCurrent(workspace, state.documentBuffers)) {
-      return false;
-    }
-    final CanonicalPathAnchor anchor;
-    try {
-      anchor = await captureCanonicalDirectoryAnchor(coverage.rootPath);
-    } on Object {
-      return false;
-    }
-    if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) {
-      return false;
-    }
-    for (final path in paths) {
-      final incorporated = coverage.states[path];
-      if (incorporated == null) return false;
-      final matching = state.documentBuffers.where((b) => b.filePath == path);
-      // A model overlay alone cannot prove that dirty/conflicted editor state
-      // or history has handled an external notification.
-      if (matching.any(
-        (b) =>
-            b.isDirty ||
-            (incorporated.exists &&
-                (b.diskState != DocumentDiskState.present ||
-                    b.diskSnapshot?.contentHash != incorporated.hash)) ||
-            (!incorporated.exists && b.diskState != DocumentDiskState.deleted),
-      )) {
-        return false;
-      }
-      try {
-        final resolution = await resolveAnchoredPath(
-          anchor,
-          path,
-          allowRoot: false,
-          allowMissingAncestors: true,
-        );
-        if (!incorporated.exists) {
-          if (resolution.type != FileSystemEntityType.notFound) return false;
-        } else {
-          if (resolution.type != FileSystemEntityType.file) return false;
-          final disk = await _service.fileSnapshot(resolution.path);
-          if (disk.contentHash != incorporated.hash ||
-              await _service.fileChangedSince(resolution.path, disk)) {
-            return false;
-          }
-        }
-      } on Object {
-        return false;
-      }
-      if (!_fileMonitorOperationIsCurrent(workspaceGeneration) ||
-          !identical(coverage, _reconciledNotifications) ||
-          state.workspace?.id != coverage.workspaceId ||
-          !_preparedInputsCurrent(state.workspace!, state.documentBuffers) ||
-          !identical(
-            coverage.modules,
-            state.workspace?.writersideProject?.modules,
-          )) {
-        return false;
-      }
-    }
-    for (final path in paths) {
-      final incorporated = coverage.states[path]!;
-      if (state.documentBuffers
-          .where((b) => b.filePath == path)
-          .any(
-            (b) =>
-                b.isDirty ||
-                (incorporated.exists &&
-                    (b.diskState != DocumentDiskState.present ||
-                        b.diskSnapshot?.contentHash != incorporated.hash)) ||
-                (!incorporated.exists &&
-                    b.diskState != DocumentDiskState.deleted),
-          )) {
-        return false;
-      }
-    }
-    return true;
+    return coverage.acknowledges(event, _service, current);
   }
 
   void _scheduleMonitoredWorkspaceRefresh() {
@@ -3590,9 +2145,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     required int workspaceGeneration,
   }) async {
     if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return;
-    final current = state.documentBuffers
-        .where((buffer) => buffer.id == original.id)
-        .firstOrNull;
+    final current = currentMonitoredBuffer(state.documentBuffers, original);
     final path = current?.filePath;
     if (current == null || path == null) {
       return;
@@ -3622,11 +2175,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final disk = await _service.loadTextWithSnapshot(path);
       var latest = _externalOperationBuffer(
         current,
-        path,
         workspaceGeneration: workspaceGeneration,
       );
       if (latest == null) return;
-      if (_sameFileSnapshot(current.diskSnapshot, disk.snapshot)) {
+      if (sameFileSnapshot(current.diskSnapshot, disk.snapshot)) {
         return;
       }
       await _localHistory.capturePath(
@@ -3637,7 +2189,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       );
       latest = _externalOperationBuffer(
         current,
-        path,
         workspaceGeneration: workspaceGeneration,
       );
       if (latest == null) return;
@@ -3674,16 +2225,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       );
       if (state.activeBufferId == reloaded.id && state.workspace != null) {
         final workspace = state.workspace!;
-        final reparsed = await _reparseWithDocumentBuffers(workspace, reloaded);
+        final reparsed = await _preparation.prepare(workspace, reloaded);
         if (_fileMonitorOperationIsCurrent(workspaceGeneration) &&
-            state.activeBufferId == reloaded.id &&
+            identical(state.activeBuffer?.opening, reloaded.opening) &&
             state.activeBuffer?.revision == reloaded.revision &&
-            _preparedInputsCurrent(reparsed, state.documentBuffers)) {
+            _preparation.isCurrent(reparsed, state.documentBuffers)) {
           state = state.copyWith(
             workspace: reparsed,
-            preview: _safePreview(reparsed, reloaded),
+            preview: _preparation.safePreview(reparsed, reloaded),
           );
-          _recordActivePreviewRevision();
+          _updates.recordPreview(state);
         }
       }
     } on FileSystemException {
@@ -3698,30 +2249,33 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<void> _applyExternalDirectoryState(
+  // A directory and a closed file both have a single history transaction.
+  // Only directory members also need publication in open editors.
+  Future<void> _reconcileExternalPathChange(
     WorkspaceFileMonitorEvent event,
     List<DocumentBuffer> matching,
     List<LocalHistoryPathTarget> historyTargets,
     int workspaceGeneration,
   ) async {
-    if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return;
     final sourcePath = event.path;
     final destinationPath = event.destinationPath;
-    final transitions = <LocalHistoryBufferPathTransition>[];
+    bool current() => _fileMonitorOperationIsCurrent(workspaceGeneration);
+    Future<bool> verify() =>
+        event.verifyPathChange(exists: _service.pathExists, isCurrent: current);
+    if (!current()) return;
+    final transitions = <(DocumentBuffer, LocalHistoryBufferPathTransition)>[];
     if (event.kind == WorkspaceFileEventKind.moved && destinationPath != null) {
       for (final buffer in matching) {
         final path = buffer.filePath;
-        if (path == null || !p.isWithin(sourcePath, path)) continue;
-        transitions.add(
-          _localHistory.beginBufferPathTransition(
-            bufferId: buffer.id,
-            sourcePath: path,
-            destinationPath: p.join(
-              destinationPath,
-              p.relative(path, from: sourcePath),
-            ),
-          ),
+        if (path == null || p.equals(path, sourcePath)) continue;
+        final moved = remapMovedPath(path, sourcePath, destinationPath);
+        if (moved == null) continue;
+        final transition = _localHistory.beginBufferPathTransition(
+          bufferId: buffer.id,
+          sourcePath: path,
+          destinationPath: moved,
         );
+        transitions.add((buffer, transition));
       }
     }
     String? historyOperationId;
@@ -3735,45 +2289,25 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           destinationPath: destinationPath,
           preparedTargets: historyTargets,
           filesystemAlreadyCommitted: true,
-          filesystemOperation: () async {
-            if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) {
-              return false;
-            }
-            final sourceExists = await _service.pathExists(sourcePath);
-            if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) {
-              return false;
-            }
-            final destinationExists = await _service.pathExists(
-              destinationPath,
-            );
-            return _fileMonitorOperationIsCurrent(workspaceGeneration) &&
-                !sourceExists &&
-                destinationExists;
-          },
+          filesystemOperation: verify,
           didCommit: (value) => value,
           onOperationStaged: (value) => historyOperationId = value,
         );
-        if (!historyCommitted ||
-            !_fileMonitorOperationIsCurrent(workspaceGeneration)) {
+        if (!historyCommitted || (event.isDirectory && !current())) {
           return;
         }
         buffersPublished = true;
-        for (final original in matching) {
-          final oldPath = original.filePath;
-          if (oldPath == null || !p.isWithin(sourcePath, oldPath)) continue;
-          final movedPath = p.join(
-            destinationPath,
-            p.relative(oldPath, from: sourcePath),
-          );
+        for (final (original, transition) in transitions) {
+          final movedPath = transition.destinationPath;
           if (!await _applyExternalMove(
             original,
             movedPath,
             reconcileHistory: false,
             workspaceGeneration: workspaceGeneration,
           )) {
-            if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return;
+            if (!current()) return;
             final live = state.documentBuffers
-                .where((buffer) => buffer.id == original.id)
+                .where((buffer) => identical(buffer.opening, original.opening))
                 .firstOrNull;
             // Closing the tab while its destination is loading completes the
             // editor-publication obligation for that member. The stable store
@@ -3790,35 +2324,24 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         for (final original in matching) {
           final path = original.filePath;
           if (path == null || !p.isWithin(sourcePath, path)) continue;
-          final latest = _externalOperationBuffer(original, path);
-          if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return;
-          if (latest == null) continue;
-          final protected = await _localHistory.captureBeforeLoss(
-            LocalHistoryBufferSnapshot.fromBuffer(latest),
-            LocalHistoryCaptureReason.beforeDelete,
+          if (!current()) return;
+          final latest = currentMonitoredBuffer(
+            state.documentBuffers,
+            original,
           );
-          if (!protected) {
-            _localHistory.retainBufferWorkAfterCommittedPathLoss(latest.id);
-          }
+          if (latest == null) continue;
+          await _protectExternalDeletion(latest);
         }
         historyCommitted = await _localHistory.runStagedPathDeletion(
           path: sourcePath,
-          recursive: true,
+          recursive: event.isDirectory,
           preparedTargets: historyTargets,
           filesystemAlreadyCommitted: true,
-          filesystemOperation: () async {
-            if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) {
-              return false;
-            }
-            final exists = await _service.pathExists(sourcePath);
-            return _fileMonitorOperationIsCurrent(workspaceGeneration) &&
-                !exists;
-          },
+          filesystemOperation: verify,
           didCommit: (value) => value,
           onOperationStaged: (value) => historyOperationId = value,
         );
-        if (!historyCommitted ||
-            !_fileMonitorOperationIsCurrent(workspaceGeneration)) {
+        if (!historyCommitted || (event.isDirectory && !current())) {
           return;
         }
         for (final original in matching) {
@@ -3826,7 +2349,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           if (path == null || !p.isWithin(sourcePath, path)) continue;
           final latest = _externalOperationBuffer(
             original,
-            path,
             workspaceGeneration: workspaceGeneration,
           );
           if (latest != null) {
@@ -3845,7 +2367,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (!historyCommitted) {
         await _localHistory.cancelStagedPathOperation(historyOperationId);
       }
-      for (final transition in transitions) {
+      for (final (_, transition) in transitions) {
         await _localHistory.finishBufferPathTransition(
           transition,
           committed: buffersPublished,
@@ -3855,89 +2377,22 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<void> _applyExternalClosedFileState(
-    WorkspaceFileMonitorEvent event,
-    List<LocalHistoryPathTarget> historyTargets,
-    int workspaceGeneration,
-  ) async {
-    if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return;
-    final destinationPath = event.destinationPath;
-    String? historyOperationId;
-    var committed = false;
-    try {
-      if (event.kind == WorkspaceFileEventKind.moved &&
-          destinationPath != null) {
-        committed = await _localHistory.runStagedPathRemap(
-          sourcePath: event.path,
-          destinationPath: destinationPath,
-          preparedTargets: historyTargets,
-          filesystemAlreadyCommitted: true,
-          filesystemOperation: () async {
-            if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) {
-              return false;
-            }
-            final sourceExists = await _service.pathExists(event.path);
-            if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) {
-              return false;
-            }
-            final destinationExists = await _service.pathExists(
-              destinationPath,
-            );
-            return _fileMonitorOperationIsCurrent(workspaceGeneration) &&
-                !sourceExists &&
-                destinationExists;
-          },
-          didCommit: (value) => value,
-          onOperationStaged: (value) => historyOperationId = value,
-        );
-      } else if (event.kind == WorkspaceFileEventKind.deleted) {
-        committed = await _localHistory.runStagedPathDeletion(
-          path: event.path,
-          recursive: false,
-          preparedTargets: historyTargets,
-          filesystemAlreadyCommitted: true,
-          filesystemOperation: () async {
-            if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) {
-              return false;
-            }
-            final exists = await _service.pathExists(event.path);
-            return _fileMonitorOperationIsCurrent(workspaceGeneration) &&
-                !exists;
-          },
-          didCommit: (value) => value,
-          onOperationStaged: (value) => historyOperationId = value,
-        );
-      }
-      if (committed) {
-        await _localHistory.acknowledgeStagedPathOperation(historyOperationId);
-      }
-    } finally {
-      if (!committed) {
-        await _localHistory.cancelStagedPathOperation(historyOperationId);
-      }
-      await _persistPendingHistoryReconciliation();
-    }
-  }
-
   DocumentBuffer? _externalOperationBuffer(
-    DocumentBuffer anchor,
-    String expectedPath, {
-    int? workspaceGeneration,
-  }) {
-    if (!ref.mounted ||
-        (workspaceGeneration != null &&
-            !_fileMonitorOperationIsCurrent(workspaceGeneration))) {
-      return null;
+    DocumentBuffer anchor, {
+    required int workspaceGeneration,
+  }) => _fileMonitorOperationIsCurrent(workspaceGeneration)
+      ? currentMonitoredBuffer(state.documentBuffers, anchor)
+      : null;
+
+  Future<bool> _protectExternalDeletion(DocumentBuffer buffer) async {
+    final protected = await _localHistory.captureBeforeLoss(
+      LocalHistoryBufferSnapshot.fromBuffer(buffer),
+      LocalHistoryCaptureReason.beforeDelete,
+    );
+    if (!protected) {
+      _localHistory.retainBufferWorkAfterCommittedPathLoss(buffer.id);
     }
-    final current = state.documentBuffers
-        .where((buffer) => buffer.id == anchor.id)
-        .firstOrNull;
-    if (current == null ||
-        current.filePath != expectedPath ||
-        !_sameFileSnapshot(current.diskSnapshot, anchor.diskSnapshot)) {
-      return null;
-    }
-    return current;
+    return protected;
   }
 
   Future<void> _applyExternalDeletion(
@@ -3953,20 +2408,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
     var latest = _externalOperationBuffer(
       current,
-      path,
       workspaceGeneration: workspaceGeneration,
     );
     if (latest == null) return;
-    final protected = await _localHistory.captureBeforeLoss(
-      LocalHistoryBufferSnapshot.fromBuffer(latest),
-      LocalHistoryCaptureReason.beforeDelete,
-    );
-    if (!protected) {
-      _localHistory.retainBufferWorkAfterCommittedPathLoss(latest.id);
-    }
+    final protected = await _protectExternalDeletion(latest);
     latest = _externalOperationBuffer(
       current,
-      path,
       workspaceGeneration: workspaceGeneration,
     );
     if (latest == null) return;
@@ -3985,7 +2432,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       filesystemOperation: () async =>
           _externalOperationBuffer(
                 current,
-                path,
                 workspaceGeneration: workspaceGeneration,
               ) !=
               null &&
@@ -4000,7 +2446,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
     final afterHistory = _externalOperationBuffer(
       current,
-      path,
       workspaceGeneration: workspaceGeneration,
     );
     if (afterHistory == null) return;
@@ -4048,7 +2493,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
                 );
                 return _externalOperationBuffer(
                           current,
-                          oldPath,
                           workspaceGeneration: workspaceGeneration,
                         ) ==
                         null
@@ -4060,14 +2504,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             )
           : await _service.loadTextWithSnapshot(destinationPath);
       if (disk == null) return false;
-      final contentChanged = !_sameFileSnapshot(
+      final contentChanged = !sameFileSnapshot(
         current.diskSnapshot,
         disk.snapshot,
       );
       historyOperationCommitted = reconcileHistory;
       if (_externalOperationBuffer(
             current,
-            oldPath,
             workspaceGeneration: workspaceGeneration,
           ) ==
           null) {
@@ -4083,53 +2526,14 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       final latest = _externalOperationBuffer(
         current,
-        oldPath,
         workspaceGeneration: workspaceGeneration,
       );
       if (latest == null) return false;
-      final remapped = latest.copyWith(
-        filePath: destinationPath,
-        text: latest.isDirty || !contentChanged ? latest.text : disk.text,
-        lastSavedText: contentChanged && !latest.isDirty
-            ? disk.text
-            : latest.lastSavedText,
-        dirty: latest.isDirty,
-        diskSnapshot: contentChanged && !latest.isDirty
-            ? disk.snapshot
-            : latest.diskSnapshot,
-        format: contentChanged && !latest.isDirty ? disk.format : latest.format,
-        revision: contentChanged && !latest.isDirty
-            ? latest.revision + 1
-            : latest.revision,
-        diskState: latest.isDirty && contentChanged
-            ? DocumentDiskState.conflict
-            : DocumentDiskState.present,
-        diskVersionText: latest.isDirty && contentChanged ? disk.text : null,
-        diskVersionSnapshot: latest.isDirty && contentChanged
-            ? disk.snapshot
-            : null,
-      );
-      final workspace = state.workspace;
-      final remappedTabs = workspace == null
-          ? const <String>[]
-          : [
-              for (final openPath in workspace.openFilePaths)
-                p.equals(openPath, oldPath) ? destinationPath : openPath,
-            ];
       final active = state.activeBufferId == latest.id;
-      state = state.copyWith(
-        documentBuffers: _replaceBuffer(state.documentBuffers, remapped),
-        workspace: workspace?.copyWith(
-          activeFilePath: active ? destinationPath : workspace.activeFilePath,
-          openFilePaths: remappedTabs,
-        ),
-      );
+      final remapped = movedBuffer(latest, destinationPath, disk);
+      _publishMonitoredMove(oldPath, remapped);
       historyPathCommitted = true;
-      _fileMonitor.updateOpenFilePaths(
-        state.documentBuffers
-            .map((buffer) => buffer.filePath)
-            .whereType<String>(),
-      );
+      _fileMonitor.updateOpenFilePaths(documentPaths(state.documentBuffers));
       if (historyTransition != null) {
         await _localHistory.finishBufferPathTransition(
           historyTransition,
@@ -4144,6 +2548,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final derivedOperationRevision = _activeDocumentRevision;
       if (active &&
           derivedWorkspace != null &&
+          identical(state.activeBuffer?.opening, remapped.opening) &&
           _canPublishActiveDerivedContent(
             operationRevision: derivedOperationRevision,
             workspaceId: derivedWorkspace.id,
@@ -4152,11 +2557,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             revision: remapped.revision,
             source: remapped.text,
           )) {
-        final reparsed = await _reparseWithDocumentBuffers(
-          derivedWorkspace,
-          remapped,
-        );
-        if (_preparedInputsCurrent(reparsed, state.documentBuffers) &&
+        final reparsed = await _preparation.prepare(derivedWorkspace, remapped);
+        if (_fileMonitorOperationIsCurrent(workspaceGeneration) &&
+            identical(state.activeBuffer?.opening, remapped.opening) &&
+            _preparation.isCurrent(reparsed, state.documentBuffers) &&
             _canPublishActiveDerivedContent(
               operationRevision: derivedOperationRevision,
               workspaceId: derivedWorkspace.id,
@@ -4169,9 +2573,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             workspace: reparsed.copyWith(
               openFilePaths: state.workspace!.openFilePaths,
             ),
-            preview: _safePreview(reparsed, remapped),
+            preview: _preparation.safePreview(reparsed, remapped),
           );
-          _recordActivePreviewRevision();
+          _updates.recordPreview(state);
         }
       }
       _schedulePersistence();
@@ -4187,7 +2591,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       final latest = _externalOperationBuffer(
         current,
-        oldPath,
         workspaceGeneration: workspaceGeneration,
       );
       if (latest != null) {
@@ -4231,19 +2634,20 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   ) {
     final latest = _externalOperationBuffer(
       original,
-      oldPath,
       workspaceGeneration: workspaceGeneration,
     );
     if (latest == null) return false;
-    final remapped = latest.copyWith(
-      filePath: destinationPath,
-      diskSnapshot: null,
-      diskState: DocumentDiskState.changed,
-      diskVersionText: null,
-      diskVersionSnapshot: null,
-    );
+    _publishMonitoredMove(oldPath, movedBuffer(latest, destinationPath, null));
+    _fileMonitor.updateOpenFilePaths(documentPaths(state.documentBuffers));
+    _schedulePersistence();
+    _scheduleMonitoredWorkspaceRefresh();
+    return true;
+  }
+
+  void _publishMonitoredMove(String oldPath, DocumentBuffer remapped) {
+    final destinationPath = remapped.filePath!;
     final workspace = state.workspace;
-    final active = state.activeBufferId == latest.id;
+    final active = state.activeBufferId == remapped.id;
     state = state.copyWith(
       documentBuffers: _replaceBuffer(state.documentBuffers, remapped),
       workspace: workspace?.copyWith(
@@ -4254,14 +2658,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         ],
       ),
     );
-    _fileMonitor.updateOpenFilePaths(
-      state.documentBuffers
-          .map((buffer) => buffer.filePath)
-          .whereType<String>(),
-    );
-    _schedulePersistence();
-    _scheduleMonitoredWorkspaceRefresh();
-    return true;
   }
 
   bool _fileMonitorOperationIsCurrent(int workspaceGeneration) =>
@@ -4279,10 +2675,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   void _invalidateFileMonitorWorkspace() {
     _acceptFileMonitorEvents = false;
     _workspaceGeneration++;
-    _pendingFileMonitorEvents.clear();
-    _deferredFileMonitorEvents.clear();
+    _fileEvents.clear();
     _reconciledNotifications = null;
-    unawaited(_runFileMonitorLifecycle(_fileMonitor.stop));
+    unawaited(_fileEvents.transition(_fileMonitor.stop));
   }
 
   void _updateBufferFromMonitor(
@@ -4352,11 +2747,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           revision: reloaded.revision,
           source: reloaded.text,
         )) {
-      final workspace = await _reparseWithDocumentBuffers(
-        derivedWorkspace,
-        reloaded,
-      );
-      if (_preparedInputsCurrent(workspace, state.documentBuffers) &&
+      final workspace = await _preparation.prepare(derivedWorkspace, reloaded);
+      if (_preparation.isCurrent(workspace, state.documentBuffers) &&
           _canPublishActiveDerivedContent(
             operationRevision: derivedOperationRevision,
             workspaceId: derivedWorkspace.id,
@@ -4367,9 +2759,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           )) {
         state = state.copyWith(
           workspace: workspace,
-          preview: _safePreview(workspace, reloaded),
+          preview: _preparation.safePreview(workspace, reloaded),
         );
-        _recordActivePreviewRevision();
+        _updates.recordPreview(state);
       }
     }
     return true;
@@ -4417,25 +2809,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (buffer == null) {
       return null;
     }
-    return _captureBufferSaveTarget(workspace, buffer);
+    return _authorizations.captureSave(workspace, buffer);
   }
-
-  ActiveDocumentSaveTarget _captureBufferSaveTarget(
-    Workspace workspace,
-    DocumentBuffer buffer,
-  ) => ActiveDocumentSaveTarget._(
-    workspaceId: workspace.id,
-    workspaceGeneration: _workspaceGeneration,
-    bufferId: buffer.id,
-    opening: buffer.opening,
-    path: buffer.filePath,
-    documentRevision: _activeDocumentRevision,
-    editRevision: buffer.revision,
-    snapshot: buffer.diskSnapshot,
-    text: buffer.text,
-    workspaceKind: workspace.kind,
-    format: buffer.format,
-  );
 
   bool isActiveDocumentSaveTargetCurrent(ActiveDocumentSaveTarget target) {
     return _isCurrentActiveDocument(
@@ -4444,7 +2819,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           bufferId: target.bufferId,
           activeFilePath: target.path,
         ) &&
-        _isBufferSaveTargetCurrent(target);
+        _authorizations.saveCurrent(target);
   }
 
   /// Starts a document from Welcome, replacing the previous workspace only
@@ -4479,11 +2854,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       return false;
     }
     _invalidateFileMonitorWorkspace();
-    _cancelPendingDerivedRefresh();
-    _cancelAllAutoSaves();
+    _updates.cancelPending();
+    _writes.cancelAllAutoSaves();
     _invalidateActiveDocumentOperations();
     _removalOperationRevision++;
-    _restoredRecoveryOwnerIdsByBuffer.clear();
     // Publish the new local workspace directly. The old remote workspace
     // must never contain a local document, even during the transition.
     final creation = _createMarkdownFile(request, replaceWorkspace: true);
@@ -4512,7 +2886,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     bool replaceWorkspace = false,
   }) async {
     if (!propertyEdits.flush() || state.isLoading) return false;
-    _cancelPendingDerivedRefresh();
+    _updates.cancelPending();
     final operationRevision = _invalidateActiveDocumentOperations();
     _resetSaveTracking(dirty: true);
     final viewModeChange = _showEditorForNewFile();
@@ -4535,23 +2909,23 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _retainCreationFocus(buffer, request);
     state = WorkspaceState(
       workspace: workspace,
-      preview: _safePreview(workspace, buffer),
+      preview: _preparation.safePreview(workspace, buffer),
       documentBuffers: buffers,
       activeBufferId: buffer.id,
       isLoading: false,
     );
     unawaited(_localHistory.observeOpened(buffer));
-    _recordActivePreviewRevision();
+    _updates.recordPreview(state);
     _schedulePersistence();
     await viewModeChange;
     if (!ref.mounted) return false;
-    final reparsed = await _reparseWithDocumentBuffers(
+    final reparsed = await _preparation.prepare(
       workspace,
       buffer,
       buffers: buffers,
     );
     if (!ref.mounted) return false;
-    if (_preparedInputsCurrent(reparsed, state.documentBuffers) &&
+    if (_preparation.isCurrent(reparsed, state.documentBuffers) &&
         _canPublishActiveDerivedContent(
           operationRevision: operationRevision,
           workspaceId: workspace.id,
@@ -4562,9 +2936,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         )) {
       state = state.copyWith(
         workspace: reparsed,
-        preview: _safePreview(reparsed, buffer),
+        preview: _preparation.safePreview(reparsed, buffer),
       );
-      _recordActivePreviewRevision();
+      _updates.recordPreview(state);
     }
     if (state.workspace?.id == workspace.id) {
       await _startMonitoring(state.workspace!);
@@ -4589,8 +2963,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         (entry) =>
             identical(entry.$2, prior.documentBuffers[entry.$1]) ||
             (allowDirty
-                ? _sameClosingSource(prior.documentBuffers[entry.$1], entry.$2)
-                : _sameCleanClosingSource(
+                ? sameClosingSource(prior.documentBuffers[entry.$1], entry.$2)
+                : sameCleanClosingSource(
                     prior.documentBuffers[entry.$1],
                     entry.$2,
                   )),
@@ -4640,9 +3014,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (documentPath != null &&
           ((workspace.writersideProject == null &&
                   workspace.writersideModule == null) ||
-              !workspace.files.any(
-                (file) => p.equals(file.absolutePath, documentPath),
-              ))) {
+              workspace.fileByPath(documentPath) == null)) {
         throw FileSystemException(
           'Recent document is unavailable',
           documentPath,
@@ -4662,7 +3034,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             );
       final buffer = load == null || active == null
           ? null
-          : _fileBuffer(
+          : loadedFileBuffer(
               active,
               load,
               mode: _settingsController.state.documentViewMode,
@@ -4673,7 +3045,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final markdown = loadedWorkspace.markdown;
       if (buffer != null &&
           (documentPath != null ||
-              _writersideSourceMismatch(loadedWorkspace, buffer) ||
+              _preparation.writersideSourceMismatch(loadedWorkspace, buffer) ||
               (markdown != null &&
                   p.equals(markdown.filePath, active!) &&
                   markdown.source != buffer.text))) {
@@ -4686,18 +3058,17 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (!currentRequest()) return;
       final preview = buffer == null
           ? null
-          : _safePreview(loadedWorkspace, buffer);
+          : _preparation.safePreview(loadedWorkspace, buffer);
       final historySettled = await _localHistory.flushAll(closingBuffers);
       if (request != _pathOpenRequest ||
           !_canReplaceWorkspace(prior, priorRevision, acceptNavigation)) {
         return;
       }
       _removalOperationRevision++;
-      _cancelPendingDerivedRefresh();
-      _cancelAllAutoSaves();
+      _updates.cancelPending();
+      _writes.cancelAllAutoSaves();
       operationRevision = _invalidateActiveDocumentOperations();
       _resetSaveTracking();
-      _restoredRecoveryOwnerIdsByBuffer.clear();
       state = WorkspaceState(
         isLoading: true,
         workspace: loadedWorkspace,
@@ -4713,10 +3084,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       if (!_isCurrentActiveDocumentOperation(operationRevision)) return;
       if (buffer != null) unawaited(_localHistory.observeOpened(buffer));
-      _recordActivePreviewRevision();
+      _updates.recordPreview(state);
       if (buffer != null &&
-          _writersideSourceMismatch(loadedWorkspace, buffer)) {
-        _requestDerivedRefresh(rebuildPreview: true);
+          _preparation.writersideSourceMismatch(loadedWorkspace, buffer)) {
+        _updates.request(rebuildPreview: true);
       }
       await _startMonitoring(loadedWorkspace);
       if (!_isCurrentActiveDocumentOperation(operationRevision)) return;
@@ -4839,7 +3210,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               ) ||
               prior.dirtyBuffers.any(
                 (dirty) => !previous.dirtyBuffers.any(
-                  (before) => _sameClosingSource(before, dirty),
+                  (before) => sameClosingSource(before, dirty),
                 ),
               )) {
             return false;
@@ -4878,23 +3249,22 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         accept: (workspace, isCurrent) async {
           final active = workspace.activeFilePath!;
           final load = await _service.loadTextWithSnapshot(active);
-          final buffer = _fileBuffer(
+          final buffer = loadedFileBuffer(
             active,
             load,
             mode: _settingsController.state.documentViewMode,
           );
-          final preview = _safePreview(workspace, buffer);
+          final preview = _preparation.safePreview(workspace, buffer);
           if (!isCurrent()) return null;
 
           _workspaceRefreshDebounce?.cancel();
           _workspaceRefreshDebounce = null;
           _invalidateFileMonitorWorkspace();
           _removalOperationRevision++;
-          _cancelPendingDerivedRefresh();
-          _cancelAllAutoSaves();
+          _updates.cancelPending();
+          _writes.cancelAllAutoSaves();
           publishedRevision = _invalidateActiveDocumentOperations();
           _resetSaveTracking();
-          _restoredRecoveryOwnerIdsByBuffer.clear();
           state = WorkspaceState(
             workspace: workspace,
             preview: preview,
@@ -4909,9 +3279,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final revision = publishedRevision!;
       if (_isCurrentActiveDocumentOperation(revision)) {
         unawaited(_localHistory.observeOpened(buffer));
-        _recordActivePreviewRevision();
-        if (_writersideSourceMismatch(workspace, buffer)) {
-          _requestDerivedRefresh(rebuildPreview: true);
+        _updates.recordPreview(state);
+        if (_preparation.writersideSourceMismatch(workspace, buffer)) {
+          _updates.request(rebuildPreview: true);
         }
         _schedulePersistence();
         onPublished?.call(buffer.id);
@@ -5293,7 +3663,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         committed = true;
         _remapOpenWorkspacePaths(workspace, plan.destination, plan.source);
         await _localHistory.acknowledgeStagedPathOperation(historyId);
-        return _remapMovedPath(active, plan.destination, plan.source);
+        return remapMovedPath(active, plan.destination, plan.source);
       } finally {
         if (!committed) {
           await _localHistory.cancelStagedPathOperation(historyId);
@@ -5402,7 +3772,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         await _settingsController.moveRecentPath(path, target);
         _remapOpenWorkspacePaths(workspace, path, target);
         await _localHistory.acknowledgeStagedPathOperation(historyOperationId);
-        return _remapMovedPath(activeFilePath, path, target);
+        return remapMovedPath(activeFilePath, path, target);
       } finally {
         if (!committed) {
           await _localHistory.cancelStagedPathOperation(historyOperationId);
@@ -5456,7 +3826,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         await _settingsController.moveRecentPath(sourcePath, target);
         _remapOpenWorkspacePaths(workspace, sourcePath, target);
         await _localHistory.acknowledgeStagedPathOperation(historyOperationId);
-        return _remapMovedPath(activeFilePath, sourcePath, target);
+        return remapMovedPath(activeFilePath, sourcePath, target);
       } finally {
         if (!committed) {
           await _localHistory.cancelStagedPathOperation(historyOperationId);
@@ -5706,106 +4076,99 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     return null;
   });
 
+  Future<bool> _editToc(String treePath, _TocEdit<void> edit) =>
+      _runWorkspaceFileOperation((workspace) async {
+        void validate() => _requireCleanAffectedFiles(workspace, [treePath]);
+        validate();
+        await edit(workspace, () async => validate());
+        return null;
+      });
+
+  Future<WritersideTocMutationResult?> _mutateToc(
+    String treePath,
+    _TocEdit<WritersideTocMutationResult> edit,
+  ) async {
+    WritersideTocMutationResult? result;
+    final succeeded = await _editToc(treePath, (workspace, validate) async {
+      result = await edit(workspace, validate);
+    });
+    return succeeded ? result : null;
+  }
+
   Future<WritersideTocMutationResult?> insertWritersideTocElement({
     required String treePath,
     required WritersideTocInsertRequest request,
     String? expectedTopicPath,
     String? expectedTopicSource,
-  }) async {
-    WritersideTocMutationResult? result;
-    final succeeded = await _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      result = await _service.insertWritersideTocElement(
-        workspace,
-        treePath: treePath,
-        request: request,
-        expectedTopicPath: expectedTopicPath,
-        expectedTopicSource: expectedTopicSource,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-    return succeeded ? result : null;
-  }
+  }) => _mutateToc(
+    treePath,
+    (workspace, validate) => _service.insertWritersideTocElement(
+      workspace,
+      treePath: treePath,
+      request: request,
+      expectedTopicPath: expectedTopicPath,
+      expectedTopicSource: expectedTopicSource,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<WritersideTocMutationResult?> groupWritersideTocElements({
     required String treePath,
     required List<WritersideTocMoveEntry> entries,
     required String title,
-  }) async {
-    WritersideTocMutationResult? result;
-    final succeeded = await _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      result = await _service.groupWritersideTocElements(
-        workspace,
-        treePath: treePath,
-        entries: entries,
-        title: title,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-    return succeeded ? result : null;
-  }
+  }) => _mutateToc(
+    treePath,
+    (workspace, validate) => _service.groupWritersideTocElements(
+      workspace,
+      treePath: treePath,
+      entries: entries,
+      title: title,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<WritersideTocMutationResult?> sortWritersideTocChildren({
     required String treePath,
     required List<int> nodePath,
     required WritersideTocNodeIdentity identity,
-  }) async {
-    WritersideTocMutationResult? result;
-    final succeeded = await _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      result = await _service.sortWritersideTocChildren(
-        workspace,
-        treePath: treePath,
-        nodePath: nodePath,
-        identity: identity,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-    return succeeded ? result : null;
-  }
+  }) => _mutateToc(
+    treePath,
+    (workspace, validate) => _service.sortWritersideTocChildren(
+      workspace,
+      treePath: treePath,
+      nodePath: nodePath,
+      identity: identity,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<bool> setWritersideHomePage({
     required String treePath,
     required List<int> nodePath,
     required WritersideTocNodeIdentity expectedIdentity,
-  }) => _runWorkspaceFileOperation((workspace) async {
-    _requireCleanAffectedFiles(workspace, [treePath]);
-    await _service.setWritersideHomePage(
+  }) => _editToc(
+    treePath,
+    (workspace, validate) => _service.setWritersideHomePage(
       workspace,
       treePath: treePath,
       nodePath: nodePath,
       expectedIdentity: expectedIdentity,
-      validateBeforePublish: () async =>
-          _requireCleanAffectedFiles(workspace, [treePath]),
-    );
-    return null;
-  });
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<WritersideTocMutationResult?> dragWritersideTocEntries({
     required String treePath,
     required WritersideTocBatchMoveRequest request,
-  }) async {
-    WritersideTocMutationResult? result;
-    final success = await _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      result = await _service.dragWritersideTocEntries(
-        workspace,
-        treePath: treePath,
-        request: request,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-    return success ? result : null;
-  }
+  }) => _mutateToc(
+    treePath,
+    (workspace, validate) => _service.dragWritersideTocEntries(
+      workspace,
+      treePath: treePath,
+      request: request,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<bool> moveWritersideTocEntries({
     required String treePath,
@@ -5813,58 +4176,46 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     required WritersideTopicCreatePlacement placement,
     required List<int>? referencePath,
     WritersideTocNodeIdentity? referenceIdentity,
-  }) {
-    return _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      await _service.moveWritersideTocEntries(
-        workspace,
-        treePath: treePath,
-        sources: sources,
-        placement: placement,
-        referencePath: referencePath,
-        referenceIdentity: referenceIdentity,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-  }
+  }) => _editToc(
+    treePath,
+    (workspace, validate) => _service.moveWritersideTocEntries(
+      workspace,
+      treePath: treePath,
+      sources: sources,
+      placement: placement,
+      referencePath: referencePath,
+      referenceIdentity: referenceIdentity,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<bool> removeWritersideTocEntry({
     required String treePath,
     required List<int> nodePath,
     WritersideTocNodeIdentity? expectedIdentity,
-  }) {
-    return _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      await _service.removeWritersideTocEntry(
-        workspace,
-        treePath: treePath,
-        nodePath: nodePath,
-        expectedIdentity: expectedIdentity,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-  }
+  }) => _editToc(
+    treePath,
+    (workspace, validate) => _service.removeWritersideTocEntry(
+      workspace,
+      treePath: treePath,
+      nodePath: nodePath,
+      expectedIdentity: expectedIdentity,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<bool> removeWritersideTocEntries({
     required String treePath,
     required List<WritersideTocRemovalRequest> requests,
-  }) {
-    return _runWorkspaceFileOperation((workspace) async {
-      _requireCleanAffectedFiles(workspace, [treePath]);
-      await _service.removeWritersideTocEntries(
-        workspace,
-        treePath: treePath,
-        requests: requests,
-        validateBeforePublish: () async =>
-            _requireCleanAffectedFiles(workspace, [treePath]),
-      );
-      return null;
-    });
-  }
+  }) => _editToc(
+    treePath,
+    (workspace, validate) => _service.removeWritersideTocEntries(
+      workspace,
+      treePath: treePath,
+      requests: requests,
+      validateBeforePublish: validate,
+    ),
+  );
 
   Future<bool> renameWritersideTopicFile(
     String topicPath,
@@ -5943,7 +4294,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         await _settingsController.moveRecentPath(plan.oldTopicPath, target);
         _remapOpenWorkspacePaths(workspace, plan.oldTopicPath, target);
         await _localHistory.acknowledgeStagedPathOperation(historyOperationId);
-        return _remapMovedPath(activeFilePath, plan.oldTopicPath, target);
+        return remapMovedPath(activeFilePath, plan.oldTopicPath, target);
       } finally {
         if (!committed) {
           await _localHistory.cancelStagedPathOperation(historyOperationId);
@@ -6193,17 +4544,17 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         .where((buffer) => buffer.id == bufferId)
         .firstOrNull;
     if (closingWorkspace == null || closingBuffer == null) return false;
-    final target = _captureBufferSaveTarget(closingWorkspace, closingBuffer);
+    final target = _authorizations.captureSave(closingWorkspace, closingBuffer);
     final remote = closingBuffer.isRemote;
     // Protective history can flush session persistence while close owns the
     // write queue. Exclude this editor from that flush before taking the queue.
     if (remote && !_pendingRemoteDiscards.add(bufferId)) return false;
-    _cancelAutoSave(bufferId);
+    _writes.cancelAutoSave(bufferId);
     try {
-      return await _enqueueBufferWrite(bufferId, () async {
+      return await _writes.enqueueBufferWrite(bufferId, () async {
         var closed = false;
         try {
-          final current = _bufferForSaveBinding(target);
+          final current = _authorizations.boundBuffer(target);
           if (current == null ||
               current.revision != target.editRevision ||
               current.text != target.text) {
@@ -6212,7 +4563,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           closed = await _closeDocumentBufferNow(bufferId, discard: discard);
           return closed;
         } finally {
-          if (!closed && _bufferForSaveBinding(target) != null) {
+          if (!closed && _authorizations.boundBuffer(target) != null) {
             _scheduleAutoSave(bufferId);
           }
         }
@@ -6247,14 +4598,14 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         .where((candidate) => candidate.id == bufferId)
         .firstOrNull;
     if (afterProtection == null ||
-        !_sameClosingSource(buffer, afterProtection)) {
+        !sameClosingSource(buffer, afterProtection)) {
       return false;
     }
     final historySettled = await _localHistory.flushBuffer(afterProtection);
     final current = state.documentBuffers
         .where((candidate) => candidate.id == bufferId)
         .firstOrNull;
-    if (current == null || !_sameClosingSource(afterProtection, current)) {
+    if (current == null || !sameClosingSource(afterProtection, current)) {
       return false;
     }
     if (current.filePath case final path?) {
@@ -6329,9 +4680,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (!_supportsOpenFileTabs(workspace)) {
       return;
     }
-    _cancelPendingDerivedRefresh();
+    _updates.cancelPending();
     _removalOperationRevision++;
-    _cancelAllAutoSaves();
+    _writes.cancelAllAutoSaves();
     _invalidateActiveDocumentOperations();
     _resetSaveTracking();
     final List<Diagnostic> diagnostics = switch (workspace.kind) {
@@ -6355,7 +4706,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       activeBufferId: null,
       clearMessage: true,
     );
-    _recordActivePreviewRevision();
+    _updates.recordPreview(state);
     _fileMonitor.updateOpenFilePaths(const <String>[]);
     _schedulePersistence();
     final cleared = state.workspace!;
@@ -6417,7 +4768,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         acceptNavigation: acceptNavigation,
       );
     }
-    _cancelPendingDerivedRefresh();
+    _updates.cancelPending();
     final operationRevision = _invalidateActiveDocumentOperations();
     final requestedOpenFilePaths =
         openFilePaths ?? _openFileTabPaths(workspace, path);
@@ -6437,23 +4788,23 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           state.workspace?.id != workspaceId) {
         return false;
       }
-      final buffer = _fileBuffer(
+      final buffer = loadedFileBuffer(
         path,
         load,
+        reservedIds: {for (final buffer in state.documentBuffers) buffer.id},
         mode: _settingsController.state.documentViewMode,
       );
-      _restoredRecoveryOwnerIdsByBuffer.remove(buffer.id);
-      var reparsed = await _reparseWithDocumentBuffers(
+      var reparsed = await _preparation.prepare(
         nextWorkspace,
         buffer,
         buffers: buffers,
       );
       if (_isCurrentActiveDocumentOperation(operationRevision) &&
-          !_preparedInputsCurrent(reparsed, [
+          !_preparation.isCurrent(reparsed, [
             ...state.documentBuffers,
             buffer,
           ])) {
-        reparsed = await _reparseWithDocumentBuffers(
+        reparsed = await _preparation.prepare(
           state.workspace ?? nextWorkspace,
           buffer,
           buffers: state.documentBuffers,
@@ -6478,7 +4829,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         for (final addedPath in addedOpenPaths)
           if (!liveOpenPaths.contains(addedPath)) addedPath,
       ];
-      final sourcesCurrent = _preparedInputsCurrent(
+      final sourcesCurrent = _preparation.isCurrent(
         reparsed,
         reconciledBuffers,
       );
@@ -6491,31 +4842,27 @@ class WorkspaceController extends Notifier<WorkspaceState> {
                 openFilePaths: reconciledOpenPaths,
               );
       if (sourcesCurrent) {
-        _preparedInputs[publishedWorkspace] = _preparedInputs[reparsed];
+        _preparation.inheritInputs(reparsed, publishedWorkspace);
       }
       _retainCreationFocus(buffer, creationFocus);
       state = state.copyWith(
         workspace: publishedWorkspace,
         preview: sourcesCurrent
-            ? _safePreview(publishedWorkspace, buffer)
+            ? _preparation.safePreview(publishedWorkspace, buffer)
             : null,
         documentBuffers: reconciledBuffers,
         activeBufferId: buffer.id,
         clearMessage: true,
       );
       if (!sourcesCurrent) {
-        _requestDerivedRefresh(
+        _updates.request(
           rebuildPreview: _activeModeShowsPreview,
           refreshOutline: !_activeModeShowsPreview,
         );
       }
       unawaited(_localHistory.observeOpened(buffer));
-      _recordActivePreviewRevision();
-      _fileMonitor.updateOpenFilePaths(
-        reconciledBuffers
-            .map((candidate) => candidate.filePath)
-            .whereType<String>(),
-      );
+      _updates.recordPreview(state);
+      _fileMonitor.updateOpenFilePaths(documentPaths(reconciledBuffers));
       _resetSaveTracking();
       return true;
     } on Object catch (error, stackTrace) {
@@ -6547,7 +4894,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }) async {
     if (acceptNavigation?.call() == false) return false;
     if (!propertyEdits.flush()) return false;
-    _cancelPendingDerivedRefresh();
+    _updates.cancelPending();
     final operationRevision = _invalidateActiveDocumentOperations();
     final workspaceId = workspace.id;
     final targetBufferId = buffer.id;
@@ -6582,24 +4929,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       openFilePaths: openFilePaths,
       markdown: null,
     );
-    final displayInputs = _preparedInputs[workspace];
     if (_workspaceFileOperationDepth > 0 &&
         initialBufferIds.contains(targetBufferId) &&
-        displayInputs != null &&
-        displayInputs.workspaceId == state.workspace?.id &&
-        displayInputs.diskRevision == _workspaceDiskRevision &&
         !buffer.isDirty &&
-        _sameBufferInputs(
-          displayInputs.buffers,
-          _sourceBufferInputs(documentBuffers),
-        ) &&
-        _sameBufferInputs(
-          displayInputs.buffers,
-          _sourceBufferInputs(state.documentBuffers),
-        ) &&
+        _preparation.canReuseDisplay(workspace, documentBuffers) &&
         resolveWorkspaceDocumentContext(workspace, buffer).writersideTopic !=
             null &&
-        !_writersideSourceMismatch(workspace, buffer)) {
+        !_preparation.writersideSourceMismatch(workspace, buffer)) {
       // A mutation can temporarily quarantine an input. Navigate the accepted
       // display snapshot; the operation still owns authoritative reconciliation.
       // Carry its original provenance without marking it freshly prepared for
@@ -6609,15 +4945,15 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         buffer,
       );
       if (selected != null) {
-        _preparedInputs[selected] = displayInputs;
+        _preparation.inheritInputs(workspace, selected);
         _fileOperationNavigationRevision = _removalOperationRevision;
         state = state.copyWith(
           workspace: selected,
-          preview: _safePreview(selected, buffer),
+          preview: _preparation.safePreview(selected, buffer),
           activeBufferId: buffer.id,
           clearMessage: true,
         );
-        _recordActivePreviewRevision();
+        _updates.recordPreview(state);
         _schedulePersistence();
         _editRevision = buffer.revision;
         unawaited(
@@ -6633,7 +4969,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         if (!state.documentBuffers.any((live) => live.id == added.id)) added,
     ];
     var parsedBuffer = buffer;
-    var reparsed = await _reparseWithDocumentBuffers(
+    var reparsed = await _preparation.prepare(
       nextWorkspace,
       parsedBuffer,
       buffers: documentBuffers,
@@ -6649,9 +4985,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (liveBuffer == null) return false;
     if (liveBuffer.revision != parsedBuffer.revision ||
         liveBuffer.text != parsedBuffer.text ||
-        !_preparedInputsCurrent(reparsed, currentRequestedBuffers())) {
+        !_preparation.isCurrent(reparsed, currentRequestedBuffers())) {
       parsedBuffer = liveBuffer;
-      reparsed = await _reparseWithDocumentBuffers(
+      reparsed = await _preparation.prepare(
         nextWorkspace,
         parsedBuffer,
         buffers: currentRequestedBuffers(),
@@ -6678,7 +5014,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (before != null &&
           live != null &&
           !identical(before, live) &&
-          !_sameCleanClosingSource(before, live)) {
+          !sameCleanClosingSource(before, live)) {
         return false;
       }
     }
@@ -6696,7 +5032,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     ];
     sourceStayedCurrent =
         sourceStayedCurrent &&
-        _preparedInputsCurrent(reparsed, reconciledBuffers);
+        _preparation.isCurrent(reparsed, reconciledBuffers);
     final publishedWorkspace =
         (sourceStayedCurrent
                 ? reparsed
@@ -6706,38 +5042,28 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               openFilePaths: reconciledOpenPaths,
             );
     if (sourceStayedCurrent) {
-      _preparedInputs[publishedWorkspace] = _preparedInputs[reparsed];
+      _preparation.inheritInputs(reparsed, publishedWorkspace);
     }
     if (creationFocus != null) _retainCreationFocus(liveBuffer, creationFocus);
     state = state.copyWith(
       workspace: publishedWorkspace,
       preview: sourceStayedCurrent
-          ? _safePreview(publishedWorkspace, liveBuffer)
+          ? _preparation.safePreview(publishedWorkspace, liveBuffer)
           : null,
       documentBuffers: reconciledBuffers,
       activeBufferId: liveBuffer.id,
       clearMessage: true,
     );
-    for (final removedId in intentionallyRemovedBufferIds) {
-      _restoredRecoveryOwnerIdsByBuffer.remove(removedId);
-    }
-    for (final added in intentionallyAddedBuffers) {
-      _restoredRecoveryOwnerIdsByBuffer.remove(added.id);
-    }
     if (sourceStayedCurrent) {
-      _recordActivePreviewRevision();
+      _updates.recordPreview(state);
     } else {
-      _activePreviewRevision = null;
-      _requestDerivedRefresh(
+      _updates.invalidatePreview();
+      _updates.request(
         rebuildPreview: _modeShowsPreview(liveBuffer.editorState.mode),
         refreshOutline: !_modeShowsPreview(liveBuffer.editorState.mode),
       );
     }
-    _fileMonitor.updateOpenFilePaths(
-      reconciledBuffers
-          .map((candidate) => candidate.filePath)
-          .whereType<String>(),
-    );
+    _fileMonitor.updateOpenFilePaths(documentPaths(reconciledBuffers));
     _schedulePersistence();
     _editRevision = liveBuffer.revision;
     unawaited(
@@ -6750,32 +5076,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   // the next tab is awaiting parsing. A clean close owns no discarded edits;
   // allow only that metadata refresh. Dirty discard and all source, filesystem
   // identity, origin and permission changes still invalidate publication.
-  bool _sameCleanClosingSource(DocumentBuffer before, DocumentBuffer live) =>
-      !before.isDirty && !live.isDirty && _sameClosingSource(before, live);
-
-  bool _sameClosingSource(DocumentBuffer before, DocumentBuffer live) =>
-      before.isDirty == live.isDirty &&
-      identical(before.opening, live.opening) &&
-      before.id == live.id &&
-      before.revision == live.revision &&
-      before.text == live.text &&
-      before.lastSavedText == live.lastSavedText &&
-      before.filePath == live.filePath &&
-      before.untitledName == live.untitledName &&
-      identical(before.diskSnapshot, live.diskSnapshot) &&
-      identical(before.diskVersionSnapshot, live.diskVersionSnapshot) &&
-      before.diskState == live.diskState &&
-      before.diskVersionText == live.diskVersionText &&
-      identical(before.format, live.format) &&
-      before.remoteNote == live.remoteNote &&
-      before.remoteTitle == live.remoteTitle &&
-      // Notes notifications can rebuild the wrapper around the same captured
-      // server state. Only a change to the provenance invalidates the close.
-      identical(before.remoteEditBase?.state, live.remoteEditBase?.state) &&
-      before.remoteEditBase?.generation == live.remoteEditBase?.generation &&
-      before.readonly == live.readonly &&
-      before.recovered == live.recovered;
-
   void updateActiveEditorState(DocumentEditorState editorState) {
     final buffer = state.activeBuffer;
     if (buffer == null) {
@@ -6801,6 +5101,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       ),
     );
     _schedulePersistence();
+  }
+
+  /// The batch may outlive the initiating widget or even the workspace.
+  /// An empty state revokes permission to commit against that opening.
+  WorkspaceState Function() captureReplacementState() {
+    final generation = _workspaceGeneration;
+    return () =>
+        ref.mounted && !_windowCloseFrozen && generation == _workspaceGeneration
+        ? state
+        : const WorkspaceState();
   }
 
   bool updateDocumentText(String bufferId, String text) {
@@ -6844,82 +5154,109 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   /// are verified before any buffer is changed, including already dirty tabs.
   Future<bool> applyWritersideRename(List<WritersideRenameEdit> edits) async {
     if (edits.isEmpty) return false;
-    final workspaceId = state.workspace?.id;
-    final initialBuffers = state.documentBuffers;
+    final workspace = state.workspace;
+    if (workspace == null || _windowCloseFrozen) return false;
+    final generation = _workspaceGeneration;
+    final diskRevision = _workspaceDiskRevision;
+    final initial = {
+      for (final buffer in state.documentBuffers)
+        if (buffer.filePath case final path?) path: buffer,
+    };
     final byPath = <String, List<WritersideRenameEdit>>{};
     for (final edit in edits) {
       byPath.putIfAbsent(edit.filePath, () => []).add(edit);
     }
-    final staged = <String, DocumentBuffer>{};
-    final previousByBufferId = <String, DocumentBuffer>{};
-    for (final entry in byPath.entries) {
-      final buffer =
-          initialBuffers
-              .where((buffer) => buffer.filePath == entry.key)
-              .firstOrNull ??
-          _fileBuffer(
-            entry.key,
-            await _service.loadTextWithSnapshot(entry.key),
+    final staged = <String, String>{};
+    final loaded = <String, WorkspaceFileLoad>{};
+    try {
+      for (final entry in byPath.entries) {
+        final path = entry.key;
+        final open = initial[path];
+        if (open == null) {
+          loaded[path] = await _service.loadTextWithSnapshot(path);
+        }
+        var source = open?.text ?? loaded[path]!.text;
+        var previousStart = source.length + 1;
+        entry.value.sort(
+          (a, b) => b.span.startOffset.compareTo(a.span.startOffset),
+        );
+        for (final edit in entry.value) {
+          final span = edit.span;
+          if (edit.expectedText == null ||
+              span.startOffset < 0 ||
+              span.endOffset < span.startOffset ||
+              span.endOffset > source.length ||
+              span.endOffset > previousStart ||
+              source.substring(span.startOffset, span.endOffset) !=
+                  edit.expectedText) {
+            return false;
+          }
+          source = source.replaceRange(
+            span.startOffset,
+            span.endOffset,
+            edit.replacement,
           );
-      var source = buffer.text;
-      var previousStart = source.length + 1;
-      entry.value.sort(
-        (a, b) => b.span.startOffset.compareTo(a.span.startOffset),
-      );
-      for (final edit in entry.value) {
-        final span = edit.span;
-        if (edit.expectedText == null ||
-            span.startOffset < 0 ||
-            span.endOffset > source.length ||
-            span.endOffset > previousStart ||
-            source.substring(span.startOffset, span.endOffset) !=
-                edit.expectedText) {
+          previousStart = span.startOffset;
+        }
+        staged[path] = source;
+      }
+      for (final entry in loaded.entries) {
+        if (entry.value.snapshot.differsFrom(
+          await _service.fileSnapshot(entry.key),
+        )) {
           return false;
         }
-        source = source.replaceRange(
-          span.startOffset,
-          span.endOffset,
-          edit.replacement,
-        );
-        previousStart = span.startOffset;
       }
-      final changed = buffer.edited(source);
-      staged[entry.key] = changed;
-      previousByBufferId[changed.id] = buffer;
-    }
-    if (!ref.mounted ||
-        _windowCloseFrozen ||
-        state.workspace?.id != workspaceId ||
-        initialBuffers.any(
-          (initial) =>
-              state.documentBuffers
-                  .where((current) => current.id == initial.id)
-                  .firstOrNull
-                  ?.text !=
-              initial.text,
-        )) {
+    } on FileSystemException {
+      return false;
+    } on FormatException {
       return false;
     }
-    final buffers = [
-      for (final buffer in state.documentBuffers)
-        staged.remove(buffer.filePath) ?? buffer,
-      ...staged.values,
-    ];
+    // Recheck ownership after the final await. A previously closed target
+    // may have opened while another file was being read.
+    if (!ref.mounted ||
+        _windowCloseFrozen ||
+        generation != _workspaceGeneration ||
+        diskRevision != _workspaceDiskRevision ||
+        state.workspace?.id != workspace.id) {
+      return false;
+    }
+    final live = state.documentBuffers;
+    final livePaths = {
+      for (final buffer in live)
+        if (buffer.filePath case final path?) path: buffer,
+    };
+    if (loaded.keys.any(livePaths.containsKey)) return false;
+    for (final entry in initial.entries) {
+      final current = livePaths[entry.key];
+      if (current == null || !sameClosingSource(entry.value, current)) {
+        return false;
+      }
+    }
+
+    // Apply to the live tab so selection, viewport and undo state survive.
+    final reserved = {for (final buffer in live) buffer.id};
+    final added = loaded.entries.map(
+      (entry) =>
+          loadedFileBuffer(entry.key, entry.value, reservedIds: reserved),
+    );
+    final changes = <(DocumentBuffer, DocumentBuffer)>[];
+    final buffers = <DocumentBuffer>[];
+    for (final buffer in live.followedBy(added)) {
+      final text = staged[buffer.filePath];
+      final next = text == null ? buffer : buffer.edited(text);
+      buffers.add(next);
+      if (!identical(next, buffer)) changes.add((buffer, next));
+    }
     state = state.copyWith(documentBuffers: buffers);
-    for (final entry in previousByBufferId.entries) {
-      final next = buffers
-          .where((buffer) => buffer.id == entry.key)
-          .firstOrNull;
-      if (next == null || identical(next, entry.value)) continue;
-      _localHistory.observeEdit(entry.value, next);
+    for (final (previous, next) in changes) {
+      _localHistory.observeEdit(previous, next);
       _scheduleAutoSave(next.id);
     }
     _editRevision = state.activeBuffer?.revision ?? _editRevision;
     _schedulePersistence();
-    _fileMonitor.updateOpenFilePaths(
-      buffers.map((buffer) => buffer.filePath).whereType<String>(),
-    );
-    _requestDerivedRefresh(rebuildPreview: true, refreshOutline: true);
+    _fileMonitor.updateOpenFilePaths(documentPaths(buffers));
+    _updates.request(rebuildPreview: true, refreshOutline: true);
     return true;
   }
 
@@ -6936,77 +5273,26 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         undoState: buffer.editorState.undoState.closeGroup(),
       ),
     );
-    if (_modeShowsPreview(mode) && _activePreviewIsStale) {
-      _requestDerivedRefresh(rebuildPreview: true);
+    if (_modeShowsPreview(mode) && _updates.previewIsStale(state)) {
+      _updates.request(rebuildPreview: true);
     }
   }
 
-  bool undoActiveBuffer() {
+  bool undoActiveBuffer() => _traverseActiveHistory(redo: false);
+
+  bool redoActiveBuffer() => _traverseActiveHistory(redo: true);
+
+  bool _traverseActiveHistory({required bool redo}) {
     if (_windowCloseFrozen) return false;
     final buffer = state.activeBuffer;
-    if (buffer == null ||
-        (buffer.isRemote && buffer.readonly) ||
-        buffer.editorState.undoState.undo.isEmpty) {
-      return false;
-    }
-    final undo = buffer.editorState.undoState;
-    final target = undo.undo.last;
-    final current = buffer.historyState;
-    final next = buffer.copyWith(
-      text: target.text,
-      dirty: target.text != buffer.lastSavedText || buffer.isUntitled,
-      format: (target.format ?? buffer.format).copyWith(
-        hasFinalNewline: target.text.endsWith('\n'),
-      ),
-      revision: buffer.revision + 1,
-      editorState: buffer.editorState.copyWith(
-        selection: target.selection,
-        wysiwygState: target.wysiwygState,
-        undoState: undo.afterUndo(current),
-      ),
-    );
+    if (buffer == null || (buffer.isRemote && buffer.readonly)) return false;
+    final next = buffer.traverseHistory(redo: redo);
+    if (next == null) return false;
     state = state.copyWith(
       documentBuffers: _replaceBuffer(state.documentBuffers, next),
     );
     _localHistory.observeHistoryTraversal(buffer, next);
-    _requestDerivedRefresh(
-      rebuildPreview: _activeModeShowsPreview,
-      refreshOutline: !_activeModeShowsPreview,
-    );
-    _schedulePersistence();
-    _scheduleAutoSave(next.id);
-    return true;
-  }
-
-  bool redoActiveBuffer() {
-    if (_windowCloseFrozen) return false;
-    final buffer = state.activeBuffer;
-    if (buffer == null ||
-        (buffer.isRemote && buffer.readonly) ||
-        buffer.editorState.undoState.redo.isEmpty) {
-      return false;
-    }
-    final undo = buffer.editorState.undoState;
-    final target = undo.redo.last;
-    final current = buffer.historyState;
-    final next = buffer.copyWith(
-      text: target.text,
-      dirty: target.text != buffer.lastSavedText || buffer.isUntitled,
-      format: (target.format ?? buffer.format).copyWith(
-        hasFinalNewline: target.text.endsWith('\n'),
-      ),
-      revision: buffer.revision + 1,
-      editorState: buffer.editorState.copyWith(
-        selection: target.selection,
-        wysiwygState: target.wysiwygState,
-        undoState: undo.afterRedo(current),
-      ),
-    );
-    state = state.copyWith(
-      documentBuffers: _replaceBuffer(state.documentBuffers, next),
-    );
-    _localHistory.observeHistoryTraversal(buffer, next);
-    _requestDerivedRefresh(
+    _updates.request(
       rebuildPreview: _activeModeShowsPreview,
       refreshOutline: !_activeModeShowsPreview,
     );
@@ -7129,7 +5415,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (workspace == null || workspace.kind != WorkspaceKind.writersideModule) {
       return false;
     }
-    _cancelPendingDerivedRefresh();
+    _updates.cancelPending();
     final operationRevision = _invalidateActiveDocumentOperations();
     try {
       final selected = await _service.selectWritersideContext(
@@ -7148,7 +5434,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           activeBufferId: null,
           clearMessage: true,
         );
-        _recordActivePreviewRevision();
+        _updates.recordPreview(state);
         return true;
       }
       final existing = state.documentBuffers
@@ -7169,24 +5455,25 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final nextWorkspace = selected.copyWith(
         openFilePaths: _openFileTabPaths(selected, path),
       );
-      final buffer = _fileBuffer(
+      final buffer = loadedFileBuffer(
         path,
         load,
+        reservedIds: {for (final buffer in state.documentBuffers) buffer.id},
         mode: _settingsController.state.documentViewMode,
       );
-      var reparsed = await _reparseWithDocumentBuffers(nextWorkspace, buffer);
+      var reparsed = await _preparation.prepare(nextWorkspace, buffer);
       if (!_isCurrentActiveDocumentOperation(operationRevision)) {
         return false;
       }
       final buffers = [...state.documentBuffers, buffer];
-      if (!_preparedInputsCurrent(reparsed, buffers)) {
-        reparsed = await _reparseWithDocumentBuffers(
+      if (!_preparation.isCurrent(reparsed, buffers)) {
+        reparsed = await _preparation.prepare(
           nextWorkspace,
           buffer,
           buffers: buffers,
         );
         if (!_isCurrentActiveDocumentOperation(operationRevision)) return false;
-        if (!_preparedInputsCurrent(reparsed, [
+        if (!_preparation.isCurrent(reparsed, [
           ...state.documentBuffers,
           buffer,
         ])) {
@@ -7195,15 +5482,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       state = state.copyWith(
         workspace: reparsed,
-        preview: _safePreview(reparsed, buffer),
+        preview: _preparation.safePreview(reparsed, buffer),
         documentBuffers: buffers,
         activeBufferId: buffer.id,
         clearMessage: true,
       );
-      _recordActivePreviewRevision();
-      _fileMonitor.updateOpenFilePaths(
-        buffers.map((candidate) => candidate.filePath).whereType<String>(),
-      );
+      _updates.recordPreview(state);
+      _fileMonitor.updateOpenFilePaths(documentPaths(buffers));
       _schedulePersistence();
       return true;
     } on Object catch (error, stackTrace) {
@@ -7282,7 +5567,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             ),
     );
     _schedulePersistence();
-    _requestDerivedRefresh(
+    _updates.request(
       rebuildPreview: rebuildPreview,
       refreshOutline: !rebuildPreview && liveOutline == null,
     );
@@ -7294,181 +5579,77 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     return mode != null && _modeShowsPreview(mode);
   }
 
-  bool get _activePreviewIsStale {
+  Future<void> _refreshDerivedContent(DocumentUpdate update) async {
+    if (!ref.mounted) return;
+    if (update.validate) {
+      await _validateActive(rebuildPreview: update.preview);
+      return;
+    }
     final workspace = state.workspace;
     final buffer = state.activeBuffer;
-    final revision = _activePreviewRevision;
-    return workspace == null ||
-        buffer == null ||
-        state.preview == null ||
-        revision == null ||
-        revision.workspaceId != workspace.id ||
-        revision.bufferId != buffer.id ||
-        revision.revision != buffer.revision;
-  }
-
-  void _recordActivePreviewRevision() {
-    final workspace = state.workspace;
-    final buffer = state.activeBuffer;
-    if (workspace == null || buffer == null || state.preview == null) {
-      _activePreviewRevision = null;
-      return;
-    }
-    _activePreviewRevision = _ActivePreviewRevision(
-      workspaceId: workspace.id,
-      bufferId: buffer.id,
-      revision: buffer.revision,
-    );
-  }
-
-  void _requestDerivedRefresh({
-    required bool rebuildPreview,
-    bool refreshOutline = false,
-  }) {
-    if (!_settingsController.state.validateOnEdit &&
-        !rebuildPreview &&
-        !refreshOutline) {
-      return;
-    }
-    _derivedRefreshPending = true;
-    _pendingPreviewRefresh = _pendingPreviewRefresh || rebuildPreview;
-    _pendingOutlineRefresh = _pendingOutlineRefresh || refreshOutline;
-    if (!_derivedRefreshRunning) {
-      unawaited(_drainDerivedRefreshes());
-    }
-  }
-
-  Future<void> _drainDerivedRefreshes() async {
-    if (_derivedRefreshRunning || _manualValidationRunning) {
-      return;
-    }
-    _derivedRefreshRunning = true;
-    try {
-      while (ref.mounted &&
-          _derivedRefreshPending &&
-          !_manualValidationRunning) {
-        _derivedRefreshPending = false;
-        final rebuildPreview = _pendingPreviewRefresh;
-        final refreshOutline = _pendingOutlineRefresh;
-        _pendingPreviewRefresh = false;
-        _pendingOutlineRefresh = false;
-        if (_settingsController.state.validateOnEdit) {
-          await _validateActive(rebuildPreview: rebuildPreview);
-        } else if (rebuildPreview) {
-          await _refreshActivePreview();
-        } else if (refreshOutline) {
-          await _refreshActiveOutline();
-        }
-      }
-    } finally {
-      _derivedRefreshRunning = false;
-      if (ref.mounted && _derivedRefreshPending && !_manualValidationRunning) {
-        unawaited(_drainDerivedRefreshes());
-      }
-    }
-  }
-
-  void _cancelPendingDerivedRefresh() {
-    _derivedRefreshPending = false;
-    _pendingPreviewRefresh = false;
-    _pendingOutlineRefresh = false;
-  }
-
-  Future<void> _refreshActiveOutline() async {
-    final workspace = state.workspace;
-    final buffer = state.activeBuffer;
-    if (workspace == null || buffer == null) {
-      return;
-    }
-    final workspaceId = workspace.id;
-    final activeFilePath = workspace.activeFilePath;
-    final bufferId = buffer.id;
-    final text = buffer.text;
-    final editRevision = buffer.revision;
+    if (workspace == null || buffer == null) return;
     final operationRevision = _activeDocumentRevision;
+    final validation = _validationSequence;
+    bool current(Workspace prepared) =>
+        ref.mounted &&
+        validation == _validationSequence &&
+        _preparation.isCurrent(prepared, state.documentBuffers) &&
+        _canPublishActiveDerivedContent(
+          operationRevision: operationRevision,
+          workspaceId: workspace.id,
+          bufferId: buffer.id,
+          path: buffer.filePath,
+          revision: buffer.revision,
+          source: buffer.text,
+        );
     try {
-      final reparsed = await _reparseWithDocumentBuffers(workspace, buffer);
-      if (!_preparedInputsCurrent(reparsed, state.documentBuffers) ||
-          !_canPublishActiveDerivedContent(
-            operationRevision: operationRevision,
-            workspaceId: workspaceId,
-            bufferId: bufferId,
-            path: activeFilePath,
-            revision: editRevision,
-            source: text,
-          )) {
-        return;
+      final prepared = await _preparation.prepare(workspace, buffer);
+      if (!current(prepared)) return;
+      // Without validation the editor may refresh the active view, but the
+      // persisted model and diagnostic list must remain at the last validation.
+      if (update.preview) {
+        final preview = await _service.buildDocumentPreviewAsync(
+          prepared,
+          buffer,
+        );
+        if (!current(prepared)) return;
+        state = state.copyWith(preview: preview);
+        _updates.recordPreview(state);
+      } else {
+        state = state.copyWith(liveOutline: _outlineFor(prepared, buffer));
       }
-      state = state.copyWith(
-        liveOutline: ActiveDocumentOutline(
-          workspaceId: workspaceId,
-          bufferId: bufferId,
-          filePath: activeFilePath,
-          source: text,
-          headings: _service.documentOutline(reparsed, buffer),
-        ),
-      );
     } on Object catch (error, stackTrace) {
       busyMarkDebugLogError(
-        '[BusyMark] Could not refresh Source outline',
+        '[BusyMark] Could not refresh document view',
         error,
         stackTrace,
-        context: {'path': busyMarkLogPath(activeFilePath ?? '')},
+        context: {'path': busyMarkLogPath(buffer.filePath ?? '')},
       );
     }
   }
 
-  Future<void> _refreshActivePreview() async {
-    final workspace = state.workspace;
-    final buffer = state.activeBuffer;
-    if (workspace == null || buffer == null) {
-      return;
-    }
-    final workspaceId = workspace.id;
-    final activeFilePath = buffer.filePath;
-    final bufferId = buffer.id;
-    final text = buffer.text;
-    final editRevision = buffer.revision;
-    final operationRevision = _activeDocumentRevision;
-    try {
-      final reparsed = await _reparseWithDocumentBuffers(workspace, buffer);
-      final preview = await _service.buildDocumentPreviewAsync(
-        reparsed,
-        buffer,
-      );
-      if (!_preparedInputsCurrent(reparsed, state.documentBuffers) ||
-          !_canPublishActiveDerivedContent(
-            operationRevision: operationRevision,
-            workspaceId: workspaceId,
-            bufferId: bufferId,
-            path: activeFilePath,
-            revision: editRevision,
-            source: text,
-          )) {
-        return;
-      }
-      // Preview remains live when validate-on-edit is disabled, but the parsed
-      // workspace (including its diagnostics and persisted document model)
-      // must only advance through explicit validation.
-      state = state.copyWith(preview: preview);
-      _recordActivePreviewRevision();
-    } on Object catch (error, stackTrace) {
-      busyMarkDebugLogError(
-        '[BusyMark] Could not refresh preview',
-        error,
-        stackTrace,
-        context: {'path': busyMarkLogPath(activeFilePath ?? '')},
-      );
-    }
-  }
+  ActiveDocumentOutline _outlineFor(
+    Workspace workspace,
+    DocumentBuffer buffer,
+  ) => ActiveDocumentOutline(
+    workspaceId: workspace.id,
+    bufferId: buffer.id,
+    filePath: buffer.filePath,
+    source: buffer.text,
+    headings: _service.documentOutline(workspace, buffer),
+  );
 
   Future<bool> autoSaveActiveIfNeeded() async {
     final buffer = state.activeBuffer;
     if (buffer == null) {
       return true;
     }
-    _cancelAutoSave(buffer.id);
-    return _autoSaveBufferIfNeeded(buffer.id);
+    _writes.cancelAutoSave(buffer.id);
+    final generation = _workspaceGeneration;
+    return _writes.enqueueBufferWrite(buffer.id, () async {
+      if (generation != _workspaceGeneration) return false;
+      return _autoSaveBufferNow(buffer.id, buffer.opening);
+    });
   }
 
   WorkspaceMessage? saveConflictFor(ActiveDocumentSaveTarget target) {
@@ -7487,8 +5668,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     DocumentSavePhase phase, {
     WorkspaceMessage? message,
   }) {
-    if (!_isBufferSaveTargetCurrent(target)) return null;
-    final buffer = _bufferForSaveBinding(target)!;
+    if (!_authorizations.saveCurrent(target)) return null;
+    final buffer = _authorizations.boundBuffer(target)!;
     final activity = (
       phase: phase,
       revision: target.editRevision,
@@ -7512,7 +5693,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     DocumentSaveActivity? activity,
   ) {
     if (activity == null) return;
-    final buffer = _bufferForSaveBinding(target);
+    final buffer = _authorizations.boundBuffer(target);
     if (buffer == null || buffer.saveActivity != activity) return;
     state = state.copyWith(
       documentBuffers: _replaceBuffer(
@@ -7542,7 +5723,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     // editor was changed during the write.
     if (error is AtomicFileChangedException &&
         error.recoveryPath != null &&
-        _bufferForSaveBinding(target) != null) {
+        _authorizations.boundBuffer(target) != null) {
       state = state.copyWith(message: message);
     }
   }
@@ -7561,13 +5742,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         !isActiveDocumentSaveTargetCurrent(operationTarget)) {
       return false;
     }
-    _cancelAutoSave(operationTarget.bufferId);
-    _cancelPendingDerivedRefresh();
-    return _enqueueBufferWrite(operationTarget.bufferId, () async {
+    _writes.cancelAutoSave(operationTarget.bufferId);
+    _updates.cancelPending();
+    return _writes.enqueueBufferWrite(operationTarget.bufferId, () async {
       // An earlier queued write may have advanced the known disk snapshot.
       // Re-pin that controller-owned snapshot without changing the text or
       // revision approved by this save request.
-      final refreshedTarget = _refreshBufferSaveTarget(operationTarget);
+      final refreshedTarget = _authorizations.refreshSave(operationTarget);
       if (refreshedTarget == null) {
         return false;
       }
@@ -7584,7 +5765,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     required FileSaveConflictResolution? conflictResolution,
     required LineEndingNormalization? mixedLineEndingNormalization,
   }) async {
-    final buffer = _bufferForSaveBinding(target);
+    final buffer = _authorizations.boundBuffer(target);
     if (buffer == null || buffer.readonly) return false;
     if (buffer.isRemote) {
       return _saveRemoteBufferSnapshot(buffer);
@@ -7606,7 +5787,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       var expectedSnapshot = baseline;
       if (conflictResolution == FileSaveConflictResolution.overwrite) {
         final current = await _service.loadTextWithSnapshot(active);
-        if (!_isBufferSaveTargetCurrent(target)) return false;
+        if (!_authorizations.saveCurrent(target)) return false;
         expectedSnapshot = current.snapshot;
         if ((baseline == null || current.snapshot.differsFrom(baseline)) &&
             !await _localHistory.capturePathBeforeLoss(
@@ -7625,7 +5806,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           (baseline == null ||
               await _service.fileChangedSince(active, baseline))) {
         final exists = await _service.pathExists(active);
-        if (!_isBufferSaveTargetCurrent(target)) return false;
+        if (!_authorizations.saveCurrent(target)) return false;
         final conflict = !exists
             ? WorkspaceSaveConflict.missing
             : baseline == null
@@ -7641,8 +5822,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         );
         return false;
       }
-      if (!_isBufferSaveTargetCurrent(target)) return false;
-      final current = _bufferForSaveBinding(target)!;
+      if (!_authorizations.saveCurrent(target)) return false;
+      final current = _authorizations.boundBuffer(target)!;
       if (conflictResolution == null &&
           !current.isDirty &&
           current.diskState == DocumentDiskState.present &&
@@ -7650,17 +5831,19 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         _finishDocumentWrite(target, current.saveActivity);
         return true;
       }
-      final text = target.format.formattedText(
-        target.text,
-        mixedNormalization: mixedLineEndingNormalization,
+      final plan = DocumentSavePlan(
+        target,
+        active,
+        mixedLineEndingNormalization,
       );
+      final text = plan.formattedText;
       final WorkspaceFileSnapshot snapshot;
       activity = _startDocumentWrite(target);
       if (conflictResolution == FileSaveConflictResolution.recreate) {
         snapshot = await _service.saveNewFormattedText(
           active,
           text,
-          stillCurrent: () => _isBufferSaveTargetCurrent(target),
+          stillCurrent: () => _authorizations.saveCurrent(target),
         );
       } else if (expectedSnapshot != null) {
         snapshot = await _service.saveTextIfUnchanged(
@@ -7671,30 +5854,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       } else {
         return false;
       }
-      final currentBuffer = _bufferForSaveBinding(target);
+      final currentBuffer = _authorizations.boundBuffer(target);
       if (currentBuffer == null ||
-          !_sameFileSnapshot(currentBuffer.diskSnapshot, target.snapshot)) {
+          !sameFileSnapshot(currentBuffer.diskSnapshot, target.snapshot)) {
         return false;
       }
-      final savedFormat =
-          target.format.hasMixedLineEndings &&
-              mixedLineEndingNormalization != null
-          ? target.format.normalized(mixedLineEndingNormalization)
-          : target.format;
-      final unchanged =
-          currentBuffer.revision == target.editRevision &&
-          currentBuffer.text == target.text;
-      final savedBuffer = currentBuffer.copyWith(
-        lastSavedText: target.text,
+      final unchanged = plan.unchanged(currentBuffer);
+      final savedBuffer = plan.apply(
+        currentBuffer,
+        snapshot,
         dirty: currentBuffer.text != target.text,
-        diskSnapshot: snapshot,
-        lastSavedFormat: savedFormat,
-        saveActivity: null,
-        format: unchanged ? savedFormat : currentBuffer.format,
-        diskState: DocumentDiskState.present,
-        diskVersionText: null,
-        diskVersionSnapshot: null,
-        recovered: false,
       );
       final remainsActive = state.activeBufferId == target.bufferId;
       state = state.copyWith(
@@ -7714,16 +5883,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           snapshot: snapshot,
         );
       }
-      await _localHistory.captureSaved(
-        LocalHistoryBufferSnapshot(
-          bufferId: target.bufferId,
-          displayName: p.basename(active),
-          text: target.text,
-          format: savedFormat,
-          revision: target.editRevision,
-          path: active,
-        ),
-      );
+      await _localHistory.captureSaved(plan.historyEntry());
       return true;
     } on Object catch (error) {
       _recordDocumentWriteError(target, error);
@@ -7754,10 +5914,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       return;
     }
     try {
-      final reparsed = await _reparseWithDocumentBuffers(
-        workspace,
-        targetBuffer,
-      );
+      final reparsed = await _preparation.prepare(workspace, targetBuffer);
       final currentWorkspace = state.workspace;
       final currentBuffer = state.documentBuffers
           .where((buffer) => buffer.id == bufferId)
@@ -7768,20 +5925,20 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           currentBuffer == null ||
           currentBuffer.revision != editRevision ||
           currentBuffer.text != text ||
-          !_preparedInputsCurrent(reparsed, state.documentBuffers) ||
-          !_sameFileSnapshot(currentBuffer.diskSnapshot, snapshot)) {
+          !_preparation.isCurrent(reparsed, state.documentBuffers) ||
+          !sameFileSnapshot(currentBuffer.diskSnapshot, snapshot)) {
         return;
       }
       final nextWorkspace = reparsed.copyWith(
         openFilePaths: currentWorkspace.openFilePaths,
         files: currentWorkspace.files,
       );
-      _preparedInputs[nextWorkspace] = _preparedInputs[reparsed];
+      _preparation.inheritInputs(reparsed, nextWorkspace);
       state = state.copyWith(
         workspace: nextWorkspace,
-        preview: _safePreview(nextWorkspace, currentBuffer),
+        preview: _preparation.safePreview(nextWorkspace, currentBuffer),
       );
-      _recordActivePreviewRevision();
+      _updates.recordPreview(state);
     } on Object catch (error, stackTrace) {
       busyMarkDebugLogError(
         '[BusyMark] Document reparse after disk update failed',
@@ -7806,7 +5963,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         normalizationRequiredBufferIds: const [],
       );
     }
-    _cancelAllAutoSaves();
+    _writes.cancelAllAutoSaves();
     final workspace = state.workspace;
     if (workspace == null) return const SaveAllResult();
     final workspaceGeneration = _workspaceGeneration;
@@ -7825,7 +5982,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     ];
     final writes = <({String id, Future<_BufferWriteResult> result})>[];
     for (final buffer in targets) {
-      final target = _captureBufferSaveTarget(workspace, buffer);
+      final target = _authorizations.captureSave(workspace, buffer);
       if (target.format.hasMixedLineEndings &&
           !mixedLineEndingNormalizations.containsKey(buffer.id)) {
         normalizationRequired.add(buffer.id);
@@ -7833,7 +5990,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       writes.add((
         id: buffer.id,
-        result: _enqueueBufferWrite(
+        result: _writes.enqueueBufferWrite(
           buffer.id,
           () => _saveBufferForSaveAll(
             target,
@@ -7872,7 +6029,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     LineEndingNormalization? normalization, {
     required DocumentBuffer? remoteBuffer,
   }) async {
-    final current = _bufferForSaveBinding(target);
+    final current = _authorizations.boundBuffer(target);
     if (current == null) return _BufferWriteResult.failed;
     if (remoteBuffer != null) {
       return await _saveRemoteBufferSnapshot(remoteBuffer)
@@ -7889,60 +6046,34 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     // An earlier write may advance the baseline for this same binding.
     final expected = current.diskSnapshot;
     DocumentSaveActivity? activity;
-    final statusTarget = _refreshBufferSaveTarget(target) ?? target;
+    final statusTarget = _authorizations.refreshSave(target) ?? target;
     try {
       if (expected == null || await _service.fileChangedSince(path, expected)) {
         return _BufferWriteResult.conflict;
       }
-      final beforeWrite = _bufferForSaveBinding(target);
+      final beforeWrite = _authorizations.boundBuffer(target);
       if (beforeWrite == null) return _BufferWriteResult.failed;
       if (beforeWrite.diskState != DocumentDiskState.present ||
-          !_sameFileSnapshot(beforeWrite.diskSnapshot, expected)) {
+          !sameFileSnapshot(beforeWrite.diskSnapshot, expected)) {
         return _BufferWriteResult.conflict;
       }
+      final plan = DocumentSavePlan(target, path, normalization);
       activity = _startDocumentWrite(statusTarget);
       final snapshot = await _service.saveTextIfUnchanged(
         path,
-        target.format.formattedText(
-          target.text,
-          mixedNormalization: normalization,
-        ),
+        plan.formattedText,
         expectedSnapshot: expected,
       );
-      final latest = _bufferForSaveBinding(target);
-      if (latest == null || !_sameFileSnapshot(latest.diskSnapshot, expected)) {
+      final latest = _authorizations.boundBuffer(target);
+      if (latest == null || !sameFileSnapshot(latest.diskSnapshot, expected)) {
         return _BufferWriteResult.failed;
       }
-      final unchanged =
-          latest.revision == target.editRevision && latest.text == target.text;
-      final savedFormat =
-          target.format.hasMixedLineEndings && normalization != null
-          ? target.format.normalized(normalization)
-          : target.format;
-      final next = latest.copyWith(
-        lastSavedText: target.text,
-        dirty: !unchanged,
-        diskSnapshot: snapshot,
-        lastSavedFormat: savedFormat,
-        saveActivity: null,
-        format: unchanged ? savedFormat : latest.format,
-        diskState: DocumentDiskState.present,
-        diskVersionText: null,
-        diskVersionSnapshot: null,
-        recovered: false,
-      );
+      final next = plan.apply(latest, snapshot, dirty: !plan.unchanged(latest));
       state = state.copyWith(
         documentBuffers: _replaceBuffer(state.documentBuffers, next),
       );
       await _localHistory.captureSaved(
-        LocalHistoryBufferSnapshot(
-          bufferId: target.bufferId,
-          displayName: current.displayName,
-          text: target.text,
-          format: savedFormat,
-          revision: target.editRevision,
-          path: path,
-        ),
+        plan.historyEntry(displayName: current.displayName),
       );
       return _BufferWriteResult.saved;
     } on AtomicFileChangedException catch (error) {
@@ -7995,8 +6126,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       );
       return false;
     }
-    return _enqueueBufferWrite(operationTarget.bufferId, () async {
-      final refreshedTarget = _refreshBufferSaveTarget(operationTarget);
+    return _writes.enqueueBufferWrite(operationTarget.bufferId, () async {
+      final refreshedTarget = _authorizations.refreshSave(operationTarget);
       if (refreshedTarget == null ||
           isInScope?.call() == false ||
           (publicMarkdown && propertyEdits.hasPending) ||
@@ -8037,8 +6168,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           normalization: mixedLineEndingNormalization,
         );
       }
-      _cancelAutoSave(refreshedTarget.bufferId);
-      _cancelPendingDerivedRefresh();
+      _writes.cancelAutoSave(refreshedTarget.bufferId);
+      _updates.cancelPending();
       try {
         return await _saveActiveAsNow(
           destination,
@@ -8050,7 +6181,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           mixedLineEndingNormalization: mixedLineEndingNormalization,
         );
       } finally {
-        if (_bufferForSaveBinding(refreshedTarget) != null) {
+        if (_authorizations.boundBuffer(refreshedTarget) != null) {
           _scheduleAutoSave(refreshedTarget.bufferId);
         }
       }
@@ -8112,7 +6243,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }
 
   void _reportSaveAsError(ActiveDocumentSaveTarget target, Object error) {
-    if (_isBufferSaveTargetCurrent(target)) {
+    if (_authorizations.saveCurrent(target)) {
       state = state.copyWith(
         message: WorkspaceMessage(
           WorkspaceMessageCode.saveFailed,
@@ -8120,94 +6251,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         ),
       );
     }
-  }
-
-  ({String from, String to})? _markdownRelocationDirectories(
-    String? sourcePath,
-    String destination,
-  ) {
-    if (sourcePath == null ||
-        !isMarkdownPath(sourcePath) ||
-        !isMarkdownPath(destination)) {
-      return null;
-    }
-    String resolveParent(String path) {
-      final directory = p.dirname(p.absolute(path));
-      try {
-        return Directory(directory).resolveSymbolicLinksSync();
-      } on FileSystemException {
-        // A Save As can recover a draft whose former directory disappeared.
-        return directory;
-      }
-    }
-
-    final from = resolveParent(sourcePath);
-    final to = resolveParent(destination);
-    return p.equals(from, to) ? null : (from: from, to: to);
-  }
-
-  DocumentEditorState _rebaseSavedAsEditor(
-    DocumentBuffer buffer,
-    List<MarkdownDestinationEdit> Function(String) editsFor,
-  ) {
-    TextSelection mapSelection(
-      TextSelection selection,
-      List<MarkdownDestinationEdit> edits,
-    ) {
-      if (!selection.isValid || edits.isEmpty) return selection;
-      int move(int offset) {
-        var delta = 0;
-        for (final edit in edits) {
-          if (offset < edit.start) break;
-          if (offset < edit.end) {
-            return edit.start +
-                delta +
-                math.min(offset - edit.start, edit.after.length);
-          }
-          delta += edit.after.length - edit.before.length;
-        }
-        return offset + delta;
-      }
-
-      return selection.copyWith(
-        baseOffset: move(selection.baseOffset),
-        extentOffset: move(selection.extentOffset),
-      );
-    }
-
-    final relocated = <DocumentHistoryState, DocumentHistoryState>{};
-    DocumentHistoryState mapEntry(DocumentHistoryState entry) =>
-        relocated.putIfAbsent(entry, () {
-          final edits = editsFor(entry.text);
-          if (edits.isEmpty) return entry;
-          return DocumentHistoryState(
-            text: applyMarkdownDestinationEdits(entry.text, edits),
-            selection: mapSelection(entry.selection, edits),
-            format: entry.format,
-            wysiwygState: entry.wysiwygState,
-          );
-        });
-
-    final editor = buffer.editorState;
-    final history = editor.undoState;
-    final selection = mapSelection(editor.selection, editsFor(buffer.text));
-    final undo = history.undo.map(mapEntry).toList();
-    final redo = history.redo.map(mapEntry).toList();
-    final restored = history.restoredEntry == null
-        ? null
-        : mapEntry(history.restoredEntry!);
-    if (selection == editor.selection &&
-        relocated.entries.every((entry) => identical(entry.key, entry.value))) {
-      return editor;
-    }
-    return editor.copyWith(
-      selection: selection,
-      undoState: DocumentUndoState(
-        undo: List.unmodifiable(undo),
-        redo: List.unmodifiable(redo),
-        restoredEntry: restored,
-      ),
-    );
   }
 
   Future<bool> _writeMarkdownCopy(
@@ -8219,12 +6262,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     required LineEndingNormalization? normalization,
   }) async {
     bool stillCurrent() =>
-        _bufferForSaveBinding(target) != null &&
+        _authorizations.boundBuffer(target) != null &&
         !_saveDestinationHasEditor(path) &&
         destinationAvailable();
     try {
       authorization?.requireCurrent(path);
-      final buffer = _bufferForSaveBinding(target);
+      final buffer = _authorizations.boundBuffer(target);
       if (buffer == null || !stillCurrent()) return false;
       if (buffer.remoteNote case final reference?) {
         final media = NextcloudDocumentMedia(
@@ -8243,22 +6286,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         );
       } else {
         final reviewed = authorization!;
-        final directories = _markdownRelocationDirectories(target.path, path);
-        final copyText = directories == null
-            ? target.text
-            : applyMarkdownDestinationEdits(
-                target.text,
-                audioReferenceRelocationEdits(
-                  source: target.text,
-                  sourcePath: target.path!,
-                  fromDirectory: directories.from,
-                  toDirectory: directories.to,
-                ),
-              );
-        final text = target.format.formattedText(
-          copyText,
-          mixedNormalization: normalization,
+        final plan = await DocumentSavePlan.forDestination(
+          target,
+          path,
+          normalization,
         );
+        if (!stillCurrent()) return false;
+        final text = plan.formattedText;
         if (overwrite) {
           final snapshot = await _protectSaveAsDestination(path);
           if (!stillCurrent()) return false;
@@ -8285,22 +6319,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<bool> _commitSavedAsSourceRecoveryAfterPublication(
-    String? operationId,
-  ) async {
-    if (operationId == null) return false;
-    try {
-      if (await _localHistory.commitSavedAsSourceRecovery(operationId)) {
-        return true;
-      }
-    } on Object {
-      // The destination is already atomically published. The session journal
-      // is an independent durable fallback when the controller operation was
-      // disposed or its normal persistence write failed at this boundary.
-    }
-    return _sessionStore.markPendingLocalHistorySaveAsCommitted(operationId);
-  }
-
   Future<bool> _saveActiveAsNow(
     String path, {
     required ActiveDocumentSaveTarget target,
@@ -8324,11 +6342,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           destinationPath: path,
           kind: LocalHistoryBufferPathTransitionKind.saveAs,
         );
-    var historyPathCommitted = false;
+    SaveAsPublication? publication;
     var bufferPathPublished = false;
-    var historySaveAsStillCurrent = false;
     String? savedAsSourceRecoveryOwner;
-    String? destinationCleanupOperationId;
     WorkspaceFileSnapshot? protectedDestinationSnapshot;
     DocumentSaveActivity? activity;
     try {
@@ -8338,74 +6354,25 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (destinationExisted) {
         protectedDestinationSnapshot = await _protectSaveAsDestination(path);
       }
-      final savedFormat =
-          target.format.hasMixedLineEndings &&
-              mixedLineEndingNormalization != null
-          ? target.format.normalized(mixedLineEndingNormalization)
-          : target.format;
-      final history = _bufferForSaveBinding(target)?.editorState.undoState;
-      final sources = {
-        target.text,
-        ...?history?.undo.map((entry) => entry.text),
-        ...?history?.redo.map((entry) => entry.text),
-        if (history?.restoredEntry case final restored?) restored.text,
-      }.where(authoredAudioOpening.hasMatch).toList(growable: false);
-      final sourcePath = target.path;
-      final directories = _markdownRelocationDirectories(sourcePath, path);
-      List<MarkdownDestinationEdit> prepareEdits(String source) =>
-          directories == null
-          ? const []
-          : audioReferenceRelocationEdits(
-              source: source,
-              sourcePath: sourcePath!,
-              fromDirectory: directories.from,
-              toDirectory: directories.to,
-            );
-      final plannedEdits = directories == null || sources.isEmpty
-          ? <String, List<MarkdownDestinationEdit>>{}
-          : await planAudioReferenceRelocations(
-              sources: sources,
-              sourcePath: sourcePath!,
-              fromDirectory: directories.from,
-              toDirectory: directories.to,
-            );
-      List<MarkdownDestinationEdit> editsFor(String source) =>
-          plannedEdits.putIfAbsent(source, () => prepareEdits(source));
-      final relocatedSaveText = applyMarkdownDestinationEdits(
-        target.text,
-        editsFor(target.text),
+      final plan = await DocumentSavePlan.forDestination(
+        target,
+        path,
+        mixedLineEndingNormalization,
+        history: _authorizations.boundBuffer(target)?.editorState.undoState,
       );
-      final sourceHistorySnapshot = LocalHistoryBufferSnapshot(
-        bufferId: target.bufferId,
-        displayName: target.path == null
-            ? state.documentBuffers
-                      .where((buffer) => buffer.id == target.bufferId)
-                      .firstOrNull
-                      ?.displayName ??
-                  p.basename(path)
-            : p.basename(target.path!),
-        text: target.text,
-        format: target.format,
-        revision: target.editRevision,
-        path: target.path,
-        untitled: target.path == null,
+      final sourceHistorySnapshot = plan.sourceEntry(
+        _authorizations.boundBuffer(target)?.displayName,
       );
       savedAsSourceRecoveryOwner = await _localHistory
           .stageSavedAsSourceRecovery(
             sourceHistorySnapshot,
-            destination: LocalHistoryBufferSnapshot(
-              bufferId: target.bufferId,
-              displayName: p.basename(path),
-              text: relocatedSaveText,
-              format: savedFormat,
-              revision: target.editRevision,
-              path: path,
-            ),
+            destination: plan.historyEntry(),
             destinationExisted: destinationExisted,
             recoveryOwnerId: _recoveryStore.ownerId,
           );
       if (savedAsSourceRecoveryOwner case final operationId?) {
-        _saveAsSessionBindings[target.bufferId] = (
+        _checkpoints.bindSaveAs(
+          target.bufferId,
           operationId: operationId,
           workspaceId: target.workspaceId,
         );
@@ -8417,77 +6384,35 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         return false;
       }
       bool stillCurrent() =>
-          _bufferForSaveBinding(target) != null &&
+          _authorizations.boundBuffer(target) != null &&
           !destinationOwnedByAnotherBuffer() &&
           (intent == SaveAsIntent.markdown ||
               authorization == null ||
               isActiveDocumentSaveTargetCurrent(target));
       if (!stillCurrent()) return false;
       authorization?.requireCurrent(path);
-      final text = target.format.formattedText(
-        relocatedSaveText,
-        mixedNormalization: mixedLineEndingNormalization,
+      publication = SaveAsPublication(
+        operationId: savedAsSourceRecoveryOwner,
+        commitHistory: _localHistory.commitSavedAsSourceRecovery,
+        commitSession: _sessionStore.markPendingLocalHistorySaveAsCommitted,
       );
-      Future<void> onPublished() async {
-        historyPathCommitted = true;
-        historySaveAsStillCurrent =
-            await _commitSavedAsSourceRecoveryAfterPublication(
-              savedAsSourceRecoveryOwner,
-            );
-      }
-
-      WorkspaceFileSnapshot? savedSnapshot;
+      final text = plan.formattedText;
       activity = _startDocumentWrite(target);
-      try {
-        if (overwriteExisting) {
-          final expected = protectedDestinationSnapshot;
-          if (expected == null) throw AtomicFileChangedException(path);
-          savedSnapshot = authorization == null
-              ? await _service.saveTextReplacingPathIfUnchanged(
-                  path,
-                  text,
-                  expectedSnapshot: expected,
-                  onPublished: onPublished,
-                )
-              : await _service.saveFormattedTextReplacingPath(
-                  path,
-                  text,
-                  expectedSnapshot: expected,
-                  authorization: authorization,
-                  stillCurrent: stillCurrent,
-                  onPublished: onPublished,
-                );
-        } else {
-          savedSnapshot = await _localHistory.runStagedPathDeletion(
-            path: path,
-            recursive: false,
-            filesystemOperation: () => authorization == null
-                ? _service.saveNewText(path, text, onPublished: onPublished)
-                : _service.saveNewFormattedText(
-                    path,
-                    text,
-                    authorization: authorization,
-                    stillCurrent: stillCurrent,
-                    onPublished: onPublished,
-                  ),
-            didCommit: (_) => true,
-            committedAfterError: () async => historyPathCommitted,
-            commitEvidenceOperationId: savedAsSourceRecoveryOwner,
-            onOperationStaged: (value) => destinationCleanupOperationId = value,
-          );
-        }
-      } on Object {
-        if (!historyPathCommitted) rethrow;
-        // The atomic file publication is the Save As commit boundary. A
-        // failing journal callback or trailing stat must not leave the editor
-        // bound to the old path. Recover the published snapshot and continue;
-        // unresolved journal persistence remains durable retry work.
-        savedSnapshot = (await _service.loadTextWithSnapshot(path)).snapshot;
-      }
-      historyPathCommitted = true;
+      final savedSnapshot = await publication.write(
+        service: _service,
+        stageCreation:
+            _localHistory.runStagedPathDeletion<WorkspaceFileSnapshot>,
+        path: path,
+        text: text,
+        overwriteExisting: overwriteExisting,
+        protectedDestinationSnapshot: protectedDestinationSnapshot,
+        authorization: authorization,
+        stillCurrent: stillCurrent,
+      );
+      final destinationCleanupOperationId = publication.cleanupOperationId;
       if (destinationCleanupOperationId != null) {
         _historyOperationsAwaitingWorkspaceRefresh.add(
-          destinationCleanupOperationId!,
+          destinationCleanupOperationId,
         );
       }
       // The destination may have been opened while the atomic filesystem
@@ -8495,12 +6420,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       // leave the source buffer on its original lineage instead of publishing
       // a second live editor owner for the same file.
       if (destinationOwnedByAnotherBuffer()) return false;
+      var historySaveAsStillCurrent = publication.historyCommitted;
       if (!historySaveAsStillCurrent) {
         try {
-          historySaveAsStillCurrent =
-              await _commitSavedAsSourceRecoveryAfterPublication(
-                savedAsSourceRecoveryOwner,
-              );
+          historySaveAsStillCurrent = await publication.recordCommit();
         } on Object {
           historySaveAsStillCurrent =
               _localHistory
@@ -8509,67 +6432,39 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               LocalHistoryPathReconciliationPhase.committed;
         }
       }
-      if (_bufferForSaveBinding(target) == null) return false;
+      if (_authorizations.boundBuffer(target) == null) return false;
       final replaceWorkspace =
           target.workspaceKind == WorkspaceKind.untitledMarkdown;
       Workspace? openedWorkspace;
       if (replaceWorkspace) {
         openedWorkspace = await _service.openPath(path);
       }
-      final currentBuffer = _bufferForSaveBinding(target);
+      // A different tab may have claimed the path while the new workspace opened.
+      final currentBuffer = _authorizations.boundBuffer(target);
       if (currentBuffer == null || destinationOwnedByAnotherBuffer()) {
         return false;
       }
       final currentWorkspace = state.workspace!;
-      // Opening the new path for a first-save workspace is asynchronous. A
-      // separate tab may claim the destination while that load is in flight,
-      // so validate path ownership at the final editor publication boundary.
-      if (destinationOwnedByAnotherBuffer()) return false;
-      final hasNewerEdits =
-          currentBuffer.revision != target.editRevision ||
-          currentBuffer.text != target.text;
-      final rebasedBufferText = hasNewerEdits
-          ? applyMarkdownDestinationEdits(
-              currentBuffer.text,
-              editsFor(currentBuffer.text),
-            )
-          : relocatedSaveText;
-      final savedBuffer = currentBuffer.copyWith(
-        filePath: path,
-        untitledName: null,
-        text: rebasedBufferText,
-        lastSavedText: relocatedSaveText,
-        editorState: directories == null
-            ? currentBuffer.editorState
-            : _rebaseSavedAsEditor(currentBuffer, editsFor),
+      final hasNewerEdits = !plan.unchanged(currentBuffer);
+      final savedBuffer = plan.apply(
+        currentBuffer,
+        savedSnapshot,
         dirty: hasNewerEdits,
-        diskSnapshot: savedSnapshot,
-        lastSavedFormat: savedFormat,
-        saveActivity: null,
-        format: hasNewerEdits ? currentBuffer.format : savedFormat,
-        diskState: DocumentDiskState.present,
-        diskVersionText: null,
-        diskVersionSnapshot: null,
-        recovered: false,
       );
       final buffers = _replaceBuffer(state.documentBuffers, savedBuffer);
       final activeBufferId = state.activeBufferId;
       final activeBuffer = buffers
           .where((buffer) => buffer.id == activeBufferId)
           .firstOrNull;
-      final tabPaths = [
-        for (final buffer in buffers)
-          if (buffer.filePath != null) buffer.filePath!,
-      ];
       final workspaceBase = openedWorkspace ?? currentWorkspace;
       final savedWorkspace = workspaceBase.copyWith(
         activeFilePath: activeBuffer?.filePath,
-        openFilePaths: tabPaths,
+        openFilePaths: documentPaths(buffers),
         markdown: activeBuffer?.filePath == null
             ? currentWorkspace.markdown
             : null,
       );
-      _cancelPendingDerivedRefresh();
+      _updates.cancelPending();
       state = state.copyWith(
         workspace: savedWorkspace,
         documentBuffers: buffers,
@@ -8584,25 +6479,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           sourceHistorySnapshot,
           path,
           destinationExisted: destinationExisted,
-          destinationText: relocatedSaveText,
-          destinationFormat: savedFormat,
-          recordSourceHistory: saveAsOperation?.recordSourceHistory,
-          recordDestinationHistory: saveAsOperation?.recordDestinationHistory,
-          destinationDocumentId: saveAsOperation?.destinationDocumentId,
-          destinationTarget: saveAsOperation?.destinationTarget,
-          sourceCaptureId: saveAsOperation?.source.captureId,
-          destinationCaptureId: saveAsOperation?.destination.captureId,
-          sourceAcceptedClearEpoch: saveAsOperation?.source.acceptedClearEpoch,
-          destinationAcceptedClearEpoch:
-              saveAsOperation?.destination.acceptedClearEpoch,
-          sourceAcceptedAt: saveAsOperation?.source.acceptedAt,
-          destinationAcceptedAt: saveAsOperation?.destination.acceptedAt,
-          sourceAcceptedDocumentId: saveAsOperation?.source.acceptedDocumentId,
-          destinationAcceptedDocumentId:
-              saveAsOperation?.destination.acceptedDocumentId,
+          destinationText: plan.text,
+          destinationFormat: plan.format,
           saveAsOperationId: savedAsSourceRecoveryOwner,
-          firstSaveLineageTransition:
-              saveAsOperation?.firstSaveLineageTransition,
         );
         // captureSavedAs has now either persisted the destination revision or
         // durably partitioned every retained source/destination obligation.
@@ -8624,15 +6503,15 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         historyTransition,
         committed: true,
       );
-      if (hasNewerEdits && rebasedBufferText != currentBuffer.text) {
+      if (hasNewerEdits && savedBuffer.text != currentBuffer.text) {
         final live = state.documentBuffers
             .where((buffer) => identical(buffer.opening, savedBuffer.opening))
             .firstOrNull;
         if (live?.filePath == path &&
             live?.revision == savedBuffer.revision &&
-            live?.text == rebasedBufferText) {
+            live?.text == savedBuffer.text) {
           _localHistory.observeEdit(
-            savedBuffer.copyWith(text: relocatedSaveText, dirty: false),
+            savedBuffer.copyWith(text: plan.text, dirty: false),
             savedBuffer,
           );
         }
@@ -8649,7 +6528,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (hasNewerEdits) {
         if (state.activeBufferId == savedBuffer.id &&
             _settingsController.state.validateOnEdit) {
-          _requestDerivedRefresh(rebuildPreview: _activeModeShowsPreview);
+          _updates.request(rebuildPreview: _activeModeShowsPreview);
         }
         _scheduleAutoSave(savedBuffer.id);
       } else if (state.activeBufferId == savedBuffer.id) {
@@ -8691,7 +6570,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         if (failure == null &&
             error is AtomicFileChangedException &&
             error.recoveryPath != null &&
-            _bufferForSaveBinding(target) != null) {
+            _authorizations.boundBuffer(target) != null) {
           state = state.copyWith(message: message);
         }
       }
@@ -8699,7 +6578,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     } finally {
       _finishDocumentWrite(target, activity);
       if (ref.mounted) {
-        if (!historyPathCommitted) {
+        if (publication?.published != true) {
           await _localHistory.cancelSavedAsSourceRecovery(
             savedAsSourceRecoveryOwner,
           );
@@ -8736,7 +6615,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             committed: bufferPathPublished,
           );
         }
-        final binding = _saveAsSessionBindings[target.bufferId];
         final operationStillPending =
             savedAsSourceRecoveryOwner != null &&
             _localHistory.pendingSaveAsOperations.any(
@@ -8746,9 +6624,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         final originalBufferStillPresent =
             state.workspace?.id == target.workspaceId &&
             state.documentBuffers.any((buffer) => buffer.id == target.bufferId);
-        if (binding?.operationId == savedAsSourceRecoveryOwner &&
-            (!operationStillPending || !originalBufferStillPresent)) {
-          _saveAsSessionBindings.remove(target.bufferId);
+        if ((!operationStillPending || !originalBufferStillPresent) &&
+            _checkpoints.releaseSaveAs(
+              target.bufferId,
+              savedAsSourceRecoveryOwner,
+            )) {
           await _persistPendingHistoryReconciliation();
         }
       }
@@ -8782,8 +6662,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (!state.isDirty) {
       return true;
     }
-    _cancelAutoSave(operationTarget.bufferId);
-    _cancelPendingDerivedRefresh();
+    _writes.cancelAutoSave(operationTarget.bufferId);
+    _updates.cancelPending();
     return _discardBufferChanges(operationTarget);
   }
 
@@ -8800,9 +6680,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           .where((candidate) => candidate.id == bufferId)
           .firstOrNull;
       if (buffer == null || !buffer.isDirty) continue;
-      final target = _captureBufferSaveTarget(workspace, buffer);
-      _cancelAutoSave(buffer.id);
-      _cancelPendingDerivedRefresh();
+      final target = _authorizations.captureSave(workspace, buffer);
+      _writes.cancelAutoSave(buffer.id);
+      _updates.cancelPending();
       final discarded = await _discardBufferChanges(target);
       if (!discarded) return false;
     }
@@ -8955,13 +6835,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       clearMessage: true,
     );
     _schedulePersistence();
-    _requestDerivedRefresh(
+    _updates.request(
       rebuildPreview: _activeModeShowsPreview,
       refreshOutline: !_activeModeShowsPreview,
     );
     _scheduleAutoSave(restored.id);
     if (restored.isRemote) {
-      return _enqueueBufferWrite(
+      return _writes.enqueueBufferWrite(
         restored.id,
         () => _saveRemoteBufferSnapshot(restored),
       );
@@ -9171,7 +7051,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       );
       _schedulePersistence();
       if (state.activeBufferId == restored.id) {
-        _requestDerivedRefresh(
+        _updates.request(
           rebuildPreview: _activeModeShowsPreview,
           refreshOutline: !_activeModeShowsPreview,
         );
@@ -9225,14 +7105,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         p.equals(current.filePath!, target.path) &&
         current.revision == target.revision &&
         current.text == target.text &&
-        _sameFileSnapshot(current.diskSnapshot, target.snapshot) &&
+        sameFileSnapshot(current.diskSnapshot, target.snapshot) &&
         current.diskState == target.diskState &&
-        current.format.hasUtf8Bom == target.format.hasUtf8Bom &&
-        current.format.lineEnding == target.format.lineEnding &&
-        current.format.hasFinalNewline == target.format.hasFinalNewline &&
-        current.format.lfCount == target.format.lfCount &&
-        current.format.crlfCount == target.format.crlfCount &&
-        current.format.crCount == target.format.crCount &&
+        current.format.matchesExactly(target.format) &&
         !current.readonly &&
         current.editorState.mode == target.editorState.mode &&
         identical(current.editorState.undoState, target.editorState.undoState);
@@ -9411,7 +7286,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     // write queue. The protected text belongs in History, not the note outbox.
     if (remote && !_pendingRemoteDiscards.add(bufferId)) return false;
     try {
-      return await _enqueueBufferWrite(
+      return await _writes.enqueueBufferWrite(
         bufferId,
         () => _discardBufferChangesNow(target),
       );
@@ -9426,7 +7301,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<bool> _discardBufferChangesNow(
     ActiveDocumentSaveTarget operationTarget,
   ) async {
-    final refreshedTarget = _refreshBufferSaveTarget(operationTarget);
+    final refreshedTarget = _authorizations.refreshSave(operationTarget);
     if (refreshedTarget == null) {
       return false;
     }
@@ -9451,7 +7326,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final cached = repository.noteById(reference.localId);
       if (cached == null ||
           cached.accountId != reference.accountId ||
-          !_isBufferSaveTargetCurrent(refreshedTarget)) {
+          !_authorizations.saveCurrent(refreshedTarget)) {
         return false;
       }
       final latest = state.documentBuffers.firstWhere(
@@ -9468,7 +7343,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       state = state.copyWith(
         documentBuffers: _replaceBuffer(state.documentBuffers, adopted),
       );
-      _requestDerivedRefresh(
+      _updates.request(
         rebuildPreview: _activeModeShowsPreview,
         refreshOutline: !_activeModeShowsPreview,
       );
@@ -9492,7 +7367,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
     try {
       final load = await _service.loadTextWithSnapshot(active);
-      if (!_isBufferSaveTargetCurrent(refreshedTarget)) {
+      if (!_authorizations.saveCurrent(refreshedTarget)) {
         return false;
       }
       final currentBuffer = state.documentBuffers
@@ -9571,8 +7446,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final refreshRevision = ++_workspaceRefreshRevision;
     _acceptedRefreshRevision = null;
     _invalidateActiveDocumentOperations();
-    _cancelPendingDerivedRefresh();
-    _cancelAllAutoSaves();
+    _updates.cancelPending();
+    _writes.cancelAllAutoSaves();
     state = state.copyWith(isLoading: true, clearMessage: true);
     try {
       final openTarget = workspace.kind == WorkspaceKind.singleMarkdown
@@ -9582,79 +7457,27 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (!_isCurrentWorkspaceRefresh(refreshRevision, workspace.id)) {
         return false;
       }
-      final refreshedWorkspace = workspace.kind == WorkspaceKind.singleMarkdown
-          ? workspace.copyWith(
-              files: _mergedDocumentFiles(workspace.files, refreshed.files),
-              diagnostics: refreshed.diagnostics,
-              markdown: refreshed.markdown,
-            )
-          : refreshed.copyWith(openedAt: workspace.openedAt);
-      final existingFiles = {
-        for (final file in refreshed.files) file.absolutePath: file,
-      };
       final requestedBuffers = List<DocumentBuffer>.of(state.documentBuffers);
-      final replacements = <String, _WorkspaceRefreshBufferReplacement>{};
-      for (final requested in requestedBuffers) {
-        if (!_isCurrentWorkspaceRefresh(refreshRevision, workspace.id)) {
-          return false;
-        }
-        final path = requested.filePath;
-        if (path == null) {
-          continue;
-        }
-        if (_authorizedRemovedBuffer(requested)) {
-          continue;
-        }
-        final exists =
-            existingFiles.containsKey(path) || await _service.pathExists(path);
-        if (!_isCurrentWorkspaceRefresh(refreshRevision, workspace.id)) {
-          return false;
-        }
-        if (!exists) {
-          replacements[requested.id] = _WorkspaceRefreshBufferReplacement(
-            requested: requested,
-            replacement: requested.copyWith(
-              diskState: DocumentDiskState.deleted,
-            ),
-          );
-          continue;
-        }
-        if (requested.isDirty) {
-          continue;
-        }
-        final load = await _service.loadTextWithSnapshot(path);
-        if (!_isCurrentWorkspaceRefresh(refreshRevision, workspace.id)) {
-          return false;
-        }
-        final sourceChanged = requested.text != load.text;
-        replacements[requested.id] = _WorkspaceRefreshBufferReplacement(
-          requested: requested,
-          replacement: requested
-              .replaced(load.text)
-              .copyWith(
-                lastSavedText: load.text,
-                dirty: false,
-                diskSnapshot: load.snapshot,
-                format: load.format,
-                revision: sourceChanged
-                    ? requested.revision + 1
-                    : requested.revision,
-                diskState: DocumentDiskState.present,
-              ),
-        );
-      }
-      if (!_isCurrentWorkspaceRefresh(refreshRevision, workspace.id)) {
+      final plan = await WorkspaceRefreshPlan.load(
+        service: _service,
+        workspace: workspace,
+        refreshed: refreshed,
+        requestedBuffers: requestedBuffers,
+        isCurrent: () =>
+            _isCurrentWorkspaceRefresh(refreshRevision, workspace.id),
+        isRemoved: _authorizedRemovedBuffer,
+      );
+      if (plan == null ||
+          !_isCurrentWorkspaceRefresh(refreshRevision, workspace.id)) {
         return false;
       }
-      var buffers = _reconcileWorkspaceRefreshBuffers(
-        _workspaceRefreshLiveBuffers(),
-        replacements,
-      );
-      var activeBuffer = _activeRefreshBuffer(
+      var buffers = plan.reconcile(_workspaceRefreshLiveBuffers());
+      DocumentBuffer? selectedBuffer() => selectRefreshBuffer(
         buffers,
         state.activeBufferId,
-        refreshedWorkspace.activeFilePath,
+        plan.workspace.activeFilePath,
       );
+      var activeBuffer = selectedBuffer();
       if (activeBuffer == null &&
           requestedBuffers.isEmpty &&
           state.documentBuffers.isEmpty &&
@@ -9667,100 +7490,57 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             state.documentBuffers.isNotEmpty) {
           return false;
         }
-        activeBuffer = _fileBuffer(
+        activeBuffer = loadedFileBuffer(
           refreshed.activeFilePath!,
           load,
           mode: _settingsController.state.documentViewMode,
         );
         buffers = [activeBuffer];
       }
-      var parseTarget = _WorkspaceRefreshParseTarget(
-        bufferId: activeBuffer?.id,
-        path: activeBuffer?.filePath,
-        revision: activeBuffer?.revision,
-        text: activeBuffer?.text ?? '',
-        sources: _sourceBufferInputs(buffers),
-      );
-      var reparsed = await _reparseWorkspaceRefresh(
-        refreshedWorkspace,
-        buffers,
-        activeBuffer,
-      );
-      if (!_isCurrentWorkspaceRefresh(refreshRevision, workspace.id)) {
-        return false;
-      }
-      await _discardWorkspaceRefreshReplacementsWithStaleDisk(replacements);
-      if (!_isCurrentWorkspaceRefresh(refreshRevision, workspace.id)) {
-        return false;
-      }
-      buffers = _reconcileWorkspaceRefreshBuffers(
-        _workspaceRefreshLiveBuffers(),
-        replacements,
-      );
-      activeBuffer = _activeRefreshBuffer(
-        buffers,
-        state.activeBufferId,
-        refreshedWorkspace.activeFilePath,
-      );
-      var finalTarget = _WorkspaceRefreshParseTarget(
-        bufferId: activeBuffer?.id,
-        path: activeBuffer?.filePath,
-        revision: activeBuffer?.revision,
-        text: activeBuffer?.text ?? '',
-        sources: _sourceBufferInputs(buffers),
-      );
-      if (finalTarget != parseTarget ||
-          !_preparedInputsCurrent(reparsed, buffers)) {
-        parseTarget = finalTarget;
-        reparsed = await _reparseWorkspaceRefresh(
-          refreshedWorkspace,
+      // A single retry can incorporate edits or navigation during the first
+      // parse. Under continuous edits publish only surviving buffers below.
+      Workspace? accepted;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final parsedBufferId = activeBuffer?.id;
+        final reparsed = await _preparation.prepareRefresh(
+          plan.workspace,
           buffers,
           activeBuffer,
         );
         if (!_isCurrentWorkspaceRefresh(refreshRevision, workspace.id)) {
           return false;
         }
-        await _discardWorkspaceRefreshReplacementsWithStaleDisk(replacements);
+        await plan.discardChangedFiles();
         if (!_isCurrentWorkspaceRefresh(refreshRevision, workspace.id)) {
           return false;
         }
-        buffers = _reconcileWorkspaceRefreshBuffers(
-          _workspaceRefreshLiveBuffers(),
-          replacements,
-        );
-        activeBuffer = _activeRefreshBuffer(
-          buffers,
-          state.activeBufferId,
-          refreshedWorkspace.activeFilePath,
-        );
-        finalTarget = _WorkspaceRefreshParseTarget(
-          bufferId: activeBuffer?.id,
-          path: activeBuffer?.filePath,
-          revision: activeBuffer?.revision,
-          text: activeBuffer?.text ?? '',
-          sources: _sourceBufferInputs(buffers),
-        );
+        buffers = plan.reconcile(_workspaceRefreshLiveBuffers());
+        activeBuffer = selectedBuffer();
+        if (activeBuffer?.id == parsedBufferId &&
+            _preparation.isCurrent(reparsed, buffers)) {
+          accepted = reparsed;
+          break;
+        }
       }
-      final tabPaths = _refreshTabPaths(buffers);
-      if (finalTarget == parseTarget &&
-          _preparedInputsCurrent(reparsed, buffers)) {
+      final tabPaths = documentPaths(buffers);
+      if (accepted case final reparsed?) {
         _acceptedRefreshRevision = refreshRevision;
         final publishedWorkspace = reparsed.copyWith(
           activeFilePath: activeBuffer?.filePath,
           openFilePaths: tabPaths,
         );
-        _preparedInputs[publishedWorkspace] = _preparedInputs[reparsed];
+        _preparation.inheritInputs(reparsed, publishedWorkspace);
         state = state.copyWith(
           workspace: publishedWorkspace,
           preview: activeBuffer == null
               ? null
-              : _safePreview(publishedWorkspace, activeBuffer),
+              : _preparation.safePreview(publishedWorkspace, activeBuffer),
           documentBuffers: buffers,
           activeBufferId: activeBuffer?.id,
           isLoading: false,
           clearMessage: true,
         );
-        _recordActivePreviewRevision();
+        _updates.recordPreview(state);
       } else {
         // The active source changed during both reparses. Keep the already
         // current derived state and let the ordinary editor refresh pipeline
@@ -9770,7 +7550,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           isLoading: false,
           clearMessage: true,
         );
-        _requestDerivedRefresh(
+        _updates.request(
           rebuildPreview: _activeModeShowsPreview,
           refreshOutline: !_activeModeShowsPreview,
         );
@@ -9823,8 +7603,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             authorization.workspaceId == state.workspace?.id &&
             authorization.buffers.any(
               (authorized) =>
-                  !buffer.isDirty &&
-                  _workspaceRefreshRequestStillMatches(buffer, authorized),
+                  !buffer.isDirty && matchesRefreshRequest(buffer, authorized),
             ),
       );
 
@@ -9847,67 +7626,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           buffer,
   ];
 
-  Future<void> _discardWorkspaceRefreshReplacementsWithStaleDisk(
-    Map<String, _WorkspaceRefreshBufferReplacement> replacements,
-  ) async {
-    for (final entry in replacements.entries.toList(growable: false)) {
-      final replacement = entry.value.replacement;
-      final path = replacement.filePath;
-      final snapshot = replacement.diskSnapshot;
-      if (replacement.diskState != DocumentDiskState.present ||
-          path == null ||
-          snapshot == null) {
-        continue;
-      }
-      if (await _service.fileChangedSince(path, snapshot)) {
-        replacements.remove(entry.key);
-      }
-    }
-  }
-
-  Future<Workspace> _reparseWorkspaceRefresh(
-    Workspace refreshedWorkspace,
-    List<DocumentBuffer> buffers,
-    DocumentBuffer? activeBuffer,
-  ) async {
-    // Use the live selection: another context can be selected while the disk
-    // model is loading. Existing input/revision guards still govern publication.
-    final live = state.workspace;
-    if (live != null && live.id == refreshedWorkspace.id) {
-      refreshedWorkspace = _service.preserveWritersideContext(
-        refreshedWorkspace,
-        live,
-      );
-    }
-    final nextWorkspace = refreshedWorkspace.copyWith(
-      activeFilePath: activeBuffer?.filePath,
-      openFilePaths: _refreshTabPaths(buffers),
-    );
-    if (activeBuffer != null) {
-      return _reparseWithDocumentBuffers(
-        nextWorkspace,
-        activeBuffer,
-        buffers: buffers,
-      );
-    }
-    final inputs = _PreparedDocumentInputs(
-      _sourceBufferInputs(buffers),
-      _workspaceDiskRevision,
-      _activeDocumentRevision,
-      state.workspace?.id,
-    );
-    final prepared = await _service.withDocumentSources(nextWorkspace, {
-      for (final buffer in buffers)
-        if (buffer.filePath != null) buffer.filePath!: buffer.text,
-    });
-    if (prepared.writersideProject != null &&
-        !await prepared.writersideProject!.observedInputsMatchDisk()) {
-      return nextWorkspace.copyWith();
-    }
-    _preparedInputs[prepared] = inputs;
-    return prepared;
-  }
-
   Future<bool> _runWorkspaceFileOperation(
     Future<String?> Function(Workspace workspace) operation, {
     bool openForEditing = false,
@@ -9918,7 +7636,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       return false;
     }
     final initialNavigation = _activeDocumentRevision;
-    final before = _incorporatedDiskStates(workspace, state.documentBuffers);
+    final before = captureDiskStates(workspace, state.documentBuffers);
     _reconciledNotifications = null;
     _workspaceFileOperationDepth++;
     var reconciled = false;
@@ -9986,21 +7704,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         final current = state.workspace;
         if (navigationRevision == _removalOperationRevision &&
             current != null &&
-            !_preparedInputsCurrent(current, state.documentBuffers)) {
+            !_preparation.isCurrent(current, state.documentBuffers)) {
           // Failed/rolled-back operations still finish any deferred navigation
           // preparation through the existing bounded derived-work scheduler.
-          _requestDerivedRefresh(rebuildPreview: true);
+          _updates.request(rebuildPreview: true);
         }
-        final pending = List<_QueuedFileMonitorEvent>.of(
-          _deferredFileMonitorEvents,
-        );
-        _deferredFileMonitorEvents.clear();
-        // Observe notifications only after reconciliation/opening completes.
-        // Own writes then match the refreshed snapshots, while unrelated
-        // external changes retain their normal monitoring behavior.
-        for (final event in pending) {
-          _queueCapturedFileMonitorEvent(event);
-        }
+        _fileEvents.resume();
       }
     }
   }
@@ -10024,17 +7733,17 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       return;
     }
     final activeFilePath = current.activeFilePath;
-    final remappedActive = _remapMovedPath(
+    final remappedActive = remapMovedPath(
       activeFilePath,
       sourcePath,
       targetPath,
     );
     final remappedTabs = [
       for (final path in current.openFilePaths)
-        _remapMovedPath(path, sourcePath, targetPath) ?? path,
+        remapMovedPath(path, sourcePath, targetPath) ?? path,
     ];
     if (remappedActive == null &&
-        _samePathLists(remappedTabs, current.openFilePaths)) {
+        _samePathList(remappedTabs, current.openFilePaths)) {
       return;
     }
     state = state.copyWith(
@@ -10044,7 +7753,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       ),
       documentBuffers: [
         for (final buffer in state.documentBuffers)
-          if (_remapMovedPath(buffer.filePath, sourcePath, targetPath)
+          if (remapMovedPath(buffer.filePath, sourcePath, targetPath)
               case final remapped?)
             buffer.copyWith(filePath: remapped)
           else
@@ -10060,7 +7769,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final transitions = <LocalHistoryBufferPathTransition>[];
     for (final buffer in state.documentBuffers) {
       final currentPath = buffer.filePath;
-      final destination = _remapMovedPath(currentPath, sourcePath, targetPath);
+      final destination = remapMovedPath(currentPath, sourcePath, targetPath);
       if (currentPath == null || destination == null) continue;
       transitions.add(
         _localHistory.beginBufferPathTransition(
@@ -10085,115 +7794,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<Workspace> _reparseWithDocumentBuffers(
-    Workspace workspace,
-    DocumentBuffer target, {
-    Iterable<DocumentBuffer>? buffers,
-    bool priority = false,
-  }) async {
-    final sourceBuffers = List<DocumentBuffer>.of(
-      buffers ?? state.documentBuffers,
-    );
-    sourceBuffers.removeWhere(
-      (b) =>
-          b.id == target.id ||
-          target.filePath != null && b.filePath == target.filePath,
-    );
-    sourceBuffers.add(target);
-    final inputs = _PreparedDocumentInputs(
-      _sourceBufferInputs(sourceBuffers),
-      _workspaceDiskRevision,
-      _activeDocumentRevision,
-      state.workspace?.id,
-    );
-    final baseline = _sourceBufferInputs(state.documentBuffers);
-    final baselineWorkspaceId = state.workspace?.id;
-    final revision = _activeDocumentRevision;
-    Future<Workspace> prepare() async {
-      // Publication permission and model freshness are separate. Obsolete
-      // queued jobs do not start work; running jobs finish without publishing.
-      if (!ref.mounted ||
-          state.workspace?.id != baselineWorkspaceId ||
-          revision != _activeDocumentRevision ||
-          !_sameBufferInputs(
-            baseline,
-            _sourceBufferInputs(state.documentBuffers),
-          )) {
-        return workspace.copyWith();
-      }
-      try {
-        final prepared = await _service.prepareDocument(workspace, target, {
-          for (final buffer in sourceBuffers)
-            if (buffer.filePath != null) buffer.filePath!: buffer.text,
-        });
-        if (prepared.writersideProject != null &&
-            !await prepared.writersideProject!.observedInputsMatchDisk()) {
-          return workspace.copyWith();
-        }
-        _preparedInputs[prepared] = inputs;
-        return prepared;
-      } on WritersideInputsChanged {
-        return workspace.copyWith();
-      }
-    }
-
-    final pending = _PendingPreparation(prepare, workspace);
-    if (_preparationsRunning < 2 || priority) {
-      _startPreparation(pending);
-    } else {
-      _pendingPreparation?.completion.complete(
-        _pendingPreparation!.fallback.copyWith(),
-      );
-      _pendingPreparation = pending;
-    }
-    return pending.completion.future;
-  }
-
-  void _startPreparation(_PendingPreparation pending) {
-    _preparationsRunning++;
-    unawaited(() async {
-      try {
-        pending.completion.complete(await pending.run());
-      } on Object catch (error, stack) {
-        pending.completion.completeError(error, stack);
-      } finally {
-        _preparationsRunning--;
-        final next = _pendingPreparation;
-        _pendingPreparation = null;
-        if (next != null) _startPreparation(next);
-      }
-    }());
-  }
-
-  bool _preparedInputsCurrent(
-    Workspace workspace,
-    Iterable<DocumentBuffer> buffers,
-  ) {
-    final prepared = _preparedInputs[workspace];
-    return prepared != null &&
-        prepared.diskRevision == _workspaceDiskRevision &&
-        prepared.operationRevision == _activeDocumentRevision &&
-        prepared.workspaceId == state.workspace?.id &&
-        _sameBufferInputs(prepared.buffers, _sourceBufferInputs(buffers));
-  }
-
-  Future<ValidationOutcome> validateActive() async {
-    if (_manualValidationRunning) {
-      return const ValidationOutcome(status: ValidationStatus.busy);
-    }
-    _manualValidationRunning = true;
-    // The explicit request covers all edits queued so far. Running automatic
-    // work becomes stale; later edits can queue a refresh after this request.
-    _cancelPendingDerivedRefresh();
-    try {
-      return await _validateActive(rebuildPreview: true, priority: true);
-    } finally {
-      _manualValidationRunning = false;
-      if (ref.mounted && _derivedRefreshPending) {
-        unawaited(_drainDerivedRefreshes());
-      }
-    }
-  }
+  Future<ValidationOutcome> validateActive() => _updates.validateNow(
+    () => _validateActive(rebuildPreview: true, priority: true),
+    busy: const ValidationOutcome(status: ValidationStatus.busy),
+  );
 
   bool isCurrentValidation(ValidationOutcome outcome) =>
       outcome.published &&
@@ -10214,6 +7818,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
     final sequence = ++_validationSequence;
     final buffers = List<DocumentBuffer>.of(state.documentBuffers);
+    final sources = DocumentSources(buffers);
     final bufferId = targetBuffer.id;
     final workspaceId = workspace.id;
     final activeFilePath = targetBuffer.filePath;
@@ -10239,55 +7844,36 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           revision: editRevision,
           source: text,
         ) &&
-        buffers.length == state.documentBuffers.length &&
-        buffers.every(
-          (buffer) => state.documentBuffers.any(
-            (live) =>
-                live.id == buffer.id &&
-                live.filePath == buffer.filePath &&
-                live.revision == buffer.revision &&
-                live.text == buffer.text,
-          ),
-        );
+        sources.matches(state.documentBuffers);
     try {
-      final reparsed = await _reparseWithDocumentBuffers(
+      final reparsed = await _preparation.prepare(
         workspace,
         targetBuffer,
         buffers: buffers,
         priority: priority,
       );
-      final currentWorkspace = state.workspace;
       if (!current() ||
-          currentWorkspace == null ||
-          !_preparedInputsCurrent(reparsed, state.documentBuffers)) {
+          !_preparation.isCurrent(reparsed, state.documentBuffers)) {
         return outcome(ValidationStatus.stale);
       }
+      final currentWorkspace = state.workspace!;
       final validatedWorkspace = reparsed.copyWith(
         openFilePaths: currentWorkspace.openFilePaths,
         files: currentWorkspace.files,
         runtimeDiagnostics: currentWorkspace.runtimeDiagnostics,
       );
-      _preparedInputs[validatedWorkspace] = _preparedInputs[reparsed];
+      _preparation.inheritInputs(reparsed, validatedWorkspace);
       if (rebuildPreview) {
         state = state.copyWith(
           workspace: validatedWorkspace,
-          preview: _safePreview(reparsed, targetBuffer),
+          preview: _preparation.safePreview(reparsed, targetBuffer),
           clearMessage: true,
         );
-        _recordActivePreviewRevision();
+        _updates.recordPreview(state);
       } else {
         state = state.copyWith(
           workspace: validatedWorkspace,
-          liveOutline: ActiveDocumentOutline(
-            workspaceId: validatedWorkspace.id,
-            bufferId: bufferId,
-            filePath: targetBuffer.filePath,
-            source: text,
-            headings: _service.documentOutline(
-              validatedWorkspace,
-              targetBuffer,
-            ),
-          ),
+          liveOutline: _outlineFor(validatedWorkspace, targetBuffer),
           clearMessage: true,
         );
       }
@@ -10303,28 +7889,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         return outcome(ValidationStatus.failed);
       }
       return outcome(ValidationStatus.stale);
-    }
-  }
-
-  bool _writersideSourceMismatch(Workspace workspace, DocumentBuffer buffer) {
-    final context = resolveWorkspaceDocumentContext(workspace, buffer);
-    final topic = context.writersideModule?.topics
-        .where((topic) => topic.filePath == context.diskPath)
-        .firstOrNull;
-    return topic != null && topic.document.source != buffer.text;
-  }
-
-  PreviewDocument? _safePreview(Workspace workspace, DocumentBuffer buffer) {
-    try {
-      if (_writersideSourceMismatch(workspace, buffer)) return null;
-      return _service.buildDocumentPreview(workspace, buffer);
-    } on Object {
-      return PreviewDocument(
-        title: '',
-        modeLabel: '',
-        compatibility: '',
-        blocks: [PreviewBlock(kind: PreviewBlockKind.code, text: buffer.text)],
-      );
     }
   }
 
@@ -10346,74 +7910,27 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         ? state.dirtyBuffers
         : state.documentBuffers.where((buffer) => buffer.id == bufferId);
     for (final buffer in targets) {
-      if (!_canAutoSave(buffer)) {
+      if (!buffer.canAutoSave) {
+        _writes.cancelAutoSave(buffer.id);
         continue;
       }
-      _cancelAutoSave(buffer.id);
-      late final Timer timer;
-      timer = Timer(_autoSaveDelay, () {
-        if (identical(_autoSaveDebounces[buffer.id], timer)) {
-          _autoSaveDebounces.remove(buffer.id);
+      final generation = _workspaceGeneration;
+      final opening = buffer.opening;
+      final revision = buffer.revision;
+      final id = buffer.id;
+      _writes.scheduleAutoSave(id, () async {
+        if (generation == _workspaceGeneration) {
+          await _autoSaveBufferNow(id, opening, scheduledRevision: revision);
         }
-        unawaited(_autoSaveBufferIfNeeded(buffer.id));
       });
-      _autoSaveDebounces[buffer.id] = timer;
     }
   }
 
-  bool _canAutoSave(DocumentBuffer buffer) {
-    return buffer.isDirty &&
-        !buffer.isUntitled &&
-        buffer.diskState == DocumentDiskState.present &&
-        !buffer.format.hasMixedLineEndings;
-  }
-
-  void _cancelAutoSave(String bufferId) {
-    _autoSaveDebounces.remove(bufferId)?.cancel();
-  }
-
-  void _cancelAllAutoSaves() {
-    for (final timer in _autoSaveDebounces.values) {
-      timer.cancel();
-    }
-    _autoSaveDebounces.clear();
-  }
-
-  Future<T> _enqueueBufferWrite<T>(
+  Future<bool> _autoSaveBufferNow(
     String bufferId,
-    Future<T> Function() write,
-  ) {
-    final prior = _bufferWriteQueues[bufferId] ?? Future<void>.value();
-    final result = prior.then((_) => write());
-    late final Future<void> tail;
-    tail = result.then<void>((_) {}, onError: (_, _) {}).whenComplete(() {
-      if (identical(_bufferWriteQueues[bufferId], tail)) {
-        _bufferWriteQueues.remove(bufferId);
-      }
-    });
-    _bufferWriteQueues[bufferId] = tail;
-    return result;
-  }
-
-  Future<void> _drainBufferWrites() async {
-    while (_bufferWriteQueues.isNotEmpty) {
-      await Future.wait(_bufferWriteQueues.values.toList(growable: false));
-    }
-  }
-
-  Future<bool> _autoSaveBufferIfNeeded(String bufferId) {
-    final opening = state.documentBuffers
-        .where((buffer) => buffer.id == bufferId)
-        .firstOrNull
-        ?.opening;
-    final generation = _workspaceGeneration;
-    return _enqueueBufferWrite(bufferId, () async {
-      if (generation != _workspaceGeneration) return false;
-      return _autoSaveBufferNow(bufferId, opening);
-    });
-  }
-
-  Future<bool> _autoSaveBufferNow(String bufferId, Object? opening) async {
+    Object opening, {
+    int? scheduledRevision,
+  }) async {
     if (!ref.mounted ||
         _windowCloseFrozen ||
         !_settingsController.state.autoSave) {
@@ -10425,11 +7942,17 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (target == null || target.opening != opening || !target.isDirty) {
       return true;
     }
-    if (!_canAutoSave(target)) {
+    // An idle deadline belongs to one revision. An explicit flush instead
+    // saves the latest contents of the same opening when its turn arrives.
+    if (scheduledRevision != null && target.revision != scheduledRevision) {
+      _scheduleAutoSave(bufferId);
+      return true;
+    }
+    if (!target.canAutoSave) {
       return false;
     }
     if (target.isRemote) return _saveRemoteBufferSnapshot(target);
-    final saveTarget = _captureBufferSaveTarget(state.workspace!, target);
+    final saveTarget = _authorizations.captureSave(state.workspace!, target);
     final path = target.filePath!;
     DocumentSaveActivity? activity;
     try {
@@ -10442,16 +7965,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         );
         return false;
       }
-      if (!_isBufferSaveTargetCurrent(saveTarget)) return false;
+      if (!_authorizations.saveCurrent(saveTarget)) return false;
       activity = _startDocumentWrite(saveTarget);
       final snapshot = await _service.saveTextIfUnchanged(
         path,
         target.format.formattedText(target.text),
         expectedSnapshot: target.diskSnapshot!,
       );
-      final current = _bufferForSaveBinding(saveTarget);
+      final current = _authorizations.boundBuffer(saveTarget);
       if (current == null ||
-          !_sameFileSnapshot(current.diskSnapshot, saveTarget.snapshot)) {
+          !sameFileSnapshot(current.diskSnapshot, saveTarget.snapshot)) {
         return false;
       }
       final next = current.copyWith(
@@ -10537,84 +8060,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     return state.workspace?.id == workspaceId &&
         state.documentBuffers.any((buffer) => buffer.id == bufferId);
   }
-
-  DocumentBuffer? _bufferForSaveBinding(ActiveDocumentSaveTarget target) {
-    if (!ref.mounted) return null;
-    final workspace = state.workspace;
-    if (workspace?.id != target.workspaceId ||
-        _workspaceGeneration != target.workspaceGeneration ||
-        workspace?.kind != target.workspaceKind) {
-      return null;
-    }
-    return state.documentBuffers
-        .where(
-          (buffer) =>
-              buffer.id == target.bufferId &&
-              identical(buffer.opening, target.opening) &&
-              buffer.filePath == target.path,
-        )
-        .firstOrNull;
-  }
-
-  bool _isBufferSaveTargetCurrent(ActiveDocumentSaveTarget target) {
-    final buffer = _bufferForSaveBinding(target);
-    return buffer != null &&
-        buffer.revision == target.editRevision &&
-        buffer.text == target.text &&
-        buffer.format.sameEncoding(target.format) &&
-        _sameFileSnapshot(buffer.diskSnapshot, target.snapshot);
-  }
-
-  ActiveDocumentSaveTarget? _refreshBufferSaveTarget(
-    ActiveDocumentSaveTarget target,
-  ) {
-    final buffer = _bufferForSaveBinding(target);
-    if (buffer == null ||
-        buffer.revision != target.editRevision ||
-        buffer.text != target.text ||
-        !buffer.format.sameEncoding(target.format)) {
-      return null;
-    }
-    return ActiveDocumentSaveTarget._(
-      workspaceId: target.workspaceId,
-      workspaceGeneration: target.workspaceGeneration,
-      bufferId: target.bufferId,
-      opening: target.opening,
-      path: target.path,
-      documentRevision: target.documentRevision,
-      editRevision: target.editRevision,
-      snapshot: buffer.diskSnapshot,
-      text: target.text,
-      workspaceKind: target.workspaceKind,
-      format: buffer.format,
-    );
-  }
-}
-
-DocumentBuffer _fileBuffer(
-  String path,
-  WorkspaceFileLoad load, {
-  String? id,
-  DocumentViewModePreference mode = DocumentViewModePreference.editor,
-}) {
-  final format =
-      load.format.lfCount == 0 &&
-          load.format.crlfCount == 0 &&
-          load.format.crCount == 0 &&
-          load.text.endsWith('\n')
-      ? load.format.copyWith(
-          lineEnding: DocumentLineEnding.lf,
-          hasFinalNewline: true,
-        )
-      : load.format;
-  return DocumentBuffer.file(
-    id: id ?? 'file:$path',
-    filePath: path,
-    text: load.text,
-    snapshot: load.snapshot,
-    format: format,
-    mode: mode,
-  );
 }
 
 List<DocumentBuffer> _replaceBuffer(
@@ -10633,16 +8078,6 @@ bool _samePathList(List<String> first, List<String> second) {
     if (!p.equals(first[index], second[index])) return false;
   }
   return true;
-}
-
-class _WorkspaceRefreshBufferReplacement {
-  const _WorkspaceRefreshBufferReplacement({
-    required this.requested,
-    required this.replacement,
-  });
-
-  final DocumentBuffer requested;
-  final DocumentBuffer replacement;
 }
 
 class _LocalHistoryLossProtection {
@@ -10678,119 +8113,9 @@ class _LocalHistoryRestoreTarget {
   final DocumentEditorState editorState;
 }
 
-class _WorkspaceRefreshParseTarget {
-  const _WorkspaceRefreshParseTarget({
-    required this.bufferId,
-    required this.path,
-    required this.revision,
-    required this.text,
-    this.sources = const [],
-  });
-
-  final String? bufferId;
-  final String? path;
-  final int? revision;
-  final String text;
-  final List<_BufferSourceInput> sources;
-
-  @override
-  bool operator ==(Object other) =>
-      other is _WorkspaceRefreshParseTarget &&
-      other.bufferId == bufferId &&
-      other.path == path &&
-      other.revision == revision &&
-      other.text == text &&
-      _sameBufferInputs(sources, other.sources);
-
-  @override
-  int get hashCode => Object.hash(bufferId, path, revision, text);
-}
-
-List<DocumentBuffer> _reconcileWorkspaceRefreshBuffers(
-  List<DocumentBuffer> liveBuffers,
-  Map<String, _WorkspaceRefreshBufferReplacement> replacements,
-) {
-  return List.unmodifiable([
-    for (final live in liveBuffers)
-      if (replacements[live.id] case final result?)
-        if (_workspaceRefreshRequestStillMatches(live, result.requested))
-          result.replacement.copyWith(
-            editorState: live.replaced(result.replacement.text).editorState,
-          )
-        else
-          live
-      else
-        live,
-  ]);
-}
-
-bool _workspaceRefreshRequestStillMatches(
-  DocumentBuffer live,
-  DocumentBuffer requested,
-) {
-  return live.id == requested.id &&
-      live.filePath == requested.filePath &&
-      live.text == requested.text &&
-      live.lastSavedText == requested.lastSavedText &&
-      live.dirty == requested.dirty &&
-      live.revision == requested.revision &&
-      live.diskState == requested.diskState &&
-      _sameFileSnapshot(live.diskSnapshot, requested.diskSnapshot);
-}
-
-DocumentBuffer? _activeRefreshBuffer(
-  List<DocumentBuffer> buffers,
-  String? activeBufferId,
-  String? refreshedActivePath,
-) {
-  final active = activeBufferId == null
-      ? null
-      : buffers.where((buffer) => buffer.id == activeBufferId).firstOrNull;
-  if (active != null) return active;
-  final refreshed = refreshedActivePath == null
-      ? null
-      : buffers
-            .where(
-              (buffer) =>
-                  buffer.filePath != null &&
-                  p.equals(buffer.filePath!, refreshedActivePath),
-            )
-            .firstOrNull;
-  return refreshed ?? buffers.firstOrNull;
-}
-
-List<String> _refreshTabPaths(List<DocumentBuffer> buffers) => [
-  for (final buffer in buffers)
-    if (buffer.filePath != null) buffer.filePath!,
-];
-
-class _ActivePreviewRevision {
-  const _ActivePreviewRevision({
-    required this.workspaceId,
-    required this.bufferId,
-    required this.revision,
-  });
-
-  final String workspaceId;
-  final String bufferId;
-  final int revision;
-}
-
 bool _modeShowsPreview(DocumentViewModePreference mode) {
   return mode == DocumentViewModePreference.preview ||
       mode == DocumentViewModePreference.split;
-}
-
-List<DocumentFile> _mergedDocumentFiles(
-  List<DocumentFile> current,
-  List<DocumentFile> refreshed,
-) {
-  final refreshedPaths = {for (final file in refreshed) file.absolutePath};
-  return List.unmodifiable([
-    for (final file in current)
-      if (!refreshedPaths.contains(file.absolutePath)) file,
-    ...refreshed,
-  ]);
 }
 
 String _withFinalNewlinePolicy(String text, bool hasFinalNewline) {
@@ -10798,28 +8123,6 @@ String _withFinalNewlinePolicy(String text, bool hasFinalNewline) {
     return text.endsWith('\n') ? text : '$text\n';
   }
   return text.replaceFirst(RegExp(r'\n+$'), '');
-}
-
-extension _ControllerFirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}
-
-bool _sameFileSnapshot(
-  WorkspaceFileSnapshot? first,
-  WorkspaceFileSnapshot? second,
-) {
-  if (identical(first, second)) {
-    return true;
-  }
-  return first != null && second != null && !first.differsFrom(second);
-}
-
-bool _sameBytes(List<int> left, List<int> right) {
-  if (left.length != right.length) return false;
-  for (var index = 0; index < left.length; index++) {
-    if (left[index] != right[index]) return false;
-  }
-  return true;
 }
 
 bool _isEligibleLocalHistoryPath(String path) {
@@ -10844,98 +8147,6 @@ bool _supportsOpenFileTabs(Workspace workspace) {
     WorkspaceKind.writersideModule => true,
     WorkspaceKind.untitledMarkdown || WorkspaceKind.nextcloudNotes => false,
   };
-}
-
-String? _remapMovedPath(String? path, String source, String target) {
-  if (path == null) {
-    return null;
-  }
-  final normalizedPath = p.normalize(path);
-  final normalizedSource = p.normalize(source);
-  final normalizedTarget = p.normalize(target);
-  if (p.equals(normalizedPath, normalizedSource)) {
-    return normalizedTarget;
-  }
-  if (!p.isWithin(normalizedSource, normalizedPath)) {
-    return null;
-  }
-  return p.normalize(
-    p.join(
-      normalizedTarget,
-      p.relative(normalizedPath, from: normalizedSource),
-    ),
-  );
-}
-
-bool _samePathLists(List<String> first, List<String> second) {
-  if (first.length != second.length) {
-    return false;
-  }
-  for (var index = 0; index < first.length; index += 1) {
-    if (!p.equals(first[index], second[index])) {
-      return false;
-    }
-  }
-  return true;
-}
-
-typedef _BufferSourceInput = ({
-  String id,
-  String? path,
-  int revision,
-  String text,
-});
-List<_BufferSourceInput> _sourceBufferInputs(
-  Iterable<DocumentBuffer> buffers,
-) => [
-  for (final b in buffers)
-    (id: b.id, path: b.filePath, revision: b.revision, text: b.text),
-]..sort((a, b) => a.id.compareTo(b.id));
-
-bool _sameBufferInputs(
-  List<_BufferSourceInput> a,
-  List<_BufferSourceInput> b,
-) =>
-    a.length == b.length &&
-    List.generate(a.length, (i) => a[i] == b[i]).every((v) => v);
-
-class _PreparedDocumentInputs {
-  const _PreparedDocumentInputs(
-    this.buffers,
-    this.diskRevision,
-    this.operationRevision,
-    this.workspaceId,
-  );
-  final List<_BufferSourceInput> buffers;
-  final int diskRevision;
-  final int operationRevision;
-  final String? workspaceId;
-}
-
-typedef _IncorporatedDiskState = ({bool exists, String? hash});
-
-class _ReconciledFileNotifications {
-  const _ReconciledFileNotifications(
-    this.workspaceId,
-    this.rootPath,
-    this.modules,
-    this.refreshRevision,
-    this.states,
-    this.expires,
-  );
-  final String workspaceId;
-  final String rootPath;
-  final List<WritersideModule> modules;
-  final int refreshRevision;
-  final Map<String, _IncorporatedDiskState> states;
-  final DateTime expires;
-}
-
-class _PendingPreparation {
-  _PendingPreparation(this.run, this.fallback);
-  final Future<Workspace> Function() run;
-  final Workspace fallback;
-  final completion = Completer<Workspace>();
 }
 
 class _RemovalBufferAuthorization {

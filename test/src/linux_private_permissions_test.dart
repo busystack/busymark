@@ -3,8 +3,8 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:busymark/src/core/linux_private_permissions.dart';
+import 'package:busymark/src/core/private_state_file.dart';
 import 'package:busymark/src/app/window_control_service.dart';
-import 'package:busymark/src/workspace/session_persistence.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:window_manager/window_manager.dart';
 

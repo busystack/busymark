@@ -1,7 +1,7 @@
 import 'package:path/path.dart' as p;
 import '../core/uri_utils.dart';
-import '../markdown/raw_html_policy.dart';
-import '../writerside/writerside_document.dart';
+import '../markup/raw_html_policy.dart';
+import '../markup/writerside_document.dart';
 import '../writerside/writerside_model.dart';
 import 'html_export_assets.dart';
 import 'html_export_models.dart';

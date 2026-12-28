@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
@@ -8,17 +9,18 @@ import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/comparison/source_comparison.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
-import 'package:busymark/src/local_history/local_history_comparison_view.dart';
+import 'package:busymark/src/local_history/local_history_state.dart';
+import 'package:busymark/src/shell/history/local_history_comparison_view.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
-import 'package:busymark/src/workspace/text_format_metadata.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
 import 'package:busymark/src/workspace/workspace_file_monitor.dart';
-import 'package:busymark/src/workspace/workspace_message.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_message.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -4112,6 +4114,12 @@ void main() {
           reopenedHistory.documentIdForBuffer(reopened.state.activeBuffer!.id),
           document.id,
         );
+        // Binding is published before the opening checkpoint has finished.
+        // Drain it before the temporary store is inspected and removed.
+        expect(
+          await reopenedHistory.flushAll(reopened.state.documentBuffers),
+          isTrue,
+        );
         final reopenedSnapshot = await reopenedStore.load();
         expect(reopenedSnapshot.documents.single.id, document.id);
         expect(
@@ -7872,7 +7880,7 @@ Future<_Harness> _harness(
   DocumentSessionStore? sessionStore,
   DocumentRecoveryStore? recoveryStore,
 }) async {
-  final container = ProviderContainer(
+  final container = workspaceTestContainer(
     overrides: [
       localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
       localHistoryStoreProvider.overrideWithValue(store),
@@ -7909,9 +7917,12 @@ class _ReplaceUndecodableFileService extends WorkspaceService {
   var replaced = false;
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     try {
-      return await super.loadTextWithSnapshot(path);
+      return await super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
     } on FormatException {
       if (p.equals(path, this.path) && !replaced) {
         replaced = true;
@@ -8382,12 +8393,15 @@ class _FailOncePathLoadWorkspaceService extends WorkspaceService {
   var failedLoads = 0;
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) {
     if (failedLoads == 0 && p.equals(path, targetPath)) {
       failedLoads++;
       throw const FormatException('Injected invalid UTF-8');
     }
-    return super.loadTextWithSnapshot(path);
+    return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
   }
 }
 
@@ -8412,12 +8426,15 @@ class _BlockingTargetLoadWorkspaceService extends WorkspaceService {
   final release = Completer<void>();
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     if (p.equals(path, targetPath)) {
       if (!started.isCompleted) started.complete();
       await release.future;
     }
-    return super.loadTextWithSnapshot(path);
+    return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
   }
 }
 
@@ -8446,12 +8463,15 @@ class _BlockingReplacementOpenAndTargetLoadService extends WorkspaceService {
   }
 
   @override
-  Future<WorkspaceFileLoad> loadTextWithSnapshot(String path) async {
+  Future<WorkspaceFileLoad> loadTextWithSnapshot(
+    String path, {
+    int? maximumBytes,
+  }) async {
     if (p.equals(path, targetPath)) {
       if (!targetLoadStarted.isCompleted) targetLoadStarted.complete();
       await releaseTargetLoad.future;
     }
-    return super.loadTextWithSnapshot(path);
+    return super.loadTextWithSnapshot(path, maximumBytes: maximumBytes);
   }
 }
 

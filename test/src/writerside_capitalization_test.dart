@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:busymark/src/writerside/writerside_module_service.dart';
 import 'package:busymark/src/writerside/writerside_document_resolver.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/writerside/writerside_effective_properties.dart';
 import 'package:busymark/src/writerside/writerside_model.dart';

@@ -9,6 +9,89 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
 void main() {
+  for (final kind in [AiProviderKind.openAi, AiProviderKind.gemini]) {
+    test(
+      '${kind.id} health verifies the entire streamed connection reply',
+      () async {
+        final openAi = kind == AiProviderKind.openAi;
+        final secrets = _MemorySecretStore()
+          ..openAi = 'test'
+          ..gemini = 'test';
+        final token = AiCancellationToken();
+        addTearDown(token.dispose);
+        var calls = 0;
+        final client = _StreamingClient((request) {
+          calls++;
+          final body = jsonDecode((request as http.Request).body) as Map;
+          expect(body['input'], 'Connection test.');
+          expect(
+            body[openAi ? 'instructions' : 'system_instruction'],
+            'Return exactly BUSYMARK_OK and nothing else.',
+          );
+          final limits = openAi ? body : body['generation_config'] as Map;
+          expect(limits['max_output_tokens'], 16);
+          return _sseResponse([
+            for (final part in [
+              ' BUSY',
+              'MARK_OK',
+              calls == 1 ? ' ' : ' extra',
+            ])
+              if (openAi)
+                {'type': 'response.output_text.delta', 'delta': part}
+              else
+                {
+                  'event_type': 'step.delta',
+                  'delta': {'type': 'text', 'text': part},
+                },
+            if (openAi)
+              {
+                'type': 'response.completed',
+                'response': {'status': 'completed'},
+              }
+            else
+              {
+                'event_type': 'interaction.completed',
+                'interaction': {'status': 'completed'},
+              },
+          ]);
+        });
+        final provider = openAi
+            ? OpenAiProvider(client: client, secretStore: secrets)
+            : GeminiAiProvider(client: client, secretStore: secrets);
+        final models = await provider.listModels();
+        final model = models.first.name;
+        final result = await provider.checkHealth(
+          model: model,
+          cancellationToken: token,
+        );
+        expect(result.generationVerified, isTrue);
+        expect(result.model.name, model);
+        expect(result.models, models);
+        await expectLater(
+          provider.checkHealth(model: model, cancellationToken: token),
+          throwsA(
+            isA<AiException>().having(
+              (e) => e.code,
+              'code',
+              AiFailureCode.validation,
+            ),
+          ),
+        );
+        await expectLater(
+          provider.checkHealth(model: 'unknown', cancellationToken: token),
+          throwsA(
+            isA<AiException>().having(
+              (e) => e.code,
+              'code',
+              AiFailureCode.invalidConfiguration,
+            ),
+          ),
+        );
+        expect(calls, 2);
+      },
+    );
+  }
+
   test('SSE decoder handles split UTF-8 frames and multiline data', () async {
     final encoded = utf8.encode(
       'event: update\n'

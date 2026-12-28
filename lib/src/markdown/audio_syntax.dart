@@ -6,8 +6,9 @@ import 'package:html/src/token.dart' as token;
 // ignore: implementation_imports
 import 'package:html/src/tokenizer.dart';
 
+import 'markdown_escapes.dart';
 import 'markdown_source_annotation.dart';
-import 'raw_html_policy.dart';
+import '../markup/raw_html_policy.dart';
 
 const busyMarkAudioInlineTag = 'busymark-audio-inline';
 
@@ -80,7 +81,7 @@ Map<int, int> _authoredAudioWrapperEnds(String source) {
       if (span == null ||
           name == null ||
           !safeInlineHtmlTags.contains(name) ||
-          _isEscaped(source, span.start.offset)) {
+          isMarkdownEscaped(source, span.start.offset)) {
         open.clear();
         continue;
       }
@@ -96,7 +97,7 @@ Map<int, int> _authoredAudioWrapperEnds(String source) {
       if (open.isEmpty) continue;
       if (span == null ||
           open.last.name != current.name ||
-          _isEscaped(source, span.start.offset)) {
+          isMarkdownEscaped(source, span.start.offset)) {
         open.clear();
         continue;
       }
@@ -114,14 +115,6 @@ Map<int, int> _authoredAudioWrapperEnds(String source) {
     }
   }
   return wrapped;
-}
-
-bool _isEscaped(String source, int offset) {
-  var backslashes = 0;
-  for (var i = offset - 1; i >= 0 && source[i] == '\\'; i--) {
-    backslashes++;
-  }
-  return backslashes.isOdd;
 }
 
 int? authoredAudioEnd(String source, int start) {

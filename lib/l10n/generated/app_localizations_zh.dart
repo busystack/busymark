@@ -517,6 +517,9 @@ class AppLocalizationsZh extends AppLocalizations {
       '用于处理 Markdown 文档、Nextcloud Notes 和 Writerside 项目的工作区。';
 
   @override
+  String get aboutAppInformation => '应用信息';
+
+  @override
   String get aboutLicenseLabel => '许可证';
 
   @override
@@ -2225,6 +2228,13 @@ class AppLocalizationsZh extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      '无法保存恢复数据。如果 BusyMark 意外关闭，最近的更改可能会丢失。';
+
+  @override
+  String get workspaceRecoveryRetry => '重试';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4442,6 +4452,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get localHistoryRestoreChange => '恢复更改';
 
   @override
+  String get markdownMoveFailed => '无法移动文件。请检查源位置和目标位置，然后重试。';
+
+  @override
+  String get localHistoryComparisonFailed => '无法比较这些版本。';
+
+  @override
   String get localHistoryRestoreUnavailable => '无法恢复此更改，因为比较已过时。';
 
   @override
@@ -5445,6 +5461,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get shortcutRestoreAllQuestion => '恢复所有操作的默认快捷键？自定义分配将被移除。';
+
+  @override
+  String get settingsSaveFailed => '无法保存设置。请重试，以便在重启后保留更改。';
 
   @override
   String get shortcutSaveFailed => '快捷键已生效，但无法保存。请重试保存以便重启后保留。';
@@ -9606,6 +9625,9 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
       '用于处理 Markdown 文档、Nextcloud Notes 和 Writerside 项目的工作区。';
 
   @override
+  String get aboutAppInformation => '应用信息';
+
+  @override
   String get aboutLicenseLabel => '许可证';
 
   @override
@@ -11314,6 +11336,13 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      '无法保存恢复数据。如果 BusyMark 意外关闭，最近的更改可能会丢失。';
+
+  @override
+  String get workspaceRecoveryRetry => '重试';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -13531,6 +13560,12 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get localHistoryRestoreChange => '恢复更改';
 
   @override
+  String get markdownMoveFailed => '无法移动文件。请检查源位置和目标位置，然后重试。';
+
+  @override
+  String get localHistoryComparisonFailed => '无法比较这些版本。';
+
+  @override
   String get localHistoryRestoreUnavailable => '无法恢复此更改，因为比较已过时。';
 
   @override
@@ -14534,6 +14569,9 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get shortcutRestoreAllQuestion => '恢复所有操作的默认快捷键？自定义分配将被移除。';
+
+  @override
+  String get settingsSaveFailed => '无法保存设置。请重试，以便在重启后保留更改。';
 
   @override
   String get shortcutSaveFailed => '快捷键已生效，但无法保存。请重试保存以便重启后保留。';

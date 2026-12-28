@@ -3,7 +3,7 @@ import '../../app/command_shortcuts.dart';
 import '../../app/busymark_search_field.dart';
 import '../link_destination.dart';
 import '../editor_focus_restoration.dart';
-import '../wysiwyg/writerside_editing_adapter.dart';
+import '../../markup/writerside_editing_adapter.dart';
 import '../../assets/document_media_context.dart';
 import 'dart:async';
 import 'dart:io';
@@ -27,8 +27,8 @@ import '../../app/command_registry.dart';
 import '../../app/localization.dart';
 import '../../assets/asset_ingestion_service.dart';
 import '../../assets/audio_asset_format.dart';
-import '../../markdown/audio_media.dart';
-import '../../markdown/busymark_document.dart';
+import '../../markup/audio_media.dart';
+import '../../markup/busymark_document.dart';
 import '../../markdown/markdown_parser.dart';
 import '../wysiwyg/wysiwyg_document_controller.dart'
     show BusyWysiwygStyledBlock;
@@ -39,14 +39,16 @@ import '../../assets/asset_input_service.dart';
 import '../../clipboard/clipboard_insertion.dart';
 import '../../clipboard/clipboard_models.dart';
 import '../../core/diagnostic.dart';
-import '../../markdown/markdown_model.dart';
-import '../../platform/rich_clipboard_service.dart';
-import '../../search/search_replace_service.dart';
+import '../../markup/markdown_model.dart';
+import '../../clipboard/rich_clipboard_service.dart';
+import '../../text/text_replacement.dart';
 import '../../spellcheck/spelling_coordinator.dart';
 import '../../spellcheck/spelling_projection.dart';
 import '../../spellcheck/spelling_replacement.dart';
 import '../document_text_geometry.dart';
+import '../clipboard_media_actions.dart';
 import '../clipboard_paste_resolver.dart';
+import '../structured_clipboard_paste.dart';
 import '../clipboard_local_image_path.dart';
 import '../editor_text_context_menu.dart';
 import '../wysiwyg/wysiwyg_clipboard_fragment.dart';
@@ -55,11 +57,11 @@ import 'source_commands.dart';
 import 'source_controller.dart';
 import 'source_autocomplete.dart';
 import 'source_diagnostics.dart';
-import 'source_document.dart';
+import '../../text/source_document.dart';
 import 'source_gutter.dart';
 import 'source_intrinsic_width.dart';
 import 'source_paste_engine.dart';
-import 'source_search.dart';
+import '../../text/source_search.dart';
 
 export 'source_paste_engine.dart'
     show SourceDocumentFormat, debugBusyMarkSourceInlineMappingParseCount;
@@ -853,20 +855,9 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
       unawaited(_copyOrCutSource(cut: true));
       return KeyEventResult.handled;
     }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPastePlainText,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.plainText));
-      return KeyEventResult.handled;
-    }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPaste,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.normal));
+    final pasteMode = editorPasteShortcut(commands, event, keyboard);
+    if (pasteMode != null) {
+      unawaited(_pasteFromSystemClipboard(pasteMode));
       return KeyEventResult.handled;
     }
     if (commands.shortcutAccepts(
@@ -2582,11 +2573,11 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
       );
 
   bool _isClipboardTargetCurrent(_SourceClipboardOperationTarget target) {
+    if (!mounted) return false;
     final live = widget.readEditBase == null
         ? _editBase
         : widget.readEditBase!.call();
-    return mounted &&
-        !_clipboardReadOnly &&
+    return !_clipboardReadOnly &&
         identical(target.epoch, _editingEpoch) &&
         live != null &&
         target.base.sameDocumentVersion(live) &&
@@ -2728,19 +2719,14 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
           if (media != null) complete = false;
           continue;
         }
-        final handle = await file.open();
-        try {
-          final captured = await handle.read(length + 1);
-          if (captured.length != length) {
-            if (media != null) complete = false;
-            continue;
-          }
-          paths[destination] = path;
-          bytes[destination] = captured;
-          remaining -= length;
-        } finally {
-          await handle.close();
+        final captured = await readClipboardMediaBytes(file, length);
+        if (captured == null) {
+          if (media != null) complete = false;
+          continue;
         }
+        paths[destination] = path;
+        bytes[destination] = captured;
+        remaining -= length;
       } on IOException {
         complete = false;
       } on FormatException {
@@ -2819,27 +2805,14 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
   ) async {
     if (_clipboardReadOnly) return ClipboardPasteResult.unavailable;
     if (_hasActiveComposition) return ClipboardPasteResult.staleTarget;
-    final onCaptured = widget.onClipboardCaptured;
-    final target = _captureClipboardTarget();
-    final data = await _clipboard.read(
-      plainTextOnly: mode == BusyMarkPasteMode.plainText,
-    );
-    if (!_isClipboardTargetCurrent(target)) {
-      return ClipboardPasteResult.staleTarget;
-    }
-    final snapshot = BusyMarkClipboardSnapshot.fromSystem(data);
-    final outcome = await _pasteClipboardSnapshot(
-      snapshot,
+    return pasteSystemClipboard(
+      clipboard: _clipboard,
       mode: mode,
-      target: target,
-      systemIdentity: data,
+      target: _captureClipboardTarget(),
+      isCurrent: _isClipboardTargetCurrent,
+      insert: _pasteClipboardSnapshot,
+      onCaptured: widget.onClipboardCaptured,
     );
-    if (outcome.result == ClipboardPasteResult.inserted && snapshot.external) {
-      onCaptured?.call(
-        outcome.capture ?? busyMarkClipboardCaptureFromSnapshot(snapshot),
-      );
-    }
-    return outcome.result;
   }
 
   Future<BusyMarkEditorTextPasteAvailability>
@@ -2910,8 +2883,9 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
       break candidates;
     }
     if (!normal && inspectNativeImage) {
-      final (:files, :png, :audio) = await _readNativeClipboardAsset(
-        target.format,
+      final input = widget.assetInputService ?? busyMarkAssetInputService;
+      final media = await input.readClipboardMedia(
+        supportsAudio: _formatSupportsAudio(target.format),
       );
       if (!_isClipboardTargetCurrent(target)) {
         return BusyMarkEditorTextPasteAvailability.unavailable;
@@ -2920,11 +2894,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
       if (!_isClipboardTargetCurrent(target)) {
         return BusyMarkEditorTextPasteAvailability.unavailable;
       }
-      normal =
-          first.sameExternalIdentity(second) &&
-          (files.isNotEmpty ||
-              (png != null && png.isNotEmpty) ||
-              (audio != null && AudioAssetFormat.identify(audio) != null));
+      normal = first.sameExternalIdentity(second) && hasPasteableMedia(media);
     }
     return BusyMarkEditorTextPasteAvailability(
       normal: normal,
@@ -2935,43 +2905,10 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
   bool _structuredMediaCanBePrepared(
     BusyMarkClipboardSnapshot snapshot,
     WysiwygClipboardFragment fragment,
-  ) {
-    final audio = fragment.audioReferences;
-    if (audio.isNotEmpty && !_formatSupportsAudio(_documentFormat)) {
-      return false;
-    }
-    if (fragment.mediaPaths.isEmpty) return true;
-    return snapshot.mediaComplete &&
-        fragment.mediaPaths.entries.every((entry) {
-          final bytes = snapshot.mediaBytes[entry.key];
-          final service = widget.assetIngestionService;
-          if (audio.contains(entry.key)) {
-            return _trustedClipboardAudioPath(
-                      snapshot,
-                      fragment,
-                      entry.value,
-                    ) !=
-                    null ||
-                (bytes != null && service.canIngestAudioBytes(bytes));
-          }
-          return bytes != null &&
-              service.canIngestMediaBytes(
-                bytes: bytes,
-                suggestedFileName: p.basename(entry.value),
-              );
-        });
-  }
-
-  String? _trustedClipboardAudioPath(
-    BusyMarkClipboardSnapshot snapshot,
-    WysiwygClipboardFragment fragment,
-    String path,
-  ) =>
-      snapshot.sessionOwned &&
-          p.isAbsolute(fragment.sourcePath) &&
-          p.isAbsolute(path)
-      ? path
-      : null;
+  ) => StructuredClipboardPaste(fragment, snapshot).canPrepare(
+    widget.assetIngestionService,
+    supportsAudio: _formatSupportsAudio(_documentFormat),
+  );
 
   Future<ClipboardPasteResult> _pasteHistoryPayload(
     BusyMarkClipboardPayload payload, {
@@ -2999,8 +2936,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
     return outcome.result;
   }
 
-  Future<({ClipboardPasteResult result, BusyMarkClipboardCapture? capture})>
-  _pasteClipboardSnapshot(
+  Future<ClipboardPasteOutcome> _pasteClipboardSnapshot(
     BusyMarkClipboardSnapshot snapshot, {
     required BusyMarkPasteMode mode,
     required _SourceClipboardOperationTarget target,
@@ -3028,77 +2964,66 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
         return (result: ClipboardPasteResult.staleTarget, capture: null);
       }
       if (candidate is BusyMarkStructuredPasteCandidate) {
-        final decoded = candidate.fragment;
-        if (!_formatSupportsAudio(target.format) &&
-            decoded.audioReferences.isNotEmpty) {
-          continue;
-        }
-        final audioReferences = decoded.audioReferences;
-        final hasAudioMedia = decoded.mediaPaths.keys.any(
-          audioReferences.contains,
-        );
-        if (decoded.mediaPaths.isNotEmpty && !snapshot.mediaComplete) {
-          if (audioReferences.isNotEmpty) {
-            return (result: ClipboardPasteResult.unsupported, capture: null);
-          }
-          continue;
-        }
-        if (hasAudioMedia && _audioPasteNeedsDocumentPath) {
+        final paste = StructuredClipboardPaste(candidate.fragment, snapshot);
+        if (paste.hasAudio && !_formatSupportsAudio(target.format)) continue;
+        if (!paste.incomplete &&
+            paste.hasAudioMedia &&
+            _audioPasteNeedsDocumentPath) {
           final saved = await _saveAudioPasteTarget(target);
           if (saved == null) {
             return (result: ClipboardPasteResult.cancelled, capture: null);
           }
           target = saved;
         }
-        var fragment = decoded.rebase(target.filePath ?? '');
-        var assets = const <IngestedAsset>[];
+        if (!mounted) {
+          return (result: ClipboardPasteResult.staleTarget, capture: null);
+        }
+        final view = context;
         final service = widget.assetIngestionService;
-        if (decoded.mediaPaths.isNotEmpty) {
-          final prepared = await _prepareRetainedClipboardMedia(
-            decoded,
-            snapshot,
-            target,
+        final request = _assetIngestionRequest;
+        bool isCurrent() => _isClipboardTargetCurrent(target);
+        final result = await paste.run(
+          service: service,
+          request: request,
+          isCurrent: isCurrent,
+          localAudio: paste.hasAudioMedia
+              ? localClipboardAudio(
+                  context,
+                  request.documentFilePath,
+                  isCurrent,
+                )
+              : null,
+          onError: (error) {
+            if (mounted && error is AssetSaveRequiredException) {
+              widget.onAssetSaveRequired?.call();
+            }
+          },
+          insert: (fragment) {
+            final preparation = _pasteEngine.prepareStructured(
+              target: _sourcePasteSnapshot(target),
+              fragment: fragment,
+            );
+            if (preparation is SourcePasteTryNext) return null;
+            if (preparation is SourcePasteStop) {
+              return ClipboardPasteResult.unsupported;
+            }
+            final edit = (preparation as SourcePasteReady).edit;
+            return _insertClipboardText(
+              target,
+              edit.replacement,
+              replacementStart: edit.start,
+              replacementEnd: edit.end,
+              resultingSelectionOffset: edit.caretOffset,
+            );
+          },
+          finalize: (assets) => finalizeClipboardAssets(
+            view,
             service,
-          );
-          if (prepared == null) {
-            if (!_isClipboardTargetCurrent(target)) {
-              return (result: ClipboardPasteResult.staleTarget, capture: null);
-            }
-            if (hasAudioMedia) {
-              return (result: ClipboardPasteResult.cancelled, capture: null);
-            }
-            continue;
-          }
-          fragment = prepared.fragment;
-          assets = prepared.assets;
-        }
-        final preparation = _pasteEngine.prepareStructured(
-          target: _sourcePasteSnapshot(target),
-          fragment: fragment,
+            assets,
+            announceAudio: true,
+          ),
         );
-        if (preparation is SourcePasteTryNext) {
-          await _deleteUncommittedClipboardAssets(assets, service: service);
-          continue;
-        }
-        if (preparation is SourcePasteStop) {
-          await _deleteUncommittedClipboardAssets(assets, service: service);
-          return (result: ClipboardPasteResult.unsupported, capture: null);
-        }
-        final edit = (preparation as SourcePasteReady).edit;
-        final result = _insertClipboardText(
-          target,
-          edit.replacement,
-          replacementStart: edit.start,
-          replacementEnd: edit.end,
-          resultingSelectionOffset: edit.caretOffset,
-        );
-        if (result != ClipboardPasteResult.inserted) {
-          await _deleteUncommittedClipboardAssets(assets, service: service);
-        }
-        if (result == ClipboardPasteResult.inserted) {
-          await _finalizeInsertedAssets(assets, service: service);
-          return (result: result, capture: null);
-        }
+        if (result == null) continue;
         return (result: result, capture: null);
       }
       if (candidate is BusyMarkImagePasteCandidate) {
@@ -3181,7 +3106,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
                   : busyMarkClipboardCaptureFromSnapshot(
                       snapshot,
                       imageBytes: retainedBytes,
-                      imageMimeType: _sourceClipboardImageMimeType(path),
+                      imageMimeType: clipboardImageMimeType(path),
                       imageDisplayName: p.basename(path),
                     ),
             );
@@ -3250,12 +3175,17 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
         }
         return await _pasteAudioFile(sourcePath, target);
       }
-      final snapshot = await widget.assetIngestionService.ingestFileSnapshot(
+      final service = widget.assetIngestionService;
+      final snapshot = await service.ingestFileSnapshot(
         sourcePath: sourcePath,
         request: _assetIngestionRequest,
         origin: AssetIngestionOrigin.clipboardImageFile,
       );
-      final result = await _insertIngestedImage(snapshot.asset, target);
+      final result = await _insertIngestedImage(
+        snapshot.asset,
+        target,
+        service,
+      );
       if (result == ClipboardPasteResult.inserted) {
         onInserted?.call(snapshot.bytes);
       }
@@ -3387,7 +3317,9 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
       audioReferenceMarkup(asset.markdownPath),
     );
     if (result == ClipboardPasteResult.inserted) {
-      await _finalizeInsertedAssets([asset], service: service);
+      await finalizeClipboardAssets(mounted ? context : null, service, [
+        asset,
+      ], announceAudio: true);
     } else {
       await service.rollback(asset);
     }
@@ -3409,13 +3341,14 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
     required _SourceClipboardOperationTarget target,
   }) async {
     try {
-      final asset = await widget.assetIngestionService.ingestBytes(
+      final service = widget.assetIngestionService;
+      final asset = await service.ingestBytes(
         bytes: bytes,
         suggestedFileName: suggestedFileName,
         request: _assetIngestionRequest,
         origin: AssetIngestionOrigin.screenshotPaste,
       );
-      return await _insertIngestedImage(asset, target);
+      return await _insertIngestedImage(asset, target, service);
     } on AssetSaveRequiredException {
       widget.onAssetSaveRequired?.call();
       return _isClipboardTargetCurrent(target)
@@ -3435,9 +3368,10 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
   Future<ClipboardPasteResult> _insertIngestedImage(
     IngestedAsset asset,
     _SourceClipboardOperationTarget target,
+    AssetIngestionService service,
   ) async {
     if (!_isClipboardTargetCurrent(target)) {
-      await _deleteUncommittedClipboardAssets([asset]);
+      await service.rollbackAll([asset]);
       return ClipboardPasteResult.staleTarget;
     }
     final reference = switch (target.format) {
@@ -3453,14 +3387,14 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
       SourceDocumentFormat.genericXml || SourceDocumentFormat.plainText => null,
     };
     if (reference == null) {
-      await _deleteUncommittedClipboardAssets([asset]);
+      await service.rollbackAll([asset]);
       return ClipboardPasteResult.unsupported;
     }
     final result = _insertClipboardText(target, reference);
     if (result != ClipboardPasteResult.inserted) {
-      await _deleteUncommittedClipboardAssets([asset]);
+      await service.rollbackAll([asset]);
     } else {
-      await _finalizeInsertedAssets([asset]);
+      await finalizeClipboardAssets(mounted ? context : null, service, [asset]);
     }
     return result;
   }
@@ -3470,8 +3404,9 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
     _SourceClipboardOperationTarget target,
     RichClipboardData first,
   ) async {
-    final (:files, :png, :audio) = await _readNativeClipboardAsset(
-      target.format,
+    final input = widget.assetInputService ?? busyMarkAssetInputService;
+    final (:files, :png, :audio) = await input.readClipboardMedia(
+      supportsAudio: _formatSupportsAudio(target.format),
     );
     if (!_isClipboardTargetCurrent(target)) {
       return (result: ClipboardPasteResult.staleTarget, capture: null);
@@ -3494,7 +3429,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
             ? busyMarkClipboardCaptureFromSnapshot(
                 BusyMarkClipboardSnapshot.fromSystem(first),
                 imageBytes: bytes,
-                imageMimeType: _sourceClipboardImageMimeType(files.first),
+                imageMimeType: clipboardImageMimeType(files.first),
                 imageDisplayName: p.basename(files.first),
               )
             : null,
@@ -3533,175 +3468,13 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
     );
   }
 
-  Future<({List<String> files, Uint8List? png, Uint8List? audio})>
-  _readNativeClipboardAsset(SourceDocumentFormat format) async {
-    final input = widget.assetInputService ?? busyMarkAssetInputService;
-    final audioSupported = _formatSupportsAudio(format);
-    final files = await input.readClipboardImageFiles();
-    if (files.isNotEmpty) return (files: files, png: null, audio: null);
-    final png = await input.readClipboardImagePng();
-    final audio = (png == null || png.isEmpty) && audioSupported
-        ? await input.readClipboardAudio()
-        : null;
-    return (files: files, png: png, audio: audio);
-  }
-
-  Future<({WysiwygClipboardFragment fragment, List<IngestedAsset> assets})?>
-  _prepareRetainedClipboardMedia(
-    WysiwygClipboardFragment fragment,
-    BusyMarkClipboardSnapshot snapshot,
-    _SourceClipboardOperationTarget target,
-    AssetIngestionService service,
-  ) async {
-    final destinations = <String, String>{};
-    final publishedAudio = <String, String>{};
-    final assets = <IngestedAsset>[];
-    final audio = fragment.audioReferences;
-    final local = DocumentMediaScope.of(context) == null;
-    final access =
-        DocumentAudioScope.fileAccessOf(context) ?? AudioFileAccess();
-    final request = _assetIngestionRequest;
-    Future<void> rollback() =>
-        _deleteUncommittedClipboardAssets(assets, service: service);
-    try {
-      for (final entry in fragment.mediaPaths.entries) {
-        if (!mounted || !_isClipboardTargetCurrent(target)) {
-          await rollback();
-          return null;
-        }
-        final bytes = snapshot.mediaBytes[entry.key];
-        final isAudio = audio.contains(entry.key);
-        final sourcePath = isAudio
-            ? _trustedClipboardAudioPath(snapshot, fragment, entry.value)
-            : null;
-        if ((bytes == null || bytes.isEmpty) && sourcePath == null) {
-          await rollback();
-          return null;
-        }
-        final resource = isAudio ? busyMarkAudioResourcePath(entry.key) : null;
-        if (publishedAudio[resource] case final reference?) {
-          destinations[entry.key] = reference;
-          continue;
-        }
-        if (isAudio && local) {
-          final reference = await prepareClipboardAudioReference(
-            context,
-            access: access,
-            documentPath: target.filePath ?? '',
-            sourcePath: sourcePath,
-            fileName: p.basename(entry.value),
-            bytes: bytes,
-            isCurrent: () => _isClipboardTargetCurrent(target),
-          );
-          if (reference == null) {
-            await rollback();
-            return null;
-          }
-          destinations[entry.key] = reference;
-          publishedAudio[resource!] = reference;
-          continue;
-        }
-        final IngestedAsset asset;
-        if (isAudio && bytes == null) {
-          final canonical = await File(sourcePath!).resolveSymbolicLinks();
-          if (!p.equals(canonical, sourcePath) ||
-              !_isClipboardTargetCurrent(target)) {
-            await rollback();
-            return null;
-          }
-          asset = await service.ingestAudioFile(
-            sourcePath: canonical,
-            request: request,
-            origin: AssetIngestionOrigin.clipboardImageFile,
-          );
-        } else {
-          final ingest = isAudio
-              ? service.ingestAudioBytes
-              : service.ingestMediaBytes;
-          asset = await ingest(
-            bytes: bytes!,
-            suggestedFileName: p.basename(entry.value),
-            request: request,
-            origin: AssetIngestionOrigin.clipboardImageFile,
-          );
-        }
-        assets.add(asset);
-        if (!_isClipboardTargetCurrent(target)) {
-          await rollback();
-          return null;
-        }
-        destinations[entry.key] = asset.markdownPath;
-        if (resource != null) {
-          publishedAudio[resource] = asset.markdownPath;
-        }
-      }
-      return (
-        fragment: fragment.rebase(
-          target.filePath ?? '',
-          mediaDestinations: destinations,
-        ),
-        assets: List<IngestedAsset>.unmodifiable(assets),
-      );
-    } on AssetSaveRequiredException {
-      await rollback();
-      if (mounted) widget.onAssetSaveRequired?.call();
-      return null;
-    } on AssetIngestionException {
-      await rollback();
-      return null;
-    } on FileSystemException {
-      await rollback();
-      return null;
-    }
-  }
-
   AssetIngestionRequest get _assetIngestionRequest => AssetIngestionRequest(
     documentFilePath: widget.filePath ?? '',
-    workspaceKind:
-        widget.assetWorkspaceKind ??
-        (widget.writersideRoot != null
-            ? AssetWorkspaceKind.writerside
-            : widget.workspaceRoot != null
-            ? AssetWorkspaceKind.markdownWorkspace
-            : AssetWorkspaceKind.standalone),
+    workspaceKind: widget.assetWorkspaceKind,
     workspaceRoot: widget.workspaceRoot,
     writersideRoot: widget.writersideRoot,
     imagesDir: widget.imagesDir,
   );
-
-  Future<void> _deleteUncommittedClipboardAssets(
-    Iterable<IngestedAsset> assets, {
-    AssetIngestionService? service,
-  }) async {
-    await (service ?? widget.assetIngestionService).rollbackAll(assets);
-  }
-
-  Future<void> _finalizeInsertedAssets(
-    Iterable<IngestedAsset> assets, {
-    AssetIngestionService? service,
-  }) async {
-    try {
-      await (service ?? widget.assetIngestionService).commitAll(assets);
-      if (mounted &&
-          assets.any((asset) => asset.mimeType.startsWith('audio/'))) {
-        BusyMarkToastOverlay.maybeShow(
-          context,
-          message: context.l10n.audioNoteAttachment,
-        );
-      }
-    } on Object catch (error) {
-      // Insertion already succeeded. A stale pending record safely protects
-      // the referenced file; rolling it back would corrupt document content.
-      if (!mounted) return;
-      BusyMarkToastOverlay.show(
-        context,
-        message: error is AssetIngestionException
-            ? error.message
-            : context.l10n.clipboardUnavailable,
-        priority: BusyMarkToastPriority.high,
-      );
-    }
-  }
 
   ClipboardPasteResult _insertClipboardText(
     _SourceClipboardOperationTarget target,
@@ -4028,18 +3801,20 @@ class _SourceEditorFrame extends StatelessWidget {
               );
         final editorContentWidth =
             textWidth + editorPaddingLeft + editorPaddingRight;
+        final viewport = SourceLineViewport(
+          controller: controller,
+          scrollController: scrollController,
+          lineHeight: lineHeight,
+          textStyle: textStyle,
+          strutStyle: strutStyle,
+          textWidth: textWidth,
+          foldRegions: foldRegions,
+          collapsedRegionKeys: collapsedRegionKeys,
+          diagnosticMarkers: diagnosticMarkers,
+          layoutCache: layoutCache,
+        );
         int? visibleLineAt(double scrollOffset) {
-          final layouts = layoutCache.resolve(
-            context,
-            controller: controller,
-            foldRegions: foldRegions,
-            collapsedRegionKeys: collapsedRegionKeys,
-            textStyle: textStyle,
-            strutStyle: strutStyle,
-            lineHeight: lineHeight,
-            textWidth: textWidth,
-            diagnostics: diagnosticMarkers,
-          );
+          final layouts = viewport.layouts(context);
           if (layouts.isEmpty) {
             return null;
           }
@@ -4079,17 +3854,8 @@ class _SourceEditorFrame extends StatelessWidget {
               SizedBox(
                 width: _gutterWidth,
                 child: BusyMarkSourceGutter(
-                  controller: controller,
-                  scrollController: scrollController,
-                  lineHeight: lineHeight,
-                  textStyle: textStyle,
-                  strutStyle: strutStyle,
-                  textWidth: textWidth,
-                  foldRegions: foldRegions,
-                  collapsedRegionKeys: collapsedRegionKeys,
-                  diagnosticMarkers: diagnosticMarkers,
+                  viewport: viewport,
                   onToggleFold: onToggleFold,
-                  layoutCache: layoutCache,
                 ),
               ),
               VerticalDivider(
@@ -4118,17 +3884,8 @@ class _SourceEditorFrame extends StatelessWidget {
                             if (collapsedRegionKeys.isNotEmpty)
                               Positioned.fill(
                                 child: _CollapsedSourceLineOverlay(
-                                  controller: controller,
-                                  scrollController: scrollController,
-                                  lineHeight: lineHeight,
-                                  textWidth: textWidth,
-                                  textStyle: textStyle,
-                                  strutStyle: strutStyle,
-                                  foldRegions: foldRegions,
-                                  collapsedRegionKeys: collapsedRegionKeys,
-                                  diagnosticMarkers: diagnosticMarkers,
+                                  viewport: viewport,
                                   spellingAnnotations: spellingAnnotations,
-                                  layoutCache: layoutCache,
                                 ),
                               ),
                             Positioned.fill(
@@ -4277,98 +4034,49 @@ class _SourceRenderedTextLayerState extends State<_SourceRenderedTextLayer> {
 
 class _CollapsedSourceLineOverlay extends StatelessWidget {
   const _CollapsedSourceLineOverlay({
-    required this.controller,
-    required this.scrollController,
-    required this.lineHeight,
-    required this.textWidth,
-    required this.textStyle,
-    required this.strutStyle,
-    required this.foldRegions,
-    required this.collapsedRegionKeys,
-    required this.diagnosticMarkers,
-    required this.layoutCache,
+    required this.viewport,
     required this.spellingAnnotations,
   });
 
-  final BusyMarkSourceEditingController controller;
-  final ScrollController scrollController;
-  final double lineHeight;
-  final double textWidth;
-  final TextStyle textStyle;
-  final StrutStyle? strutStyle;
-  final List<SourceFoldRegion> foldRegions;
-  final Set<String> collapsedRegionKeys;
-  final List<SourceDiagnosticMarker> diagnosticMarkers;
-  final SourceLineLayoutCache layoutCache;
+  final SourceLineViewport viewport;
   final List<SpellingAnnotation> spellingAnnotations;
 
   @override
   Widget build(BuildContext context) {
+    final controller = viewport.controller;
     return IgnorePointer(
-      child: ClipRect(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return AnimatedBuilder(
-              animation: Listenable.merge([controller, scrollController]),
-              builder: (context, _) {
-                final layouts = layoutCache.resolve(
-                  context,
-                  controller: controller,
-                  foldRegions: foldRegions,
-                  collapsedRegionKeys: collapsedRegionKeys,
-                  textStyle: textStyle,
-                  strutStyle: strutStyle,
-                  lineHeight: lineHeight,
-                  textWidth: textWidth,
-                  diagnostics: diagnosticMarkers,
-                );
-                final scrollOffset = safeScrollOffset(scrollController);
-                final children = <Widget>[];
-                final visibleRange = sourceVisibleLayoutRange(
-                  layouts,
-                  scrollOffset: scrollOffset,
-                  viewportHeight: constraints.maxHeight,
-                  overscan: lineHeight,
-                );
-                for (final layout in layouts.sublist(
-                  visibleRange.start,
-                  visibleRange.end,
-                )) {
-                  final line = layout.gutterLine;
-                  if (!line.collapsed) {
-                    continue;
-                  }
-                  final top = layout.top - scrollOffset;
-                  if (line.fullLine < 1 ||
-                      line.fullLine > controller.document.lineIndex.lineCount) {
-                    continue;
-                  }
-                  final fullLine = controller.document.lineIndex.lineAt(
-                    line.fullLine,
-                  );
-                  children.add(
-                    Positioned(
-                      top: top,
-                      left: 0,
-                      right: 0,
-                      height: layout.height,
-                      child: _CollapsedSourceLine(
-                        text: _collapsedLineText(fullLine.text),
-                        authoredLength: fullLine.text.trimRight().length,
-                        sourceStart: fullLine.startOffset,
-                        spellingAnnotations: spellingAnnotations,
-                        height: lineHeight,
-                        textStyle: textStyle,
-                      ),
-                    ),
-                  );
-                }
-                return Stack(children: children);
-              },
-            );
-          },
-        ),
-      ),
+      child: viewport.buildLayer((lines, scrollOffset) {
+        final children = <Widget>[];
+        for (final layout in lines) {
+          final line = layout.gutterLine;
+          if (!line.collapsed) {
+            continue;
+          }
+          final top = layout.top - scrollOffset;
+          if (line.fullLine < 1 ||
+              line.fullLine > controller.document.lineIndex.lineCount) {
+            continue;
+          }
+          final fullLine = controller.document.lineIndex.lineAt(line.fullLine);
+          children.add(
+            Positioned(
+              top: top,
+              left: 0,
+              right: 0,
+              height: layout.height,
+              child: _CollapsedSourceLine(
+                text: _collapsedLineText(fullLine.text),
+                authoredLength: fullLine.text.trimRight().length,
+                sourceStart: fullLine.startOffset,
+                spellingAnnotations: spellingAnnotations,
+                height: viewport.lineHeight,
+                textStyle: viewport.textStyle,
+              ),
+            ),
+          );
+        }
+        return Stack(children: children);
+      }),
     );
   }
 }
@@ -5048,16 +4756,6 @@ class _SourceClipboardInsertionTarget
   @override
   void requestEditorFocus() => state._focusNode.requestFocus();
 }
-
-String _sourceClipboardImageMimeType(String path) =>
-    switch (p.extension(path).toLowerCase()) {
-      '.jpg' || '.jpeg' => 'image/jpeg',
-      '.gif' => 'image/gif',
-      '.webp' => 'image/webp',
-      '.bmp' => 'image/bmp',
-      '.svg' => 'image/svg+xml',
-      _ => 'image/png',
-    };
 
 class _SourceEditorShortcutIntent extends Intent {
   const _SourceEditorShortcutIntent(this.action);

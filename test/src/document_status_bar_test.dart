@@ -1,8 +1,8 @@
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/busymark_design.dart';
-import 'package:busymark/src/workspace/presentation/document_status_bar.dart';
-import 'package:busymark/src/workspace/text_format_metadata.dart';
+import 'package:busymark/src/shell/workspace/document_status_bar.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 

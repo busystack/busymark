@@ -1,14 +1,14 @@
+import '../support/workspace_providers.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/core/busymark_exception.dart';
-import 'package:busymark/src/workspace/presentation/writerside_markdown_import_dialog.dart';
+import 'package:busymark/src/shell/workspace/writerside_markdown_import_dialog.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/workspace/workspace_message.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_message.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/writerside/writerside_instance_service.dart';
 import 'package:busymark/src/writerside/writerside_topic_creator.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -28,7 +28,7 @@ void main() {
       ),
     ];
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         child: MaterialApp(
           localizationsDelegates: busyMarkLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -151,7 +151,7 @@ Future<void> _pumpImportDialog(
   _ImportController controller,
 ) async {
   await tester.pumpWidget(
-    ProviderScope(
+    workspaceTestScope(
       overrides: [workspaceControllerProvider.overrideWith(() => controller)],
       child: MaterialApp(
         localizationsDelegates: busyMarkLocalizationsDelegates,

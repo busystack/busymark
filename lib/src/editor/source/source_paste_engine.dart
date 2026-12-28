@@ -3,13 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueChanged, visibleForTesting;
 import 'package:flutter/services.dart';
 
-import '../../markdown/busymark_document.dart';
+import '../../markup/busymark_document.dart';
 import '../../markdown/busymark_markdown_serializer.dart';
-import '../../markdown/markdown_model.dart';
+import '../../markup/markdown_model.dart';
 import '../../markdown/markdown_parser.dart';
 import '../../markdown/markdown_source_map.dart';
 import '../../markdown/markdown_source_structure.dart';
-import '../../markdown/raw_html_policy.dart';
+import '../../markup/raw_html_policy.dart';
 import '../inline_semantics.dart';
 import '../wysiwyg/wysiwyg_clipboard_fragment.dart';
 
@@ -565,50 +565,15 @@ class SourcePasteEngine {
     }
     if (context.start != context.end) {
       if (!independentRange && !context.inlineMappingFailed) {
-        final shared = _mappedSharedStructuredBlockSplit(context);
+        final shared = _mappedInlineBlockSplit(context);
         if (shared != null) return shared;
       }
       return _mappedIndependentStructuredBlockSplit(target, context);
     }
-    return _mappedCollapsedStructuredBlockSplit(context);
+    return _mappedInlineBlockSplit(context);
   }
 
-  _StructuredBlockInlineSplit? _mappedSharedStructuredBlockSplit(
-    _StructuredSourceInsertionContext context,
-  ) {
-    final destination = context.inlineContext;
-    final outermost = destination?.commonAncestors
-        .where((inline) => busyMarkIsInheritedInlineContext(inline.kind))
-        .firstOrNull;
-    if (destination == null || outermost == null) return null;
-    final mapped = destination.wrapperFor(outermost);
-    if (mapped == null || mapped.isAutolink) return null;
-    final annotations = _SourceInlineOccurrenceAnnotations();
-    final partition = _partitionMappedInline(
-      mapped.inline,
-      destination.startMarker,
-      destination.endMarker,
-      rawHtmlSourceInlines: _rawHtmlSourceInlines(destination),
-      annotations: annotations,
-    );
-    if (partition == null) return null;
-    return _StructuredBlockInlineSplit(
-      sourceRange: mapped.sourceRange,
-      before: partition.before,
-      after: partition.after,
-      annotations: annotations,
-      beforeAuthoredWrapper: mapped,
-      afterAuthoredWrapper: mapped,
-      expanded: true,
-      startBlockKind: context.destinationBlockKind,
-      startBlockSourceStart: context.destinationBlockSourceStart,
-      startBlockStructuralPrefixStart:
-          context.destinationBlockStructuralPrefixStart,
-      startAtBlockStart: context.atBlockStart,
-    );
-  }
-
-  _StructuredBlockInlineSplit? _mappedCollapsedStructuredBlockSplit(
+  _StructuredBlockInlineSplit? _mappedInlineBlockSplit(
     _StructuredSourceInsertionContext context, {
     _SourceInlineOccurrenceAnnotations? sharedAnnotations,
   }) {
@@ -620,6 +585,7 @@ class SourcePasteEngine {
         .where((inline) => busyMarkIsInheritedInlineContext(inline.kind))
         .firstOrNull;
     if (destination == null || outermost == null) {
+      if (context.start != context.end) return null;
       return _StructuredBlockInlineSplit(
         sourceRange: TextRange(start: context.start, end: context.end),
         before: const [],
@@ -637,7 +603,7 @@ class SourcePasteEngine {
     final partition = _partitionMappedInline(
       mapped.inline,
       destination.startMarker,
-      null,
+      context.start == context.end ? null : destination.endMarker,
       rawHtmlSourceInlines: _rawHtmlSourceInlines(destination),
       annotations: annotations,
     );
@@ -687,11 +653,11 @@ class SourcePasteEngine {
       return null;
     }
     final annotations = _SourceInlineOccurrenceAnnotations();
-    final start = _mappedCollapsedStructuredBlockSplit(
+    final start = _mappedInlineBlockSplit(
       startContext,
       sharedAnnotations: annotations,
     );
-    final end = _mappedCollapsedStructuredBlockSplit(
+    final end = _mappedInlineBlockSplit(
       endContext,
       sharedAnnotations: annotations,
     );

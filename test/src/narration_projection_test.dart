@@ -1,13 +1,13 @@
 import 'dart:io';
 
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/speech/narration.dart';
 import 'package:busymark/src/speech/speech_preferences.dart';
 import 'package:busymark/src/speech/speech_provider.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 

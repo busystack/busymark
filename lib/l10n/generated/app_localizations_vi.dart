@@ -562,6 +562,9 @@ class AppLocalizationsVi extends AppLocalizations {
       'Không gian làm việc cho tài liệu Markdown, Nextcloud Notes và dự án Writerside.';
 
   @override
+  String get aboutAppInformation => 'Thông tin ứng dụng';
+
+  @override
   String get aboutLicenseLabel => 'Giấy phép';
 
   @override
@@ -2346,6 +2349,13 @@ class AppLocalizationsVi extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Không thể lưu dữ liệu khôi phục. Các thay đổi gần đây có thể bị mất nếu BusyMark đóng đột ngột.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Thử lại';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4665,6 +4675,14 @@ class AppLocalizationsVi extends AppLocalizations {
   String get localHistoryRestoreChange => 'Khôi phục Thay đổi';
 
   @override
+  String get markdownMoveFailed =>
+      'Không thể di chuyển tệp. Hãy kiểm tra nguồn và đích rồi thử lại.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Không thể so sánh các phiên bản này.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Thay đổi này không thể khôi phục vì so sánh không còn hợp lệ.';
 
@@ -5695,6 +5713,10 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Khôi phục phím tắt mặc định của mọi thao tác? Các gán tùy chỉnh sẽ bị xóa.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Không thể lưu cài đặt. Hãy thử lại để giữ các thay đổi sau khi khởi động lại.';
 
   @override
   String get shortcutSaveFailed =>

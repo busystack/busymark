@@ -566,6 +566,9 @@ class AppLocalizationsPt extends AppLocalizations {
       'Espaço de trabalho para documentos Markdown, Nextcloud Notes e projetos do Writerside.';
 
   @override
+  String get aboutAppInformation => 'Informações da aplicação';
+
+  @override
   String get aboutLicenseLabel => 'Licença';
 
   @override
@@ -1875,7 +1878,13 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return '$count utilizações encontradas.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count utilizações encontradas.',
+      one: '$count utilização encontrada.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2366,6 +2375,13 @@ class AppLocalizationsPt extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Não foi possível guardar os dados de recuperação. Se o BusyMark fechar inesperadamente, as alterações recentes poderão perder-se.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Tentar novamente';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4725,6 +4741,14 @@ class AppLocalizationsPt extends AppLocalizations {
   String get localHistoryRestoreChange => 'Restaurar Alteração';
 
   @override
+  String get markdownMoveFailed =>
+      'Não foi possível mover o ficheiro. Verifique a origem e o destino e tente novamente.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Não foi possível comparar estas versões.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Esta alteração não pode ser restaurada porque a comparação não está mais atualizada.';
 
@@ -5769,6 +5793,10 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Repor os atalhos predefinidos de todas as ações? As atribuições personalizadas serão removidas.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Não foi possível guardar as definições. Tente novamente para manter as alterações após reiniciar.';
 
   @override
   String get shortcutSaveFailed =>
@@ -10154,6 +10182,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
       'Espaço de trabalho para documentos Markdown, Nextcloud Notes e projetos do Writerside.';
 
   @override
+  String get aboutAppInformation => 'Informações do aplicativo';
+
+  @override
   String get aboutLicenseLabel => 'Licença';
 
   @override
@@ -11464,7 +11495,13 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String topicUsagesCount(int count) {
-    return '$count usos encontrados.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count usos encontrados.',
+      one: '$count uso encontrado.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -11955,6 +11992,13 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Não foi possível salvar os dados de recuperação. Se o BusyMark fechar inesperadamente, as alterações recentes poderão ser perdidas.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Tentar novamente';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -14312,6 +14356,14 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get localHistoryRestoreChange => 'Restaurar Alteração';
 
   @override
+  String get markdownMoveFailed =>
+      'Não foi possível mover o arquivo. Verifique a origem e o destino e tente novamente.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Não foi possível comparar estas versões.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Esta alteração não pode ser restaurada porque a comparação não está mais atualizada.';
 
@@ -15354,6 +15406,10 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get shortcutRestoreAllQuestion =>
       'Restaurar os atalhos padrão de todas as ações? As atribuições personalizadas serão removidas.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Não foi possível salvar as configurações. Tente novamente para manter as alterações após reiniciar.';
 
   @override
   String get shortcutSaveFailed =>

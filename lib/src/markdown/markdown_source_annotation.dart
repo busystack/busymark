@@ -1,4 +1,4 @@
-import 'busymark_document.dart';
+import '../markup/busymark_document.dart';
 
 const busyMarkSourceMappingStartAttribute = 'data-busymark-source-start';
 const busyMarkSourceMappingEndAttribute = 'data-busymark-source-end';

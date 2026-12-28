@@ -1,5 +1,5 @@
-import '../editor/wysiwyg/wysiwyg_inline_controller.dart';
-import '../markdown/busymark_document.dart';
+import '../markdown/editable_text_projection.dart';
+import '../markup/busymark_document.dart';
 import '../markdown/markdown_parser.dart';
 import '../markdown/markdown_source_structure.dart';
 import 'markdown_spelling_projection.dart';

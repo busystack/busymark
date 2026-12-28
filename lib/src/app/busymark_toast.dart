@@ -6,9 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'busymark_design.dart';
 import 'busymark_glyphs.dart';
 import 'busymark_native_controls.dart';
+import 'busymark_toast_scope.dart';
 
-/// Controls how a toast is ordered when another toast is already visible.
-enum BusyMarkToastPriority { normal, high }
+export 'busymark_toast_scope.dart' show BusyMarkToastPriority;
 
 /// Hosts native-looking, window-level feedback for short-lived app events.
 ///
@@ -27,43 +27,17 @@ class BusyMarkToastOverlay extends StatefulWidget {
     Duration duration = const Duration(seconds: 5),
     BusyMarkToastPriority priority = BusyMarkToastPriority.normal,
   }) {
-    final host = context
-        .dependOnInheritedWidgetOfExactType<_BusyMarkToastScope>()
-        ?._state;
-    host?._show(
+    maybeShow(
+      context,
       message: message,
       actionLabel: actionLabel,
       onAction: onAction,
-      actionScope: onAction == null ? null : FocusScope.of(context),
       duration: duration,
       priority: priority,
     );
   }
 
-  static bool maybeShow(
-    BuildContext context, {
-    required String message,
-    String? actionLabel,
-    VoidCallback? onAction,
-    Duration duration = const Duration(seconds: 5),
-    BusyMarkToastPriority priority = BusyMarkToastPriority.normal,
-  }) {
-    final host = context
-        .dependOnInheritedWidgetOfExactType<_BusyMarkToastScope>()
-        ?._state;
-    if (host == null) {
-      return false;
-    }
-    host._show(
-      message: message,
-      actionLabel: actionLabel,
-      onAction: onAction,
-      actionScope: onAction == null ? null : FocusScope.of(context),
-      duration: duration,
-      priority: priority,
-    );
-    return true;
-  }
+  static const maybeShow = BusyMarkToastScope.maybeShow;
 
   @override
   State<BusyMarkToastOverlay> createState() => _BusyMarkToastOverlayState();
@@ -164,8 +138,8 @@ class _BusyMarkToastOverlayState extends State<BusyMarkToastOverlay> {
   Widget build(BuildContext context) {
     final active = _active;
     return Overlay.wrap(
-      child: _BusyMarkToastScope(
-        state: this,
+      child: BusyMarkToastScope(
+        present: _show,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -215,17 +189,6 @@ class _BusyMarkToastOverlayState extends State<BusyMarkToastOverlay> {
       ),
     );
   }
-}
-
-class _BusyMarkToastScope extends InheritedWidget {
-  const _BusyMarkToastScope({required this.state, required super.child});
-
-  final _BusyMarkToastOverlayState state;
-
-  _BusyMarkToastOverlayState get _state => state;
-
-  @override
-  bool updateShouldNotify(_BusyMarkToastScope oldWidget) => false;
 }
 
 @immutable

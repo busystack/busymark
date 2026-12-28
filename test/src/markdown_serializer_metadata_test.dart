@@ -1,14 +1,34 @@
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/markdown/busymark_markdown_serializer.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
-import 'package:busymark/src/editor/wysiwyg/wysiwyg_commands.dart';
+import 'package:busymark/src/app/wysiwyg_commands.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   const serializer = BusyMarkMarkdownSerializer();
+
+  test('escaped text and cursor offsets share UTF-16 boundaries', () {
+    final inlines = [BusyInline(kind: BusyInlineKind.text, text: 'A*😀_')];
+    const expected = [0, 1, 3, 4, 5, 7];
+    for (final (offset, sourceOffset) in expected.indexed) {
+      final result = serializer.serializeInlineFragmentWithOffsets(
+        inlines,
+        textOffset: offset,
+      );
+      expect(result.source, r'A\*😀\_');
+      expect(result.sourceOffset, sourceOffset);
+      expect(
+        [
+          for (final atom in result.textAtoms)
+            result.source.substring(atom.sourceStart, atom.sourceEnd),
+        ],
+        ['A', r'\*', '😀', r'\_'],
+      );
+    }
+  });
 
   test(
     'reconstructed formatting across links retains offsets and leaf metadata',

@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-import '../writerside/writerside_video.dart';
+import '../markup/writerside_video.dart';
 
 const writersideVideoPlayerChannelName = 'com.busymark.app/video_player';
 

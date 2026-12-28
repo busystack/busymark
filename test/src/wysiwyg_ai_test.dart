@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:io';
 
 import 'package:busymark/src/app/localization.dart';
@@ -5,16 +6,15 @@ import 'package:busymark/src/ai/ai_models.dart';
 import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/platform/native_menu_service.dart';
-import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/clipboard/rich_clipboard_service.dart';
 import 'package:busymark/src/speech/narration.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -39,7 +39,7 @@ void main() {
     AiEditorSnapshot? captured;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         child: MaterialApp(
           localizationsDelegates: busyMarkLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,

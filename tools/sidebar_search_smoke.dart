@@ -1,5 +1,5 @@
-import 'package:busymark/src/workspace/presentation/keyboard_shortcuts_settings.dart';
-import 'package:busymark/src/workspace/presentation/settings_screen.dart';
+import 'package:busymark/src/shell/workspace/keyboard_shortcuts_settings.dart';
+import 'package:busymark/src/shell/workspace/settings_screen.dart';
 // Native Linux search workflows with disposable files and a cached offline
 // Notes account. All artifacts and navigation history stay in PRIVATE_OUTPUT.
 import 'dart:async';
@@ -7,9 +7,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/app/busymark_app.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/busymark_glyphs.dart';
 import 'package:busymark/src/app/busymark_search_field.dart';
@@ -20,13 +20,13 @@ import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
-import 'package:busymark/src/local_history/local_history_panel.dart';
+import 'package:busymark/src/shell/history/local_history_panel.dart';
 import 'package:busymark/src/clipboard/clipboard_history_panel.dart';
 import 'package:busymark/src/clipboard/clipboard_history_controller.dart';
 import 'package:busymark/src/clipboard/clipboard_models.dart';
-import 'package:busymark/src/workspace/text_format_metadata.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
-import 'package:busymark/src/search/search_sidebar.dart';
+import 'package:busymark/src/shell/search/search_sidebar.dart';
 import 'package:busymark/src/app/command_registry.dart';
 import 'package:busymark/src/app/keymap_controller.dart';
 import 'package:busymark/src/app/shortcut_binding.dart';
@@ -36,7 +36,7 @@ import 'package:busymark/src/nextcloud_notes/application/notes_repository.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_store.dart';
 import 'package:busymark/src/nextcloud_notes/domain/notes_models.dart';
 import 'package:busymark/src/search/search_session.dart';
-import 'package:busymark/src/search/welcome_notes_action.dart';
+import 'package:busymark/src/shell/search/welcome_notes_action.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
@@ -195,11 +195,11 @@ class _TraceWorkspaceService extends WorkspaceService {
   int reads = 0;
   int readMicroseconds = 0;
   @override
-  Future<String> loadText(String path) async {
+  Future<String> loadText(String path, {int? maximumBytes}) async {
     reads++;
     final watch = Stopwatch()..start();
     try {
-      return await super.loadText(path);
+      return await super.loadText(path, maximumBytes: maximumBytes);
     } finally {
       readMicroseconds += watch.elapsedMicroseconds;
     }
@@ -328,8 +328,8 @@ class _DriverState extends ConsumerState<_Driver> {
       environment: {'BUSYMARK_NATIVE_ACCEPTANCE': '1'},
     );
     check(result.exitCode == 0, 'native $key delivery');
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    if (verifySearch &&
+    final opensSearch =
+        verifySearch &&
         const {
           'ctrl+f',
           'ctrl+shift+f',
@@ -339,7 +339,14 @@ class _DriverState extends ConsumerState<_Driver> {
           'ctrl+shift+h',
           'ctrl+shift+l',
           'ctrl+shift+p',
-        }.contains(key)) {
+        }.contains(key);
+    // XTest can finish while Flutter is still building the new workspace.
+    // Wait for dispatch, then retain the settling window to catch duplicates.
+    if (opensSearch) {
+      await wait(() => search.focusRequest != focusRequest, 'dispatch $key');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (opensSearch) {
       check(
         search.focusRequest == focusRequest + 1,
         'native $key opens search exactly once '

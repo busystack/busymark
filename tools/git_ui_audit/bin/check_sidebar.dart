@@ -8,7 +8,7 @@ import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/error/error.dart';
 
-import '../../../../busystack_git_flutter/tool/check_native_presentation.dart'
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/tool/check_native_presentation.dart'
     as native;
 
 String? constructed(InstanceCreationExpression node) =>
@@ -292,16 +292,18 @@ Future<void> main(List<String> args) async {
               .resolveSymbolicLinksSync(),
         );
   if (args.contains('--self-test')) return selfTest(mark);
-  final shared = Directory('${mark.parent.path}/busystack_git_flutter');
+  final shared = Directory(
+    '${mark.path}/.dart_tool/resolved_git/busystack_git_flutter',
+  );
   final design = '${mark.path}/lib/src/app/busymark_design.dart';
   final workspace =
-      '${mark.path}/lib/src/workspace/presentation/workspace_screen.dart';
+      '${mark.path}/lib/src/shell/workspace/workspace_screen.dart';
   final paths = [
     design,
     workspace,
-    '${mark.path}/lib/src/local_history/local_history_panel.dart',
+    '${mark.path}/lib/src/shell/history/local_history_panel.dart',
     '${mark.path}/lib/src/clipboard/clipboard_history_panel.dart',
-    '${mark.path}/lib/src/references/reference_ui.dart',
+    '${mark.path}/lib/src/shell/references/reference_ui.dart',
     for (final file in ['commit_view', 'historical_change_tree', 'log_view'])
       '${shared.path}/lib/src/$file.dart',
   ];
@@ -316,7 +318,7 @@ Future<void> main(List<String> args) async {
   ], scope: native.FirstPartyPresentationScope.sidebarGeometry);
   errors.addAll(chain.map((v) => '$v'));
   final references = await native.auditFirstPartyPresentationChain(
-    '${mark.path}/lib/src/references/reference_ui.dart',
+    '${mark.path}/lib/src/shell/references/reference_ui.dart',
     ['ReferencesPanel', 'ReferenceLinkChooser'],
     scope: native.FirstPartyPresentationScope.sidebarGeometry,
   );

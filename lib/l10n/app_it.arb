@@ -240,6 +240,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "Informazioni sull’app",
   "aboutLicenseLabel": "Licenza",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -2755,7 +2756,7 @@
   "@topicIsStartPageRemovalWarning": {
     "description": "Warning shown when the topic is used as an instance start page."
   },
-  "topicUsagesCount": "{count} utilizzi trovati.",
+  "topicUsagesCount": "{count, plural, =1{{count} utilizzo trovato.} other{{count} utilizzi trovati.}}",
   "@topicUsagesCount": {
     "description": "Number of discovered topic usages.",
     "placeholders": {
@@ -3294,6 +3295,8 @@
   "workspaceReplaceIssuePartialConflict": "Il rollback è stato interrotto perché il file è stato modificato contemporaneamente. Alcune sostituzioni potrebbero rimanere; il contenuto spostato è stato conservato nel percorso seguente.",
   "workspaceReplaceIssueApplyFailed": "Non è stata applicata alcuna sostituzione perché non è stato possibile salvare in sicurezza l’insieme verificato.",
   "workspaceRecoveryRestored": "{count, plural, =1{È stato recuperato 1 documento non salvato. Revisionalo prima di salvarlo o scartarlo.} other{Sono stati recuperati {count} documenti non salvati. Revisiona ciascuno prima di salvare o scartare.}}",
+  "workspaceRecoveryWriteFailed": "Impossibile salvare i dati di ripristino. Se BusyMark si chiude in modo imprevisto, le modifiche recenti potrebbero andare perse.",
+  "workspaceRecoveryRetry": "Riprova",
   "workspaceRecoveryDamaged": "{count, plural, =1{Un record di recupero danneggiato non può essere ripristinato. Il file di recupero originale è stato conservato per la revisione.} other{{count} record di ripristino danneggiati non sono stati ripristinati. I record di ripristino validi sono ancora disponibili.}}",
   "recoveredDocumentReview": "Recuperato il contenuto non salvato di {fileName}. Esaminalo, quindi salvalo, salvalo con un altro nome o scartalo.",
   "commandUnavailableInContext": "Questo comando non è disponibile nel contesto corrente.",
@@ -3399,6 +3402,8 @@
   "localHistoryRestoreOriginalLocation": "Ripristina alla Posizione Originale",
   "localHistoryRestoreNewLocation": "Ripristina alla Nuova Posizione…",
   "localHistoryRestoreChange": "Ripristina Modifica",
+  "markdownMoveFailed": "Impossibile spostare il file. Controlla l’origine e la destinazione e riprova.",
+  "localHistoryComparisonFailed": "Impossibile confrontare queste versioni.",
   "localHistoryRestoreUnavailable": "Questa modifica non può essere ripristinata perché il confronto non è più valido.",
   "localHistoryComparisonSimplified": "Questo confronto ampio è semplificato. Il ripristino di singole modifiche non è disponibile.",
   "localHistoryOlderChange": "Modifica di una versione precedente: {text}",
@@ -3686,6 +3691,7 @@
   "shortcutRecord": "Acquisisci scorciatoia",
   "shortcutRestoreAll": "Ripristina tutte le impostazioni predefinite",
   "shortcutRestoreAllQuestion": "Ripristinare le scorciatoie predefinite di tutte le azioni? Le assegnazioni personalizzate verranno rimosse.",
+  "settingsSaveFailed": "Impossibile salvare le impostazioni. Riprova per mantenere le modifiche dopo il riavvio.",
   "shortcutSaveFailed": "Le scorciatoie sono attive ma non sono state salvate. Riprova per mantenerle dopo il riavvio.",
   "shortcutRetry": "Riprova salvataggio",
   "shortcutChanged": "Le assegnazioni sono cambiate. Controlla le scorciatoie attuali e riprova.",

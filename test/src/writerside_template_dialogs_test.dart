@@ -5,7 +5,7 @@ import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/busymark_search_field.dart';
 import 'package:busymark/src/core/busymark_exception.dart';
-import 'package:busymark/src/workspace/presentation/writerside_template_dialogs.dart';
+import 'package:busymark/src/shell/workspace/writerside_template_dialogs.dart';
 import 'package:busymark/src/writerside/writerside_model.dart';
 import 'package:busymark/src/writerside/writerside_template_service.dart';
 import 'package:busymark/src/writerside/writerside_topic_creator.dart';

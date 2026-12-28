@@ -6,7 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 import '../core/local_image_resolver.dart';
-import '../markdown/audio_media.dart';
+import '../markup/audio_media.dart';
 import '../visualization/generated_svg_normalizer.dart';
 import 'markdown_export_assets.dart';
 import 'html_export_models.dart';

@@ -5,12 +5,11 @@ import 'package:http/http.dart' as http;
 
 import 'ai_http_transport.dart';
 import 'ai_models.dart';
-import 'ai_policy.dart';
-import 'ai_provider.dart';
 import 'ai_secret_store.dart';
+import 'cloud_ai_provider.dart';
 import 'sse_decoder.dart';
 
-class GeminiAiProvider implements AiProvider {
+class GeminiAiProvider extends CloudAiProvider {
   GeminiAiProvider({
     required http.Client client,
     required AiSecretStore secretStore,
@@ -23,7 +22,8 @@ class GeminiAiProvider implements AiProvider {
            endpoint ??
            Uri.https('generativelanguage.googleapis.com', '/v1/interactions', {
              'alt': 'sse',
-           });
+           }),
+       super('Gemini', supportedModels);
 
   final http.Client _client;
   final AiSecretStore _secretStore;
@@ -53,9 +53,6 @@ class GeminiAiProvider implements AiProvider {
   ];
 
   @override
-  String get id => AiProviderKind.gemini.id;
-
-  @override
   AiProviderCapabilities get capabilities => const AiProviderCapabilities(
     kind: AiProviderKind.gemini,
     streaming: true,
@@ -81,77 +78,18 @@ class GeminiAiProvider implements AiProvider {
   );
 
   @override
-  Future<List<AiModelInfo>> listModels({
-    AiCancellationToken? cancellationToken,
-  }) async {
-    cancellationToken?.throwIfCancelled();
-    return supportedModels;
-  }
-
-  @override
-  Future<AiHealthResult> checkHealth({
-    required String model,
-    required AiCancellationToken cancellationToken,
-  }) async {
-    final modelInfo = _requireSupportedModel(model);
-    final request = AiPromptBuilder.build(
-      id: 'gemini-health',
-      targetId: 'settings:gemini-health',
-      provider: AiProviderKind.gemini,
-      feature: AiFeature.editDocument,
-      scope: AiScope.markdownEdit,
-      input: 'Connection test.',
-      modelCandidates: [model],
-      sourceRevision: 0,
-      contentFormat: AiContentFormat.plainText,
-      editTarget: AiEditTargetKind.selection,
-      editContext: AiEditContextKind.selection,
-      instruction: 'Return the requested connection-test value.',
-      deadline: const Duration(seconds: 45),
-      maxRetries: 0,
-    );
-    final output = StringBuffer();
-    await for (final event in _streamRequest(
-      request,
-      cancellationToken,
-      systemPrompt: 'Return exactly BUSYMARK_OK and nothing else.',
-      userPrompt: 'Connection test.',
-      maximumOutputTokens: 16,
-    )) {
-      if (event is AiTextDelta) {
-        output.write(event.text);
-      }
-    }
-    if (output.toString().trim() != 'BUSYMARK_OK') {
-      throw const AiException(
-        AiFailureCode.validation,
-        'The selected Gemini model did not pass the editing-generation test.',
-      );
-    }
-    return AiHealthResult(
-      model: modelInfo,
-      models: supportedModels,
-      generationVerified: true,
-    );
-  }
-
-  @override
   Stream<AiStreamEvent> stream(
     AiRequest request, {
     required AiCancellationToken cancellationToken,
   }) {
-    AiPolicy.validateRequest(request);
-    _validateModelCapacity(request, _requireSupportedModel(request.model));
+    validateRequest(request);
     return _streamRequest(request, cancellationToken);
   }
 
   Stream<AiStreamEvent> _streamRequest(
     AiRequest request,
-    AiCancellationToken cancellationToken, {
-    String? systemPrompt,
-    String? userPrompt,
-    int? maximumOutputTokens,
-  }) async* {
+    AiCancellationToken cancellationToken,
+  ) async* {
     final deadline = AiDeadline(request.deadline);
     final key = await deadline.wait(
       _secretStore.read(AiProviderKind.gemini),
@@ -179,13 +117,12 @@ class GeminiAiProvider implements AiProvider {
           })
           ..body = jsonEncode({
             'model': request.model,
-            'system_instruction': systemPrompt ?? request.systemPrompt,
-            'input': userPrompt ?? request.userPrompt,
+            'system_instruction': request.systemPrompt,
+            'input': request.userPrompt,
             'stream': true,
             'store': false,
             'generation_config': {
-              'max_output_tokens':
-                  maximumOutputTokens ?? request.maxOutputTokens,
+              'max_output_tokens': request.maxOutputTokens,
               'thinking_level': 'minimal',
             },
           });
@@ -280,37 +217,6 @@ class GeminiAiProvider implements AiProvider {
         AiFailureCode.malformedResponse,
         'Gemini ended the response before completion.',
         retryable: true,
-      );
-    }
-  }
-
-  AiModelInfo _requireSupportedModel(String model) {
-    for (final candidate in supportedModels) {
-      if (candidate.name == model) {
-        return candidate;
-      }
-    }
-    throw const AiException(
-      AiFailureCode.invalidConfiguration,
-      'Choose a supported Gemini text model in Settings.',
-    );
-  }
-
-  void _validateModelCapacity(AiRequest request, AiModelInfo model) {
-    final contextLimit = model.inputTokenLimit;
-    final outputLimit = model.outputTokenLimit;
-    if (contextLimit != null &&
-        request.estimatedPromptTokens + request.maxOutputTokens >
-            contextLimit) {
-      throw const AiException(
-        AiFailureCode.validation,
-        'The AI request exceeds the selected Gemini model context limit.',
-      );
-    }
-    if (outputLimit != null && request.maxOutputTokens > outputLimit) {
-      throw const AiException(
-        AiFailureCode.validation,
-        'The AI request exceeds the selected Gemini model output limit.',
       );
     }
   }

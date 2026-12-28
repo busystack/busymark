@@ -1105,6 +1105,12 @@ abstract class AppLocalizations {
   /// **'Workspace for Markdown documents, Nextcloud Notes, and Writerside projects.'**
   String get aboutTagline;
 
+  /// Heading for the app information section in the About dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'App information'**
+  String get aboutAppInformation;
+
   /// Label for the license row in the About dialog.
   ///
   /// In en, this message translates to:
@@ -1123,10 +1129,10 @@ abstract class AppLocalizations {
   /// **'Website'**
   String get aboutWebsite;
 
-  /// Label for the source-code repository row in the About dialog.
+  /// Heading for the source code section in the About dialog.
   ///
   /// In en, this message translates to:
-  /// **'Source code'**
+  /// **'Source Code'**
   String get aboutSourceCode;
 
   /// Menu action and dialog title for reporting an issue.
@@ -3430,7 +3436,7 @@ abstract class AppLocalizations {
   /// Sentence reporting the number of Writerside topic usages in the removal dialog.
   ///
   /// In en, this message translates to:
-  /// **'{count} usages found.'**
+  /// **'{count, plural, =1{{count} usage found.} other{{count} usages found.}}'**
   String topicUsagesCount(int count);
 
   /// Safe-delete message when no breaking references were found.
@@ -4206,6 +4212,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{Recovered 1 unsaved document. Review it before saving or discarding it.} other{Recovered {count} unsaved documents. Review each one before saving or discarding it.}}'**
   String workspaceRecoveryRestored(int count);
+
+  /// Persistent warning while recovery or session storage is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save recovery data. Recent changes may be lost if BusyMark closes unexpectedly.'**
+  String get workspaceRecoveryWriteFailed;
+
+  /// Retry saving the latest recovery data and session.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get workspaceRecoveryRetry;
 
   /// Notice shown when recovery data is partly or wholly malformed.
   ///
@@ -7896,6 +7914,18 @@ abstract class AppLocalizations {
   /// **'Restore Change'**
   String get localHistoryRestoreChange;
 
+  /// No description provided for @markdownMoveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not move the file. Check the source and destination and try again.'**
+  String get markdownMoveFailed;
+
+  /// No description provided for @localHistoryComparisonFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not compare these versions.'**
+  String get localHistoryComparisonFailed;
+
   /// No description provided for @localHistoryRestoreUnavailable.
   ///
   /// In en, this message translates to:
@@ -9785,6 +9815,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Restore every action’s default shortcut? Custom assignments will be removed.'**
   String get shortcutRestoreAllQuestion;
+
+  /// Shown while changes to local preferences are awaiting a successful retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save settings. Retry to keep your changes after restart.'**
+  String get settingsSaveFailed;
 
   /// Search and keyboard shortcut settings: shortcutSaveFailed
   ///

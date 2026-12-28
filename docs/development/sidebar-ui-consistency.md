@@ -231,7 +231,7 @@ strict-Snap credential and fractional-scaling limits remain separate.
 The 2026-11-06 one-Git-UI decision supersedes the earlier host-specific Git
 presentation choices recorded here. Both hosts now use the shared Git sidebar,
 review, contextual rows and native notification surfaces. See the current
-[ownership/action map](../../../busystack_git_flutter/docs/one-git-ui.md) and
+[ownership/action map](https://github.com/busystack/busystack_git_flutter/blob/v0.3.0/docs/one-git-ui.md) and
 [artifact-bound acceptance](../git-ui-acceptance.md). The historical baseline and
 the unrelated Files/TOC/Outline/history contracts below remain relevant.
 

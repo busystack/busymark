@@ -6,7 +6,7 @@ import 'package:busymark/src/assets/asset_limits.dart';
 import 'package:busymark/src/assets/audio_asset_format.dart';
 import 'package:busymark/src/assets/provider_asset_ingestion_service.dart';
 import 'package:busymark/src/editor/audio_authoring.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_clipboard_fragment.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';

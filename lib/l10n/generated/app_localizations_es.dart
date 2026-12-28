@@ -566,6 +566,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'Espacio de trabajo para documentos Markdown, Nextcloud Notes y proyectos de Writerside.';
 
   @override
+  String get aboutAppInformation => 'Información de la aplicación';
+
+  @override
   String get aboutLicenseLabel => 'Licencia';
 
   @override
@@ -1881,7 +1884,13 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return 'Se encontraron $count usos.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Se encontraron $count usos.',
+      one: 'Se encontró $count uso.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2373,6 +2382,13 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'No se pudieron guardar los datos de recuperación. Si BusyMark se cierra de forma inesperada, podrían perderse los cambios recientes.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Reintentar';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4711,6 +4727,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get localHistoryRestoreChange => 'Restaurar Cambio';
 
   @override
+  String get markdownMoveFailed =>
+      'No se pudo mover el archivo. Comprueba el origen y el destino e inténtalo de nuevo.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'No se pudieron comparar estas versiones.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Este cambio no puede ser restaurado porque la comparación ya no es válida.';
 
@@ -5757,6 +5781,10 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       '¿Restaurar los atajos predeterminados de todas las acciones? Se eliminarán las asignaciones personalizadas.';
+
+  @override
+  String get settingsSaveFailed =>
+      'No se pudo guardar la configuración. Vuelve a intentarlo para conservar los cambios después de reiniciar.';
 
   @override
   String get shortcutSaveFailed =>

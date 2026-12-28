@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
@@ -14,7 +15,7 @@ import 'package:busymark/src/nextcloud_notes/data/notes_capabilities.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_store.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_secret_store.dart';
 import 'package:busymark/src/nextcloud_notes/domain/notes_models.dart';
-import 'package:busymark/src/nextcloud_notes/presentation/nextcloud_settings.dart';
+import 'package:busymark/src/shell/settings/nextcloud_settings.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
@@ -167,7 +168,7 @@ void main() {
                     call.method == 'state' ? <String, Object?>{} : null,
               );
         }
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (_) async => repository,
@@ -259,7 +260,7 @@ void main() {
         }
         return http.Response('', 429, headers: {'retry-after': '3600'});
       });
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (_) async => repository,
@@ -388,7 +389,7 @@ void main() {
   testWidgets(
     'account throttle disables sign-in until the specified deadline',
     (tester) async {
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (_) async => repository,

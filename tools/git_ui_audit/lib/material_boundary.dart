@@ -105,33 +105,27 @@ const _legacyCalls = <String, Map<String, int>>{
   'src/export/html_export_ui.dart': {
     '_ProgressState.build LinearProgressIndicator': 1,
   },
-  'src/export/markdown_pdf_export_ui.dart': {
-    '_MarkdownPdfProgressDialogState.build CircularProgressIndicator': 1,
-  },
-  'src/export/writerside_pdf_export_ui.dart': {
-    '_WritersidePdfProgressDialogState.build CircularProgressIndicator': 1,
-  },
   'src/feedback/presentation/feedback_dialog.dart': {
     '_BusyMarkFeedbackDialogState.build TextField': 3,
   },
-  'src/local_history/local_history_comparison_view.dart': {
+  'src/shell/history/local_history_comparison_view.dart': {
     '_ComparisonBody.build IconButton': 2,
     '_ComparisonBody.build LinearProgressIndicator': 1,
     '_ComparisonBody.build Material': 1,
     '_ComparisonBody.build OutlinedButton': 3,
     '_LocalHistoryComparisonViewState.build CircularProgressIndicator': 1,
   },
-  'src/local_history/local_history_panel.dart': {
+  'src/shell/history/local_history_panel.dart': {
     '_LocalHistoryHeader.build Tooltip': 1,
     '_LocalHistoryPanelState.build CircularProgressIndicator': 1,
   },
   'src/math/math_widget.dart': {'_MathFormulaState._fallback Tooltip': 1},
-  'src/nextcloud_notes/presentation/nextcloud_settings.dart': {
+  'src/shell/settings/nextcloud_settings.dart': {
     '_NextcloudNotesSettingsState.build CircularProgressIndicator': 1,
     '_NextcloudNotesSettingsState.build LinearProgressIndicator': 1,
     '_ServerNotesSettingsState.build LinearProgressIndicator': 2,
   },
-  'src/nextcloud_notes/presentation/notes_sidebar.dart': {
+  'src/shell/notes/notes_sidebar.dart': {
     'NextcloudNoteStatus.build IconButton': 1,
     'NextcloudNoteStatus.build LinearProgressIndicator': 1,
     'NextcloudNotesSidebarState._editNote LinearProgressIndicator': 1,
@@ -140,20 +134,20 @@ const _legacyCalls = <String, Map<String, int>>{
     '_UncertainAttachmentsState.build LinearProgressIndicator': 1,
     'showNextcloudConflict LinearProgressIndicator': 1,
   },
-  'src/nextcloud_notes/presentation/notes_workspace_ui.dart': {
+  'src/shell/notes/notes_workspace_ui.dart': {
     '_NotesImportScanDialogState.build LinearProgressIndicator': 1,
     '_NotesOfflineDialogState.build LinearProgressIndicator': 2,
     '_NotesRecoveryDialogState.build LinearProgressIndicator': 1,
     '_NotesTransferProgressDialogState.build LinearProgressIndicator': 1,
     'showNotesBatch LinearProgressIndicator': 1,
   },
-  'src/search/search_sidebar.dart': {
+  'src/shell/search/search_sidebar.dart': {
     '_SearchResultListState.build Material': 1,
     'SearchSidebar.build LinearProgressIndicator': 1,
     'SearchSidebar.build TextButton': 1,
     'SearchSidebar.build Tooltip': 3,
   },
-  'src/visualization/visualization_card.dart': {
+  'src/preview/visualization_card.dart': {
     '_BusyMarkVisualizationCardState._buildDiagnostics InkWell': 1,
     '_BusyMarkVisualizationCardState._buildDiagnostics TextButton': 1,
     '_BusyMarkVisualizationCardState._buildOutput CircularProgressIndicator': 1,
@@ -162,35 +156,32 @@ const _legacyCalls = <String, Map<String, int>>{
     '_OpenApiSummaryState.build FilledButton': 1,
     '_OpenApiSummaryState.build TextField': 1,
   },
-  'src/workspace/presentation/document_format_indicator.dart': {
+  'src/shell/workspace/document_format_indicator.dart': {
     'BusyMarkDocumentFormatIndicator.build Tooltip': 1,
   },
-  'src/workspace/presentation/document_status_bar.dart': {
+  'src/shell/workspace/document_status_bar.dart': {
     '_DocumentStatusAction.build Tooltip': 1,
     '_DocumentStatusAction.build.action InkWell': 1,
     '_DocumentStatusAction.build.action Material': 1,
     '_SaveStatusIndicator.build Tooltip': 1,
   },
-  'src/workspace/presentation/keyboard_shortcuts_settings.dart': {
+  'src/shell/workspace/keyboard_shortcuts_settings.dart': {
     '_ShortcutEditorState.build LinearProgressIndicator': 1,
   },
-  'src/workspace/presentation/settings_screen.dart': {
+  'src/shell/workspace/settings_screen.dart': {
     '_SettingsPageSelector.build Tooltip': 1,
     '_SpellingDictionaryResourceRow.build LinearProgressIndicator': 1,
   },
-  'src/workspace/presentation/welcome_screen.dart': {
+  'src/shell/workspace/welcome_screen.dart': {
     '_WelcomeScreenState.build.welcomeContent LinearProgressIndicator': 1,
   },
-  'src/workspace/presentation/workspace_screen.dart': {
+  'src/shell/workspace/workspace_screen.dart': {
     '_DiagnosticRow.build InkWell': 1,
     '_DiagnosticRow.build Material': 1,
     '_EditorPreviewSplitState._withProperties Material': 1,
     '_SidebarHeaderLine.build Tooltip': 2,
-    '_SidebarNavigationResultRow.build InkWell': 1,
-    '_SidebarNavigationResultRow.build Material': 1,
     '_TocHeader.build Tooltip': 1,
     '_TocTabState.build Material': 1,
-    '_WorkspaceReplacementProgressState.build CircularProgressIndicator': 1,
     '_WorkspaceTabButton.build InkWell': 1,
     '_WorkspaceTabButton.build Material': 1,
     '_previewInlineSpan InkWell': 1,
@@ -199,24 +190,24 @@ const _legacyCalls = <String, Map<String, int>>{
     '_previewInlineSpan Tooltip': 1,
     '_previewLinkedImage InkWell': 1,
   },
-  'src/workspace/presentation/writerside_instance_dialog.dart': {
+  'src/shell/workspace/writerside_instance_dialog.dart': {
     '_BusyMarkWritersideInstanceDialogState._importFileSelection TextButton': 2,
     '_BusyMarkWritersideInstanceDialogState.build CircularProgressIndicator': 1,
   },
-  'src/workspace/presentation/writerside_markdown_import_dialog.dart': {
+  'src/shell/workspace/writerside_markdown_import_dialog.dart': {
     '_WritersideMarkdownImportDialogState.build TextButton': 2,
   },
-  'src/workspace/presentation/writerside_template_dialogs.dart': {
+  'src/shell/workspace/writerside_template_dialogs.dart': {
     '_TemplateSourceEntryState.build TextField': 1,
   },
-  'src/workspace/presentation/writerside_toc_dialogs.dart': {
+  'src/shell/workspace/writerside_toc_dialogs.dart': {
     '_WritersideTitleDialogState._field TextField': 1,
     '_WritersideTitleDialogState.build TextButton': 2,
   },
-  'src/writerside/writerside_table_view.dart': {
+  'src/preview/writerside_table_view.dart': {
     '_WritersideTableViewState.build InkWell': 1,
   },
-  'src/writerside/writerside_tabs_view.dart': {
+  'src/preview/writerside_tabs_view.dart': {
     '_WritersideTabsViewState.build TextButton': 1,
   },
 };

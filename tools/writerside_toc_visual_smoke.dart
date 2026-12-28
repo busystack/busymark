@@ -6,10 +6,11 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/app/busymark_app.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/startup_path.dart';
 import 'package:busymark/src/app/system_accent.dart';
+import 'package:busymark/src/core/busymark_exception.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/platform/native_menu_service.dart';
@@ -25,6 +26,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 import 'package:xml/xml.dart';
+
+import '../test/support/linux_accessibility_probe.dart';
 
 Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -107,23 +110,7 @@ class _HarnessState extends ConsumerState<_Harness> {
   var _pointer = 0;
   var _nativeMenuOpen = false;
 
-  Future<String> _native(
-    String command, [
-    String? argument,
-    String? secondArgument,
-  ]) async {
-    final result = await Process.run('/usr/bin/python3', [
-      p.absolute('tools/linux_native_menu_probe.py'),
-      '$pid',
-      command,
-      ?argument,
-      ?secondArgument,
-    ]);
-    if (result.exitCode != 0) {
-      throw StateError('Native $command failed: ${result.stderr}');
-    }
-    return result.stdout.toString().trim();
-  }
+  final _native = LinuxAccessibilityProbe();
 
   Future<bool> _nativeMenuContains(String label) async {
     final nodes = jsonDecode(await _native('inspect')) as List<dynamic>;
@@ -133,6 +120,15 @@ class _HarnessState extends ConsumerState<_Harness> {
           node['showing'] == true &&
           '${node['role']}'.contains('menu'),
     );
+  }
+
+  Future<void> _selectSidebarView(String mnemonic) async {
+    final selector = _elements(
+      (widget) => widget.key == const ValueKey('workspace-sidebar-view-menu'),
+    ).single;
+    await _tap(selector);
+    await _native('key', mnemonic);
+    await _pause();
   }
 
   Future<void> _tapLabel(String label) async {
@@ -174,6 +170,8 @@ class _HarnessState extends ConsumerState<_Harness> {
   List<Element> _elements(bool Function(Widget) predicate) {
     final found = <Element>[];
     void visit(Element element) {
+      // Inactive sidebar pages retain their widgets and layout offstage.
+      if (element.widget case Offstage(offstage: true)) return;
       if (predicate(element.widget)) {
         final render = element.findRenderObject();
         if (render is RenderBox &&
@@ -243,16 +241,6 @@ class _HarnessState extends ConsumerState<_Harness> {
     }
     _keyData(physical, logical, ui.KeyEventType.down);
     _keyData(physical, logical, ui.KeyEventType.up);
-    if (logical == LogicalKeyboardKey.enter) {
-      // Native text input also delivers a platform action for Enter. Framework
-      // KeyData alone does not emulate that second half of the input event.
-      final input = _elements(
-        (widget) => widget is EditableText && widget.focusNode.hasFocus,
-      ).firstOrNull;
-      if (input is StatefulElement && input.state is EditableTextState) {
-        (input.state as EditableTextState).performAction(TextInputAction.done);
-      }
-    }
     await _pause();
   }
 
@@ -302,8 +290,10 @@ class _HarnessState extends ConsumerState<_Harness> {
   XmlDocument get _tree => XmlDocument.parse(
     File(p.join(widget.root.path, 'guide.tree')).readAsStringSync(),
   );
-  Future<void> _menu(String title) async {
-    await _tap(_text(title), buttons: kSecondaryMouseButton);
+  Future<void> _menu(String title) => _openMenu(_text(title));
+
+  Future<void> _openMenu(Element target) async {
+    await _tap(target, buttons: kSecondaryMouseButton);
     _nativeMenuOpen = true;
   }
 
@@ -433,26 +423,16 @@ class _HarnessState extends ConsumerState<_Harness> {
         await _pause();
       }
       await _pause();
+      await _native.start(_checks);
       await _verifyNativeMenus();
-      await _tapLabel('Welcome to BusyMark');
-      _keyData(
-        PhysicalKeyboardKey.controlLeft,
-        LogicalKeyboardKey.controlLeft,
-        ui.KeyEventType.down,
-      );
-      await _key(PhysicalKeyboardKey.digit2, LogicalKeyboardKey.digit2);
-      _keyData(
-        PhysicalKeyboardKey.controlLeft,
-        LogicalKeyboardKey.controlLeft,
-        ui.KeyEventType.up,
-      );
-      await _pause();
+      await _selectSidebarView('t');
       _check(
         _elements(
           (widget) => widget.runtimeType.toString() == '_TocTab',
         ).isNotEmpty,
         'Table of Contents pane visible',
       );
+      await _tapLabel('Welcome to BusyMark');
       await _capture('01-table-of-contents');
       await _menu('Welcome to BusyMark');
       await _capture('02-context-and-creation-menu');
@@ -761,6 +741,12 @@ class _HarnessState extends ConsumerState<_Harness> {
             !ref.read(workspaceControllerProvider).isLoading,
         'Dirty project buffer invalidates the rename preview',
       );
+      final error = ref.read(workspaceControllerProvider).message?.error;
+      _check(
+        error is BusyMarkException &&
+            error.code == 'writerside.topic-file.project-buffers-dirty',
+        'Dirty preview reports the project buffer conflict',
+      );
       _check(
         renamedChild.existsSync() &&
             !staleTarget.existsSync() &&
@@ -908,11 +894,17 @@ class _HarnessState extends ConsumerState<_Harness> {
         'Group dialog is ready',
       );
       await _fill('Group Name', 'Native group');
-      await _key(PhysicalKeyboardKey.enter, LogicalKeyboardKey.enter);
+      await _native('key', 'Return');
       await _until(
-        () => _tree
-            .findAllElements('toc-element')
-            .any((node) => node.getAttribute('toc-title') == 'Native group'),
+        () =>
+            _elements(
+              (widget) => widget is Text && widget.data == 'Empty group',
+            ).isNotEmpty &&
+            _tree
+                .findAllElements('toc-element')
+                .any(
+                  (node) => node.getAttribute('toc-title') == 'Native group',
+                ),
         'Group completes',
       );
       tree = XmlDocument.parse(
@@ -1086,31 +1078,28 @@ class _HarnessState extends ConsumerState<_Harness> {
         'Duplicate assigns new XML root ID',
       );
       await _tap(_elements((widget) => widget is EditableText).last);
-      _keyData(
-        PhysicalKeyboardKey.controlLeft,
-        LogicalKeyboardKey.controlLeft,
-        ui.KeyEventType.down,
-      );
-      await _key(PhysicalKeyboardKey.digit1, LogicalKeyboardKey.digit1);
-      _keyData(
-        PhysicalKeyboardKey.controlLeft,
-        LogicalKeyboardKey.controlLeft,
-        ui.KeyEventType.up,
-      );
+      await _selectSidebarView('f');
       await _until(
         () => _elements(
           (widget) => widget.runtimeType.toString() == '_FilesTab',
         ).isNotEmpty,
         'Files sidebar is selected',
       );
-      await _menu('native-duplicate.topic');
+      // The window title also displays the active document's filename.
+      await _openMenu(
+        _elements(
+          (widget) =>
+              widget is BusyMarkSidebarTreeRow &&
+              widget.title == p.basename(duplicate.path),
+        ).single,
+      );
       await _tapLabel('Refactor');
       await _tapLabel('Safe Delete');
       await _capture('12-safe-delete');
       _check(
         _elements(
           (widget) =>
-              widget is Checkbox &&
+              widget is BusyMarkCheckbox &&
               widget.value == true &&
               widget.onChanged == null,
         ).isNotEmpty,
@@ -1125,16 +1114,14 @@ class _HarnessState extends ConsumerState<_Harness> {
     } on Object catch (error, stack) {
       failure = error;
       stderr.writeln('$error\n$stack');
-      await _capture('failure');
+      await _native.captureFailure(_capture);
     }
-    await File(p.join(widget.output.path, 'result.json')).writeAsString(
-      const JsonEncoder.withIndent('  ').convert({
-        'fixture': widget.root.path,
-        'checks': _checks,
-        'failure': failure?.toString(),
-      }),
+    await _native.finish(
+      root: widget.root,
+      output: widget.output,
+      checks: _checks,
+      failure: failure,
     );
-    exit(failure == null ? 0 : 1);
   }
 
   Future<void> _verifyNativeMenus() async {

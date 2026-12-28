@@ -1,6 +1,6 @@
-import '../core/save_destination.dart';
 import 'package:flutter/foundation.dart';
 
+import '../core/save_destination.dart';
 import 'markdown_pdf_models.dart';
 
 @immutable
@@ -24,19 +24,6 @@ class WritersidePdfExportRequest {
   final SaveDestination? authorization;
   final PdfExportOptions options;
   final PdfTitlePageData? titlePage;
-}
-
-@immutable
-class WritersidePdfExportResult {
-  const WritersidePdfExportResult({
-    required this.destinationPath,
-    required this.pageCount,
-    required this.warnings,
-  });
-
-  final String destinationPath;
-  final int? pageCount;
-  final List<MarkdownPdfWarning> warnings;
 }
 
 enum WritersidePdfFailureCode {
@@ -63,36 +50,8 @@ class WritersidePdfExportException implements Exception {
       : 'Writerside PDF export failed: ${code.name}: $detail';
 }
 
-class WritersidePdfCancellationToken {
-  bool _cancelled = false;
-  void Function()? _onCancel;
-
-  bool get isCancelled => _cancelled;
-
-  void cancel() {
-    if (_cancelled) {
-      return;
-    }
-    _cancelled = true;
-    _onCancel?.call();
-  }
-
-  void throwIfCancelled() {
-    if (_cancelled) {
-      throw const WritersidePdfExportException(
-        WritersidePdfFailureCode.cancelled,
-      );
-    }
-  }
-
-  void attach(void Function() onCancel) {
-    _onCancel = onCancel;
-    if (_cancelled) {
-      onCancel();
-    }
-  }
-
-  void detach() {
-    _onCancel = null;
-  }
+class WritersidePdfCancellationToken extends PdfCancellationToken {
+  @override
+  Exception get cancellationError =>
+      const WritersidePdfExportException(WritersidePdfFailureCode.cancelled);
 }

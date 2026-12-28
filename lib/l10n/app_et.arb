@@ -320,6 +320,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "Rakenduse teave",
   "aboutLicenseLabel": "Litsents",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -1683,7 +1684,7 @@
   "@topicIsStartPageRemovalWarning": {
     "description": "Warning that blocks Safe Delete of a Writerside Home Page."
   },
-  "topicUsagesCount": "Leiti {count} kasutuskohta.",
+  "topicUsagesCount": "{count, plural, =1{Leiti {count} kasutuskoht.} other{Leiti {count} kasutuskohta.}}",
   "@topicUsagesCount": {
     "description": "Heading with the number of Writerside topic usages.",
     "placeholders": {
@@ -3754,6 +3755,8 @@
   "workspaceReplaceIssuePartialConflict": "Tagasivõtmine peatati, sest faili muudeti samal ajal. Mõned asendused võivad alles jääda; väljatõrjutud sisu säilitati alloleval teel.",
   "workspaceReplaceIssueApplyFailed": "Asendusi ei rakendatud, sest läbivaadatud kogumit ei saanud turvaliselt salvestada.",
   "workspaceRecoveryRestored": "{count, plural, =1{Taastati 1 salvestamata dokumendi. Kontrolli see enne salvestamist või hülgamist.} other{Taastati {count} salvestamata dokumenti. Kontrolli igaüht enne salvestamist või hülgamist.}}",
+  "workspaceRecoveryWriteFailed": "Taasteandmete salvestamine nurjus. Kui BusyMark ootamatult sulgub, võivad viimased muudatused kaotsi minna.",
+  "workspaceRecoveryRetry": "Proovi uuesti",
   "workspaceRecoveryDamaged": "{count, plural, =1{Ühte kahjustunud taastamiskirjet ei õnnestunud taastada. Algne taastamisfail on ülevaatuseks alles jäetud.} other{{count} kahjustunud taastamiskirjet ei õnnestunud taastada. Kehtivad taastamiskirjed jäävad alles.}}",
   "recoveredDocumentReview": "Faili {fileName} salvestamata sisu taastati. Vaadake see üle ning salvestage, salvestage nimega või hüljake.",
   "commandUnavailableInContext": "See käsk pole praeguses kontekstis saadaval.",
@@ -3859,6 +3862,8 @@
   "localHistoryRestoreOriginalLocation": "Taasta algsele asukohale",
   "localHistoryRestoreNewLocation": "Taasta uuele asukohale…",
   "localHistoryRestoreChange": "Taasta muudatus",
+  "markdownMoveFailed": "Faili ei saanud teisaldada. Kontrolli lähte- ja sihtkohta ning proovi uuesti.",
+  "localHistoryComparisonFailed": "Neid versioone ei saanud võrrelda.",
   "localHistoryRestoreUnavailable": "Seda muudatust ei saa taastada, kuna võrdlemine pole enam kehtiv.",
   "localHistoryComparisonSimplified": "See suur võrdlemine on lihtsustatud. Eraldi muudatuste taastamine pole võimalik.",
   "localHistoryOlderChange": "Vana versiooni muudatus: {text}",
@@ -4146,6 +4151,7 @@
   "shortcutRecord": "Salvesta kiirklahv",
   "shortcutRestoreAll": "Taasta kõik vaikeväärtused",
   "shortcutRestoreAllQuestion": "Kas taastada kõigi toimingute vaikekiirklahvid? Kohandatud määrangud eemaldatakse.",
+  "settingsSaveFailed": "Seadeid ei õnnestunud salvestada. Proovi uuesti, et muudatused säiliksid pärast taaskäivitamist.",
   "shortcutSaveFailed": "Kiirklahvid on aktiivsed, kuid neid ei saanud salvestada. Proovi uuesti, et säilitada need pärast taaskäivitamist.",
   "shortcutRetry": "Proovi salvestamist uuesti",
   "shortcutChanged": "Määrangud on muutunud. Vaata praegused kiirklahvid üle ja proovi uuesti.",

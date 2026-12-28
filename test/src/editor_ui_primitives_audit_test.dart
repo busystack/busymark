@@ -83,7 +83,7 @@ void main() {
 
   test('problems dialog delegates its list surface to shared grouping', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final problemsList = RegExp(
       r'class _ProblemsList[\s\S]*?@visibleForTesting',

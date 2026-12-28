@@ -1,5 +1,5 @@
 import '../core/source_span.dart';
-import 'busymark_document.dart';
+import '../markup/busymark_document.dart';
 
 class BusyMarkMarkdownTableCellRegion {
   const BusyMarkMarkdownTableCellRegion({

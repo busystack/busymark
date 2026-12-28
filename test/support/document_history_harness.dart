@@ -1,8 +1,9 @@
+import 'workspace_providers.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/editor/document_edit_history.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
@@ -18,7 +19,7 @@ class DocumentHistoryHarness {
     String? source,
     String? path,
   }) async {
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         localSettingsStoreProvider.overrideWithValue(_HistorySettings()),
         localHistoryStoreProvider.overrideWithValue(MemoryLocalHistoryStore()),

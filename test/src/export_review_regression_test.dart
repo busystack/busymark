@@ -3,16 +3,16 @@ import 'dart:io';
 import 'package:busymark/src/export/html_export_models.dart';
 import 'package:busymark/src/export/html_export_service.dart';
 import 'package:busymark/src/export/markdown_export_assets.dart';
-import 'package:busymark/src/export/markdown_export_document.dart';
-import 'package:busymark/src/export/markdown_export_mapper.dart';
+import 'package:busymark/src/publishing/markdown_export_document.dart';
+import 'package:busymark/src/publishing/markdown_export_mapper.dart';
 import 'package:busymark/src/export/markdown_pdf_export_service.dart';
 import 'package:busymark/src/export/markdown_pdf_models.dart';
 import 'package:busymark/src/export/markdown_visualization_export.dart';
 import 'package:busymark/src/export/typst_compiler.dart';
 import 'package:busymark/src/export/writerside_pdf_export_service.dart';
 import 'package:busymark/src/export/writerside_pdf_models.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/visualization/visualization_cache.dart';
 import 'package:busymark/src/visualization/visualization_coordinator.dart';
 import 'package:busymark/src/visualization/visualization_models.dart';
@@ -572,12 +572,12 @@ Iterable<BusyBlock> _blocks(Iterable<BusyBlock> values) sync* {
 class _RecordingExporter extends MarkdownPdfExportService {
   BusyDocument? document;
   @override
-  Future<MarkdownPdfExportResult> export(
+  Future<PdfExportResult> export(
     MarkdownPdfExportRequest request, {
     MarkdownPdfCancellationToken? cancellationToken,
   }) async {
     document = request.document;
-    return MarkdownPdfExportResult(
+    return PdfExportResult(
       destinationPath: request.destinationPath,
       pageCount: null,
       warnings: const [],

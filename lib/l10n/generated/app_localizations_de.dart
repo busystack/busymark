@@ -569,6 +569,9 @@ class AppLocalizationsDe extends AppLocalizations {
       'Arbeitsbereich für Markdown-Dokumente, Nextcloud Notes und Writerside-Projekte.';
 
   @override
+  String get aboutAppInformation => 'App-Informationen';
+
+  @override
   String get aboutLicenseLabel => 'Lizenz';
 
   @override
@@ -1886,7 +1889,13 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return '$count Verwendungen gefunden.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Verwendungen gefunden.',
+      one: '$count Verwendung gefunden.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2379,6 +2388,13 @@ class AppLocalizationsDe extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Die Wiederherstellungsdaten konnten nicht gespeichert werden. Wenn BusyMark unerwartet beendet wird, können die letzten Änderungen verloren gehen.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Erneut versuchen';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4713,6 +4729,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String get localHistoryRestoreChange => 'Änderung Wiederherstellen';
 
   @override
+  String get markdownMoveFailed =>
+      'Die Datei konnte nicht verschoben werden. Prüfen Sie Quelle und Ziel und versuchen Sie es erneut.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Diese Versionen konnten nicht verglichen werden.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Diese Änderung kann nicht wiederhergestellt werden, da der Vergleich nicht mehr aktuell ist.';
 
@@ -5756,6 +5780,10 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Standardkürzel aller Aktionen wiederherstellen? Eigene Zuweisungen werden entfernt.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut, damit Ihre Änderungen nach einem Neustart erhalten bleiben.';
 
   @override
   String get shortcutSaveFailed =>

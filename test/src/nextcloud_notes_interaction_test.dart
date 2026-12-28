@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -10,14 +11,14 @@ import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
 import 'package:busymark/src/nextcloud_notes/application/nextcloud_connection.dart';
 import 'package:busymark/src/nextcloud_notes/application/notes_repository.dart';
-import 'package:busymark/src/nextcloud_notes/application/notes_transfer_service.dart';
+import 'package:busymark/src/export/notes_transfer_service.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_store.dart';
 import 'package:busymark/src/nextcloud_notes/domain/notes_models.dart';
-import 'package:busymark/src/nextcloud_notes/presentation/notes_workspace_ui.dart';
-import 'package:busymark/src/workspace/document_origin.dart';
+import 'package:busymark/src/shell/notes/notes_workspace_ui.dart';
+import 'package:busymark/src/document/document_origin.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
-import 'package:busymark/src/workspace/text_format_metadata.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -185,7 +186,7 @@ void main() {
     repository = _Repository(store);
     await repository.initialize();
     history = _History();
-    container = ProviderContainer(
+    container = workspaceTestContainer(
       overrides: [
         nextcloudNotesRepositoryProvider.overrideWith((_) async => repository),
         localHistoryStoreProvider.overrideWithValue(history),

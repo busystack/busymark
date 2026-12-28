@@ -4,16 +4,16 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/git/application/shared_git_integration.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/app/git_dismissal.dart';
 import 'package:busystack_git_flutter/busystack_git_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../../../../busystack_git_flutter/test/support/presentation_fixture.dart'
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/test/support/presentation_fixture.dart'
     as fixture;
-import '../../../../busystack_git_flutter/test/conflict_editor_test.dart'
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/test/conflict_editor_test.dart'
     as conflict_fixture;
 
 class _IndexClient extends fixture.FixtureClient {

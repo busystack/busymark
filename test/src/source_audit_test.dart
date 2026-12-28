@@ -3,6 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
+String _topicReviewSource() => File(
+  'lib/src/shell/workspace/writerside_topic_review.dart',
+).readAsStringSync();
+
 void main() {
   test('source tree has BusyMark identity and no removed domain surfaces', () {
     final files = <File>[
@@ -139,7 +143,7 @@ void main() {
   });
 
   test('top-level app routes do not animate between desktop surfaces', () {
-    final router = File('lib/src/app/app_router.dart').readAsStringSync();
+    final router = File('lib/src/bootstrap/app_router.dart').readAsStringSync();
 
     expect(router, contains('NoTransitionPage<void>(child: WelcomeScreen())'));
     expect(
@@ -249,14 +253,14 @@ void main() {
 
   test('Writerside New Topic uses the established modal editor components', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final createTopicDialog = RegExp(
       r'class _CreateWritersideTopicDialogState[\s\S]*?'
       r'  String\? _titleError',
     ).firstMatch(workspace)!.group(0)!;
 
-    expect(workspace, contains('BusyMarkPushButton.standardIcon('));
+    expect(_topicReviewSource(), contains('BusyMarkPushButton.standardIcon('));
     expect(workspace, isNot(contains('FilledButton.icon(')));
     expect(createTopicDialog, contains('BusyMarkModalEditorScaffold('));
     expect(createTopicDialog, isNot(contains('BusyMarkDialogShell(')));
@@ -316,7 +320,7 @@ void main() {
   test('filled grouped action surfaces use the shared grouped surface', () {
     final design = File('lib/src/app/busymark_design.dart').readAsStringSync();
     final welcome = File(
-      'lib/src/workspace/presentation/welcome_screen.dart',
+      'lib/src/shell/workspace/welcome_screen.dart',
     ).readAsStringSync();
 
     final groupedSurface = RegExp(
@@ -410,13 +414,13 @@ void main() {
   test('split-view sidebars share one directional semantic boundary', () {
     final design = File('lib/src/app/busymark_design.dart').readAsStringSync();
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final welcome = File(
-      'lib/src/workspace/presentation/welcome_screen.dart',
+      'lib/src/shell/workspace/welcome_screen.dart',
     ).readAsStringSync();
     final sharedSidebar = File(
-      'lib/src/workspace/presentation/workspace_sidebar.dart',
+      'lib/src/shell/workspace/workspace_sidebar.dart',
     ).readAsStringSync();
     final sidebarSurface = RegExp(
       r'class BusyMarkSidebarSurface[\s\S]*?class BusyMarkGroupedList',
@@ -466,11 +470,11 @@ void main() {
     'problems are opened from a popup instead of a bottom panel setting',
     () {
       final workspace = File(
-        'lib/src/workspace/presentation/workspace_screen.dart',
+        'lib/src/shell/workspace/workspace_screen.dart',
       ).readAsStringSync();
       final settings = File('lib/src/app/app_settings.dart').readAsStringSync();
       final settingsScreen = File(
-        'lib/src/workspace/presentation/settings_screen.dart',
+        'lib/src/shell/workspace/settings_screen.dart',
       ).readAsStringSync();
 
       expect(workspace, contains('_showProblemsDialog'));
@@ -491,13 +495,13 @@ void main() {
     'workspace search uses the mounted command and shared search controls',
     () {
       final workspace = File(
-        'lib/src/workspace/presentation/workspace_screen.dart',
+        'lib/src/shell/workspace/workspace_screen.dart',
       ).readAsStringSync();
 
       expect(workspace, contains('const SearchHeaderField()'));
       expect(workspace, contains("ValueKey('workspace-home')"));
       final sidebar = File(
-        'lib/src/search/search_sidebar.dart',
+        'lib/src/shell/search/search_sidebar.dart',
       ).readAsStringSync();
       final session = File(
         'lib/src/search/search_session.dart',
@@ -518,15 +522,35 @@ void main() {
       expect(sidebar, contains('onEscape: controller.close'));
       expect(sidebar, contains('class SearchSidebar'));
       expect(session, contains('loadWorkspaceTextMatches'));
-      expect(matcher, contains('await loadText(file.absolutePath)'));
+      expect(
+        matcher,
+        matches(
+          RegExp(
+            r'await loadText\(\s*file\.absolutePath,\s*'
+            r'maximumBytes:\s*maxWorkspaceSearchFileBytes,?\s*\)',
+          ),
+        ),
+      );
+      final replacement = File(
+        'lib/src/search/search_replace_service.dart',
+      ).readAsStringSync();
+      expect(
+        replacement,
+        matches(
+          RegExp(
+            r'await workspaceService\.loadTextWithSnapshot\(\s*path,\s*'
+            r'maximumBytes:\s*maximumFileBytes,?\s*\)',
+          ),
+        ),
+      );
       expect(workspace, isNot(contains('readAsStringSync()')));
-      expect(workspace, contains('_searchNavigationTargetProvider'));
+      expect(workspace, contains('ref.listen(documentMatchProvider,'));
     },
   );
 
   test('preview links are actionable instead of styled-only text', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final pubspec = File('pubspec.yaml').readAsStringSync();
 
@@ -541,7 +565,7 @@ void main() {
 
   test('inline preview images do not inherit link text decoration', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final imageSpanStart = workspace.indexOf(
       'InlineSpan _previewInlineImageSpan(',
@@ -560,13 +584,13 @@ void main() {
 
   test('document views share direction resolution and keep code LTR', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final direction = File(
       'lib/src/editor/document_text_direction.dart',
     ).readAsStringSync();
     final preview = File(
-      'lib/src/markdown/preview_model.dart',
+      'lib/src/preview/preview_model.dart',
     ).readAsStringSync();
 
     expect(workspace, contains('_previewBlockTextDirection'));
@@ -580,7 +604,7 @@ void main() {
 
   test('Editor and Preview reuse the shared document callout surface', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final editor = File(
       'lib/src/editor/wysiwyg/wysiwyg_editor.dart',
@@ -602,7 +626,7 @@ void main() {
 
   test('document views reuse one code-block surface and typography', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final blocks = File(
       'lib/src/editor/wysiwyg/wysiwyg_block_widgets.dart',
@@ -639,7 +663,7 @@ void main() {
 
   test('Editor and Preview reuse one prose line-height style', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final blocks = File(
       'lib/src/editor/wysiwyg/wysiwyg_block_widgets.dart',
@@ -662,7 +686,7 @@ void main() {
     'equivalent Editor and Preview blocks use shared document primitives',
     () {
       final workspace = File(
-        'lib/src/workspace/presentation/workspace_screen.dart',
+        'lib/src/shell/workspace/workspace_screen.dart',
       ).readAsStringSync();
       final blocks = File(
         'lib/src/editor/wysiwyg/wysiwyg_block_widgets.dart',
@@ -713,7 +737,7 @@ void main() {
 
   test('workspace isolates technical labels only at rendering boundaries', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final compact = workspace.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -732,7 +756,7 @@ void main() {
 
   test('workspace sidebar tabs match the opened workspace kind', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
 
     final folderClause = RegExp(
@@ -766,19 +790,15 @@ void main() {
     expect(workspace, contains('late _SidebarTab _tab'));
     expect(workspace, contains('_initialSidebarTab'));
     expect(singleMarkdownClause, contains('_SidebarTab.recent'));
-    expect(
-      workspace,
-      contains('widget.workspace.activeFilePath != _activeFilePath'),
-    );
-    final activeFileUpdateClause = RegExp(
-      r'if \(widget\.workspace\.activeFilePath != _activeFilePath\) \{(.*?)\n    \}',
-      dotAll: true,
-    ).firstMatch(workspace)!.group(1)!;
-    expect(
-      activeFileUpdateClause,
-      contains('_activeFilePath = widget.workspace.activeFilePath;'),
-    );
-    expect(activeFileUpdateClause, isNot(contains('_tab =')));
+    // Changing the active document must not reset a user's sidebar tab.
+    final sidebarUpdate = workspace
+        .split('class _SidebarState ')
+        .last
+        .split('void didUpdateWidget(')[1]
+        .split('Widget build(')
+        .first;
+    expect(sidebarUpdate, contains('widget.workspace.id != _workspaceId'));
+    expect(sidebarUpdate, isNot(contains('activeFilePath')));
     expect(folderClause, contains('_SidebarTab.files'));
     expect(folderClause, contains('_SidebarTab.outline'));
     expect(folderClause, contains('_SidebarTab.git'));
@@ -800,13 +820,13 @@ void main() {
   test('sidebar tabs and editor hover use neutral native surfaces', () {
     final theme = File('lib/src/app/app_theme.dart').readAsStringSync();
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final sourceEditor = File(
       'lib/src/editor/source/source_editor.dart',
     ).readAsStringSync();
     final settings = File(
-      'lib/src/workspace/presentation/settings_screen.dart',
+      'lib/src/shell/workspace/settings_screen.dart',
     ).readAsStringSync();
 
     expect(theme, contains('segmentedButtonTheme: SegmentedButtonThemeData'));
@@ -842,7 +862,7 @@ void main() {
       contains('BusyMarkPopupSelector<EditorToolbarDirection>('),
     );
     final sidebar = File(
-      'lib/src/workspace/presentation/workspace_sidebar.dart',
+      'lib/src/shell/workspace/workspace_sidebar.dart',
     ).readAsStringSync();
     expect(workspace, contains('WorkspaceSidebar<_SidebarTab>'));
     expect(sidebar, contains('BusyMarkHeaderPopupMenuButton<T>.native'));
@@ -872,11 +892,11 @@ void main() {
 
   test('sidebar header menu uses shared popup menu', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
 
     final sidebar = File(
-      'lib/src/workspace/presentation/workspace_sidebar.dart',
+      'lib/src/shell/workspace/workspace_sidebar.dart',
     ).readAsStringSync();
     expect(workspace, contains('WorkspaceSidebar<_SidebarTab>'));
     expect(sidebar, contains('BusyMarkHeaderPopupMenuButton<T>.native'));
@@ -1008,19 +1028,19 @@ void main() {
 
   test('Git header delegates to shared workflows', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final gitSidebar = File(
       'lib/src/git/application/shared_git_integration.dart',
     ).readAsStringSync();
     final sharedFeature = File(
-      '../busystack_git_flutter/lib/src/feature.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/feature.dart',
     ).readAsStringSync();
     final sharedWorkflow = File(
-      '../busystack_git_flutter/lib/src/workflow_ui.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/workflow_ui.dart',
     ).readAsStringSync();
     final sharedCommit = File(
-      '../busystack_git_flutter/lib/src/commit_view.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/commit_view.dart',
     ).readAsStringSync();
     final outlineMenu = RegExp(
       r'enum _OutlineDocumentAction[\s\S]*?'
@@ -1033,7 +1053,7 @@ void main() {
     final outlineActions = '$outlineMenu\n$outlineHeader';
 
     final sidebar = File(
-      'lib/src/workspace/presentation/workspace_sidebar.dart',
+      'lib/src/shell/workspace/workspace_sidebar.dart',
     ).readAsStringSync();
     expect(workspace, contains('WorkspaceSidebar<_SidebarTab>'));
     expect(sidebar, contains('BusyMarkHeaderPopupMenuButton<T>.native'));
@@ -1152,14 +1172,13 @@ void main() {
     expect(workspace, isNot(contains('tooltip: context.l10n.openInFiles')));
     expect(sharedCommit, contains('GitLogHeader('));
     expect(sharedCommit, contains('title: GitMessages.commit'));
-    final nativeGitHeader =
-        RegExp(r'Widget logHeader[\s\S]*?Widget historyLayout')
-            .firstMatch(
-              File(
-                '../busystack_git_flutter/lib/src/linux_native.dart',
-              ).readAsStringSync(),
-            )!
-            .group(0)!;
+    final nativeGitHeader = RegExp(r'Widget logHeader[\s\S]*?Widget historyLayout')
+        .firstMatch(
+          File(
+            '.dart_tool/resolved_git/busystack_git_flutter/lib/src/linux_native.dart',
+          ).readAsStringSync(),
+        )!
+        .group(0)!;
     expect(nativeGitHeader, contains('NativeSidebarHeader('));
     expect(
       nativeGitHeader,
@@ -1207,13 +1226,13 @@ void main() {
       'lib/src/git/application/shared_git_integration.dart',
     ).readAsStringSync();
     final feature = File(
-      '../busystack_git_flutter/lib/src/feature.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/feature.dart',
     ).readAsStringSync();
     final commit = File(
-      '../busystack_git_flutter/lib/src/commit_view.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/commit_view.dart',
     ).readAsStringSync();
     final native = File(
-      '../busystack_git_flutter/lib/src/linux_native.dart',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/linux_native.dart',
     ).readAsStringSync();
     expect(integration, contains('shared.GitFeatureSidebar('));
     expect(integration, contains('shared.GitReviewSurface('));
@@ -1239,10 +1258,10 @@ void main() {
   test('settings selectors delegate to the shared native menu', () {
     final design = File('lib/src/app/busymark_design.dart').readAsStringSync();
     final settings = File(
-      'lib/src/workspace/presentation/settings_screen.dart',
+      'lib/src/shell/workspace/settings_screen.dart',
     ).readAsStringSync();
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
 
     expect(settings, isNot(contains('DropdownButton<String>')));
@@ -1263,7 +1282,7 @@ void main() {
     expect(settings, isNot(contains('class _LanguageSelectorButton')));
     expect(workspace, isNot(contains('DropdownButtonFormField')));
     expect(
-      workspace,
+      _topicReviewSource(),
       contains('BusyMarkPopupSelector<WritersideTopicRedirectTarget>'),
     );
     expect(
@@ -1297,7 +1316,7 @@ void main() {
   test('report issue form uses the native grouped modal editor', () {
     final design = File('lib/src/app/busymark_design.dart').readAsStringSync();
     final settings = File(
-      'lib/src/workspace/presentation/settings_screen.dart',
+      'lib/src/shell/workspace/settings_screen.dart',
     ).readAsStringSync();
     final feedback = File(
       'lib/src/feedback/presentation/feedback_dialog.dart',
@@ -1342,13 +1361,13 @@ void main() {
   test('data-entry dialogs use native grouped modal editors', () {
     final design = File('lib/src/app/busymark_design.dart').readAsStringSync();
     final operations = File(
-      'lib/src/workspace/workspace_resource_actions.dart',
+      'lib/src/shell/workspace_resource_actions.dart',
     ).readAsStringSync();
     final projectDialog = File(
-      'lib/src/workspace/presentation/create_writerside_project_dialog.dart',
+      'lib/src/shell/workspace/create_writerside_project_dialog.dart',
     ).readAsStringSync();
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final editor = File(
       'lib/src/editor/wysiwyg/wysiwyg_editor.dart',
@@ -1396,7 +1415,7 @@ void main() {
 
   test('Writerside template workflow uses BusyMark and Yaru presentation', () {
     final templates = File(
-      'lib/src/workspace/presentation/writerside_template_dialogs.dart',
+      'lib/src/shell/workspace/writerside_template_dialogs.dart',
     ).readAsStringSync();
 
     for (final constructor in [
@@ -1425,7 +1444,7 @@ void main() {
 
   test('sidebar trees share the expandable Yaru-style row', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final fileTreeMenu = RegExp(
       r'Future<_FileTreeAction\?> _showFileTreeMenu[\s\S]*?'
@@ -1437,28 +1456,30 @@ void main() {
     ).firstMatch(workspace)!.group(0)!;
     final tocTreeMenu = RegExp(
       r'Future<_TocTreeAction\?> _showTocTreeMenu[\s\S]*?'
-      r'bool _canPasteTocTreeEntry',
+      r'bool _sameOptionalPath',
     ).firstMatch(workspace)!.group(0)!;
 
     final shared = File('lib/src/app/busymark_design.dart').readAsStringSync();
     final notes = File(
-      'lib/src/nextcloud_notes/presentation/notes_sidebar.dart',
+      'lib/src/shell/notes/notes_sidebar.dart',
     ).readAsStringSync();
     expect(shared, contains('class BusyMarkSidebarTreeRow'));
     expect(workspace, contains('BusyMarkSidebarTreeRow('));
     expect(notes, contains('BusyMarkSidebarTreeRow('));
-    expect(workspace, contains('class _FileTreeNode'));
-    expect(workspace, contains('_buildFileTree'));
-    expect(workspace, contains('_visibleFileTreeEntries'));
+    expect(workspace, contains('WorkspaceFileTree()'));
+    expect(workspace, contains('_tree.visibleEntries'));
+    expect(workspace, contains('_tree.visibleEntryForPath(path)'));
     expect(workspace, contains('class _TocTab extends ConsumerStatefulWidget'));
-    expect(workspace, contains('_visibleTocTreeEntries'));
-    expect(workspace, contains('_expandedNodeKeys'));
+    expect(workspace, contains('_toc.visibleEntries(instance)'));
+    expect(workspace, contains('_toc.isExpanded(key)'));
+    expect(workspace, contains('_outline.isExpanded(headingIndex)'));
     expect(
       workspace,
       contains('class _OutlineTab extends ConsumerStatefulWidget'),
     );
-    expect(workspace, contains('_buildOutlineTree'));
-    expect(workspace, contains('_visibleOutlineTreeEntries'));
+    expect(workspace, contains('_outline.update('));
+    expect(workspace, contains('_outline.visibleRows'));
+    expect(workspace, contains('_outline.viewportRow('));
     expect(workspace, contains('onToggle: hasChildren ? toggle : null'));
     expect(shared, contains('AnimatedRotation'));
     expect(shared, contains('BusyMarkGlyphs.collapsedTreeArrowFor('));
@@ -1507,8 +1528,12 @@ void main() {
       RegExp(r'''shortcut:\s*['"]Delete['"]''').hasMatch(workspace),
       isFalse,
     );
-    expect(workspace, contains('class _WritersideTopicRemovalDialog'));
-    expect(workspace, contains('class _WritersideTopicUsagesSidebar'));
+    final review = _topicReviewSource();
+    expect(workspace, contains('WritersideTopicRemovalDialog('));
+    expect(workspace, contains('WritersideTopicUsagesSidebar('));
+    expect(review, contains('TopicRemovalDecision.review('));
+    expect(review, contains('TopicRemovalDecision.apply('));
+    expect(review, isNot(contains('workspaceControllerProvider')));
     expect(workspace, contains('analyzeWritersideTopicRemoval('));
     expect(workspace, contains('applyWritersideTopicRemoval('));
     expect(workspace, contains('context.l10n.tocSafeDelete'));
@@ -1650,17 +1675,17 @@ void main() {
 
   test('recent workspaces expose one native menu action model', () {
     final recentPanel = File(
-      'lib/src/workspace/presentation/workspace_sidebar.dart',
+      'lib/src/shell/workspace/workspace_sidebar.dart',
     ).readAsStringSync();
     final design = File('lib/src/app/busymark_design.dart').readAsStringSync();
     final settings = File('lib/src/app/app_settings.dart').readAsStringSync();
 
     final sidebar = File(
-      'lib/src/search/search_sidebar.dart',
+      'lib/src/shell/search/search_sidebar.dart',
     ).readAsStringSync();
     expect(recentPanel, contains('SearchResultList('));
     final navigation = File(
-      'lib/src/workspace/recent_navigation.dart',
+      'lib/src/shell/recent_navigation.dart',
     ).readAsStringSync();
     expect(navigation, contains('enum RecentNavigationAction'));
     expect(sidebar, isNot(contains('Future<void> openRecentResource')));
@@ -1689,7 +1714,7 @@ void main() {
       'lib/src/clipboard/clipboard_history_panel.dart',
     ).readAsStringSync();
     final localHistory = File(
-      'lib/src/local_history/local_history_panel.dart',
+      'lib/src/shell/history/local_history_panel.dart',
     ).readAsStringSync();
 
     expect(design, contains('class BusyMarkSidebarRecordRow<T>'));
@@ -1738,7 +1763,7 @@ void main() {
 
   test('outline tree drives source and preview heading navigation', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final sourceEditor = File(
       'lib/src/editor/source/source_editor.dart',
@@ -1805,25 +1830,28 @@ void main() {
 
   test('preview search navigation targets clicked result source span', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final preview = File(
-      'lib/src/markdown/preview_model.dart',
+      'lib/src/preview/preview_model.dart',
     ).readAsStringSync();
 
-    expect(workspace, contains('_previewSearchBlockIndex'));
-    expect(workspace, contains('_previewBlockContainsSearchTarget'));
-    expect(workspace, contains('_previewBlockTargetFraction'));
+    final navigation = File(
+      'lib/src/shell/search/preview_navigation.dart',
+    ).readAsStringSync();
+    expect(workspace, contains('previewSearchBlockIndex('));
+    expect(navigation, contains('_previewBlockContainsSearchTarget'));
+    expect(workspace, contains('previewBlockTargetFraction('));
     expect(workspace, contains('_schedulePreviewSearchScroll'));
     expect(workspace, contains('_scrollPreviewToSearchBlock'));
     expect(workspace, contains('localToGlobal'));
     expect(workspace, contains('position.pixels + targetY - viewportTop'));
-    expect(workspace, contains('target.startOffset >= startOffset'));
-    expect(workspace, contains('target.line >= startLine'));
+    expect(navigation, contains('target.start >= startOffset'));
+    expect(navigation, contains('target.line >= startLine'));
     expect(workspace, contains('_scrollPreviewToApproximateLine'));
-    expect(workspace, contains('nearestBeforeIndex'));
-    expect(workspace, isNot(contains('return fallbackIndex')));
-    expect(workspace, contains('Timer(BusyMarkMotion.previewSearchDelay'));
+    expect(navigation, contains('nearestBeforeIndex'));
+    expect(navigation, isNot(contains('return fallbackIndex')));
+    expect(workspace, contains('BusyMarkMotion.previewSearchDelay'));
     expect(preview, contains('sourceStartLine'));
     expect(preview, contains('sourceStartOffset'));
     expect(preview, contains('span.startLine'));
@@ -1838,7 +1866,7 @@ void main() {
       'lib/src/editor/wysiwyg/wysiwyg_editor.dart',
     ).readAsStringSync();
     final commands = File(
-      'lib/src/editor/wysiwyg/wysiwyg_commands.dart',
+      'lib/src/app/wysiwyg_commands.dart',
     ).readAsStringSync();
     final controller = File(
       'lib/src/editor/wysiwyg/wysiwyg_document_controller.dart',
@@ -1983,14 +2011,12 @@ void main() {
       r'Widget\? _prefix\(BuildContext context\).*?Color _background',
       dotAll: true,
     ).firstMatch(blockWidgets)!.group(0)!;
-    final imageBlockEditor = RegExp(
-      r'class _ImageBlockEditor.*?String _imageSource',
-      dotAll: true,
-    ).firstMatch(blockWidgets)!.group(0)!;
-    final imageDialog = RegExp(
-      r'class _ImageDialog extends.*?class _TableDialogResult',
-      dotAll: true,
-    ).firstMatch(editor)!.group(0)!;
+    final imageBlockEditor = blockWidgets.substring(
+      blockWidgets.indexOf('class _ImageBlockEditor'),
+    );
+    final imageDialog = File(
+      'lib/src/editor/wysiwyg/wysiwyg_image_dialog.dart',
+    ).readAsStringSync();
 
     final imageRendering = imageView
         .split('class _RemoteImageBlockedPlaceholder')
@@ -2010,7 +2036,8 @@ void main() {
     expect(blockWidgets, contains('block.kind == BusyBlockKind.image'));
     expect(blockWidgets, contains('_editImageBlock'));
     expect(editor, contains('_handleImageBlockEditRequested'));
-    expect(editor, contains('initialSource: _imageSourceForBlock(block)'));
+    expect(imageBlockEditor, contains('block.imageReference'));
+    expect(editor, contains('initialSource: block.imageReference.source'));
     expect(editor, contains('submitLabel: context.l10n.apply'));
     expect(imageDialog, contains('BusyMarkModalEditorScaffold('));
     expect(imageDialog, contains('BusyMarkGroupedList('));
@@ -2031,11 +2058,9 @@ void main() {
 
   test('native context menus wait for the secondary pointer release', () {
     final contextMenuSources = <String>[
+      File('lib/src/shell/workspace/workspace_screen.dart').readAsStringSync(),
       File(
-        'lib/src/workspace/presentation/workspace_screen.dart',
-      ).readAsStringSync(),
-      File(
-        '../busystack_git_flutter/lib/src/historical_change_tree.dart',
+        '.dart_tool/resolved_git/busystack_git_flutter/lib/src/historical_change_tree.dart',
       ).readAsStringSync(),
       File('lib/src/editor/wysiwyg/wysiwyg_editor.dart').readAsStringSync(),
     ];
@@ -2048,7 +2073,7 @@ void main() {
 
   test('source view has compact gutter without pane status chrome', () {
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
     final sourceEditor = File(
       'lib/src/editor/source/source_editor.dart',

@@ -1,3 +1,5 @@
+import 'package:busymark/src/markdown/editable_text_projection.dart';
+import '../support/workspace_providers.dart';
 import '../support/document_history_harness.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/editor/document_list_marker.dart';
@@ -6,16 +8,15 @@ import 'package:busymark/src/editor/wysiwyg/wysiwyg_clipboard_fragment.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/markdown/busymark_markdown_serializer.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/markdown/math_syntax.dart';
 import 'package:busymark/src/visualization/visualization_providers.dart';
 import 'package:busymark/src/visualization/visualization_renderer.dart';
 import 'package:busymark/src/visualization/web_render_host.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -759,7 +760,7 @@ void main() {
       addTearDown(history.dispose);
 
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
           ],
@@ -851,7 +852,7 @@ void main() {
     var markdown = document.source;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
         ],
@@ -904,7 +905,7 @@ void main() {
     var markdown = source;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
         ],
@@ -958,7 +959,7 @@ void main() {
         .busyDocument;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
         ],
@@ -1007,7 +1008,7 @@ void main() {
     var markdown = document.source!;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
         ],
@@ -1053,7 +1054,7 @@ void main() {
     var markdown = document.source!;
 
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           webRenderHostProvider.overrideWithValue(_WysiwygMathHost()),
         ],

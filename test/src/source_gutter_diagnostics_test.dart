@@ -1,9 +1,9 @@
 import 'package:busymark/src/core/diagnostic.dart';
 import 'package:busymark/src/core/source_span.dart';
 import 'package:busymark/src/editor/source/source_diagnostics.dart';
-import 'package:busymark/src/editor/source/source_document.dart';
+import 'package:busymark/src/text/source_document.dart';
 import 'package:busymark/src/editor/source/source_gutter.dart';
-import 'package:busymark/src/editor/source/source_hidden_ranges.dart';
+import 'package:busymark/src/text/source_hidden_ranges.dart';
 import 'package:busymark/src/editor/source_highlighter.dart';
 import 'package:busymark/src/editor/source_folding.dart';
 import 'package:material_ui/material_ui.dart';

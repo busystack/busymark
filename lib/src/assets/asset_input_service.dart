@@ -2,6 +2,20 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import 'asset_limits.dart';
+import 'audio_asset_format.dart';
+
+typedef ClipboardMedia = ({
+  List<String> files,
+  Uint8List? png,
+  Uint8List? audio,
+});
+
+bool hasPasteableMedia(ClipboardMedia media) {
+  final (:files, :png, :audio) = media;
+  return files.isNotEmpty ||
+      (png != null && png.isNotEmpty) ||
+      (audio != null && AudioAssetFormat.identify(audio) != null);
+}
 
 class AssetInputService {
   AssetInputService({
@@ -14,6 +28,20 @@ class AssetInputService {
   final _droppedFiles = StreamController<List<String>>.broadcast();
 
   Stream<List<String>> get droppedFiles => _droppedFiles.stream;
+
+  /// Availability checks and insertion must agree on representation order.
+  /// The editor rechecks clipboard ownership after these asynchronous reads.
+  Future<ClipboardMedia> readClipboardMedia({
+    required bool supportsAudio,
+  }) async {
+    final files = await readClipboardImageFiles();
+    if (files.isNotEmpty) return (files: files, png: null, audio: null);
+    final png = await readClipboardImagePng();
+    final audio = (png == null || png.isEmpty) && supportsAudio
+        ? await readClipboardAudio()
+        : null;
+    return (files: files, png: png, audio: audio);
+  }
 
   Future<List<String>> readClipboardImageFiles() async {
     try {

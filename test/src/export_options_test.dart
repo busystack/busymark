@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/export/export_options.dart';
-import 'package:busymark/src/export/markdown_export_mapper.dart';
+import 'package:busymark/src/preferences/export_options.dart';
+import 'package:busymark/src/publishing/markdown_export_mapper.dart';
 import 'package:busymark/src/export/typst_payload_builder.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:flutter_test/flutter_test.dart';

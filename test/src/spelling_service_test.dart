@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -6,12 +7,12 @@ import 'package:busymark/src/core/save_destination.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/l10n/generated/app_localizations_en.dart';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/busymark_toast.dart';
 import 'package:busymark/src/core/atomic_file_writer.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/spellcheck/markdown_spelling_projection.dart';
 import 'package:busymark/src/spellcheck/spelling_coordinator.dart';
@@ -19,7 +20,7 @@ import 'package:busymark/src/spellcheck/spelling_catalog.dart';
 import 'package:busymark/src/spellcheck/spelling_dictionary_downloader.dart';
 import 'package:busymark/src/spellcheck/spelling_dictionary_importer.dart';
 import 'package:busymark/src/spellcheck/spelling_dictionary_installer.dart';
-import 'package:busymark/src/spellcheck/spelling_language.dart';
+import 'package:busymark/src/preferences/spelling_language.dart';
 import 'package:busymark/src/spellcheck/spelling_projection.dart';
 import 'package:busymark/src/spellcheck/spelling_replacement.dart';
 import 'package:busymark/src/spellcheck/spelling_session_controller.dart';
@@ -27,10 +28,10 @@ import 'package:busymark/src/spellcheck/spelling_word_store.dart';
 import 'package:busymark/src/spellcheck/spelling_worker.dart';
 import 'package:busymark/src/spellcheck/wysiwyg_spelling_projection.dart';
 import 'package:busymark/src/spellcheck/writerside_spelling_projection.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
-import 'package:busymark/src/workspace/presentation/workspace_screen.dart';
-import 'package:busymark/src/workspace/presentation/settings_screen.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/document_buffer.dart';
+import 'package:busymark/src/shell/workspace/workspace_screen.dart';
+import 'package:busymark/src/shell/workspace/settings_screen.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:crypto/crypto.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -3265,7 +3266,7 @@ void main() {
     );
     addTearDown(controller.dispose);
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           spellingSessionControllerProvider.overrideWith((ref) => controller),
           localSettingsStoreProvider.overrideWithValue(
@@ -3341,7 +3342,7 @@ void main() {
     });
     expect(reads, 1);
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           spellingSessionControllerProvider.overrideWith(
             (ref) => activeController,
@@ -3467,7 +3468,7 @@ void main() {
     expect(loads, 1);
     expect(second.catalog!.installedById('en-Test'), isNotNull);
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           spellingSessionControllerProvider.overrideWith((ref) => second),
           localSettingsStoreProvider.overrideWithValue(
@@ -3526,7 +3527,7 @@ void main() {
       );
       addTearDown(controller.dispose);
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             spellingSessionControllerProvider.overrideWith((ref) => controller),
             localSettingsStoreProvider.overrideWithValue(

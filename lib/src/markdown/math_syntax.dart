@@ -1,8 +1,9 @@
 import 'package:markdown/markdown.dart' as md;
 
+import 'markdown_escapes.dart';
 import 'audio_syntax.dart';
-import 'busymark_document.dart';
-import 'markdown_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
 import 'markdown_source_annotation.dart';
 import 'writerside_variable_syntax.dart';
 import 'writerside_authoring_syntax.dart';
@@ -94,16 +95,15 @@ List<({int start, int end, String destination})> busyMarkBareUrlRanges(
   return ranges;
 }
 
-// An escaped '<', or '<' followed by a character reference, is literal
-// Markdown text. Keep it in a distinct node so the HTML adapter cannot turn
-// the decoded text back into markup. The latter form preserves a bare URL's
-// boundary without inserting a backslash that its grammar would consume.
+// Keep escaped and entity-encoded '<' separate so the HTML adapter cannot
+// turn literal text back into markup. A '<' followed by a character reference
+// also preserves a bare URL boundary without a backslash the URL would consume.
 class _LiteralLessThanSyntax extends md.InlineSyntax {
-  _LiteralLessThanSyntax() : super(r'\\<|<&#[0-9]{1,7};');
+  _LiteralLessThanSyntax() : super(r'\\<|&lt;|<&#[0-9]{1,7};');
 
   @override
   bool onMatch(md.InlineParser parser, Match match) {
-    final text = match[0] == r'\<'
+    final text = match[0] == r'\<' || match[0] == '&lt;'
         ? '<'
         : '<${parser.document.parseInline(match[0]!.substring(1)).map((node) => node.textContent).join()}';
     parser.addNode(md.Element(busyMarkLiteralLessThanTag, [md.Text(text)]));
@@ -159,7 +159,7 @@ class BusyDollarMathSyntax extends md.InlineSyntax {
   bool onMatch(md.InlineParser parser, Match match) {
     final source = parser.source;
     final start = match.start;
-    if (_isEscaped(source, start)) {
+    if (isMarkdownEscaped(source, start)) {
       parser.addNode(md.Text(r'$'));
       parser.consume(1);
       return false;
@@ -224,7 +224,8 @@ class BusyDollarMathSyntax extends md.InlineSyntax {
           source.codeUnitAt(index) == 0x0d) {
         return null;
       }
-      if (source.startsWith(r'`$', index) && !_isEscaped(source, index)) {
+      if (source.startsWith(r'`$', index) &&
+          !isMarkdownEscaped(source, index)) {
         return index;
       }
       index += 1;
@@ -246,7 +247,7 @@ class BusyDollarMathSyntax extends md.InlineSyntax {
       if (unit == 0x60) {
         return null;
       }
-      if (unit == 0x24 && !_isEscaped(source, index)) {
+      if (unit == 0x24 && !isMarkdownEscaped(source, index)) {
         if (index == expressionStart ||
             _isWhitespace(source.codeUnitAt(index - 1))) {
           // This dollar can begin a later expression, so it terminates the
@@ -456,25 +457,13 @@ String busyMarkEncodeXmlMathText(String source) => source
 int? _displayClose(String source, int start) {
   var index = start;
   while (index + 1 < source.length) {
-    if (source.startsWith(r'$$', index) && !_isEscaped(source, index)) {
+    if (source.startsWith(r'$$', index) && !isMarkdownEscaped(source, index)) {
       final trailing = source.substring(index + 2);
       return trailing.trim().isEmpty ? index : null;
     }
     index += 1;
   }
   return null;
-}
-
-bool _isEscaped(String source, int index) {
-  var backslashes = 0;
-  for (
-    var cursor = index - 1;
-    cursor >= 0 && source.codeUnitAt(cursor) == 0x5c;
-    cursor -= 1
-  ) {
-    backslashes += 1;
-  }
-  return backslashes.isOdd;
 }
 
 bool _isWhitespace(int unit) {

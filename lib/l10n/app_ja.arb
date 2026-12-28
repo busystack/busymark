@@ -217,6 +217,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "アプリ情報",
   "aboutLicenseLabel": "ライセンス",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -2397,6 +2398,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "復元用データを保存できませんでした。BusyMark が予期せず終了すると、最近の変更が失われる可能性があります。",
+  "workspaceRecoveryRetry": "再試行",
   "workspaceRecoveryDamaged": "{count, plural, =1{破損した復元レコード 1 件を復元できませんでした。元の復元ファイルは確認用に保持されています。} other{破損した復元レコード {count} 件を復元できませんでした。有効な復元レコードは引き続き利用できます。}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",
@@ -4934,6 +4937,8 @@
   "localHistoryRestoreOriginalLocation": "元の位置に復元",
   "localHistoryRestoreNewLocation": "新しい位置に復元…",
   "localHistoryRestoreChange": "変更を復元",
+  "markdownMoveFailed": "ファイルを移動できませんでした。移動元と移動先を確認して、もう一度お試しください。",
+  "localHistoryComparisonFailed": "これらのバージョンを比較できませんでした。",
   "localHistoryRestoreUnavailable": "この変更は復元できません。比較が最新ではありません。",
   "localHistoryComparisonSimplified": "この大きな比較は簡略化されています。個別の変更の復元はできません。",
   "localHistoryOlderChange": "以前の変更: {text}",
@@ -5225,6 +5230,7 @@
   "shortcutRecord": "ショートカットを記録",
   "shortcutRestoreAll": "すべて既定に戻す",
   "shortcutRestoreAllQuestion": "すべてのアクションのショートカットを既定に戻しますか？独自の割り当ては削除されます。",
+  "settingsSaveFailed": "設定を保存できませんでした。再起動後も変更を保持するには、もう一度お試しください。",
   "shortcutSaveFailed": "ショートカットは有効ですが保存できませんでした。再起動後も保持するには保存を再試行してください。",
   "shortcutRetry": "保存を再試行",
   "shortcutChanged": "割り当てが変更されました。現在のショートカットを確認して再試行してください。",

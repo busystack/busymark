@@ -6,12 +6,12 @@ import 'package:yaru/yaru.dart';
 import '../../app/busymark_design.dart';
 import '../../app/localization.dart';
 import '../../core/diagnostic.dart';
-import '../../core/diagnostic_localizations.dart';
+import '../../app/diagnostic_localizations.dart';
 import '../source_highlighter.dart';
 import '../source_folding.dart';
 import 'source_diagnostics.dart';
-import 'source_document.dart';
-import 'source_line_index.dart';
+import '../../text/source_document.dart';
+import '../../text/source_line_index.dart';
 
 const sourceTextHeightBehavior = TextHeightBehavior(
   applyHeightToFirstAscent: true,
@@ -94,9 +94,10 @@ List<SourceGutterLine> sourceGutterModel({
   return List.unmodifiable(result);
 }
 
-class BusyMarkSourceGutter extends StatelessWidget {
-  const BusyMarkSourceGutter({
-    super.key,
+/// The gutter, folded-line overlay and scroll reporting must resolve the
+/// same line geometry even when wrapping or diagnostics change.
+class SourceLineViewport {
+  const SourceLineViewport({
     required this.controller,
     required this.scrollController,
     required this.lineHeight,
@@ -106,7 +107,6 @@ class BusyMarkSourceGutter extends StatelessWidget {
     required this.foldRegions,
     required this.collapsedRegionKeys,
     required this.diagnosticMarkers,
-    required this.onToggleFold,
     required this.layoutCache,
   });
 
@@ -119,73 +119,85 @@ class BusyMarkSourceGutter extends StatelessWidget {
   final List<SourceFoldRegion> foldRegions;
   final Set<String> collapsedRegionKeys;
   final List<SourceDiagnosticMarker> diagnosticMarkers;
-  final ValueChanged<SourceFoldRegion> onToggleFold;
   final SourceLineLayoutCache layoutCache;
+
+  List<SourceLineLayoutEntry> layouts(BuildContext context) =>
+      layoutCache.resolve(
+        context,
+        controller: controller,
+        foldRegions: foldRegions,
+        collapsedRegionKeys: collapsedRegionKeys,
+        textStyle: textStyle,
+        strutStyle: strutStyle,
+        lineHeight: lineHeight,
+        textWidth: textWidth,
+        diagnostics: diagnosticMarkers,
+      );
+
+  Widget buildLayer(
+    Widget Function(Iterable<SourceLineLayoutEntry> lines, double scrollOffset)
+    builder,
+  ) => ClipRect(
+    child: LayoutBuilder(
+      builder: (context, constraints) => AnimatedBuilder(
+        animation: Listenable.merge([controller, scrollController]),
+        builder: (context, _) {
+          final entries = layouts(context);
+          final offset = safeScrollOffset(scrollController);
+          final range = sourceVisibleLayoutRange(
+            entries,
+            scrollOffset: offset,
+            viewportHeight: constraints.maxHeight,
+            overscan: lineHeight,
+          );
+          return builder(entries.getRange(range.start, range.end), offset);
+        },
+      ),
+    ),
+  );
+}
+
+class BusyMarkSourceGutter extends StatelessWidget {
+  const BusyMarkSourceGutter({
+    super.key,
+    required this.viewport,
+    required this.onToggleFold,
+  });
+
+  final SourceLineViewport viewport;
+  final ValueChanged<SourceFoldRegion> onToggleFold;
 
   @override
   Widget build(BuildContext context) {
     final colors = BusyMarkSurfaceColors.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(color: colors.view),
-      child: ClipRect(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return AnimatedBuilder(
-              animation: Listenable.merge([controller, scrollController]),
-              builder: (context, _) {
-                final layouts = layoutCache.resolve(
-                  context,
-                  controller: controller,
-                  foldRegions: foldRegions,
-                  collapsedRegionKeys: collapsedRegionKeys,
-                  textStyle: textStyle,
-                  strutStyle: strutStyle,
-                  lineHeight: lineHeight,
-                  textWidth: textWidth,
-                  diagnostics: diagnosticMarkers,
-                );
-                final activeLine = controller.document.lineIndex
-                    .lineNumberAtOffset(
-                      controller.visibleOffsetToFullOffset(
-                        controller.selection.extentOffset,
-                      ),
-                    );
-                final scrollOffset = safeScrollOffset(scrollController);
-                final children = <Widget>[];
-                final visibleRange = sourceVisibleLayoutRange(
-                  layouts,
-                  scrollOffset: scrollOffset,
-                  viewportHeight: constraints.maxHeight,
-                  overscan: lineHeight,
-                );
-                for (final layout in layouts.sublist(
-                  visibleRange.start,
-                  visibleRange.end,
-                )) {
-                  final top = layout.top - scrollOffset;
-                  final line = layout.gutterLine;
-                  children.add(
-                    Positioned(
-                      top: top,
-                      left: 0,
-                      right: 0,
-                      height: lineHeight,
-                      child: _SourceGutterRow(
-                        line: line,
-                        active: line.fullLine == activeLine,
-                        lineHeight: lineHeight,
-                        textStyle: textStyle,
-                        onToggleFold: onToggleFold,
-                      ),
-                    ),
-                  );
-                }
-                return Stack(children: children);
-              },
-            );
-          },
-        ),
-      ),
+      child: viewport.buildLayer((lines, scrollOffset) {
+        final controller = viewport.controller;
+        final activeLine = controller.document.lineIndex.lineNumberAtOffset(
+          controller.visibleOffsetToFullOffset(
+            controller.selection.extentOffset,
+          ),
+        );
+        return Stack(
+          children: [
+            for (final layout in lines)
+              Positioned(
+                top: layout.top - scrollOffset,
+                left: 0,
+                right: 0,
+                height: viewport.lineHeight,
+                child: _SourceGutterRow(
+                  line: layout.gutterLine,
+                  active: layout.gutterLine.fullLine == activeLine,
+                  lineHeight: viewport.lineHeight,
+                  textStyle: viewport.textStyle,
+                  onToggleFold: onToggleFold,
+                ),
+              ),
+          ],
+        );
+      }),
     );
   }
 }

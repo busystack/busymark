@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import '../support/native_menu_probe.dart';
 import 'dart:async';
 import 'dart:io';
@@ -6,15 +7,17 @@ import 'dart:ui' as ui;
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/app/busymark_design.dart';
+import 'package:busymark/src/local_history/identity_promotion_journal.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
+import 'package:busymark/src/local_history/local_history_state.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
-import 'package:busymark/src/local_history/local_history_panel.dart';
+import 'package:busymark/src/shell/history/local_history_panel.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
-import 'package:busymark/src/workspace/text_format_metadata.dart';
-import 'package:busymark/src/workspace/workspace_file_snapshot.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
+import 'package:busymark/src/document/workspace_file_snapshot.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +26,67 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:path/path.dart' as p;
 
 void main() {
+  test(
+    'editing a live tab neither serializes nor republishes a retained draft',
+    () async {
+      final container = _historyContainer(MemoryLocalHistoryStore(), []);
+      addTearDown(container.dispose);
+      final controller = container.read(
+        localHistoryControllerProvider.notifier,
+      );
+      var writes = 0;
+      controller.setDurableStatePersistence(() async {
+        writes++;
+        return true;
+      });
+      var buffer = _fileBuffer('live', '/workspace/live.md', 'first');
+      await controller.observeOpened(buffer);
+      final format = _CountingFormat();
+      controller.restoreRetainedDetachedCaptures([
+        LocalHistoryRetainedCapture(
+          ownerId: 'history-capture:unrelated',
+          pending: LocalHistoryRetainedSnapshot(
+            displayName: 'retained.md',
+            path: '/workspace/retained.md',
+            source: 'retained draft',
+            format: format,
+            revision: 1,
+          ),
+        ),
+      ]);
+      controller.restoreRetiredDurableWorkOwnerIds(['retired']);
+      controller.restoreRetiredPathReconciliationIds(['previous']);
+      final published = writes;
+      expect(format.serializations, 0);
+      for (var i = 0; i < 20; i++) {
+        final next = buffer.edited('edit $i');
+        controller.observeEdit(buffer, next);
+        buffer = next;
+      }
+      await controller.flushPendingIdentityPromotions();
+      expect(controller.pendingSnapshotForBuffer('live')!.text, 'edit 19');
+      expect(writes, published);
+      expect(format.serializations, 0);
+
+      // Only real session encoding should traverse this draft.
+      final snapshot = controller.captureJournal();
+      expect(
+        snapshot.retainedDetachedCaptures.single.pending!.source,
+        'retained draft',
+      );
+      snapshot.retainedDetachedCaptures.single.toJson();
+      expect(format.serializations, 1);
+      await controller.handleBufferClosed(buffer.id, historySettled: false);
+      expect(writes, published + 1);
+      expect(
+        controller.retainedDetachedCaptures.map(
+          (capture) => capture.pending?.source,
+        ),
+        containsAll(['retained draft', 'edit 19']),
+      );
+    },
+  );
+
   test(
     'production-store content search reads revisions in bounded batches',
     () async {
@@ -346,6 +410,31 @@ void main() {
       },
     );
   }
+
+  test('a late recovery read cannot retire a replacement promotion', () async {
+    final store = _DelayedPromotionRecoveryStore();
+    final container = _historyContainer(store, <_FakeTimer>[]);
+    addTearDown(container.dispose);
+    final controller = container.read(localHistoryControllerProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+    const original = LocalHistoryPendingIdentityPromotion(
+      bufferId: 'draft',
+      documentId: 'prior',
+      destinationPath: '/workspace/old.md',
+      displayName: 'old.md',
+      acceptedClearEpoch: 'previous',
+    );
+    controller.restorePendingIdentityPromotion(original);
+    final flushing = controller.flushPendingIdentityPromotions();
+    await store.loading.future;
+    final next = original.atPath('/workspace/new.md');
+    controller.restorePendingIdentityPromotion(next);
+    store.release.complete();
+    expect(await flushing, isFalse);
+    expect(controller.pendingIdentityPromotions.single, same(next));
+    expect(controller.documentIdForBuffer('draft'), 'prior');
+    expect(controller.retiredDurableWorkOwnerIds, isNot(contains('draft')));
+  });
 
   test('committed promotion stays associated when refresh fails', () async {
     final store = _RepairStore();
@@ -1077,7 +1166,7 @@ void main() {
       var now = DateTime.utc(2026, 1, 1);
       final timers = <_FakeTimer>[];
       final store = MemoryLocalHistoryStore();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -1127,7 +1216,7 @@ void main() {
   test('inactive buffers receive independent checkpoint timers', () async {
     final timers = <_FakeTimer>[];
     final store = MemoryLocalHistoryStore();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
         localHistoryStoreProvider.overrideWithValue(store),
@@ -1978,7 +2067,7 @@ void main() {
     () async {
       final settingsStore = _MemorySettingsStore();
       final store = MemoryLocalHistoryStore();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(settingsStore),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -2021,7 +2110,7 @@ void main() {
         const LocalHistoryPolicy(),
       );
       await store.markDeleted('/retired/guides/removed.md', recursive: false);
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -2145,7 +2234,7 @@ void main() {
       await tester.runAsync(
         () => store.markDeleted('/retired/deleted.md', recursive: false),
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -2342,7 +2431,7 @@ void main() {
         await File(bPath).writeAsString('# Unique B\n');
       });
       final store = MemoryLocalHistoryStore();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -2496,7 +2585,7 @@ void main() {
           const LocalHistoryPolicy(),
         );
       });
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
           localHistoryStoreProvider.overrideWithValue(store),
@@ -2610,7 +2699,7 @@ void main() {
         );
         final revisionA = initial.revisionsFor(documentA.id).single;
         final store = _BlockingRevisionReadStore(memory, revisionA.id);
-        container = ProviderContainer(
+        container = workspaceTestContainer(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore(),
@@ -3168,7 +3257,7 @@ void main() {
       expect(operationId, isNotNull);
       expect(await controller.beginSavedAsSourceRecovery(operationId), isTrue);
       expect(await controller.commitSavedAsSourceRecovery(operationId), isTrue);
-      final operation = controller.pendingSaveAsOperation(operationId)!;
+      expect(controller.pendingSaveAsOperation(operationId), isNotNull);
 
       store.blockNextCapture = true;
       final blocker = controller.captureBeforeLoss(
@@ -3180,16 +3269,6 @@ void main() {
         source,
         destinationPath,
         destinationExisted: false,
-        recordSourceHistory: operation.recordSourceHistory,
-        recordDestinationHistory: operation.recordDestinationHistory,
-        sourceCaptureId: operation.source.captureId,
-        destinationCaptureId: operation.destination.captureId,
-        sourceAcceptedClearEpoch: operation.source.acceptedClearEpoch,
-        destinationAcceptedClearEpoch: operation.destination.acceptedClearEpoch,
-        sourceAcceptedAt: operation.source.acceptedAt,
-        destinationAcceptedAt: operation.destination.acceptedAt,
-        sourceAcceptedDocumentId: operation.source.acceptedDocumentId,
-        destinationAcceptedDocumentId: operation.destination.acceptedDocumentId,
         saveAsOperationId: operationId,
       );
 
@@ -5571,10 +5650,26 @@ int _linuxProcessStartIdentity(int processId) {
   return int.parse(fields[19]);
 }
 
+class _CountingFormat extends TextFormatMetadata {
+  _CountingFormat()
+    : super(
+        hasUtf8Bom: false,
+        lineEnding: DocumentLineEnding.lf,
+        hasFinalNewline: false,
+      );
+  int serializations = 0;
+
+  @override
+  Map<String, Object?> toJson() {
+    serializations++;
+    return super.toJson();
+  }
+}
+
 ProviderContainer _historyContainer(
   LocalHistoryStore store,
   List<_FakeTimer> timers,
-) => ProviderContainer(
+) => workspaceTestContainer(
   overrides: [
     localSettingsStoreProvider.overrideWithValue(_MemorySettingsStore()),
     localHistoryStoreProvider.overrideWithValue(store),
@@ -6362,4 +6457,31 @@ class _FakeTimer implements Timer {
 
   @override
   int get tick => _active ? 0 : 1;
+}
+
+class _DelayedPromotionRecoveryStore extends MemoryLocalHistoryStore {
+  final loading = Completer<void>();
+  final release = Completer<void>();
+  var _recovering = false;
+
+  @override
+  Future<LocalHistoryDocument?> promoteUntitledDocument({
+    required String documentId,
+    required String destinationPath,
+    required String displayName,
+    required DateTime updatedAt,
+    LocalHistoryDocument? staleDestinationOwner,
+  }) async {
+    _recovering = true;
+    return null;
+  }
+
+  @override
+  Future<LocalHistorySnapshot> load() async {
+    if (_recovering && !loading.isCompleted) {
+      loading.complete();
+      await release.future;
+    }
+    return super.load();
+  }
 }

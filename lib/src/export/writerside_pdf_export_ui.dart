@@ -1,38 +1,21 @@
-import 'dart:async';
-
-import '../app/save_destination_picker.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:url_launcher/url_launcher.dart';
 
-import 'export_options_editor.dart';
-import '../app/busymark_design.dart';
-import '../app/busymark_dialogs.dart';
-import '../app/busymark_toast.dart';
 import '../app/localization.dart';
-import '../math/math_providers.dart';
-import '../visualization/visualization_providers.dart';
+import '../app/save_destination_picker.dart';
+import '../document/workspace_model.dart';
 import '../workspace/workspace_controller.dart';
-import '../workspace/workspace_model.dart';
 import '../workspace/workspace_safety.dart';
 import '../writerside/writerside_model.dart';
-import 'markdown_math_export.dart';
-import 'markdown_pdf_export_service.dart';
-import 'markdown_visualization_export.dart';
+import 'export_options_editor.dart';
+import 'pdf_export_ui.dart';
 import 'writerside_pdf_export_service.dart';
 import 'writerside_pdf_models.dart';
 
 final writersidePdfExportServiceProvider = Provider<WritersidePdfExportService>(
   (ref) => WritersidePdfExportService(
-    markdownExporter: MarkdownPdfExportService(
-      visualizationRenderer: MarkdownVisualizationExportRenderer(
-        coordinator: ref.watch(visualizationCoordinatorProvider),
-      ),
-      mathRenderer: MarkdownMathExportRenderer(
-        coordinator: ref.watch(mathCoordinatorProvider),
-      ),
-    ),
+    markdownExporter: ref.watch(markdownPdfExportServiceProvider),
   ),
 );
 
@@ -108,132 +91,25 @@ Future<void> exportWritersideModuleToPdf(
     options: selected.pdf!,
     titlePage: selected.titlePage,
   );
-  final outcome = await showBusyMarkModalDialog<_WritersidePdfOutcome>(
+  final service = ref.read(writersidePdfExportServiceProvider);
+  await runPdfExport(
     context,
-    barrierDismissible: false,
-    builder: (context) => _WritersidePdfProgressDialog(
-      cancellationToken: token,
-      operation: () => ref
-          .read(writersidePdfExportServiceProvider)
-          .export(request, cancellationToken: token),
-    ),
-  );
-  if (outcome == null || !context.mounted) {
-    return;
-  }
-  if (outcome.failure case final failure?) {
-    if (failure.code != WritersidePdfFailureCode.cancelled) {
-      await _showWritersidePdfError(context, failure);
-    }
-    return;
-  }
-  final result = outcome.result!;
-  final fileName = p.basename(result.destinationPath);
-  final message = result.warnings.isEmpty
-      ? context.l10n.pdfExported(fileName)
-      : context.l10n.pdfExportedWithWarnings(fileName, result.warnings.length);
-  BusyMarkToastOverlay.show(
-    context,
-    message: message,
-    actionLabel: context.l10n.open,
-    onAction: () => unawaited(
-      launchUrl(
-        Uri.file(result.destinationPath),
-        mode: LaunchMode.externalApplication,
-      ),
-    ),
-  );
-}
-
-class _WritersidePdfProgressDialog extends StatefulWidget {
-  const _WritersidePdfProgressDialog({
-    required this.operation,
-    required this.cancellationToken,
-  });
-
-  final Future<WritersidePdfExportResult> Function() operation;
-  final WritersidePdfCancellationToken cancellationToken;
-
-  @override
-  State<_WritersidePdfProgressDialog> createState() =>
-      _WritersidePdfProgressDialogState();
-}
-
-class _WritersidePdfProgressDialogState
-    extends State<_WritersidePdfProgressDialog> {
-  var _cancelling = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _run());
-  }
-
-  Future<void> _run() async {
-    try {
-      final result = await widget.operation();
-      if (mounted) {
-        Navigator.pop(context, _WritersidePdfOutcome.success(result));
-      }
-    } on WritersidePdfExportException catch (failure) {
-      if (mounted) {
-        Navigator.pop(context, _WritersidePdfOutcome.failure(failure));
-      }
-    } on Object catch (error) {
-      if (mounted) {
-        Navigator.pop(
-          context,
-          _WritersidePdfOutcome.failure(
-            WritersidePdfExportException(
+    title: context.l10n.exportingWritersidePdf,
+    maxWidth: 440,
+    token: token,
+    operation: () => service.export(request, cancellationToken: token),
+    onFailure: (error) async {
+      final failure = error is WritersidePdfExportException
+          ? error
+          : WritersidePdfExportException(
               WritersidePdfFailureCode.fileSystem,
-              detail: error.toString(),
               cause: error,
-            ),
-          ),
-        );
+            );
+      if (failure.code != WritersidePdfFailureCode.cancelled) {
+        await _showWritersidePdfError(context, failure);
       }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      child: BusyMarkDialogShell(
-        title: context.l10n.exportingWritersidePdf,
-        closable: false,
-        maxWidth: 440,
-        actions: [
-          BusyMarkDialogButton(
-            label: context.l10n.cancel,
-            onPressed: _cancelling
-                ? null
-                : () {
-                    setState(() => _cancelling = true);
-                    widget.cancellationToken.cancel();
-                  },
-          ),
-        ],
-        children: const [
-          Center(child: CircularProgressIndicator()),
-          SizedBox(height: BusyMarkSpacing.md),
-        ],
-      ),
-    );
-  }
-}
-
-class _WritersidePdfOutcome {
-  const _WritersidePdfOutcome._({this.result, this.failure});
-
-  factory _WritersidePdfOutcome.success(WritersidePdfExportResult result) =>
-      _WritersidePdfOutcome._(result: result);
-
-  factory _WritersidePdfOutcome.failure(WritersidePdfExportException failure) =>
-      _WritersidePdfOutcome._(failure: failure);
-
-  final WritersidePdfExportResult? result;
-  final WritersidePdfExportException? failure;
+    },
+  );
 }
 
 Future<void> _showWritersidePdfError(
@@ -252,30 +128,12 @@ Future<void> _showWritersidePdfError(
     WritersidePdfFailureCode.fileSystem ||
     WritersidePdfFailureCode.cancelled => context.l10n.pdfExportFailed,
   };
-  return showBusyMarkModalDialog<void>(
+  return showPdfExportError(
     context,
-    builder: (context) => BusyMarkDialogShell(
-      title: context.l10n.exportWritersideAsPdf,
-      maxWidth: BusyMarkSizes.dialog,
-      actions: [
-        BusyMarkDialogButton(
-          label: MaterialLocalizations.of(context).okButtonLabel,
-          suggested: true,
-          onPressed: () => Navigator.pop(context),
-        ),
-      ],
-      children: [
-        Text(message),
-        if (failure.detail.trim().isNotEmpty) ...[
-          const SizedBox(height: BusyMarkSpacing.md),
-          SelectionArea(
-            child: Text(
-              failure.detail,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-        ],
-      ],
-    ),
+    title: context.l10n.exportWritersideAsPdf,
+    message: message,
+    detail: failure.code == WritersidePdfFailureCode.destinationExists
+        ? ''
+        : failure.detail,
   );
 }

@@ -242,6 +242,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "App-Informationen",
   "aboutLicenseLabel": "Lizenz",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -2763,7 +2764,7 @@
   "@topicIsStartPageRemovalWarning": {
     "description": "Warning shown when the topic is used as an instance start page."
   },
-  "topicUsagesCount": "{count} Verwendungen gefunden.",
+  "topicUsagesCount": "{count, plural, =1{{count} Verwendung gefunden.} other{{count} Verwendungen gefunden.}}",
   "@topicUsagesCount": {
     "description": "Number of discovered topic usages.",
     "placeholders": {
@@ -3302,6 +3303,8 @@
   "workspaceReplaceIssuePartialConflict": "Das Zurücksetzen wurde abgebrochen, da die Datei gleichzeitig geändert wurde. Einige Ersetzungen können bestehen bleiben; verdrängte Inhalte wurden unter dem folgenden Pfad gesichert.",
   "workspaceReplaceIssueApplyFailed": "Es wurden keine Ersetzungen vorgenommen, da die geprüfte Auswahl nicht sicher gespeichert werden konnte.",
   "workspaceRecoveryRestored": "{count, plural, =1{1 nicht gespeichertes Dokument wiederhergestellt. Überprüfen Sie es vor dem Speichern oder Verwerfen.} other{{count} nicht gespeicherte Dokumente wiederhergestellt. Überprüfen Sie jedes wiederhergestellte Dokument vor dem Speichern oder Verwerfen.}}",
+  "workspaceRecoveryWriteFailed": "Die Wiederherstellungsdaten konnten nicht gespeichert werden. Wenn BusyMark unerwartet beendet wird, können die letzten Änderungen verloren gehen.",
+  "workspaceRecoveryRetry": "Erneut versuchen",
   "workspaceRecoveryDamaged": "{count, plural, =1{Ein beschädigter Wiederherstellungsdatensatz konnte nicht wiederhergestellt werden. Die Originaldatei der Wiederherstellung wurde zur Überprüfung aufbewahrt.} other{{count} beschädigte Wiederherstellungsdatensätze konnten nicht wiederhergestellt werden. Die gültigen Wiederherstellungsdatensätze bleiben verfügbar.}}",
   "recoveredDocumentReview": "Ungespeicherter Inhalt für {fileName} wurde wiederhergestellt. Prüfen Sie ihn und speichern Sie ihn, speichern Sie ihn unter einem neuen Namen oder verwerfen Sie ihn.",
   "commandUnavailableInContext": "Dieser Befehl ist im aktuellen Kontext nicht verfügbar.",
@@ -3407,6 +3410,8 @@
   "localHistoryRestoreOriginalLocation": "Zur Originalposition Wiederherstellen",
   "localHistoryRestoreNewLocation": "Zur neuen Position Wiederherstellen…",
   "localHistoryRestoreChange": "Änderung Wiederherstellen",
+  "markdownMoveFailed": "Die Datei konnte nicht verschoben werden. Prüfen Sie Quelle und Ziel und versuchen Sie es erneut.",
+  "localHistoryComparisonFailed": "Diese Versionen konnten nicht verglichen werden.",
   "localHistoryRestoreUnavailable": "Diese Änderung kann nicht wiederhergestellt werden, da der Vergleich nicht mehr aktuell ist.",
   "localHistoryComparisonSimplified": "Dieser große Vergleich wurde vereinfacht. Einzelne Änderungen können nicht wiederhergestellt werden.",
   "localHistoryOlderChange": "Ältere Revision Änderung: {text}",
@@ -3698,6 +3703,7 @@
   "shortcutRecord": "Tastenkürzel aufnehmen",
   "shortcutRestoreAll": "Alle Vorgaben wiederherstellen",
   "shortcutRestoreAllQuestion": "Standardkürzel aller Aktionen wiederherstellen? Eigene Zuweisungen werden entfernt.",
+  "settingsSaveFailed": "Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut, damit Ihre Änderungen nach einem Neustart erhalten bleiben.",
   "shortcutSaveFailed": "Tastenkürzel sind aktiv, konnten aber nicht gespeichert werden. Zum Beibehalten nach Neustart erneut speichern.",
   "shortcutRetry": "Speichern wiederholen",
   "shortcutChanged": "Zuweisungen geändert. Aktuelle Tastenkürzel prüfen und erneut versuchen.",

@@ -240,6 +240,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "Informacje o aplikacji",
   "aboutLicenseLabel": "Licencja",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -3320,6 +3321,8 @@
   "workspaceReplaceIssuePartialConflict": "Wycofywanie zatrzymano, ponieważ plik został jednocześnie zmieniony. Niektóre zamiany mogą pozostać; zastąpioną zawartość zachowano w poniższej ścieżce.",
   "workspaceReplaceIssueApplyFailed": "Nie zastosowano żadnych zamian, ponieważ sprawdzonego zestawu nie można było bezpiecznie zapisać.",
   "workspaceRecoveryRestored": "{count, plural, one{Odzyskano 1 niezapisany dokument. Przejrzyj go przed zapisaniem lub odrzuceniem.} few{Odzyskano {count} niezapisane dokumenty. Przejrzyj każdy przed zapisaniem lub odrzuceniem.} many{Odzyskano {count} niezapisanych dokumentów. Przejrzyj każdy przed zapisaniem lub odrzuceniem.} other{Odzyskano {count} niezapisanego dokumentu. Przejrzyj go przed zapisaniem lub odrzuceniem.}}",
+  "workspaceRecoveryWriteFailed": "Nie udało się zapisać danych odzyskiwania. Jeśli BusyMark zostanie nieoczekiwanie zamknięty, ostatnie zmiany mogą zostać utracone.",
+  "workspaceRecoveryRetry": "Ponów",
   "workspaceRecoveryDamaged": "{count, plural, one{Nie udało się przywrócić 1 uszkodzonego rekordu odzyskiwania. Oryginalny plik odzyskiwania zachowano do przeglądu.} few{Nie udało się przywrócić {count} uszkodzonych rekordów odzyskiwania. Prawidłowe rekordy odzyskiwania pozostają dostępne.} many{Nie udało się przywrócić {count} uszkodzonych rekordów odzyskiwania. Prawidłowe rekordy odzyskiwania pozostają dostępne.} other{Nie udało się przywrócić {count} uszkodzonego rekordu odzyskiwania. Prawidłowe rekordy odzyskiwania pozostają dostępne.}}",
   "recoveredDocumentReview": "Odzyskano niezapisaną treść pliku {fileName}. Przejrzyj ją, a następnie zapisz, zapisz jako lub odrzuć.",
   "commandUnavailableInContext": "To polecenie nie jest dostępne w bieżącym kontekście.",
@@ -3425,6 +3428,8 @@
   "localHistoryRestoreOriginalLocation": "Przywróć do Oryginalnej Lokalizacji",
   "localHistoryRestoreNewLocation": "Przywróć do Nowej Lokalizacji…",
   "localHistoryRestoreChange": "Przywróć Zmianę",
+  "markdownMoveFailed": "Nie udało się przenieść pliku. Sprawdź źródło i miejsce docelowe i spróbuj ponownie.",
+  "localHistoryComparisonFailed": "Nie udało się porównać tych wersji.",
   "localHistoryRestoreUnavailable": "Ta zmiana nie może być przywrócona, ponieważ porównanie nie jest już aktualne.",
   "localHistoryComparisonSimplified": "To duże porównanie zostało uproszczone. Przywracanie pojedynczych zmian jest niedostępne.",
   "localHistoryOlderChange": "Stara wersja zmiany: {text}",
@@ -3712,6 +3717,7 @@
   "shortcutRecord": "Zarejestruj skrót",
   "shortcutRestoreAll": "Przywróć wszystkie domyślne",
   "shortcutRestoreAllQuestion": "Przywrócić domyślne skróty wszystkich działań? Własne przypisania zostaną usunięte.",
+  "settingsSaveFailed": "Nie udało się zapisać ustawień. Spróbuj ponownie, aby zachować zmiany po ponownym uruchomieniu.",
   "shortcutSaveFailed": "Skróty są aktywne, lecz nie udało się ich zapisać. Spróbuj ponownie, aby zachować je po restarcie.",
   "shortcutRetry": "Ponów zapis",
   "shortcutChanged": "Przypisania uległy zmianie. Sprawdź bieżące skróty i spróbuj ponownie.",

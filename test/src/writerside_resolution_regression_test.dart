@@ -1,11 +1,11 @@
 import 'dart:io';
 
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/writerside/writerside_code_selection.dart';
-import 'package:busymark/src/writerside/writerside_document.dart';
+import 'package:busymark/src/markup/writerside_document.dart';
 import 'package:busymark/src/writerside/writerside_document_renderer.dart';
 import 'package:busymark/src/writerside/writerside_document_resolver.dart';
-import 'package:busymark/src/writerside/writerside_document_serializer.dart';
+import 'package:busymark/src/markup/writerside_document_serializer.dart';
 import 'package:busymark/src/writerside/writerside_module_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;

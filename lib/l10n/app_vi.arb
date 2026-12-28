@@ -215,6 +215,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "Thông tin ứng dụng",
   "aboutLicenseLabel": "Giấy phép",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -2395,6 +2396,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "Không thể lưu dữ liệu khôi phục. Các thay đổi gần đây có thể bị mất nếu BusyMark đóng đột ngột.",
+  "workspaceRecoveryRetry": "Thử lại",
   "workspaceRecoveryDamaged": "{count, plural, =1{Không thể khôi phục một bản ghi khôi phục bị hỏng. Tệp khôi phục gốc đã được giữ lại để kiểm tra.} other{Không thể khôi phục {count} bản ghi khôi phục bị hỏng. Các bản ghi khôi phục hợp lệ vẫn còn khả dụng.}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",
@@ -4926,6 +4929,8 @@
   "localHistoryRestoreOriginalLocation": "Khôi phục về Vị trí Ban đầu",
   "localHistoryRestoreNewLocation": "Khôi phục về Vị trí Mới…",
   "localHistoryRestoreChange": "Khôi phục Thay đổi",
+  "markdownMoveFailed": "Không thể di chuyển tệp. Hãy kiểm tra nguồn và đích rồi thử lại.",
+  "localHistoryComparisonFailed": "Không thể so sánh các phiên bản này.",
   "localHistoryRestoreUnavailable": "Thay đổi này không thể khôi phục vì so sánh không còn hợp lệ.",
   "localHistoryComparisonSimplified": "So sánh này rất lớn, khôi phục thay đổi riêng không khả thi.",
   "localHistoryOlderChange": "Thay đổi phiên bản cũ: {text}",
@@ -5213,6 +5218,7 @@
   "shortcutRecord": "Ghi phím tắt",
   "shortcutRestoreAll": "Khôi phục tất cả mặc định",
   "shortcutRestoreAllQuestion": "Khôi phục phím tắt mặc định của mọi thao tác? Các gán tùy chỉnh sẽ bị xóa.",
+  "settingsSaveFailed": "Không thể lưu cài đặt. Hãy thử lại để giữ các thay đổi sau khi khởi động lại.",
   "shortcutSaveFailed": "Phím tắt đang có hiệu lực nhưng chưa lưu được. Thử lưu lại để giữ chúng sau khi khởi động lại.",
   "shortcutRetry": "Thử lưu lại",
   "shortcutChanged": "Các gán đã thay đổi. Xem lại phím tắt hiện tại và thử lại.",

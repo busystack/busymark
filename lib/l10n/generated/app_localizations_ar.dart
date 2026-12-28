@@ -559,6 +559,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'مساحة عمل لمستندات Markdown وNextcloud Notes ومشاريع Writerside.';
 
   @override
+  String get aboutAppInformation => 'معلومات التطبيق';
+
+  @override
   String get aboutLicenseLabel => 'الترخيص';
 
   @override
@@ -2358,6 +2361,13 @@ class AppLocalizationsAr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'تعذّر حفظ بيانات الاسترداد. قد تفقد التغييرات الأخيرة إذا أُغلق BusyMark بشكل غير متوقع.';
+
+  @override
+  String get workspaceRecoveryRetry => 'إعادة المحاولة';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4701,6 +4711,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get localHistoryRestoreChange => 'استعادة التغيير';
 
   @override
+  String get markdownMoveFailed =>
+      'تعذّر نقل الملف. تحقّق من المصدر والوجهة وحاول مرة أخرى.';
+
+  @override
+  String get localHistoryComparisonFailed => 'تعذّرت مقارنة هذين الإصدارين.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'لا يمكن استعادة هذا التغيير لأن المقارنة لم تعد حديثة.';
 
@@ -5728,6 +5745,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'هل تريد استعادة الاختصارات الافتراضية لجميع الإجراءات؟ ستُزال التعيينات المخصصة.';
+
+  @override
+  String get settingsSaveFailed =>
+      'تعذّر حفظ الإعدادات. أعد المحاولة للاحتفاظ بالتغييرات بعد إعادة التشغيل.';
 
   @override
   String get shortcutSaveFailed =>

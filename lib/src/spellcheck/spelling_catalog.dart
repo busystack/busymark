@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
-import 'spelling_dictionary_installer.dart';
+import 'spelling_publication.dart';
 
 enum SpellingDictionaryInstallationKind { downloaded, imported }
 
@@ -270,7 +270,7 @@ final class SpellingDictionaryCatalog {
       for (final installation in invalidInstallations) {
         if (installation.resourceId == resource.resourceId ||
             p.basename(installation.directoryPath) ==
-                safeSpellingCatalogResourceName(resource.resourceId)) {
+                safeSpellingResourceName(resource.resourceId)) {
           return installation;
         }
       }
@@ -424,10 +424,7 @@ final class SpellingDictionaryCatalog {
         ).firstMatch(name);
         if (match == null) continue;
         final destination = p.join(root.path, match.group(1)!);
-        await const SpellingDictionaryPairInstaller().withPublicationLock(
-          destination,
-          () async {},
-        );
+        await withSpellingPublicationLock(destination, () async {});
       }
       visible = await root.list(followLinks: false).toList();
     }
@@ -435,79 +432,76 @@ final class SpellingDictionaryCatalog {
       if (entity is! Directory || p.basename(entity.path).startsWith('.')) {
         continue;
       }
-      await const SpellingDictionaryPairInstaller().withPublicationLock(
-        entity.path,
-        () async {
-          if (!await entity.exists()) return;
-          final manifest = File(p.join(entity.path, 'manifest.json'));
-          String? resourceId;
-          String? id;
-          try {
-            if (!await manifest.exists()) {
-              throw const FormatException('Installation manifest is missing.');
-            }
-            final decoded = jsonDecode(await manifest.readAsString());
-            if (decoded is! Map || decoded['schemaVersion'] != 1) {
-              throw const FormatException('Unsupported installation manifest.');
-            }
-            resourceId = decoded['resourceId']?.toString();
-            id = decoded['id']?.toString();
-            final installation = SpellingDictionaryInstallation.fromJson(
-              decoded.cast<String, Object?>(),
-              rootPath: entity.path,
-            );
-            resourceId = installation.resourceId;
-            id = installation.id;
-            if (installation.kind != expectedKind) {
-              throw const FormatException(
-                'Dictionary installation kind mismatch.',
-              );
-            }
-            if (expectedKind == SpellingDictionaryInstallationKind.downloaded) {
-              final resource = available
-                  .where(
-                    (candidate) =>
-                        candidate.resourceId == installation.resourceId,
-                  )
-                  .firstOrNull;
-              if (resource == null ||
-                  resource.affSha256 != installation.affSha256 ||
-                  resource.dicSha256 != installation.dicSha256 ||
-                  resource.sourceRevision != installation.sourceRevision) {
-                throw const FormatException(
-                  'Downloaded dictionary does not match the shipped catalog.',
-                );
-              }
-            }
-            if (entries.any(
-              (candidate) => candidate.resourceId == installation.resourceId,
-            )) {
-              throw FormatException(
-                'Duplicate installed resource ${installation.resourceId}.',
-              );
-            }
-            await _validateInstallationFiles(
-              installation,
-              verifyChecksums: verifyChecksums,
-            );
-            entries.add(installation);
-          } on Object catch (error) {
-            unavailable[entity.path] = error.toString();
-            invalidEntries.add(
-              SpellingInvalidDictionaryInstallation(
-                directoryPath: p.normalize(p.absolute(entity.path)),
-                kind: expectedKind,
-                error: error.toString(),
-                resourceId: resourceId,
-                id: id,
-                sourceIdentity: await spellingInstallationDirectoryIdentity(
-                  entity,
-                ),
-              ),
+      await withSpellingPublicationLock(entity.path, () async {
+        if (!await entity.exists()) return;
+        final manifest = File(p.join(entity.path, 'manifest.json'));
+        String? resourceId;
+        String? id;
+        try {
+          if (!await manifest.exists()) {
+            throw const FormatException('Installation manifest is missing.');
+          }
+          final decoded = jsonDecode(await manifest.readAsString());
+          if (decoded is! Map || decoded['schemaVersion'] != 1) {
+            throw const FormatException('Unsupported installation manifest.');
+          }
+          resourceId = decoded['resourceId']?.toString();
+          id = decoded['id']?.toString();
+          final installation = SpellingDictionaryInstallation.fromJson(
+            decoded.cast<String, Object?>(),
+            rootPath: entity.path,
+          );
+          resourceId = installation.resourceId;
+          id = installation.id;
+          if (installation.kind != expectedKind) {
+            throw const FormatException(
+              'Dictionary installation kind mismatch.',
             );
           }
-        },
-      );
+          if (expectedKind == SpellingDictionaryInstallationKind.downloaded) {
+            final resource = available
+                .where(
+                  (candidate) =>
+                      candidate.resourceId == installation.resourceId,
+                )
+                .firstOrNull;
+            if (resource == null ||
+                resource.affSha256 != installation.affSha256 ||
+                resource.dicSha256 != installation.dicSha256 ||
+                resource.sourceRevision != installation.sourceRevision) {
+              throw const FormatException(
+                'Downloaded dictionary does not match the shipped catalog.',
+              );
+            }
+          }
+          if (entries.any(
+            (candidate) => candidate.resourceId == installation.resourceId,
+          )) {
+            throw FormatException(
+              'Duplicate installed resource ${installation.resourceId}.',
+            );
+          }
+          await _validateInstallationFiles(
+            installation,
+            verifyChecksums: verifyChecksums,
+          );
+          entries.add(installation);
+        } on Object catch (error) {
+          unavailable[entity.path] = error.toString();
+          invalidEntries.add(
+            SpellingInvalidDictionaryInstallation(
+              directoryPath: p.normalize(p.absolute(entity.path)),
+              kind: expectedKind,
+              error: error.toString(),
+              resourceId: resourceId,
+              id: id,
+              sourceIdentity: await spellingInstallationDirectoryIdentity(
+                entity,
+              ),
+            ),
+          );
+        }
+      });
     }
   }
 }
@@ -530,9 +524,6 @@ Future<String> spellingInstallationDirectoryIdentity(
   entries.sort();
   return sha256.convert(utf8.encode(entries.join('\n'))).toString();
 }
-
-String safeSpellingCatalogResourceName(String value) =>
-    value.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
 
 final class SpellingResourceLocator {
   const SpellingResourceLocator({this.environment, this.resolvedExecutable});

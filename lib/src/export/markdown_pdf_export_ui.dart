@@ -1,40 +1,21 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+import '../app/localization.dart';
+import '../app/save_destination_picker.dart';
+import '../document/workspace_model.dart';
+import '../markdown/markdown_parser.dart';
+import '../markup/busymark_document.dart';
 import '../nextcloud_notes/application/nextcloud_connection.dart';
 import '../nextcloud_notes/application/notes_media.dart';
-import 'dart:async';
-
-import '../app/save_destination_picker.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
-import 'package:url_launcher/url_launcher.dart';
-
-import '../app/busymark_dialogs.dart';
-import '../app/busymark_design.dart';
-import '../app/busymark_toast.dart';
-import '../app/localization.dart';
-import '../math/math_providers.dart';
-import '../workspace/workspace_model.dart';
 import '../workspace/workspace_controller.dart';
-import '../markdown/busymark_document.dart';
-import '../markdown/markdown_parser.dart';
-import '../visualization/visualization_providers.dart';
-import 'markdown_visualization_export.dart';
 import 'export_options_editor.dart';
-import 'markdown_math_export.dart';
-import 'markdown_pdf_export_service.dart';
 import 'markdown_pdf_models.dart';
+import 'pdf_export_ui.dart';
 import 'writerside_pdf_export_ui.dart';
 
-final markdownPdfExportServiceProvider = Provider<MarkdownPdfExportService>(
-  (ref) => MarkdownPdfExportService(
-    visualizationRenderer: MarkdownVisualizationExportRenderer(
-      coordinator: ref.watch(visualizationCoordinatorProvider),
-    ),
-    mathRenderer: MarkdownMathExportRenderer(
-      coordinator: ref.watch(mathCoordinatorProvider),
-    ),
-  ),
-);
+export 'pdf_export_ui.dart' show markdownPdfExportServiceProvider;
 
 bool canExportActiveMarkdown(WorkspaceState state) {
   final workspace = state.workspace;
@@ -49,11 +30,8 @@ bool canExportActiveMarkdown(WorkspaceState state) {
     WorkspaceKind.nextcloudNotes => true,
     WorkspaceKind.markdownFolder =>
       workspace.activeFilePath != null &&
-          workspace.files.any(
-            (file) =>
-                file.absolutePath == workspace.activeFilePath &&
-                file.kind == DocumentKind.markdown,
-          ),
+          workspace.fileByPath(workspace.activeFilePath!)?.kind ==
+              DocumentKind.markdown,
     WorkspaceKind.writersideModule => false,
   };
 }
@@ -142,7 +120,7 @@ Future<void> exportActiveMarkdownToPdf(
   );
   if (destination == null || !context.mounted) return;
 
-  final cancellationToken = MarkdownPdfCancellationToken();
+  final token = MarkdownPdfCancellationToken();
   final request = MarkdownPdfExportRequest(
     source: snapshot.activeText,
     media: media,
@@ -155,41 +133,24 @@ Future<void> exportActiveMarkdownToPdf(
     document: document,
     titlePage: selected.titlePage,
   );
-  final outcome = await showBusyMarkModalDialog<_PdfExportOutcome>(
+  final service = ref.read(markdownPdfExportServiceProvider);
+  await runPdfExport(
     context,
-    barrierDismissible: false,
-    builder: (context) => _MarkdownPdfProgressDialog(
-      cancellationToken: cancellationToken,
-      operation: () => ref
-          .read(markdownPdfExportServiceProvider)
-          .export(request, cancellationToken: cancellationToken),
-    ),
-  );
-  if (outcome == null || !context.mounted) {
-    return;
-  }
-  final failure = outcome.failure;
-  if (failure != null) {
-    if (failure.code != MarkdownPdfFailureCode.cancelled) {
-      await showMarkdownPdfExportError(context, failure);
-    }
-    return;
-  }
-  final result = outcome.result!;
-  final fileName = p.basename(result.destinationPath);
-  final message = result.warnings.isEmpty
-      ? context.l10n.pdfExported(fileName)
-      : context.l10n.pdfExportedWithWarnings(fileName, result.warnings.length);
-  BusyMarkToastOverlay.show(
-    context,
-    message: message,
-    actionLabel: context.l10n.open,
-    onAction: () => unawaited(
-      launchUrl(
-        Uri.file(result.destinationPath),
-        mode: LaunchMode.externalApplication,
-      ),
-    ),
+    title: context.l10n.exportingPdf,
+    maxWidth: 420,
+    token: token,
+    operation: () => service.export(request, cancellationToken: token),
+    onFailure: (error) async {
+      final failure = error is MarkdownPdfExportException
+          ? error
+          : MarkdownPdfExportException(
+              MarkdownPdfFailureCode.fileSystem,
+              cause: error,
+            );
+      if (failure.code != MarkdownPdfFailureCode.cancelled) {
+        await showMarkdownPdfExportError(context, failure);
+      }
+    },
   );
 }
 
@@ -232,123 +193,12 @@ Future<void> showMarkdownPdfExportError(
     MarkdownPdfFailureCode.fileSystem ||
     MarkdownPdfFailureCode.cancelled => context.l10n.pdfExportFailed,
   };
-  return showBusyMarkModalDialog<void>(
+  return showPdfExportError(
     context,
-    builder: (context) => BusyMarkDialogShell(
-      title: context.l10n.exportAsPdf,
-      actions: [
-        BusyMarkDialogButton(
-          label: MaterialLocalizations.of(context).okButtonLabel,
-          suggested: true,
-          onPressed: () => Navigator.pop(context),
-        ),
-      ],
-      children: [
-        Text(message),
-        if (failure.detail.trim().isNotEmpty &&
-            failure.code != MarkdownPdfFailureCode.destinationExists) ...[
-          const SizedBox(height: BusyMarkSpacing.md),
-          SelectionArea(
-            child: Text(
-              failure.detail,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-        ],
-      ],
-    ),
+    title: context.l10n.exportAsPdf,
+    message: message,
+    detail: failure.code == MarkdownPdfFailureCode.destinationExists
+        ? ''
+        : failure.detail,
   );
-}
-
-class _MarkdownPdfProgressDialog extends StatefulWidget {
-  const _MarkdownPdfProgressDialog({
-    required this.operation,
-    required this.cancellationToken,
-  });
-
-  final Future<MarkdownPdfExportResult> Function() operation;
-  final MarkdownPdfCancellationToken cancellationToken;
-
-  @override
-  State<_MarkdownPdfProgressDialog> createState() =>
-      _MarkdownPdfProgressDialogState();
-}
-
-class _MarkdownPdfProgressDialogState
-    extends State<_MarkdownPdfProgressDialog> {
-  var _cancelling = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _run());
-  }
-
-  Future<void> _run() async {
-    try {
-      final result = await widget.operation();
-      if (mounted) {
-        Navigator.pop(context, _PdfExportOutcome.success(result));
-      }
-    } on MarkdownPdfExportException catch (failure) {
-      if (mounted) {
-        Navigator.pop(context, _PdfExportOutcome.failure(failure));
-      }
-    } on Object catch (error) {
-      if (mounted) {
-        Navigator.pop(
-          context,
-          _PdfExportOutcome.failure(
-            MarkdownPdfExportException(
-              MarkdownPdfFailureCode.fileSystem,
-              detail: error.toString(),
-              cause: error,
-            ),
-          ),
-        );
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      child: BusyMarkDialogShell(
-        title: context.l10n.exportingPdf,
-        closable: false,
-        maxWidth: 420,
-        actions: [
-          BusyMarkDialogButton(
-            label: context.l10n.cancel,
-            onPressed: _cancelling
-                ? null
-                : () {
-                    setState(() => _cancelling = true);
-                    widget.cancellationToken.cancel();
-                  },
-          ),
-        ],
-        children: const [
-          Center(child: CircularProgressIndicator()),
-          SizedBox(height: BusyMarkSpacing.md),
-        ],
-      ),
-    );
-  }
-}
-
-class _PdfExportOutcome {
-  const _PdfExportOutcome._({this.result, this.failure});
-
-  factory _PdfExportOutcome.success(MarkdownPdfExportResult result) {
-    return _PdfExportOutcome._(result: result);
-  }
-
-  factory _PdfExportOutcome.failure(MarkdownPdfExportException failure) {
-    return _PdfExportOutcome._(failure: failure);
-  }
-
-  final MarkdownPdfExportResult? result;
-  final MarkdownPdfExportException? failure;
 }

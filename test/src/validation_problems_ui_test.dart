@@ -1,16 +1,17 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:io';
 
 import 'package:busymark/l10n/generated/app_localizations.dart';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/app/busymark_app.dart';
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/system_accent.dart';
 import 'package:busymark/src/core/source_span.dart';
 import 'package:busymark/src/editor/source/source_editor.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
@@ -216,7 +217,7 @@ Future<_Harness> _open(
     await File(
       p.join(root.path, 'b.md'),
     ).writeAsString('# B\n\n[Broken](missing.md)\n');
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         systemAccentColorProvider.overrideWith((ref) => const Stream.empty()),
         localSettingsStoreProvider.overrideWithValue(

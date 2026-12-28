@@ -240,6 +240,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "Appinformasjon",
   "aboutLicenseLabel": "Lisens",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -2755,7 +2756,7 @@
   "@topicIsStartPageRemovalWarning": {
     "description": "Warning shown when the topic is used as an instance start page."
   },
-  "topicUsagesCount": "{count} brukssteder funnet.",
+  "topicUsagesCount": "{count, plural, =1{{count} brukssted funnet.} other{{count} brukssteder funnet.}}",
   "@topicUsagesCount": {
     "description": "Number of discovered topic usages.",
     "placeholders": {
@@ -3294,6 +3295,8 @@
   "workspaceReplaceIssuePartialConflict": "Tilbakerullingen ble stoppet fordi filen ble endret samtidig. Noen erstatninger kan fortsatt være utført; forskjøvet innhold ble bevart på banen nedenfor.",
   "workspaceReplaceIssueApplyFailed": "Ingen erstatninger ble utført fordi det gjennomgåtte settet ikke kunne lagres på en trygg måte.",
   "workspaceRecoveryRestored": "{count, plural, =1{Gjenopprettet 1 ulagret dokument. Gå gjennom det før du lagrer eller forkaster det.} other{Gjenopprettet {count} ulagrede dokumenter. Gå gjennom hvert ett før du lagrer eller forkaster det.}}",
+  "workspaceRecoveryWriteFailed": "Kunne ikke lagre gjenopprettingsdata. De siste endringene kan gå tapt hvis BusyMark avsluttes uventet.",
+  "workspaceRecoveryRetry": "Prøv igjen",
   "workspaceRecoveryDamaged": "{count, plural, =1{Kunne ikke gjenopprette 1 skadet gjenopprettingspost. Den opprinnelige gjenopprettingsfilen er bevart for gjennomgang.} other{{count} skadede gjenopprettingsposter kunne ikke gjenopprettes. Gyldige gjenopprettingsposter er fortsatt tilgjengelige.}}",
   "recoveredDocumentReview": "Ulagret innhold for {fileName} ble gjenopprettet. Se gjennom det, og lagre, lagre som eller forkast det.",
   "commandUnavailableInContext": "Denne kommandoen er ikke tilgjengelig i gjeldende kontekst.",
@@ -3399,6 +3402,8 @@
   "localHistoryRestoreOriginalLocation": "Gjenopprett til Opprinnelig Sted",
   "localHistoryRestoreNewLocation": "Gjenopprett til Nytt Sted…",
   "localHistoryRestoreChange": "Gjenopprett Endring",
+  "markdownMoveFailed": "Kunne ikke flytte filen. Kontroller kilden og målet, og prøv igjen.",
+  "localHistoryComparisonFailed": "Kunne ikke sammenligne disse versjonene.",
   "localHistoryRestoreUnavailable": "Denne endringen kan ikke gjenopprettes fordi sammenligningen er ikke lenger aktuell.",
   "localHistoryComparisonSimplified": "Denne store sammenligningen er forenklet. Gjenopprett individuelle endringer er ikke tilgjengelig.",
   "localHistoryOlderChange": "Eldre versjonsendring: {text}",
@@ -3686,6 +3691,7 @@
   "shortcutRecord": "Registrer hurtigtast",
   "shortcutRestoreAll": "Gjenopprett alle standarder",
   "shortcutRestoreAllQuestion": "Gjenopprette standardhurtigtaster for alle handlinger? Egne tilordninger fjernes.",
+  "settingsSaveFailed": "Kunne ikke lagre innstillingene. Prøv igjen for å beholde endringene etter omstart.",
   "shortcutSaveFailed": "Hurtigtastene er aktive, men kunne ikke lagres. Prøv igjen for å beholde dem etter omstart.",
   "shortcutRetry": "Prøv lagring igjen",
   "shortcutChanged": "Tilordningene er endret. Se gjennom gjeldende hurtigtaster og prøv igjen.",

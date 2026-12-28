@@ -8,7 +8,7 @@ void main() {
       'linux/runner/writerside_dialog_host.cc',
     ).readAsStringSync();
     final workspace = File(
-      'lib/src/workspace/presentation/workspace_screen.dart',
+      'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
 
     expect(host, contains('gtk_dialog_new_with_buttons'));

@@ -14,7 +14,6 @@ import 'busymark_glyphs.dart';
 import 'localization.dart';
 
 const _busyMarkWebsiteUrl = 'https://busystack.org';
-const _busyMarkRepositoryUrl = 'https://github.com/busystack/busymark/';
 const _apacheLicenseUrl = 'https://www.apache.org/licenses/LICENSE-2.0';
 const _commonMarkDocumentationUrl = 'https://spec.commonmark.org/current/';
 const _githubMarkdownDocumentationUrl = 'https://github.github.com/gfm/';
@@ -40,7 +39,6 @@ const _writersideVideoDocumentationUrl =
     'https://www.jetbrains.com/help/writerside/videos.html';
 const _busyMarkLogoAsset = 'assets/branding/busymark_logo.svg';
 final _busyMarkWebsiteUri = Uri.parse(_busyMarkWebsiteUrl);
-final _busyMarkRepositoryUri = Uri.parse(_busyMarkRepositoryUrl);
 final _apacheLicenseUri = Uri.parse(_apacheLicenseUrl);
 final _commonMarkDocumentationUri = Uri.parse(_commonMarkDocumentationUrl);
 final _githubMarkdownDocumentationUri = Uri.parse(
@@ -200,6 +198,20 @@ Future<T?> showBusyMarkModalDialog<T>(
     } finally {
       restoration.dispose();
     }
+  }
+}
+
+/// Complete only the dialog that started asynchronous work. Its widget can
+/// remain mounted during dismissal, or another route may now cover it.
+void completeBusyMarkDialog<T>(BuildContext context, T result) {
+  if (!context.mounted) return;
+  final route = ModalRoute.of<T>(context);
+  if (route == null || !route.isActive) return;
+  final navigator = Navigator.of(context);
+  if (route.isCurrent) {
+    navigator.pop(result);
+  } else {
+    navigator.removeRoute(route, result);
   }
 }
 
@@ -410,10 +422,6 @@ void showBusyMarkAboutDialog(BuildContext context) {
 
 Future<void> _openBusyMarkWebsite() async {
   await launchUrl(_busyMarkWebsiteUri, mode: LaunchMode.externalApplication);
-}
-
-Future<void> _openBusyMarkRepository() async {
-  await launchUrl(_busyMarkRepositoryUri, mode: LaunchMode.externalApplication);
 }
 
 Future<void> _openApacheLicense() async {
@@ -1974,6 +1982,12 @@ class _SyntaxReferenceValue extends StatelessWidget {
 class _BusyMarkAboutDialog extends StatelessWidget {
   const _BusyMarkAboutDialog();
 
+  // The package versions are the Git releases locked in pubspec.lock.
+  static const _sharedLibraries = {
+    'busystack_git': 'v0.1.1',
+    'busystack_git_flutter': 'v0.3.0',
+  };
+
   @override
   Widget build(BuildContext context) {
     final colors = BusyMarkSurfaceColors.of(context);
@@ -1999,8 +2013,8 @@ class _BusyMarkAboutDialog extends StatelessWidget {
           ),
           const SizedBox(height: BusyMarkSpacing.sm),
           const _AboutVersionTag(version: busyMarkAppVersion),
-          const SizedBox(height: BusyMarkSpacing.md),
           BusyMarkGroupedList(
+            title: context.l10n.aboutAppInformation,
             filled: true,
             children: [
               BusyMarkActionRow(
@@ -2017,14 +2031,29 @@ class _BusyMarkAboutDialog extends StatelessWidget {
                 trailing: const Icon(BusyMarkGlyphs.externalLink),
                 onTap: () => unawaited(_openBusyMarkWebsite()),
               ),
-              BusyMarkActionRow(
-                title: context.l10n.aboutSourceCode,
-                subtitle: _busyMarkRepositoryUrl,
-                leading: const Icon(BusyMarkGlyphs.code),
-                trailing: const Icon(BusyMarkGlyphs.externalLink),
-                onTap: () => unawaited(_openBusyMarkRepository()),
-              ),
             ],
+          ),
+          BusyMarkGroupedList(
+            title: context.l10n.aboutSourceCode,
+            filled: true,
+            children: {'busymark': busyMarkAppVersion, ..._sharedLibraries}
+                .entries
+                .map((repository) {
+                  final url = 'https://github.com/busystack/${repository.key}';
+                  return BusyMarkActionRow(
+                    title: '${repository.key} · ${repository.value}',
+                    subtitle: url,
+                    leading: const Icon(BusyMarkGlyphs.code),
+                    trailing: const Icon(BusyMarkGlyphs.externalLink),
+                    onTap: () => unawaited(
+                      launchUrl(
+                        Uri.parse(url),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                  );
+                })
+                .toList(),
           ),
         ],
       ),

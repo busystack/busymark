@@ -1,5 +1,5 @@
 import 'package:busymark/src/workspace/remote_image_permissions.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/app/command_registry.dart';
 import 'package:busymark/src/app/keymap_controller.dart';
 import 'package:busymark/src/app/shortcut_binding.dart';
@@ -15,6 +15,371 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  group('concurrent settings writers', () {
+    late String path;
+    late JsonFileLocalSettingsStore store;
+
+    setUp(() async {
+      final root = await Directory.systemTemp.createTemp('busymark-settings-');
+      addTearDown(() => root.delete(recursive: true));
+      path = p.join(root.path, 'settings.json');
+      store = JsonFileLocalSettingsStore(settingsFilePathOverride: path);
+    });
+
+    ProviderContainer window({
+      Future<void> Function(File, File)? beforePublish,
+    }) {
+      final container = ProviderContainer(
+        overrides: [
+          localSettingsStoreProvider.overrideWithValue(
+            JsonFileLocalSettingsStore(
+              settingsFilePathOverride: path,
+              beforePublish: beforePublish,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    AppSettingsController controller({
+      Future<void> Function(File, File)? beforePublish,
+    }) => window(
+      beforePublish: beforePublish,
+    ).read(appSettingsControllerProvider.notifier);
+
+    Future<ProviderContainer> hydratedWindow() async {
+      final container = window();
+      await container
+          .read(appSettingsControllerProvider.notifier)
+          .waitUntilLoaded();
+      return container;
+    }
+
+    ShortcutOverrides shortcuts(ProviderContainer c) =>
+        c.read(appSettingsControllerProvider).shortcutOverrides;
+
+    const f8 = BusyMarkKeyBinding(LogicalKeyboardKey.f8);
+    const f12 = BusyMarkKeyBinding(LogicalKeyboardKey.f12);
+    Future<KeymapUpdateStatus> assign(
+      ProviderContainer c,
+      String id,
+      BusyMarkKeyBinding? binding, {
+      bool reset = false,
+      Set<String> reassign = const {},
+    }) async =>
+        (await c
+                .read(keymapControllerProvider.notifier)
+                .update(
+                  id,
+                  binding,
+                  expected: shortcuts(c),
+                  reset: reset,
+                  reassign: reassign,
+                ))
+            .status;
+
+    test(
+      'independent shortcut edits merge and reset touches only its command',
+      () async {
+        final a = await hydratedWindow(), b = await hydratedWindow();
+        expect(await assign(a, 'file.save', f8), KeymapUpdateStatus.saved);
+        expect(await assign(b, 'editor.bold', f12), KeymapUpdateStatus.saved);
+        const both = {'file.save': f8, 'editor.bold': f12};
+        expect(shortcuts(b), both);
+        expect(shortcuts(await hydratedWindow()), both);
+        expect(
+          await assign(a, 'file.save', null, reset: true),
+          KeymapUpdateStatus.saved,
+        );
+        expect(shortcuts(await hydratedWindow()), {'editor.bold': f12});
+      },
+    );
+
+    test(
+      'a new binding conflict requires review before reassignment',
+      () async {
+        final a = await hydratedWindow(), b = await hydratedWindow();
+        expect(await assign(a, 'file.save', f8), KeymapUpdateStatus.saved);
+        expect(await assign(b, 'editor.bold', f8), KeymapUpdateStatus.changed);
+        expect(shortcuts(b), {'file.save': f8});
+        expect(await assign(b, 'editor.bold', f8), KeymapUpdateStatus.conflict);
+        expect(
+          await assign(b, 'editor.bold', f8, reassign: {'file.save'}),
+          KeymapUpdateStatus.saved,
+        );
+        expect(shortcuts(await hydratedWindow()), {
+          'file.save': null,
+          'editor.bold': f8,
+        });
+        expect(await assign(a, 'file.save', f12), KeymapUpdateStatus.changed);
+        await a.read(appSettingsControllerProvider.notifier).setWordWrap(false);
+        expect(shortcuts(await hydratedWindow()), {
+          'file.save': null,
+          'editor.bold': f8,
+        });
+      },
+    );
+
+    test(
+      'stale reassignment and reset-all cannot erase a newer binding',
+      () async {
+        final a = await hydratedWindow();
+        await assign(a, 'file.save', f8);
+        final b = await hydratedWindow(), c = await hydratedWindow();
+        await assign(a, 'file.save', f12);
+        expect(
+          await assign(b, 'editor.bold', f8, reassign: {'file.save'}),
+          KeymapUpdateStatus.changed,
+        );
+        final keymap = c.read(keymapControllerProvider.notifier);
+        expect(await keymap.resetAll(), isFalse);
+        expect(c.read(keymapControllerProvider), KeymapUpdateStatus.changed);
+        expect(shortcuts(c), {'file.save': f12});
+        expect(shortcuts(await hydratedWindow()), {'file.save': f12});
+        expect(await keymap.resetAll(), isTrue);
+        expect(shortcuts(await hydratedWindow()), isEmpty);
+      },
+    );
+
+    test(
+      'a failed preference has a visible result and retry preserves other writers',
+      () async {
+        await store.save({'wordWrap': true});
+        var fail = true;
+        final a = window(
+          beforePublish: (_, _) async {
+            if (fail) throw const FileSystemException('disk full');
+          },
+        );
+        final settings = a.read(appSettingsControllerProvider.notifier);
+        await settings.waitUntilLoaded();
+        await settings.setWordWrap(false);
+        expect(await settings.flushPersistence(), SettingsSaveResult.failed);
+        expect(
+          a.read(settingsPersistenceOutcomeProvider),
+          SettingsSaveResult.failed,
+        );
+        expect(a.read(appSettingsControllerProvider).wordWrap, isFalse);
+        expect((await store.load())['wordWrap'], isTrue);
+        expect(await settings.retryPersistence(), SettingsSaveResult.failed);
+        final b = await hydratedWindow();
+        await b
+            .read(appSettingsControllerProvider.notifier)
+            .setSidebarVisible(false);
+        fail = false;
+        expect(await settings.retryPersistence(), SettingsSaveResult.saved);
+        expect(await settings.flushPersistence(), SettingsSaveResult.saved);
+        expect(
+          a.read(settingsPersistenceOutcomeProvider),
+          SettingsSaveResult.saved,
+        );
+        final reopened = (await hydratedWindow()).read(
+          appSettingsControllerProvider,
+        );
+        expect(reopened.wordWrap, isFalse);
+        expect(reopened.sidebarVisible, isFalse);
+      },
+    );
+
+    test(
+      'retry rejects a newly conflicting shortcut and retains other preferences',
+      () async {
+        var fail = true;
+        final a = window(
+          beforePublish: (_, _) async {
+            if (fail) throw const FileSystemException('disk full');
+          },
+        );
+        final settings = a.read(appSettingsControllerProvider.notifier);
+        await settings.waitUntilLoaded();
+        expect(await assign(a, 'file.save', f8), KeymapUpdateStatus.failed);
+        await settings.setWordWrap(false);
+        expect(
+          await assign(await hydratedWindow(), 'editor.bold', f8),
+          KeymapUpdateStatus.saved,
+        );
+        // The conflict is discovered while word wrap still cannot be saved.
+        expect(await settings.retryPersistence(), SettingsSaveResult.failed);
+        fail = false;
+        expect(
+          await settings.retryPersistence(),
+          SettingsSaveResult.shortcutsChanged,
+        );
+        expect(shortcuts(a), {'editor.bold': f8});
+        final reopened = await hydratedWindow();
+        expect(shortcuts(reopened), {'editor.bold': f8});
+        expect(reopened.read(appSettingsControllerProvider).wordWrap, isFalse);
+      },
+    );
+
+    test(
+      'stale windows preserve independent preferences and recent entries',
+      () async {
+        await store.save({'themeModePreference': 'future-mode', 'extra': 42});
+        final a = controller(), b = controller();
+        await Future.wait([a.waitUntilLoaded(), b.waitUntilLoaded()]);
+        await a.setWordWrap(false);
+        await b.setSidebarVisible(false);
+        await a.selectWritersideInstance('/first', 'one');
+        await b.selectWritersideInstance('/second', 'two');
+        await a.recordOpenedWorkspace(
+          path: '/first.md',
+          kind: 'singleMarkdown',
+        );
+        await b.recordOpenedWorkspace(
+          path: '/second.md',
+          kind: 'singleMarkdown',
+        );
+
+        final json = await store.load();
+        expect(json['themeModePreference'], 'future-mode');
+        expect(json['extra'], 42);
+        final saved = AppSettings.fromJson(json);
+        expect(saved.wordWrap, isFalse);
+        expect(saved.sidebarVisible, isFalse);
+        expect(saved.selectedWritersideInstanceIds, {
+          '/first': 'one',
+          '/second': 'two',
+        });
+        expect(saved.recentWorkspaces.map((r) => r.path), [
+          '/second.md',
+          '/first.md',
+        ]);
+        expect(saved.lastOpenedPath, '/second.md');
+      },
+    );
+
+    test(
+      'edits during hydration wait for an overlapping publication',
+      () async {
+        final staged = Completer<void>();
+        final publish = Completer<void>();
+        final a = controller(
+          beforePublish: (_, _) async {
+            staged.complete();
+            await publish.future;
+          },
+        );
+        await a.waitUntilLoaded();
+        final first = a.setWordWrap(false);
+        await staged.future;
+        final b = controller();
+        final second = b.recordOpenedWorkspace(
+          path: '/during.md',
+          kind: 'singleMarkdown',
+        );
+        await b.setSidebarVisible(false);
+        publish.complete();
+        await Future.wait([first, second, b.waitUntilLoaded()]);
+
+        final saved = AppSettings.fromJson(await store.load());
+        expect(saved.wordWrap, isFalse);
+        expect(saved.sidebarVisible, isFalse);
+        expect(saved.recentWorkspaces.single.path, '/during.md');
+      },
+    );
+
+    test('failed settings are retried against the latest file', () async {
+      var fail = true;
+      final a = controller(
+        beforePublish: (_, _) async {
+          if (fail) throw StateError('interrupted');
+        },
+      );
+      final b = controller();
+      await Future.wait([a.waitUntilLoaded(), b.waitUntilLoaded()]);
+      await expectLater(
+        a.recordOpenedWorkspace(path: '/a.md', kind: 'singleMarkdown'),
+        throwsStateError,
+      );
+      await b.setWordWrap(false);
+      expect((await store.load())['recentWorkspaces'], isEmpty);
+      fail = false;
+      await a.setSidebarVisible(false);
+      final saved = AppSettings.fromJson(await store.load());
+      expect(saved.wordWrap, isFalse);
+      expect(saved.sidebarVisible, isFalse);
+      expect(saved.recentWorkspaces.single.path, '/a.md');
+    });
+
+    test(
+      'invalid concurrent JSON is left intact and the failure reported',
+      () async {
+        final a = controller();
+        await a.waitUntilLoaded();
+        await File(path).writeAsString('{invalid');
+        await expectLater(
+          a.recordOpenedWorkspace(path: '/a.md', kind: 'singleMarkdown'),
+          throwsFormatException,
+        );
+        expect(await File(path).readAsString(), '{invalid');
+      },
+    );
+
+    test('a second Linux process waits for the publication lock', () async {
+      if (!Platform.isLinux) return;
+      final staged = Completer<void>();
+      final publish = Completer<void>();
+      final a = controller(
+        beforePublish: (_, _) async {
+          if (staged.isCompleted) return;
+          staged.complete();
+          await publish.future;
+        },
+      );
+      await a.waitUntilLoaded();
+      final first = a.setWordWrap(false);
+      await staged.future;
+      // An independent POSIX writer must see the lock through the rename.
+      final child = await Process.start('python3', [
+        '-c',
+        r'''
+import fcntl, json, os, sys
+path = sys.argv[1]
+with open(path + '.lock', 'a') as lock:
+    try:
+        fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        sys.exit('settings were unlocked during publication')
+    except BlockingIOError:
+        print('waiting', flush=True)
+    fcntl.lockf(lock, fcntl.LOCK_EX)
+    with open(path) as src:
+        settings = json.load(src)
+    settings['sidebarVisible'] = False
+    with open(path + '.tmp', 'w') as dst:
+        json.dump(settings, dst)
+    os.replace(path + '.tmp', path)
+''',
+        path,
+      ]);
+      addTearDown(() => child.kill());
+      try {
+        expect(
+          await child.stdout
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              .first,
+          'waiting',
+        );
+      } finally {
+        publish.complete();
+        await first;
+      }
+      expect(
+        await child.exitCode,
+        0,
+        reason: await child.stderr.transform(utf8.decoder).join(),
+      );
+      await a.setEditorFontSize(19);
+      final saved = AppSettings.fromJson(await store.load());
+      expect(saved.wordWrap, isFalse);
+      expect(saved.sidebarVisible, isFalse);
+      expect(saved.editorFontSize, 19);
+    });
+  });
+
   for (final startupHandoff in [false, true]) {
     test('unreadable settings do not acknowledge shortcut saves '
         '(startup handoff: $startupHandoff)', () async {
@@ -41,19 +406,25 @@ void main() {
       await settings.waitUntilLoaded();
 
       expect(await settings.saveShortcutOverrides({}), isFalse);
-      expect(container.read(shortcutPersistenceOutcomeProvider), isFalse);
+      expect(
+        container.read(settingsPersistenceOutcomeProvider),
+        SettingsSaveResult.failed,
+      );
       expect(store.saves, 1);
       await expectLater(store.load(), throwsA(isA<FileSystemException>()));
 
       await unreadable.delete();
-      expect(await settings.retryShortcutSave(), isTrue);
+      expect(await settings.retryPersistence(), SettingsSaveResult.saved);
       expect(store.saves, 2);
-      expect(container.read(shortcutPersistenceOutcomeProvider), isTrue);
+      expect(
+        container.read(settingsPersistenceOutcomeProvider),
+        SettingsSaveResult.saved,
+      );
       expect(
         await store.load(),
         container.read(appSettingsControllerProvider).toJson(),
       );
-      expect(await settings.retryShortcutSave(), isTrue);
+      expect(await settings.retryPersistence(), SettingsSaveResult.saved);
       expect(store.saves, 2);
     });
   }
@@ -86,10 +457,13 @@ void main() {
       store.saveGate!.complete();
       expect(await saving, isFalse);
       await reconciling;
-      expect(container.read(shortcutPersistenceOutcomeProvider), isFalse);
+      expect(
+        container.read(settingsPersistenceOutcomeProvider),
+        SettingsSaveResult.failed,
+      );
       expect(store.saves, hasLength(2));
       store.failSave = false;
-      expect(await settings.retryShortcutSave(), isTrue);
+      expect(await settings.retryPersistence(), SettingsSaveResult.saved);
       await settings.setDocumentViewMode(DocumentViewModePreference.editor);
       expect(
         await settings.saveShortcutOverrides({
@@ -103,7 +477,10 @@ void main() {
         hasLength(3),
         reason: 'Map order and acknowledged view mode need no new publication',
       );
-      expect(container.read(shortcutPersistenceOutcomeProvider), isTrue);
+      expect(
+        container.read(settingsPersistenceOutcomeProvider),
+        SettingsSaveResult.saved,
+      );
       expect(AppSettings.fromJson(store.value).shortcutOverrides, {
         'file.save': first,
         'search.find': second,
@@ -148,7 +525,7 @@ void main() {
       expect(persisted.recentWorkspaces.single.toJson(), recent.toJson());
       expect(persisted.shortcutOverrides, {'file.save': binding});
       final publications = store.saves.length;
-      expect(await settings.retryShortcutSave(), isTrue);
+      expect(await settings.retryPersistence(), SettingsSaveResult.saved);
       expect(store.saves, hasLength(publications));
       await settings.recordRecent(
         RecentResource(
@@ -2038,9 +2415,9 @@ class _CountingJsonSettingsStore extends JsonFileLocalSettingsStore {
   int saves = 0;
 
   @override
-  Future<void> save(Map<String, Object?> json) {
+  Future<void> update(AppSettings Function(AppSettings) change) {
     saves++;
-    return super.save(json);
+    return super.update(change);
   }
 }
 

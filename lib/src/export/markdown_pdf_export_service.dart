@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 import '../core/atomic_file_writer.dart';
 import '../markdown/markdown_parser.dart';
 import 'markdown_export_assets.dart';
-import 'markdown_export_mapper.dart';
+import '../publishing/markdown_export_mapper.dart';
 import 'markdown_math_export.dart';
 import 'markdown_pdf_models.dart';
 import 'markdown_visualization_export.dart';
@@ -45,7 +45,7 @@ class MarkdownPdfExportService {
   final MarkdownVisualizationExportRenderer? visualizationRenderer;
   final MarkdownMathExportRenderer? mathRenderer;
 
-  Future<MarkdownPdfExportResult> export(
+  Future<PdfExportResult> export(
     MarkdownPdfExportRequest request, {
     MarkdownPdfCancellationToken? cancellationToken,
   }) async {
@@ -211,7 +211,7 @@ class MarkdownPdfExportService {
           cause: error,
         );
       }
-      return MarkdownPdfExportResult(
+      return PdfExportResult(
         destinationPath: p.normalize(p.absolute(request.destinationPath)),
         // Without a PDF page-tree parser, the count is unknown. Raw byte
         // matches also count /Pages dictionaries and arbitrary stream contents.

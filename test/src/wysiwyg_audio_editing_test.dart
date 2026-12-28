@@ -1,9 +1,9 @@
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/editor/document_audio_view.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
-import 'package:busymark/src/markdown/audio_media.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/audio_media.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:busymark/src/editor/writerside_video_player_host.dart';
-import 'package:busymark/src/writerside/writerside_video.dart';
+import 'package:busymark/src/markup/writerside_video.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

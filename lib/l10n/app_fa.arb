@@ -240,6 +240,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "اطلاعات برنامه",
   "aboutLicenseLabel": "مجوز",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -3336,6 +3337,8 @@
   "workspaceReplaceIssuePartialConflict": "بازگردانی متوقف شد، زیرا فایل هم‌زمان تغییر کرد. ممکن است برخی جایگزینی‌ها باقی مانده باشند؛ محتوای جابه‌جا‌شده در مسیر زیر حفظ شد.",
   "workspaceReplaceIssueApplyFailed": "هیچ جایگزینی اعمال نشد، زیرا مجموعهٔ بازبینی‌شده را نمی‌شد با ایمنی ذخیره کرد.",
   "workspaceRecoveryRestored": "{count, plural, =1{یک سند ذخیره‌نشده بازیابی شد. قبل از ذخیره یا حذف آن بازبینی کنید.} other{{count} سند ذخیره‌نشده بازیابی شدند. هر کدام را قبل از ذخیره یا حذف بازبینی کنید.}}",
+  "workspaceRecoveryWriteFailed": "ذخیرهٔ داده‌های بازیابی ممکن نشد. اگر BusyMark به‌طور غیرمنتظره بسته شود، ممکن است تغییرات اخیر از دست بروند.",
+  "workspaceRecoveryRetry": "تلاش مجدد",
   "workspaceRecoveryDamaged": "{count, plural, =1{یک رکورد بازیابی آسیب‌دیده را نتوانستیم بازیابی کنیم. فایل بازیابی اولیه برای بررسی حفظ شده است.} other{{count} رکورد بازیابی آسیب‌دیده نتوانستیم بازیابی کنیم. رکوردهای بازیابی معتبر همچنان در دسترس هستند.}}",
   "recoveredDocumentReview": "محتوای ذخیره‌نشدهٔ {fileName} بازیابی شده است. آن را بررسی کنید و سپس ذخیره، ذخیره با نام یا رد کنید.",
   "commandUnavailableInContext": "این فرمان در زمینهٔ فعلی در دسترس نیست.",
@@ -3441,6 +3444,8 @@
   "localHistoryRestoreOriginalLocation": "بازگرداندن به محل اصلی",
   "localHistoryRestoreNewLocation": "بازگرداندن به محل جدید…",
   "localHistoryRestoreChange": "بازگرداندن تغییر",
+  "markdownMoveFailed": "انتقال فایل ممکن نشد. مبدأ و مقصد را بررسی کنید و دوباره تلاش کنید.",
+  "localHistoryComparisonFailed": "مقایسهٔ این نسخه‌ها ممکن نشد.",
   "localHistoryRestoreUnavailable": "این تغییر قابل بازگشت نیست زیرا مقایسه دیگر معتبر نیست.",
   "localHistoryComparisonSimplified": "این مقایسه بزرگ ساده شده است. بازگرداندن تغییرات فردی امکان پذیر نیست.",
   "localHistoryOlderChange": "تغییر در نسخه قدیمی: {text}",
@@ -3728,6 +3733,7 @@
   "shortcutRecord": "ثبت میان‌بر",
   "shortcutRestoreAll": "بازیابی همهٔ پیش‌فرض‌ها",
   "shortcutRestoreAllQuestion": "میان‌برهای پیش‌فرض همهٔ کنش‌ها بازیابی شوند؟ تخصیص‌های سفارشی حذف می‌شوند.",
+  "settingsSaveFailed": "ذخیرهٔ تنظیمات ممکن نشد. برای حفظ تغییرات پس از راه‌اندازی مجدد، دوباره تلاش کنید.",
   "shortcutSaveFailed": "میان‌برها فعال‌اند اما ذخیره نشدند. برای حفظ آن‌ها پس از راه‌اندازی مجدد، دوباره ذخیره کنید.",
   "shortcutRetry": "تلاش دوباره برای ذخیره",
   "shortcutChanged": "تخصیص‌ها تغییر کرده‌اند. میان‌برهای فعلی را بررسی و دوباره تلاش کنید.",

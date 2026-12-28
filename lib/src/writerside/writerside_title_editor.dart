@@ -2,10 +2,10 @@ import 'package:xml/xml.dart';
 
 import '../core/busymark_exception.dart';
 import '../core/source_span.dart';
-import '../markdown/busymark_document.dart';
-import 'writerside_document.dart';
-import 'writerside_document_parser.dart';
+import '../markup/writerside_document.dart';
+import '../markdown/writerside_document_parser.dart';
 import 'writerside_model.dart';
+import 'writerside_text.dart';
 import 'writerside_toc_navigation.dart';
 import 'writerside_topic_creator.dart';
 
@@ -71,7 +71,7 @@ class WritersideTitleEditor {
           changes.add((
             start: span.startOffset,
             end: span.endOffset,
-            text: _attribute(title),
+            text: escapeWritersideXmlAttribute(title),
           ));
         } else {
           final offset =
@@ -80,18 +80,11 @@ class WritersideTitleEditor {
           changes.add((
             start: offset,
             end: offset,
-            text: ' title="${_attribute(title)}"',
+            text: ' title="${escapeWritersideXmlAttribute(title)}"',
           ));
         }
       } else {
-        final heading = document.nodes
-            .whereType<WritersideMarkdownBlockNode>()
-            .where(
-              (node) =>
-                  node.block.kind == BusyBlockKind.heading &&
-                  node.block.attributes['level'] == '1',
-            )
-            .firstOrNull;
+        final heading = document.markdownTitleHeading;
         if (heading == null) {
           throw const BusyMarkException('writerside.toc.path-invalid');
         }
@@ -101,19 +94,10 @@ class WritersideTitleEditor {
           heading.span.startOffset,
           heading.span.endOffset,
         );
-        final attributes = RegExp(
-          r'\s+(\{[^\r\n]*\})\s*$',
-        ).firstMatch(raw.trimRight())?.group(1);
-        final ending = raw.endsWith('\r\n')
-            ? '\r\n'
-            : raw.endsWith('\n')
-            ? '\n'
-            : '';
         changes.add((
           start: heading.span.startOffset,
           end: heading.span.endOffset,
-          text:
-              '# ${_markdownText(title)}${attributes == null ? '' : ' $attributes'}$ending',
+          text: writersideMarkdownHeading(title, original: raw),
         ));
       }
     }
@@ -158,17 +142,7 @@ class WritersideTitleEditor {
       } else if (replacement.isNotEmpty) {
         final offset = topic.format == WritersideTopicFormat.xml
             ? _openingEnd(source, document.rootElement!.span.startOffset) + 1
-            : document.nodes
-                      .whereType<WritersideMarkdownBlockNode>()
-                      .where(
-                        (node) =>
-                            node.block.kind == BusyBlockKind.heading &&
-                            node.block.attributes['level'] == '1',
-                      )
-                      .firstOrNull
-                      ?.span
-                      .endOffset ??
-                  0;
+            : document.markdownTitleHeading?.span.endOffset ?? 0;
         final newline = source.contains('\r\n') ? '\r\n' : '\n';
         if (topic.format == WritersideTopicFormat.xml &&
             source[offset - 2] == '/') {
@@ -232,7 +206,7 @@ class WritersideTitleEditor {
           resultTree = treeSource.replaceRange(
             span.startOffset + valueSpan.startOffset,
             span.startOffset + valueSpan.endOffset,
-            _attribute(value),
+            escapeWritersideXmlAttribute(value),
           );
         }
       } else if (value.trim().isNotEmpty) {
@@ -240,7 +214,7 @@ class WritersideTitleEditor {
         resultTree = treeSource.replaceRange(
           offset,
           offset,
-          ' toc-title="${_attribute(value)}"',
+          ' toc-title="${escapeWritersideXmlAttribute(value)}"',
         );
       }
     }
@@ -280,19 +254,6 @@ class WritersideTitleEditor {
       throw const BusyMarkException('writerside.toc.path-invalid');
     }
   }
-
-  static String _attribute(String text) => text
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&apos;');
-  static String _markdownText(String text) => text
-      .replaceAll('&', '&amp;')
-      .replaceAllMapped(
-        RegExp(r'[\\`*_\[\]<>#{}]'),
-        (match) => '\\${match[0]}',
-      );
 
   static int _openingEnd(String source, int start) {
     int? quote;

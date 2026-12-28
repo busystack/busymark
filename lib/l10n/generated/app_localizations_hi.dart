@@ -566,6 +566,9 @@ class AppLocalizationsHi extends AppLocalizations {
       'Markdown दस्तावेज़ों, Nextcloud Notes और Writerside प्रोजेक्टों के लिए कार्यक्षेत्र।';
 
   @override
+  String get aboutAppInformation => 'ऐप की जानकारी';
+
+  @override
   String get aboutLicenseLabel => 'लाइसेंस';
 
   @override
@@ -1861,7 +1864,13 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return '$count उपयोग मिले।';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count उपयोग मिले।',
+      one: '$count उपयोग मिला।',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2349,6 +2358,13 @@ class AppLocalizationsHi extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'रिकवरी डेटा सहेजा नहीं जा सका। अगर BusyMark अचानक बंद हो जाता है, तो हाल के बदलाव खो सकते हैं।';
+
+  @override
+  String get workspaceRecoveryRetry => 'फिर से कोशिश करें';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4667,6 +4683,14 @@ class AppLocalizationsHi extends AppLocalizations {
   String get localHistoryRestoreChange => 'परिवर्तन को पुनर्स्थापित करें';
 
   @override
+  String get markdownMoveFailed =>
+      'फ़ाइल को स्थानांतरित नहीं किया जा सका। स्रोत और गंतव्य की जाँच करें और फिर से प्रयास करें।';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'इन संस्करणों की तुलना नहीं की जा सकी।';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'इस परिवर्तन को पुनर्स्थापित नहीं किया जा सकता क्योंकि तुलना अब अद्यतित नहीं है।';
 
@@ -5696,6 +5720,10 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'सभी क्रियाओं के डिफ़ॉल्ट शॉर्टकट पुनर्स्थापित करें? कस्टम असाइनमेंट हटा दिए जाएँगे।';
+
+  @override
+  String get settingsSaveFailed =>
+      'सेटिंग सहेजी नहीं जा सकीं। फिर से शुरू करने के बाद बदलाव बनाए रखने के लिए दोबारा कोशिश करें।';
 
   @override
   String get shortcutSaveFailed =>

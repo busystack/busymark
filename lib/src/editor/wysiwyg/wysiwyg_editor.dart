@@ -1,3 +1,9 @@
+import 'writerside_reference_binding.dart';
+import 'wysiwyg_selection.dart';
+import 'wysiwyg_block_tree.dart';
+import 'wysiwyg_clipboard_media.dart';
+import 'wysiwyg_clipboard_selection.dart';
+import '../../markdown/editable_text_projection.dart';
 import '../markdown_image_permission_scope.dart';
 import '../document_edit_history.dart';
 import '../../app/command_shortcuts.dart';
@@ -13,7 +19,6 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -41,16 +46,13 @@ import '../../app/busymark_toast.dart';
 import '../../app/command_registry.dart';
 import '../../app/localization.dart';
 import '../../core/source_span.dart';
-import '../../core/local_image_resolver.dart';
-import '../../markdown/busymark_document.dart';
-import '../../markdown/audio_media.dart';
-import '../../markdown/busymark_markdown_serializer.dart';
+import '../../markup/busymark_document.dart';
 import '../../markdown/document_outline.dart';
-import '../../markdown/markdown_model.dart';
+import '../../markup/markdown_model.dart';
 import '../../markdown/markdown_parser.dart';
 import '../../markdown/markdown_source_map.dart';
 import '../../markdown/markdown_source_structure.dart';
-import '../../platform/rich_clipboard_service.dart';
+import '../../clipboard/rich_clipboard_service.dart';
 import '../../spellcheck/spelling_projection.dart';
 import '../../spellcheck/spelling_replacement.dart';
 import '../../spellcheck/spelling_coordinator.dart';
@@ -62,21 +64,29 @@ import '../document_surface.dart';
 import '../document_text_geometry.dart';
 import '../editor_text_context_menu.dart';
 import '../inline_semantics.dart';
+import '../clipboard_media_actions.dart';
 import '../clipboard_paste_resolver.dart';
+import '../structured_clipboard_paste.dart';
 import '../clipboard_local_image_path.dart';
 import '../source/source_paste_engine.dart';
 import 'wysiwyg_block_widgets.dart';
-import 'wysiwyg_commands.dart';
+import '../../app/wysiwyg_commands.dart';
 import 'wysiwyg_clipboard_fragment.dart';
 import 'wysiwyg_clipboard_html.dart';
 import 'wysiwyg_document_controller.dart';
 import 'wysiwyg_inline_controller.dart';
-import 'wysiwyg_session_state.dart';
+import '../../document/wysiwyg_session_state.dart';
 import 'wysiwyg_toolbar.dart';
-import 'writerside_editing_adapter.dart';
+import '../../markup/writerside_editing_adapter.dart';
 import 'writerside_properties.dart' show writersideElementLabel;
 import '../../writerside/writerside_project.dart';
-import '../../writerside/writerside_video.dart';
+
+import '../../assets/image_asset_transaction.dart';
+import 'wysiwyg_image_dialog.dart';
+import 'wysiwyg_table_dialog.dart';
+
+export 'wysiwyg_image_dialog.dart' show BusyMarkImageDialogKeys;
+export 'wysiwyg_table_dialog.dart' show BusyMarkTableDialogKeys;
 
 typedef BusyMarkWysiwygSourceChanged =
     void Function(String filePath, String source);
@@ -315,16 +325,16 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   String get serializedSource => _documentController.markdown;
   final _inputSelections = <String, TextSelection>{};
   _ContinuousTextEdit? _continuousTextEdit;
-  _DocumentTextSelection? _documentSelection;
-  _DocumentTextSelection? _documentInputSelection;
+  WysiwygTextSelection? _documentSelection;
+  WysiwygTextSelection? _documentInputSelection;
   TextEditingValue _documentInputValue = TextEditingValue.empty;
-  _DocumentTextPosition? _pointerSelectionAnchor;
+  WysiwygTextPosition? _pointerSelectionAnchor;
   String? _pointerSelectionCellId;
   int? _selectionPointer;
   int _selectionGestureGeneration = 0;
   String? _cellSelectAllTarget;
   int? _documentSelectionContextPointer;
-  _DocumentTextSelection? _documentSelectionContextSnapshot;
+  WysiwygTextSelection? _documentSelectionContextSnapshot;
   VerticalCaretMovementRun? _verticalCaretMovement;
   String? _verticalCaretMovementBlockId;
   TextPosition? _verticalCaretMovementPosition;
@@ -865,7 +875,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     final commandRegistry =
         BusyMarkCommandRegistryScope.maybeOf(context) ??
         BusyMarkCommandCatalog.metadata;
-    final entries = _editableBlockEntries(_documentController.document.blocks);
+    final entries = editableBlockEntries(_documentController.document.blocks);
     final renderEntries = _editorRenderEntries(
       _documentController.document.blocks,
     );
@@ -1283,7 +1293,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
   Future<void> _applyWritersideInsert(
     BusyWritersideInsertCommand command,
-    _WysiwygDialogTarget guard,
+    WysiwygDocumentVersion guard,
     String? blockId,
   ) async {
     if (!_isDialogTargetCurrent(guard) ||
@@ -2090,10 +2100,10 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }
 
   void _syncBlockControllers() {
-    final blocks = _editableBlocks(_documentController.document.blocks);
+    final blocks = editableBlocks(_documentController.document.blocks);
     final ids = {for (final block in blocks) block.id};
     final blockById = {for (final block in blocks) block.id: block};
-    final tableCells = _tableCellEntries(_documentController.document.blocks);
+    final tableCells = tableCellEntries(_documentController.document.blocks);
     final cellIds = {for (final entry in tableCells) entry.cell.id};
     final cellById = {
       for (final entry in tableCells) entry.cell.id: entry.cell,
@@ -2189,17 +2199,15 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     _scheduleSessionReport();
   }
 
-  _WysiwygDialogTarget _captureDialogTarget() {
-    return _WysiwygDialogTarget(
+  WysiwygDocumentVersion _captureDialogTarget() {
+    return (
       filePath: _documentController.document.filePath,
       generation: _documentGeneration,
     );
   }
 
-  bool _isDialogTargetCurrent(_WysiwygDialogTarget target) {
-    return mounted &&
-        target.filePath == _documentController.document.filePath &&
-        target.generation == _documentGeneration;
+  bool _isDialogTargetCurrent(WysiwygDocumentVersion target) {
+    return mounted && target == _captureDialogTarget();
   }
 
   BusyMarkWysiwygTextController _textControllerFor(BusyBlock block) {
@@ -2337,59 +2345,10 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     return focusNode;
   }
 
-  List<BusyBlock> _editableBlocks(List<BusyBlock> blocks) {
-    return [for (final entry in _editableBlockEntries(blocks)) entry.block];
-  }
-
-  List<_TableCellEntry> _tableCellEntries(List<BusyBlock> blocks) {
-    final cells = <_TableCellEntry>[];
-    void visit(List<BusyBlock> candidates) {
-      for (final block in candidates) {
-        if (block.kind == BusyBlockKind.table) {
-          for (final row in block.children) {
-            for (final cell in row.children) {
-              cells.add(_TableCellEntry(table: block, cell: cell));
-            }
-          }
-        } else {
-          visit(block.children);
-        }
-      }
-    }
-
-    visit(blocks);
-    return cells;
-  }
-
-  _TableCellEntry? _tableCellEntry(String cellId) {
-    return _tableCellEntries(
+  TableCellEntry? _tableCellEntry(String cellId) {
+    return tableCellEntries(
       _documentController.document.blocks,
     ).where((entry) => entry.cell.id == cellId).firstOrNull;
-  }
-
-  List<_EditableBlockEntry> _editableBlockEntries(
-    List<BusyBlock> blocks, [
-    int depth = 0,
-  ]) {
-    final entries = <_EditableBlockEntry>[];
-    for (final block in blocks) {
-      if (block.kind == BusyBlockKind.frontMatter || block.isSourceOnly) {
-        continue;
-      }
-      if (block.attributes['busymark-list-form'] == 'markdown') {
-        entries.addAll(_editableBlockEntries(block.children, depth));
-        continue;
-      }
-      if (_isStructuralBlockquote(block)) {
-        entries.addAll(_editableBlockEntries(block.children, depth));
-        continue;
-      }
-      entries.add(_EditableBlockEntry(block: block, depth: depth));
-      if (_showsNestedEditorBlocks(block)) {
-        entries.addAll(_editableBlockEntries(block.children, depth + 1));
-      }
-    }
-    return entries;
   }
 
   List<_EditorRenderEntry> _editorRenderEntries(
@@ -2473,7 +2432,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         index = end;
         continue;
       }
-      if (_isStructuralBlockquote(block)) {
+      if (isStructuralBlockquote(block)) {
         entries.add(
           _EditorRenderEntry.blockquote(
             block: block,
@@ -2492,18 +2451,18 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
               block: block,
               depth: depth,
               listRunEnd:
-                  _isListItemBlock(block) &&
-                  (nextBlock == null || !_isListItemBlock(nextBlock)),
+                  isListItemBlock(block) &&
+                  (nextBlock == null || !isListItemBlock(nextBlock)),
             )
           : _EditorRenderEntry.block(
               block: block,
               depth: depth,
               listRunEnd:
-                  _isListItemBlock(block) &&
-                  (nextBlock == null || !_isListItemBlock(nextBlock)),
+                  isListItemBlock(block) &&
+                  (nextBlock == null || !isListItemBlock(nextBlock)),
             );
       entries.add(entry);
-      if (_showsNestedEditorBlocks(block)) {
+      if (showsNestedEditorBlocks(block)) {
         entries.addAll(_editorRenderEntries(block.children, depth + 1));
       }
       index += 1;
@@ -2524,27 +2483,6 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         block.kind != BusyBlockKind.heading &&
         busyMarkWritersideIsCollapsible(_publishedProperties(block));
   }
-
-  bool _isStructuralBlockquote(BusyBlock block) =>
-      block.kind == BusyBlockKind.blockquote &&
-      block.children.isNotEmpty &&
-      !block.isSourceProtected;
-
-  bool _showsNestedEditorBlocks(BusyBlock block) {
-    if (block.isSourceProtected) {
-      return false;
-    }
-    return busyMarkIsWritersideContainer(block) ||
-        _isListItemBlock(block) ||
-        block.kind == BusyBlockKind.blockquote;
-  }
-
-  bool _isListItemBlock(BusyBlock block) => switch (block.kind) {
-    BusyBlockKind.unorderedListItem ||
-    BusyBlockKind.orderedListItem ||
-    BusyBlockKind.taskListItem => true,
-    _ => false,
-  };
 
   void _setActiveBlock(String blockId, {bool selectElement = false}) {
     final changed = _activeBlockId != blockId || _activeCellId != null;
@@ -2632,7 +2570,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }
 
   bool Function(TextEditingValue) _documentSelectionInputHandler(
-    _DocumentTextSelection selection,
+    WysiwygTextSelection selection,
   ) {
     final isCurrent = _documentSelectionInputGuard(selection);
     return (value) {
@@ -2646,9 +2584,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     };
   }
 
-  bool Function() _documentSelectionInputGuard(
-    _DocumentTextSelection selection,
-  ) {
+  bool Function() _documentSelectionInputGuard(WysiwygTextSelection selection) {
     final generation = _documentGeneration;
     final documentId = _documentId;
     return () =>
@@ -3017,14 +2953,14 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       return;
     }
     final target = _captureDialogTarget();
-    final assets = _ImageAssetTransaction(
+    final assets = ImageAssetTransaction(
       service: widget.assetIngestionService,
       request: _assetIngestionRequest,
     );
     final result = await _showImageDialog(
       context,
       title: context.l10n.image,
-      initialSource: _imageSourceForBlock(block),
+      initialSource: block.imageReference.source,
       initialAlt: block.plainText,
       submitLabel: context.l10n.apply,
       assets: assets,
@@ -3176,7 +3112,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         // keeping the viewport bound to the quote container.
         if (caret &&
             found != null &&
-            _isStructuralBlockquote(found) &&
+            isStructuralBlockquote(found) &&
             found.children.length == 1) {
           final child = found.children.single;
           if (child.kind == BusyBlockKind.paragraph &&
@@ -3240,19 +3176,19 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             }
           } else {
             final start = _clampDocumentPosition(
-              _DocumentTextPosition(
+              WysiwygTextPosition(
                 blockId: anchorBlockId,
                 offset: session.anchorOffset,
               ),
             );
             final end = _clampDocumentPosition(
-              _DocumentTextPosition(
+              WysiwygTextPosition(
                 blockId: extentBlockId,
                 offset: session.extentOffset,
               ),
             );
             if (start != null && end != null) {
-              _documentSelection = _DocumentTextSelection(
+              _documentSelection = WysiwygTextSelection(
                 anchor: start,
                 extent: end,
               );
@@ -4116,7 +4052,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
   BusyBlock? _blockForSearchQuery(String query) {
     final normalizedQuery = query.toLowerCase();
-    for (final entry in _editableBlockEntries(
+    for (final entry in editableBlockEntries(
       _documentController.document.blocks,
     )) {
       if (entry.block.plainText.toLowerCase().contains(normalizedQuery)) {
@@ -4199,7 +4135,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         ? null
         : _documentController.blockById(_activeBlockId!);
     if (activeBlock?.kind == BusyBlockKind.table || blocks.isEmpty) {
-      final cells = _tableCellEntries(_documentController.document.blocks);
+      final cells = tableCellEntries(_documentController.document.blocks);
       final cell =
           cells.where((entry) => entry.cell.id == _activeCellId).firstOrNull ??
           cells
@@ -4218,7 +4154,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       }
     }
     if (blocks.isEmpty) {
-      final first = _editableBlocks(
+      final first = editableBlocks(
         _documentController.document.blocks,
       ).firstOrNull;
       if (first != null) {
@@ -4281,7 +4217,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         !_hasCommandModifierPressed()) {
       _activeBlockId = blockId;
       final block = _documentController.blockById(blockId);
-      if (block != null && _isListItemBlock(block)) {
+      if (block != null && isListItemBlock(block)) {
         if (keyboard.isShiftPressed) {
           _applyOutdentCommand();
         } else {
@@ -4331,20 +4267,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         _cutCurrentSelection()) {
       return KeyEventResult.handled;
     }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPastePlainText,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.plainText));
-      return KeyEventResult.handled;
-    }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPaste,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.normal));
+    final pasteMode = editorPasteShortcut(commands, event, keyboard);
+    if (pasteMode != null) {
+      unawaited(_pasteFromSystemClipboard(pasteMode));
       return KeyEventResult.handled;
     }
     if (commands.shortcutAccepts(
@@ -4605,20 +4530,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           ? KeyEventResult.handled
           : KeyEventResult.ignored;
     }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPastePlainText,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.plainText));
-      return KeyEventResult.handled;
-    }
-    if (commands.shortcutAccepts(
-      BusyMarkCommandIds.textPaste,
-      event,
-      keyboard,
-    )) {
-      unawaited(_pasteFromSystemClipboard(BusyMarkPasteMode.normal));
+    final pasteMode = editorPasteShortcut(commands, event, keyboard);
+    if (pasteMode != null) {
+      unawaited(_pasteFromSystemClipboard(pasteMode));
       return KeyEventResult.handled;
     }
     if (commands.shortcutAccepts(
@@ -4738,7 +4652,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         !selection.isCollapsed) {
       return KeyEventResult.ignored;
     }
-    final position = _DocumentTextPosition(
+    final position = WysiwygTextPosition(
       blockId: blockId,
       offset: selection.extentOffset.clamp(0, controller.text.length).toInt(),
       affinity: selection.affinity,
@@ -4749,7 +4663,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
     _resetVerticalCaretMovement();
     _applyKeyboardSelection(
-      _DocumentTextSelection(anchor: target, extent: target),
+      WysiwygTextSelection(anchor: target, extent: target),
       collapse: true,
       towardStart: target.offset == 0,
     );
@@ -4792,7 +4706,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       return KeyEventResult.ignored;
     }
     final extent = selection.extent;
-    final _DocumentTextPosition? target;
+    final WysiwygTextPosition? target;
     if (key == LogicalKeyboardKey.arrowUp) {
       target = _verticalCaretTarget(extent, -1, selecting: true);
     } else if (key == LogicalKeyboardKey.arrowDown) {
@@ -4807,7 +4721,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       return KeyEventResult.handled;
     }
     _applyKeyboardSelection(
-      _DocumentTextSelection(anchor: selection.anchor, extent: target),
+      WysiwygTextSelection(anchor: selection.anchor, extent: target),
     );
     return KeyEventResult.handled;
   }
@@ -4826,12 +4740,12 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
     _resetVerticalCaretMovement();
     _applyKeyboardSelection(
-      _DocumentTextSelection(anchor: selection.anchor, extent: target),
+      WysiwygTextSelection(anchor: selection.anchor, extent: target),
     );
     return KeyEventResult.handled;
   }
 
-  _DocumentTextSelection? _keyboardSelectionFor(String fallbackBlockId) {
+  WysiwygTextSelection? _keyboardSelectionFor(String fallbackBlockId) {
     final documentSelection = _documentSelection;
     if (documentSelection != null) {
       return documentSelection;
@@ -4841,12 +4755,12 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (controller == null || selection == null || !selection.isValid) {
       return null;
     }
-    return _DocumentTextSelection(
-      anchor: _DocumentTextPosition(
+    return WysiwygTextSelection(
+      anchor: WysiwygTextPosition(
         blockId: fallbackBlockId,
         offset: selection.baseOffset.clamp(0, controller.text.length).toInt(),
       ),
-      extent: _DocumentTextPosition(
+      extent: WysiwygTextPosition(
         blockId: fallbackBlockId,
         offset: selection.extentOffset.clamp(0, controller.text.length).toInt(),
         affinity: selection.affinity,
@@ -4854,8 +4768,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     );
   }
 
-  _DocumentTextPosition? _horizontalCaretTarget(
-    _DocumentTextPosition position,
+  WysiwygTextPosition? _horizontalCaretTarget(
+    WysiwygTextPosition position,
     LogicalKeyboardKey key, {
     bool selecting = false,
   }) {
@@ -4875,7 +4789,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     final offset = position.offset.clamp(0, controller.text.length).toInt();
     final boundary = CharacterBoundary(controller.text);
     if (forward && offset < controller.text.length) {
-      return _DocumentTextPosition(
+      return WysiwygTextPosition(
         blockId: position.blockId,
         offset:
             boundary.getTrailingTextBoundaryAt(offset) ??
@@ -4883,7 +4797,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       );
     }
     if (!forward && offset > 0) {
-      return _DocumentTextPosition(
+      return WysiwygTextPosition(
         blockId: position.blockId,
         offset: boundary.getLeadingTextBoundaryAt(offset - 1) ?? 0,
       );
@@ -4894,7 +4808,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (nextBlock == null) {
       return position;
     }
-    return _DocumentTextPosition(
+    return WysiwygTextPosition(
       blockId: nextBlock.id,
       offset: forward || nextBlock.kind == BusyBlockKind.table
           ? 0
@@ -4902,8 +4816,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     );
   }
 
-  _DocumentTextPosition? _wordCaretTarget(
-    _DocumentTextPosition position,
+  WysiwygTextPosition? _wordCaretTarget(
+    WysiwygTextPosition position,
     LogicalKeyboardKey key,
   ) {
     final block = _documentController.blockById(position.blockId);
@@ -4941,7 +4855,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       final boundary = forward
           ? wordBoundary.getTrailingTextBoundaryAt(editableOffset)
           : wordBoundary.getLeadingTextBoundaryAt(editableOffset - 1);
-      return _DocumentTextPosition(
+      return WysiwygTextPosition(
         blockId: position.blockId,
         offset: boundary == null
             ? (forward ? controller.text.length : 0)
@@ -4955,7 +4869,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (nextBlock == null) {
       return position;
     }
-    return _DocumentTextPosition(
+    return WysiwygTextPosition(
       blockId: nextBlock.id,
       offset: forward || nextBlock.kind == BusyBlockKind.table
           ? 0
@@ -4970,7 +4884,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       return KeyEventResult.ignored;
     }
     final target = _verticalCaretTarget(
-      _DocumentTextPosition(
+      WysiwygTextPosition(
         blockId: blockId,
         offset: selection.extentOffset.clamp(0, controller.text.length).toInt(),
         affinity: selection.affinity,
@@ -4981,13 +4895,13 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       return KeyEventResult.ignored;
     }
     _applyKeyboardSelection(
-      _DocumentTextSelection(anchor: target, extent: target),
+      WysiwygTextSelection(anchor: target, extent: target),
     );
     return KeyEventResult.handled;
   }
 
-  _DocumentTextPosition? _verticalCaretTarget(
-    _DocumentTextPosition position,
+  WysiwygTextPosition? _verticalCaretTarget(
+    WysiwygTextPosition position,
     int direction, {
     bool selecting = false,
   }) {
@@ -4996,7 +4910,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       final next = _relativeSelectionBlock(position.blockId, direction);
       return next == null
           ? position
-          : _DocumentTextPosition(
+          : WysiwygTextPosition(
               blockId: next.id,
               offset: direction < 0 ? next.plainText.length : 0,
             );
@@ -5033,7 +4947,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       if (moved) {
         final target = run.current;
         _verticalCaretMovementPosition = target;
-        return _DocumentTextPosition(
+        return WysiwygTextPosition(
           blockId: position.blockId,
           offset: controller.documentOffset(target.offset),
           affinity: target.affinity,
@@ -5046,7 +4960,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         : _relativeFocusableBlock(position.blockId, direction);
     if (nextBlock == null) {
       final boundaryOffset = direction < 0 ? 0 : controller.text.length;
-      final target = _DocumentTextPosition(
+      final target = WysiwygTextPosition(
         blockId: position.blockId,
         offset: boundaryOffset,
       );
@@ -5057,7 +4971,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
     if (nextBlock.kind == BusyBlockKind.table) {
       _resetVerticalCaretMovement();
-      return _DocumentTextPosition(blockId: nextBlock.id, offset: 0);
+      return WysiwygTextPosition(blockId: nextBlock.id, offset: 0);
     }
     final nextController = _textControllerFor(nextBlock);
     final nextRenderEditable = _renderEditableForBlock(nextBlock.id);
@@ -5088,7 +5002,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
     _verticalCaretMovementBlockId = nextBlock.id;
     _verticalCaretMovementPosition = targetPosition;
-    return _DocumentTextPosition(
+    return WysiwygTextPosition(
       blockId: nextBlock.id,
       offset: nextController
           .documentOffset(targetPosition.offset)
@@ -5111,7 +5025,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }
 
   BusyBlock? _relativeSelectionBlock(String blockId, int direction) {
-    final blocks = _editableBlocks(_documentController.document.blocks)
+    final blocks = editableBlocks(_documentController.document.blocks)
         .where(
           (block) =>
               _isFocusableTextBlock(block) ||
@@ -5145,7 +5059,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }
 
   void _applyKeyboardSelection(
-    _DocumentTextSelection selection, {
+    WysiwygTextSelection selection, {
     bool collapse = false,
     bool towardStart = true,
   }) {
@@ -5154,10 +5068,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (anchor == null || extent == null) {
       return;
     }
-    final nextSelection = _DocumentTextSelection(
-      anchor: anchor,
-      extent: extent,
-    );
+    final nextSelection = WysiwygTextSelection(anchor: anchor, extent: extent);
     final extentBlock = _documentController.blockById(extent.blockId);
     if (extentBlock == null) {
       return;
@@ -5210,16 +5121,14 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
   }
 
-  _DocumentTextPosition? _clampDocumentPosition(
-    _DocumentTextPosition position,
-  ) {
-    final block = _editableBlocks(
+  WysiwygTextPosition? _clampDocumentPosition(WysiwygTextPosition position) {
+    final block = editableBlocks(
       _documentController.document.blocks,
     ).where((block) => block.id == position.blockId).firstOrNull;
     if (block == null) {
       return null;
     }
-    return _DocumentTextPosition(
+    return WysiwygTextPosition(
       blockId: position.blockId,
       offset: block.kind == BusyBlockKind.table
           ? 0
@@ -5235,7 +5144,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (selection == null) {
       return KeyEventResult.ignored;
     }
-    final ordered = _orderedDocumentSelection(selection);
+    final ordered = selection.ordered(
+      editableBlocks(_documentController.document.blocks),
+    );
     if (ordered == null) {
       return KeyEventResult.ignored;
     }
@@ -5255,34 +5166,11 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     final target = towardStart ? ordered.start : ordered.end;
     _resetVerticalCaretMovement();
     _applyKeyboardSelection(
-      _DocumentTextSelection(anchor: target, extent: target),
+      WysiwygTextSelection(anchor: target, extent: target),
       collapse: true,
       towardStart: towardStart,
     );
     return KeyEventResult.handled;
-  }
-
-  _OrderedDocumentSelection? _orderedDocumentSelection(
-    _DocumentTextSelection selection,
-  ) {
-    final blocks = _editableBlocks(_documentController.document.blocks);
-    final anchorIndex = blocks.indexWhere(
-      (block) => block.id == selection.anchor.blockId,
-    );
-    final extentIndex = blocks.indexWhere(
-      (block) => block.id == selection.extent.blockId,
-    );
-    if (anchorIndex == -1 || extentIndex == -1) {
-      return null;
-    }
-    final anchorFirst =
-        anchorIndex < extentIndex ||
-        (anchorIndex == extentIndex &&
-            selection.anchor.offset <= selection.extent.offset);
-    return _OrderedDocumentSelection(
-      start: anchorFirst ? selection.anchor : selection.extent,
-      end: anchorFirst ? selection.extent : selection.anchor,
-    );
   }
 
   void _resetVerticalCaretMovement() {
@@ -5369,7 +5257,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
   List<BusyBlock> _focusableBlocks() {
     return [
-      for (final block in _editableBlocks(_documentController.document.blocks))
+      for (final block in editableBlocks(_documentController.document.blocks))
         if (_isFocusableTextBlock(block)) block,
     ];
   }
@@ -6143,7 +6031,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       final rangesToApply = existingLink == null
           ? selectedRanges
           : [
-              _SelectedTextRange(
+              WysiwygTextRange(
                 block: selectedRanges.single.block,
                 start: existingLink.start,
                 end: existingLink.end,
@@ -6192,7 +6080,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         .max(selection.start, selection.end)
         .clamp(start, controller.text.length)
         .toInt();
-    final selectedRange = _SelectedTextRange(
+    final selectedRange = WysiwygTextRange(
       block: block,
       start: start,
       end: end,
@@ -6203,7 +6091,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
     final rangeToApply = existingLink == null
         ? selectedRange
-        : _SelectedTextRange(
+        : WysiwygTextRange(
             block: block,
             start: existingLink.start,
             end: existingLink.end,
@@ -6232,7 +6120,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     _emitMarkdown();
   }
 
-  BusyInlineStyleRange? _linkCoveringRange(_SelectedTextRange selection) {
+  BusyInlineStyleRange? _linkCoveringRange(WysiwygTextRange selection) {
     final textLength = selection.block.plainText.length;
     final start = selection.start.clamp(0, textLength).toInt();
     final end = selection.end.clamp(start, textLength).toInt();
@@ -6359,7 +6247,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       return;
     }
     final target = _captureDialogTarget();
-    final assets = _ImageAssetTransaction(
+    final assets = ImageAssetTransaction(
       service: widget.assetIngestionService,
       request: _assetIngestionRequest,
     );
@@ -6392,27 +6280,14 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (_hasActiveClipboardComposition) {
       return ClipboardPasteResult.staleTarget;
     }
-    final onCaptured = widget.onClipboardCaptured;
-    final target = _captureClipboardTarget();
-    final data = await _clipboard.read(
-      plainTextOnly: mode == BusyMarkPasteMode.plainText,
-    );
-    if (!_isClipboardTargetCurrent(target)) {
-      return ClipboardPasteResult.staleTarget;
-    }
-    final snapshot = BusyMarkClipboardSnapshot.fromSystem(data);
-    final outcome = await _pasteClipboardSnapshot(
-      snapshot,
+    return pasteSystemClipboard(
+      clipboard: _clipboard,
       mode: mode,
-      target: target,
-      systemIdentity: data,
+      target: _captureClipboardTarget(),
+      isCurrent: _isClipboardTargetCurrent,
+      insert: _pasteClipboardSnapshot,
+      onCaptured: widget.onClipboardCaptured,
     );
-    if (outcome.result == ClipboardPasteResult.inserted && snapshot.external) {
-      onCaptured?.call(
-        outcome.capture ?? busyMarkClipboardCaptureFromSnapshot(snapshot),
-      );
-    }
-    return outcome.result;
   }
 
   Future<BusyMarkEditorTextPasteAvailability>
@@ -6452,21 +6327,14 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           (candidate) => candidate is BusyMarkNativeImagePasteCandidate,
         )) {
       final input = widget.assetInputService ?? busyMarkAssetInputService;
-      final files = await input.readClipboardImageFiles();
-      Uint8List? png;
-      if (files.isEmpty) png = await input.readClipboardImagePng();
-      final audio = files.isEmpty && png == null && _supportsAudio
-          ? await input.readClipboardAudio()
-          : null;
+      final media = await input.readClipboardMedia(
+        supportsAudio: _supportsAudio,
+      );
       final second = await _clipboard.read();
       if (!_isClipboardTargetCurrent(target)) {
         return BusyMarkEditorTextPasteAvailability.unavailable;
       }
-      normal =
-          first.sameExternalIdentity(second) &&
-          (files.isNotEmpty ||
-              (png != null && png.isNotEmpty) ||
-              (audio != null && AudioAssetFormat.identify(audio) != null));
+      normal = first.sameExternalIdentity(second) && hasPasteableMedia(media);
     }
     return BusyMarkEditorTextPasteAvailability(
       normal: normal,
@@ -6477,7 +6345,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   bool _canPrepareSystemPasteCandidate(
     BusyMarkClipboardSnapshot snapshot,
     BusyMarkPasteCandidate candidate,
-    _ClipboardTarget target,
+    WysiwygClipboardTarget target,
   ) {
     if (candidate is BusyMarkImagePasteCandidate) {
       return widget.assetIngestionService.canIngestMediaBytes(
@@ -6494,31 +6362,16 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       );
     }
     if (candidate.fragment.mediaPaths.isEmpty) return true;
-    final audio = candidate.fragment.audioReferences;
-    if (audio.isNotEmpty && !_supportsAudio) return false;
-    final canReuseAudio =
-        snapshot.sessionOwned && p.isAbsolute(candidate.fragment.sourcePath);
-    return snapshot.mediaComplete &&
-        candidate.fragment.mediaPaths.entries.every((entry) {
-          final bytes = snapshot.mediaBytes[entry.key];
-          final service = widget.assetIngestionService;
-          if (audio.contains(entry.key)) {
-            return (canReuseAudio && p.isAbsolute(entry.value)) ||
-                (bytes != null && service.canIngestAudioBytes(bytes));
-          }
-          return bytes != null &&
-              service.canIngestMediaBytes(
-                bytes: bytes,
-                suggestedFileName: p.basename(entry.value),
-              );
-        });
+    return StructuredClipboardPaste(
+      candidate.fragment,
+      snapshot,
+    ).canPrepare(widget.assetIngestionService, supportsAudio: _supportsAudio);
   }
 
-  Future<({ClipboardPasteResult result, BusyMarkClipboardCapture? capture})>
-  _pasteClipboardSnapshot(
+  Future<ClipboardPasteOutcome> _pasteClipboardSnapshot(
     BusyMarkClipboardSnapshot snapshot, {
     required BusyMarkPasteMode mode,
-    required _ClipboardTarget target,
+    required WysiwygClipboardTarget target,
     RichClipboardData? systemIdentity,
   }) async {
     final plan = const BusyMarkClipboardPasteResolver().resolve(
@@ -6535,64 +6388,63 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         return (result: ClipboardPasteResult.staleTarget, capture: null);
       }
       if (candidate is BusyMarkStructuredPasteCandidate) {
-        final decoded = candidate.fragment;
-        final audioReferences = decoded.audioReferences;
-        final hasAudioMedia = decoded.mediaPaths.keys.any(
-          audioReferences.contains,
-        );
-        if (audioReferences.isNotEmpty && !_supportsAudio) continue;
-        if (decoded.mediaPaths.isNotEmpty && !snapshot.mediaComplete) {
-          if (audioReferences.isNotEmpty) {
-            return (result: ClipboardPasteResult.unsupported, capture: null);
-          }
-          continue;
-        }
-        if (hasAudioMedia && _audioPasteNeedsDocumentPath) {
+        final paste = StructuredClipboardPaste(candidate.fragment, snapshot);
+        if (paste.hasAudio && !_supportsAudio) continue;
+        if (!paste.incomplete &&
+            paste.hasAudioMedia &&
+            _audioPasteNeedsDocumentPath) {
           final saved = await _saveAudioPasteTarget(target);
           if (saved == null) {
             return (result: ClipboardPasteResult.cancelled, capture: null);
           }
           target = saved;
         }
-        final service = widget.assetIngestionService;
-        var fragment = decoded.rebase(_documentController.document.filePath);
-        var assets = const <IngestedAsset>[];
-        if (decoded.mediaPaths.isNotEmpty) {
-          final prepared = await _prepareRetainedClipboardMedia(
-            decoded,
-            snapshot,
-            target,
-            service,
-          );
-          if (prepared == null) {
-            if (!_isClipboardTargetCurrent(target)) {
-              return (result: ClipboardPasteResult.staleTarget, capture: null);
-            }
-            if (hasAudioMedia) {
-              return (result: ClipboardPasteResult.cancelled, capture: null);
-            }
-            continue;
-          }
-          fragment = prepared.fragment;
-          assets = prepared.assets;
-        }
-        if (!_isClipboardTargetCurrent(target)) {
-          await service.rollbackAll(assets);
+        if (!mounted) {
           return (result: ClipboardPasteResult.staleTarget, capture: null);
         }
-        fragment = _prepareExternalPaste(fragment, target);
-        final inserted = _pasteStyledClipboardIntoActiveBlock(
-          fragment.blocks,
-          snapshot.text ??
-              fragment.documentBlocks.map(_copyTextForBlock).join('\n\n'),
-          fragment: fragment,
+        final view = context;
+        final service = widget.assetIngestionService;
+        final request = _assetIngestionRequest;
+        bool isCurrent() => _isClipboardTargetCurrent(target);
+        final result = await paste.run(
+          service: service,
+          request: request,
+          isCurrent: isCurrent,
+          localAudio: paste.hasAudioMedia
+              ? localClipboardAudio(
+                  context,
+                  request.documentFilePath,
+                  isCurrent,
+                )
+              : null,
+          onError: (error) {
+            if (!mounted) return;
+            if (error is AssetSaveRequiredException) {
+              widget.onAssetSaveRequired?.call();
+            } else {
+              BusyMarkToastOverlay.show(
+                context,
+                message: error.message,
+                priority: BusyMarkToastPriority.high,
+              );
+            }
+          },
+          insert: (rebased) {
+            final fragment = _prepareExternalPaste(rebased, target);
+            final inserted = _pasteStyledClipboardIntoActiveBlock(
+              fragment.blocks,
+              snapshot.text ??
+                  fragment.documentBlocks
+                      .map(wysiwygBlockClipboardText)
+                      .join('\n\n'),
+              fragment: fragment,
+            );
+            return inserted ? ClipboardPasteResult.inserted : null;
+          },
+          finalize: (assets) => finalizeClipboardAssets(view, service, assets),
         );
-        if (inserted) {
-          await _finalizeInsertedClipboardAssets(assets, service: service);
-          return (result: ClipboardPasteResult.inserted, capture: null);
-        }
-        await service.rollbackAll(assets);
-        continue;
+        if (result == null) continue;
+        return (result: result, capture: null);
       }
       if (candidate is BusyMarkImagePasteCandidate) {
         final result = await _ingestExternalImageBytes(
@@ -6648,7 +6500,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
                   : busyMarkClipboardCaptureFromSnapshot(
                       snapshot,
                       imageBytes: image.bytes,
-                      imageMimeType: _clipboardImageMimeType(filePath),
+                      imageMimeType: clipboardImageMimeType(filePath),
                       imageDisplayName: p.basename(filePath),
                     ),
             );
@@ -6673,16 +6525,13 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
   Future<({ClipboardPasteResult result, BusyMarkClipboardCapture? capture})>
   _pasteNativeClipboardImage(
-    _ClipboardTarget target,
+    WysiwygClipboardTarget target,
     RichClipboardData first,
   ) async {
     final assetInput = widget.assetInputService ?? busyMarkAssetInputService;
-    final files = await assetInput.readClipboardImageFiles();
-    Uint8List? png;
-    if (files.isEmpty) png = await assetInput.readClipboardImagePng();
-    final audio = files.isEmpty && png == null && _supportsAudio
-        ? await assetInput.readClipboardAudio()
-        : null;
+    final (:files, :png, :audio) = await assetInput.readClipboardMedia(
+      supportsAudio: _supportsAudio,
+    );
     final second = await _clipboard.read();
     if (!_isClipboardTargetCurrent(target) ||
         !first.sameExternalIdentity(second)) {
@@ -6701,7 +6550,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             ? busyMarkClipboardCaptureFromSnapshot(
                 BusyMarkClipboardSnapshot.fromSystem(first),
                 imageBytes: image.bytes,
-                imageMimeType: _clipboardImageMimeType(files.first),
+                imageMimeType: clipboardImageMimeType(files.first),
                 imageDisplayName: p.basename(files.first),
               )
             : null,
@@ -6734,7 +6583,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }
 
   Future<ClipboardPasteResult?> _pasteNativeAudioFile(
-    _ClipboardTarget target,
+    WysiwygClipboardTarget target,
     RichClipboardData first,
   ) async {
     final input = widget.assetInputService ?? busyMarkAssetInputService;
@@ -6762,7 +6611,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
   Future<ClipboardPasteResult> _pasteAudioBytes(
     Uint8List bytes,
-    _ClipboardTarget target,
+    WysiwygClipboardTarget target,
   ) async {
     try {
       if (DocumentMediaScope.of(context) != null) {
@@ -6777,7 +6626,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             _insertAudioClipboardMarkup(
               audioReferenceMarkup(asset.markdownPath),
             )) {
-          await _finalizeInsertedClipboardAssets([asset], service: service);
+          await finalizeClipboardAssets(mounted ? context : null, service, [
+            asset,
+          ]);
           if (mounted) {
             BusyMarkToastOverlay.maybeShow(
               context,
@@ -6909,7 +6760,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
   WysiwygClipboardFragment _prepareExternalPaste(
     WysiwygClipboardFragment fragment,
-    _ClipboardTarget target,
+    WysiwygClipboardTarget target,
   ) {
     if (!fragment.externalHtml) return fragment;
     final blocks = _documentController.document.blocks;
@@ -6959,7 +6810,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }
 
   Future<bool> _pastePlainTextIntoActiveBlock(
-    _ClipboardTarget captured,
+    WysiwygClipboardTarget captured,
     String text,
   ) async {
     if (!_isClipboardTargetCurrent(captured) || text.isEmpty) {
@@ -7139,7 +6990,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     final insertLabel = context.l10n.insert;
     final fallbackAltText = context.l10n.image;
     final target = _captureDialogTarget();
-    final assets = _ImageAssetTransaction(
+    final assets = ImageAssetTransaction(
       service: widget.assetIngestionService,
       request: _assetIngestionRequest,
     );
@@ -7476,19 +7327,19 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     );
   }
 
-  Future<_ImageDialogResult?> _showImageDialog(
+  Future<WysiwygImageDialogResult?> _showImageDialog(
     BuildContext context, {
     required String title,
     String initialSource = '',
     String initialAlt = '',
     required String submitLabel,
-    required _ImageAssetTransaction assets,
+    required ImageAssetTransaction assets,
     IngestedAsset? initialAsset,
   }) {
     if (initialAsset != null) assets.register(initialAsset);
-    return _showEditorDialog<_ImageDialogResult>(
+    return _showEditorDialog<WysiwygImageDialogResult>(
       context,
-      builder: (context) => _ImageDialog(
+      builder: (context) => WysiwygImageDialog(
         title: title,
         initialSource: initialSource,
         initialAlt: initialAlt,
@@ -7502,7 +7353,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }
 
   Future<void> _finalizeAcceptedImageAssets(
-    _ImageAssetTransaction assets,
+    ImageAssetTransaction assets,
     IngestedAsset? selected,
   ) async {
     try {
@@ -7521,13 +7372,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
   AssetIngestionRequest get _assetIngestionRequest => AssetIngestionRequest(
     documentFilePath: _documentController.document.filePath,
-    workspaceKind:
-        widget.assetWorkspaceKind ??
-        (widget.writersideRoot != null
-            ? AssetWorkspaceKind.writerside
-            : widget.workspaceRoot != null
-            ? AssetWorkspaceKind.markdownWorkspace
-            : AssetWorkspaceKind.standalone),
+    workspaceKind: widget.assetWorkspaceKind,
     workspaceRoot: widget.workspaceRoot,
     writersideRoot: widget.writersideRoot,
     imagesDir: widget.imagesDir,
@@ -7540,8 +7385,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       DocumentMediaScope.of(context) == null &&
       !p.isAbsolute(_documentController.document.filePath);
 
-  Future<_ClipboardTarget?> _saveAudioPasteTarget(
-    _ClipboardTarget captured,
+  Future<WysiwygClipboardTarget?> _saveAudioPasteTarget(
+    WysiwygClipboardTarget captured,
   ) async {
     if (!_isClipboardTargetCurrent(captured)) return null;
     final base = _editBase;
@@ -7567,17 +7412,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !base.sameDocumentVersion(_editBase)) return null;
     final saved = _captureClipboardTarget();
-    return saved.document.filePath == path &&
-            saved.documentId == captured.documentId &&
-            saved.activeBlockId == rebound.activeBlockId &&
-            saved.activeCellId == rebound.activeCellId &&
-            (captured.selection != null
-                ? saved.selection?.anchor.blockId == rebound.anchorBlockId &&
-                      saved.selection?.anchor.offset == rebound.anchorOffset &&
-                      saved.selection?.extent.blockId ==
-                          rebound.extentBlockId &&
-                      saved.selection?.extent.offset == rebound.extentOffset
-                : saved.textSelection == captured.textSelection) &&
+    return saved.matchesRebound(captured, path, rebound) &&
             _isClipboardTargetCurrent(saved)
         ? saved
         : null;
@@ -7641,7 +7476,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     String sourcePath,
     AssetIngestionOrigin origin, {
     bool reportInvalidImage = true,
-    _ClipboardTarget? clipboardTarget,
+    WysiwygClipboardTarget? clipboardTarget,
   }) async {
     try {
       var captured = clipboardTarget ?? _captureClipboardTarget();
@@ -7701,7 +7536,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           audioReferenceMarkup(asset.markdownPath),
         );
         if (inserted) {
-          await _finalizeInsertedClipboardAssets([asset], service: service);
+          await finalizeClipboardAssets(mounted ? context : null, service, [
+            asset,
+          ]);
           if (mounted) {
             BusyMarkToastOverlay.maybeShow(
               context,
@@ -7806,7 +7643,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     Uint8List bytes, {
     required String suggestedFileName,
     required AssetIngestionOrigin origin,
-    _ClipboardTarget? clipboardTarget,
+    WysiwygClipboardTarget? clipboardTarget,
   }) async {
     final suggestedAlt = context.l10n.image;
     try {
@@ -7857,7 +7694,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   Future<ClipboardPasteResult> _requestAltAndInsertAsset(
     IngestedAsset asset, {
     required String suggestedAlt,
-    _ClipboardTarget? clipboardTarget,
+    WysiwygClipboardTarget? clipboardTarget,
   }) async {
     if (!mounted ||
         (clipboardTarget != null &&
@@ -7867,7 +7704,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
     final fallbackAltText = context.l10n.image;
     final target = _captureDialogTarget();
-    final assets = _ImageAssetTransaction(
+    final assets = ImageAssetTransaction(
       service: widget.assetIngestionService,
       request: _assetIngestionRequest,
     );
@@ -7917,35 +7754,15 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     await widget.assetIngestionService.rollback(asset);
   }
 
-  Future<void> _finalizeInsertedClipboardAssets(
-    Iterable<IngestedAsset> assets, {
-    required AssetIngestionService service,
-  }) async {
-    try {
-      await service.commitAll(assets);
-    } on Object catch (error) {
-      // The document already references these paths. Leave any failed pending
-      // record in place so the bytes remain protected from reuse or rollback.
-      if (!mounted) return;
-      BusyMarkToastOverlay.show(
-        context,
-        message: error is AssetIngestionException
-            ? error.message
-            : context.l10n.clipboardUnavailable,
-        priority: BusyMarkToastPriority.high,
-      );
-    }
-  }
-
-  Future<_TableDialogResult?> _showTableDialog(
+  Future<WysiwygTableDialogResult?> _showTableDialog(
     BuildContext context, {
     required int initialColumns,
     required int initialRows,
   }) {
-    return _showEditorDialog<_TableDialogResult>(
+    return _showEditorDialog<WysiwygTableDialogResult>(
       context,
       maxWidth: BusyMarkSizes.tableDialogWidth,
-      builder: (context) => _TableDialog(
+      builder: (context) => WysiwygTableDialog(
         initialColumns: initialColumns,
         initialRows: initialRows,
       ),
@@ -8292,7 +8109,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (activeBlockId == null) {
       return null;
     }
-    final liveBlocks = _editableBlocks(_documentController.document.blocks);
+    final liveBlocks = editableBlocks(_documentController.document.blocks);
     final parsedDocument = busyMarkWysiwygBindMarkdownReferences(
       const MarkdownParser()
           .parse(
@@ -8303,7 +8120,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           )
           .busyDocument,
     );
-    final parsedBlocks = _editableBlocks(parsedDocument.blocks);
+    final parsedBlocks = editableBlocks(parsedDocument.blocks);
     final ranges = _currentSelectionRanges();
     if (ranges.isEmpty && !narration) {
       return null;
@@ -8775,24 +8592,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         TextRange(start: annotation.start, end: annotation.end),
   ];
 
-  Set<String> _selectedBlockIds(List<BusyBlock> blocks) {
-    final selection = _documentSelection;
-    if (selection == null) {
-      return const {};
-    }
-    final startIndex = blocks.indexWhere(
-      (block) => block.id == selection.anchor.blockId,
-    );
-    final endIndex = blocks.indexWhere(
-      (block) => block.id == selection.extent.blockId,
-    );
-    if (startIndex == -1 || endIndex == -1) {
-      return const {};
-    }
-    final lower = math.min(startIndex, endIndex);
-    final upper = math.max(startIndex, endIndex);
-    return {for (var index = lower; index <= upper; index++) blocks[index].id};
-  }
+  Set<String> _selectedBlockIds(List<BusyBlock> blocks) =>
+      _documentSelection?.ordered(blocks)?.blockIds ?? const {};
 
   Set<String> _fullySelectedBlockIds(List<BusyBlock> blocks) {
     return {
@@ -8804,7 +8605,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     };
   }
 
-  List<_SelectedTextRange> _selectedTextRanges({
+  List<WysiwygTextRange> _selectedTextRanges({
     List<BusyBlock>? inputBlocks,
     bool includeEmptyRanges = false,
     bool useFieldCoordinates = false,
@@ -8812,44 +8613,18 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     final selection = _documentSelection;
     if (selection == null) return const [];
     final blocks =
-        inputBlocks ?? _editableBlocks(_documentController.document.blocks);
-    final anchorIndex = blocks.indexWhere(
-      (block) => block.id == selection.anchor.blockId,
-    );
-    final extentIndex = blocks.indexWhere(
-      (block) => block.id == selection.extent.blockId,
-    );
-    if (anchorIndex < 0 || extentIndex < 0) return const [];
-    final forward =
-        anchorIndex < extentIndex ||
-        (anchorIndex == extentIndex &&
-            selection.anchor.offset <= selection.extent.offset);
-    final lower = math.min(anchorIndex, extentIndex);
-    final upper = math.max(anchorIndex, extentIndex);
-    final start = forward ? selection.anchor : selection.extent;
-    final end = forward ? selection.extent : selection.anchor;
-    final ranges = <_SelectedTextRange>[];
-    for (var index = lower; index <= upper; index++) {
-      final block = blocks[index];
-      final fieldSource =
-          useFieldCoordinates && busyMarkWysiwygBlockContainsMath(block)
-          ? busyMarkWysiwygEditableText(block)
-          : null;
-      final length = fieldSource?.length ?? block.plainText.length;
-      final from = index == lower ? start.offset.clamp(0, length) : 0;
-      final range = _SelectedTextRange(
-        block: block,
-        start: from,
-        end: index == upper ? end.offset.clamp(from, length) : length,
-        sourceFieldText: fieldSource,
-      );
-      if (includeEmptyRanges || !range.isEmpty) ranges.add(range);
-    }
-    return ranges;
+        inputBlocks ?? editableBlocks(_documentController.document.blocks);
+    return selection
+            .ordered(blocks)
+            ?.ranges(
+              includeEmptyRanges: includeEmptyRanges,
+              useFieldCoordinates: useFieldCoordinates,
+            ) ??
+        const [];
   }
 
   List<BusyBlock> _selectedBlocks() {
-    final blocks = _editableBlocks(_documentController.document.blocks);
+    final blocks = editableBlocks(_documentController.document.blocks);
     final selectedIds = _selectedBlockIds(blocks);
     if (selectedIds.isEmpty) {
       return const [];
@@ -8860,7 +8635,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     ];
   }
 
-  _DocumentTextPosition? _selectionAnchorForBlock(String fallbackBlockId) {
+  WysiwygTextPosition? _selectionAnchorForBlock(String fallbackBlockId) {
     final documentSelection = _documentSelection;
     if (documentSelection != null) {
       return documentSelection.anchor;
@@ -8870,7 +8645,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (controller == null || selection == null || !selection.isValid) {
       return null;
     }
-    return _DocumentTextPosition(
+    return WysiwygTextPosition(
       blockId: fallbackBlockId,
       offset: selection.baseOffset.clamp(0, controller.text.length).toInt(),
     );
@@ -8892,9 +8667,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         _pointerSelectionAnchor = anchor;
         _activeBlockId = blockId;
         setState(() {
-          _documentSelection = _DocumentTextSelection(
+          _documentSelection = WysiwygTextSelection(
             anchor: anchor,
-            extent: _DocumentTextPosition(blockId: blockId, offset: offset),
+            extent: WysiwygTextPosition(blockId: blockId, offset: offset),
           );
         });
         _preserveSelectionFocusCallbacks = 2;
@@ -8905,7 +8680,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
     _clearBlockSelection(releaseDrag: false);
     _collapseInactiveFieldSelections(blockId);
-    _pointerSelectionAnchor = _DocumentTextPosition(
+    _pointerSelectionAnchor = WysiwygTextPosition(
       blockId: blockId,
       offset: offset,
     );
@@ -8949,7 +8724,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
   Future<void> _showDocumentSelectionContextMenu(
     Offset position,
-    _DocumentTextSelection snapshot, {
+    WysiwygTextSelection snapshot, {
     bool focusFirst = false,
   }) async {
     final target = _captureDialogTarget();
@@ -9102,9 +8877,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       return false;
     }
     final endOffset = _textOffsetAtGlobalPosition(targetBlockId, position);
-    final nextSelection = _DocumentTextSelection(
+    final nextSelection = WysiwygTextSelection(
       anchor: anchor,
-      extent: _DocumentTextPosition(blockId: targetBlockId, offset: endOffset),
+      extent: WysiwygTextPosition(blockId: targetBlockId, offset: endOffset),
     );
     if (_documentSelection == nextSelection) {
       return false;
@@ -9427,16 +9202,16 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   }
 
   void _selectWholeDocumentText() {
-    final blocks = _editableBlocks(_documentController.document.blocks);
+    final blocks = editableBlocks(_documentController.document.blocks);
     if (blocks.isEmpty) {
       return;
     }
     final first = blocks.first;
     final last = blocks.last;
     setState(() {
-      _documentSelection = _DocumentTextSelection(
-        anchor: _DocumentTextPosition(blockId: first.id, offset: 0),
-        extent: _DocumentTextPosition(
+      _documentSelection = WysiwygTextSelection(
+        anchor: WysiwygTextPosition(blockId: first.id, offset: 0),
+        extent: WysiwygTextPosition(
           blockId: last.id,
           offset: busyMarkWysiwygEditableText(last).length,
         ),
@@ -9486,7 +9261,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     _collapseInactiveFieldSelections(extent.blockId);
   }
 
-  bool _deleteBlockSelection([List<_SelectedTextRange>? capturedRanges]) {
+  bool _deleteBlockSelection([List<WysiwygTextRange>? capturedRanges]) {
     final ranges =
         capturedRanges ??
         _selectedTextRanges(
@@ -9626,21 +9401,22 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
 
   bool _copyCurrentSelection() => _copyOrCutSelection(cut: false);
 
-  bool _copyCurrentSelectionAsPlainText() {
+  WysiwygClipboardSelection? _clipboardSelection() {
     final documentSelection = _hasBlockSelection;
-    final allRanges = documentSelection
-        ? _selectedTextRanges(
-            includeEmptyRanges: true,
-            useFieldCoordinates: true,
-          )
-        : _currentSelectionRanges();
-    if (allRanges.isEmpty) return false;
-    final ranges = documentSelection
-        ? _withoutEmptySelectionEndpoints(allRanges)
-        : allRanges.where((range) => range.start != range.end).toList();
-    if (ranges.isEmpty) return false;
-    final text = ranges.map(_copyTextForRange).join('\n\n');
-    if (text.isEmpty) return false;
+    return WysiwygClipboardSelection.capture(
+      documentSelection
+          ? _selectedTextRanges(
+              includeEmptyRanges: true,
+              useFieldCoordinates: true,
+            )
+          : _currentSelectionRanges(),
+      documentSelection: documentSelection,
+    );
+  }
+
+  bool _copyCurrentSelectionAsPlainText() {
+    final text = _clipboardSelection()?.text;
+    if (text == null || text.isEmpty) return false;
     unawaited(_writePlainClipboard(text));
     return true;
   }
@@ -9648,48 +9424,26 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   bool _cutCurrentSelection() => _copyOrCutSelection(cut: true);
 
   bool _copyOrCutSelection({required bool cut}) {
-    final documentSelection = _hasBlockSelection;
-    final allRanges = documentSelection
-        ? _selectedTextRanges(
-            includeEmptyRanges: true,
-            useFieldCoordinates: true,
-          )
-        : _currentSelectionRanges();
-    if (allRanges.isEmpty) return false;
-    final ranges = documentSelection
-        ? _withoutEmptySelectionEndpoints(allRanges)
-        : allRanges.where((range) => range.start != range.end).toList();
-    if (ranges.isEmpty) return false;
+    final selection = _clipboardSelection();
+    if (selection == null) return false;
     final target = _captureClipboardTarget();
     void finishCut() {
       if (!cut || !_isClipboardTargetCurrent(target)) return;
-      if (documentSelection) {
-        _deleteBlockSelection(ranges);
+      if (selection.documentSelection) {
+        _deleteBlockSelection(selection.ranges);
       } else {
-        _deleteActiveTextSelection(ranges.single);
+        _deleteActiveTextSelection(selection.ranges.single);
       }
     }
 
-    // A source slice can contain incomplete Markdown syntax. Publish the
-    // selected characters without interpreting source offsets as inline offsets.
-    final selectedSource = documentSelection
-        ? null
-        : ranges.single.selectedSourceText;
-    if (selectedSource case final source?) {
+    if (selection.sourceSlice case final source?) {
       unawaited(_writePlainClipboard(source, onWritten: finishCut));
       return true;
     }
-    final blocks = _clipboardBlocksForRanges(ranges);
-    final fragment = WysiwygClipboardFragment(
-      mode: _documentController.document.mode,
-      sourcePath: _documentController.document.filePath,
-      blocks: blocks,
-    );
-    final text = ranges.map(_copyTextForRange).join('\n\n');
     unawaited(
       _writeClipboardSelection(
-        fragment: fragment,
-        text: text,
+        fragment: selection.fragment(_documentController.document),
+        text: selection.text,
         onWritten: finishCut,
       ),
     );
@@ -9733,7 +9487,14 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     var success = false;
     String? html;
     String? encodedFragment;
-    final retainedMedia = await _captureClipboardMedia(fragment);
+    final retainedMedia = await captureWysiwygClipboardMedia(
+      fragment,
+      media: DocumentMediaScope.of(context),
+      audioAccess: DocumentAudioScope.fileAccessOf(context),
+      workspaceRoot: widget.workspaceRoot,
+      writersideRoot: widget.writersideRoot,
+      imagesDir: widget.imagesDir,
+    );
     if (!mounted) return;
     fragment = WysiwygClipboardFragment(
       mode: fragment.mode,
@@ -9824,304 +9585,6 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     return outcome.result;
   }
 
-  Future<({WysiwygClipboardFragment fragment, List<IngestedAsset> assets})?>
-  _prepareRetainedClipboardMedia(
-    WysiwygClipboardFragment fragment,
-    BusyMarkClipboardSnapshot snapshot,
-    _ClipboardTarget target,
-    AssetIngestionService service,
-  ) async {
-    final destinations = <String, String>{};
-    final publishedAudio = <String, String>{};
-    final assets = <IngestedAsset>[];
-    final audio = fragment.audioReferences;
-    final media = DocumentMediaScope.of(context);
-    final access =
-        DocumentAudioScope.fileAccessOf(context) ?? AudioFileAccess();
-    final document = _documentController.document.filePath;
-    final request = _assetIngestionRequest;
-    final trustedPaths =
-        snapshot.sessionOwned && p.isAbsolute(fragment.sourcePath);
-    try {
-      for (final entry in fragment.mediaPaths.entries) {
-        if (!mounted || !_isClipboardTargetCurrent(target)) {
-          await service.rollbackAll(assets);
-          return null;
-        }
-        final bytes = snapshot.mediaBytes[entry.key];
-        final resource = audio.contains(entry.key)
-            ? busyMarkAudioResourcePath(entry.key)
-            : null;
-        if (publishedAudio[resource] case final reference?) {
-          destinations[entry.key] = reference;
-          continue;
-        }
-        final source = trustedPaths && p.isAbsolute(entry.value)
-            ? entry.value
-            : null;
-        if (resource != null && media == null) {
-          final reference = await prepareClipboardAudioReference(
-            context,
-            access: access,
-            documentPath: document,
-            sourcePath: source,
-            fileName: p.basename(entry.value),
-            bytes: bytes,
-            isCurrent: () => _isClipboardTargetCurrent(target),
-          );
-          if (reference == null) {
-            await service.rollbackAll(assets);
-            return null;
-          }
-          destinations[entry.key] = publishedAudio[resource] = reference;
-          continue;
-        }
-        final IngestedAsset asset;
-        if (resource != null && bytes == null && source != null) {
-          final canonical = await File(source).resolveSymbolicLinks();
-          if (!p.equals(canonical, source) ||
-              !_isClipboardTargetCurrent(target)) {
-            await service.rollbackAll(assets);
-            return null;
-          }
-          asset = await service.ingestAudioFile(
-            sourcePath: source,
-            request: request,
-            origin: AssetIngestionOrigin.clipboardImageFile,
-          );
-        } else {
-          if (bytes == null || bytes.isEmpty) {
-            await service.rollbackAll(assets);
-            return null;
-          }
-          final ingest = resource == null
-              ? service.ingestMediaBytes
-              : service.ingestAudioBytes;
-          asset = await ingest(
-            bytes: bytes,
-            suggestedFileName: p.basename(entry.value),
-            request: request,
-            origin: AssetIngestionOrigin.clipboardImageFile,
-          );
-        }
-        assets.add(asset);
-        destinations[entry.key] = asset.markdownPath;
-        if (resource != null) publishedAudio[resource] = asset.markdownPath;
-      }
-      return (
-        fragment: fragment.rebase(
-          _documentController.document.filePath,
-          mediaDestinations: destinations,
-        ),
-        assets: List<IngestedAsset>.unmodifiable(assets),
-      );
-    } on AssetSaveRequiredException {
-      await service.rollbackAll(assets);
-      if (mounted) widget.onAssetSaveRequired?.call();
-      return null;
-    } on AssetIngestionException catch (error) {
-      await service.rollbackAll(assets);
-      if (mounted) {
-        BusyMarkToastOverlay.show(
-          context,
-          message: error.message,
-          priority: BusyMarkToastPriority.high,
-        );
-      }
-      return null;
-    } on FileSystemException {
-      await service.rollbackAll(assets);
-      return null;
-    }
-  }
-
-  List<BusyWysiwygStyledBlock> _clipboardBlocksForRanges(
-    List<_SelectedTextRange> ranges,
-  ) {
-    final selected = {for (final range in ranges) range.block.id: range};
-    final editable = _editableBlocks(
-      _documentController.document.blocks,
-    ).map((block) => block.id).toSet();
-    final included = <String>{};
-    final containers = <String, BusyBlock>{};
-    void preserveQuotes(List<BusyBlock> blocks) {
-      for (final block in blocks) {
-        if (_isStructuralBlockquote(block)) {
-          final descendants = _editableBlocks(block.children);
-          if (descendants.isNotEmpty &&
-              descendants.every(
-                (child) => selected[child.id]?.coversWholeBlock == true,
-              )) {
-            for (final child in descendants) {
-              containers.putIfAbsent(child.id, () => block);
-            }
-          }
-        }
-        preserveQuotes(block.children);
-      }
-    }
-
-    preserveQuotes(_documentController.document.blocks);
-    BusyBlock? snapshot(BusyBlock block) {
-      final range = selected[block.id];
-      if (editable.contains(block.id) && range == null) return null;
-      included.add(block.id);
-      if (range != null && !range.coversWholeBlock) {
-        return busyMarkWysiwygClipboardBlock(_styledBlockForRange(range));
-      }
-      return busyMarkWysiwygImmutableBlockSnapshot(
-        block.copyWith(
-          children: [
-            for (final child in block.children)
-              if (snapshot(child) case final copied?) copied,
-          ],
-        ),
-      );
-    }
-
-    final result = <BusyWysiwygStyledBlock>[];
-    for (final range in ranges) {
-      if (included.contains(range.block.id)) continue;
-      final block = containers[range.block.id] ?? range.block;
-      if (range.coversWholeBlock) {
-        final copied = snapshot(block)!;
-        result.add(
-          BusyWysiwygStyledBlock(
-            kind: copied.kind,
-            text: copied.plainText,
-            ranges: busyInlineStyleRanges(copied.inlines),
-            attributes: copied.attributes,
-            completeBlock: copied,
-          ),
-        );
-      } else {
-        result.add(_styledBlockForRange(range));
-      }
-    }
-    return result;
-  }
-
-  Future<
-    ({Map<String, String> paths, Map<String, Uint8List> bytes, bool complete})
-  >
-  _captureClipboardMedia(WysiwygClipboardFragment fragment) async {
-    final audio = fragment.audioReferences;
-    final references = {...audio};
-
-    void inline(BusyInline value) {
-      if (value.kind == BusyInlineKind.image && value.destination != null) {
-        references.add(value.destination!);
-      }
-      value.children.forEach(inline);
-    }
-
-    void block(BusyBlock value) {
-      final mediaAttributes = switch (value.kind) {
-        BusyBlockKind.video => busyMarkVideoMediaAttributes,
-        BusyBlockKind.image => const {'src'},
-        _ => const <String>{},
-      };
-      for (final name in mediaAttributes) {
-        if (value.attributes[name] case final reference?) {
-          references.add(reference);
-        }
-      }
-      value.inlines.forEach(inline);
-      value.children.forEach(block);
-    }
-
-    fragment.documentBlocks.forEach(block);
-    final media = DocumentMediaScope.of(context);
-    final audioAccess = DocumentAudioScope.fileAccessOf(context);
-    final workspaceRoot = widget.workspaceRoot;
-    final writersideRoot = widget.writersideRoot;
-    final imagesDir = widget.imagesDir;
-    final paths = <String, String>{};
-    final bytes = <String, Uint8List>{};
-    final resolvedResources = <String, String?>{};
-    var remaining = maxRichClipboardOwnershipBytes;
-    var complete = true;
-    var examined = 0;
-    for (final value in references) {
-      final uri = Uri.tryParse(value);
-      if (uri?.hasAuthority == true ||
-          uri?.scheme == 'http' ||
-          uri?.scheme == 'https') {
-        continue;
-      }
-      if (media == null && uri?.hasScheme == true) continue;
-      if (examined++ == maxClipboardFragmentMediaPaths) {
-        complete = false;
-        break;
-      }
-      try {
-        final isAudio = audio.contains(value);
-        final resource = isAudio ? busyMarkAudioResourcePath(value) : value;
-        if (!resolvedResources.containsKey(resource)) {
-          resolvedResources[resource] = media != null
-              ? await media.resolve(resource)
-              : isAudio
-              ? await resolveDocumentAudioPath(
-                  resource,
-                  documentPath: fragment.sourcePath,
-                  access: audioAccess,
-                  rootPath:
-                      workspaceRoot ??
-                      writersideRoot ??
-                      p.dirname(fragment.sourcePath),
-                )
-              : resolveLocalMediaPath(
-                  activeFilePath: fragment.sourcePath,
-                  destination: value,
-                  workspaceRoot: workspaceRoot,
-                  writersideRoot: writersideRoot,
-                  imagesDir: imagesDir,
-                  maxRecursiveEntries: 1000,
-                );
-        }
-        final path = resolvedResources[resource];
-        if (path == null) {
-          if (media != null || isAudio) complete = false;
-          continue;
-        }
-        final file = File(path);
-        if (isAudio &&
-            media == null &&
-            await AudioAssetFormat.inspectReference(file) == null) {
-          complete = false;
-          continue;
-        }
-        final length = await file.length();
-        if (isAudio && media == null && length > 0) {
-          paths[value] = path;
-          if (length > remaining) continue;
-        }
-        if (length <= 0 || length > remaining) {
-          complete = false;
-          continue;
-        }
-        final handle = await file.open();
-        try {
-          final retained = await handle.read(length + 1);
-          if (retained.length != length) {
-            complete = false;
-            continue;
-          }
-          paths[value] = path;
-          bytes[value] = retained;
-          remaining -= length;
-        } finally {
-          await handle.close();
-        }
-      } on IOException {
-        complete = false;
-      } on FormatException {
-        complete = false;
-      }
-    }
-    return (paths: paths, bytes: bytes, complete: complete);
-  }
-
   bool _hasActiveComposition(TextEditingController controller) {
     return _hasComposingValue(controller.value);
   }
@@ -10158,9 +9621,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     return false;
   }
 
-  _ClipboardTarget _captureClipboardTarget() {
+  WysiwygClipboardTarget _captureClipboardTarget() {
     final textTarget = _activeTextTarget();
-    return _ClipboardTarget(
+    return WysiwygClipboardTarget(
       document: _captureDialogTarget(),
       documentId: _documentId,
       activeBlockId: _activeBlockId,
@@ -10171,32 +9634,13 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     );
   }
 
-  bool _isClipboardTargetCurrent(_ClipboardTarget target) =>
+  bool _isClipboardTargetCurrent(WysiwygClipboardTarget target) =>
+      mounted &&
       !_clipboardReadOnly &&
-      _isDialogTargetCurrent(target.document) &&
-      target.documentId == _documentId &&
-      target.activeBlockId == _activeBlockId &&
-      target.activeCellId == _activeCellId &&
-      target.selection == _documentSelection &&
-      target.textSelection == _activeTextTarget()?.controller.selection &&
-      target.composing == _activeTextTarget()?.controller.value.composing &&
+      target.matches(_captureClipboardTarget()) &&
       !_hasActiveClipboardComposition;
 
-  List<_SelectedTextRange> _withoutEmptySelectionEndpoints(
-    List<_SelectedTextRange> ranges,
-  ) {
-    var start = 0;
-    var end = ranges.length;
-    while (start < end && ranges[start].isEmpty) {
-      start++;
-    }
-    while (end > start && ranges[end - 1].isEmpty) {
-      end--;
-    }
-    return ranges.sublist(start, end);
-  }
-
-  List<_SelectedTextRange> _currentSelectionRanges() {
+  List<WysiwygTextRange> _currentSelectionRanges() {
     final selectedRanges = _selectedTextRanges();
     if (selectedRanges.isNotEmpty) {
       return selectedRanges;
@@ -10205,7 +9649,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     return activeRange == null ? const [] : [activeRange];
   }
 
-  _SelectedTextRange? _activeTextSelectionRange() {
+  WysiwygTextRange? _activeTextSelectionRange() {
     final target = _activeTextTarget();
     if (target == null ||
         !target.controller.selection.isValid ||
@@ -10226,7 +9670,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     if (end <= start) {
       return null;
     }
-    return _SelectedTextRange(
+    return WysiwygTextRange(
       block: block,
       start: start,
       end: end,
@@ -10236,59 +9680,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     );
   }
 
-  BusyWysiwygStyledBlock _styledBlockForRange(_SelectedTextRange range) {
-    if (range.selectedSourceText case final source?) {
-      final inlines = const MarkdownParser().parseInlineFragment(
-        source: source,
-        mode: _documentController.document.mode,
-      );
-      // Reuse the parsed semantics only if the source slice stands on its own.
-      final stable =
-          const BusyMarkMarkdownSerializer().serializeInlineFragment(inlines) ==
-          source;
-      final block = BusyBlock(
-        id: 'clipboard-source-slice',
-        kind: BusyBlockKind.paragraph,
-        inlines: stable
-            ? inlines
-            : [BusyInline(kind: BusyInlineKind.text, text: source)],
-        dirty: true,
-      );
-      return BusyWysiwygStyledBlock(
-        kind: block.kind,
-        text: block.plainText,
-        ranges: const [],
-        completeBlock: block,
-      );
-    }
-    final text = range.block.plainText;
-    final start = range.start.clamp(0, text.length).toInt();
-    final end = range.end.clamp(start, text.length).toInt();
-    return BusyWysiwygStyledBlock(
-      kind: range.coversWholeBlock ? range.block.kind : BusyBlockKind.paragraph,
-      text: text.substring(start, end),
-      ranges: _inlineRangesForSlice(
-        busyInlineStyleRanges(range.block.inlines),
-        start,
-        end,
-      ),
-      attributes: range.coversWholeBlock ? range.block.attributes : const {},
-      completeBlock: range.coversWholeBlock
-          ? busyMarkWysiwygImmutableBlockSnapshot(range.block)
-          : BusyBlock(
-              id: 'clipboard-slice',
-              kind: BusyBlockKind.paragraph,
-              inlines: busyMarkWysiwygClipboardInlineSlice(
-                range.block.inlines,
-                start,
-                end,
-              ),
-              dirty: true,
-            ),
-    );
-  }
-
-  bool _deleteActiveTextSelection(_SelectedTextRange range) {
+  bool _deleteActiveTextSelection(WysiwygTextRange range) {
     final blockId = range.block.id;
     final controller =
         _tableCellControllers[blockId] ?? _textControllers[blockId];
@@ -10333,78 +9725,6 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     _emitMarkdown();
     _focusTextTargetAfterFrame(blockId, offset: start);
     return true;
-  }
-
-  String _copyTextForBlock(BusyBlock block) {
-    final text = block.plainTextWithFallback.trimRight();
-    return switch (block.kind) {
-      BusyBlockKind.unorderedListItem => '• $text',
-      BusyBlockKind.orderedListItem =>
-        '${block.attributes['marker'] ?? '1.'} $text',
-      BusyBlockKind.taskListItem =>
-        '${block.attributes['task'] == 'true' ? '[x]' : '[ ]'} $text',
-      BusyBlockKind.thematicBreak => '---',
-      BusyBlockKind.image =>
-        text.isNotEmpty
-            ? text
-            : (block.attributes['src'] ?? block.rawSource ?? ''),
-      BusyBlockKind.video => block.attributes['src'] ?? block.rawSource ?? '',
-      BusyBlockKind.htmlBlock when block.children.isNotEmpty =>
-        block.children.map(_copyTextForHtmlChild).join('\n\n'),
-      BusyBlockKind.table =>
-        block.children
-            .map((row) => row.children.map(_copyTextForHtmlChild).join('\t'))
-            .join('\n'),
-      _ => text.isNotEmpty ? text : (block.rawSource ?? ''),
-    };
-  }
-
-  String _copyTextForHtmlChild(BusyBlock block) {
-    if (block.kind == BusyBlockKind.htmlBlock ||
-        block.kind == BusyBlockKind.table) {
-      return _copyTextForBlock(block);
-    }
-    return [
-      _copyTextForBlock(block),
-      ...block.children.map(_copyTextForHtmlChild),
-    ].where((text) => text.isNotEmpty).join('\n\n');
-  }
-
-  String _copyTextForRange(_SelectedTextRange range) {
-    if (range.selectedSourceText case final source?) return source;
-    if (range.coversWholeBlock) {
-      return _copyTextForBlock(range.block);
-    }
-    final text = range.block.plainText;
-    if (text.isEmpty) {
-      return '';
-    }
-    return busyMarkWysiwygClipboardInlineSlice(
-      range.block.inlines,
-      range.start.clamp(0, text.length).toInt(),
-      range.end.clamp(0, text.length).toInt(),
-    ).map((inline) => inline.plainTextWithFallback).join();
-  }
-
-  List<BusyInlineStyleRange> _inlineRangesForSlice(
-    List<BusyInlineStyleRange> ranges,
-    int start,
-    int end,
-  ) {
-    if (end <= start) {
-      return const [];
-    }
-    return [
-      for (final range in ranges)
-        if (range.end > start && range.start < end)
-          BusyInlineStyleRange(
-            start: (range.start < start ? start : range.start) - start,
-            end: (range.end > end ? end : range.end) - start,
-            kind: range.kind,
-            destination: range.destination,
-            attributes: range.attributes,
-          ),
-    ];
   }
 
   int _textOffsetAtGlobalPosition(String blockId, Offset globalPosition) {
@@ -10562,107 +9882,6 @@ class _DocumentSelectionTextInputState
   );
 }
 
-class _SelectedTextRange {
-  const _SelectedTextRange({
-    required this.block,
-    required this.start,
-    required this.end,
-    this.sourceFieldText,
-  });
-
-  final BusyBlock block;
-  final int start;
-  final int end;
-  // Active math fields edit Markdown source. Other ranges use semantic text.
-  final String? sourceFieldText;
-
-  String? get selectedSourceText => sourceFieldText?.substring(start, end);
-
-  // Atomic document blocks can have content without any field-local offsets.
-  bool get isEmpty =>
-      start == end &&
-      !(block.plainText.isEmpty && block.isAtomicSelectionBlock);
-
-  bool get coversWholeBlock =>
-      start <= 0 && end >= (sourceFieldText?.length ?? block.plainText.length);
-}
-
-class _WysiwygDialogTarget {
-  const _WysiwygDialogTarget({
-    required this.filePath,
-    required this.generation,
-  });
-
-  final String filePath;
-  final int generation;
-}
-
-class _DocumentTextPosition {
-  const _DocumentTextPosition({
-    required this.blockId,
-    required this.offset,
-    this.affinity = TextAffinity.downstream,
-  });
-
-  final String blockId;
-  final int offset;
-  final TextAffinity affinity;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _DocumentTextPosition &&
-        other.blockId == blockId &&
-        other.offset == offset &&
-        other.affinity == affinity;
-  }
-
-  @override
-  int get hashCode => Object.hash(blockId, offset, affinity);
-}
-
-class _DocumentTextSelection {
-  const _DocumentTextSelection({required this.anchor, required this.extent});
-
-  final _DocumentTextPosition anchor;
-  final _DocumentTextPosition extent;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _DocumentTextSelection &&
-        other.anchor == anchor &&
-        other.extent == extent;
-  }
-
-  @override
-  int get hashCode => Object.hash(anchor, extent);
-}
-
-class _OrderedDocumentSelection {
-  const _OrderedDocumentSelection({required this.start, required this.end});
-
-  final _DocumentTextPosition start;
-  final _DocumentTextPosition end;
-}
-
-class _ClipboardTarget {
-  const _ClipboardTarget({
-    required this.document,
-    required this.documentId,
-    required this.activeBlockId,
-    required this.activeCellId,
-    required this.selection,
-    required this.textSelection,
-    required this.composing,
-  });
-  final _WysiwygDialogTarget document;
-  final String documentId;
-  final String? activeBlockId;
-  final String? activeCellId;
-  final _DocumentTextSelection? selection;
-  final TextSelection? textSelection;
-  final TextRange? composing;
-}
-
 class _WysiwygClipboardInsertionTarget
     implements
         BusyMarkClipboardInsertionTarget,
@@ -10729,16 +9948,6 @@ class _PendingTextFocus {
   final int offset;
 }
 
-String _clipboardImageMimeType(String path) =>
-    switch (p.extension(path).toLowerCase()) {
-      '.jpg' || '.jpeg' => 'image/jpeg',
-      '.gif' => 'image/gif',
-      '.webp' => 'image/webp',
-      '.bmp' => 'image/bmp',
-      '.svg' => 'image/svg+xml',
-      _ => 'image/png',
-    };
-
 enum _DocumentSelectionMenuAction {
   cut,
   copy,
@@ -10786,20 +9995,6 @@ class _WysiwygSourceTarget {
   final SourceSpan span;
   final int visibleStart;
   final int visibleEnd;
-}
-
-class _EditableBlockEntry {
-  const _EditableBlockEntry({required this.block, required this.depth});
-
-  final BusyBlock block;
-  final int depth;
-}
-
-class _TableCellEntry {
-  const _TableCellEntry({required this.table, required this.cell});
-
-  final BusyBlock table;
-  final BusyBlock cell;
 }
 
 class _EditorRenderEntry {
@@ -11054,674 +10249,4 @@ class _RedoEditorIntent extends Intent {
 
 class _MoveToBlockEnd {
   const _MoveToBlockEnd();
-}
-
-String _imageSourceForBlock(BusyBlock block) {
-  final attributeSource = block.attributes['src'];
-  if (attributeSource != null && attributeSource.trim().isNotEmpty) {
-    return attributeSource.trim();
-  }
-  for (final inline in block.inlines) {
-    final source = _imageSourceFromInline(inline);
-    if (source != null) {
-      return source;
-    }
-  }
-  return '';
-}
-
-String? _imageSourceFromInline(BusyInline inline) {
-  if (inline.kind == BusyInlineKind.image &&
-      inline.destination != null &&
-      inline.destination!.trim().isNotEmpty) {
-    return inline.destination!.trim();
-  }
-  for (final child in inline.children) {
-    final source = _imageSourceFromInline(child);
-    if (source != null) {
-      return source;
-    }
-  }
-  return null;
-}
-
-class _ImageDialogResult {
-  const _ImageDialogResult({
-    required this.source,
-    required this.alt,
-    this.asset,
-  });
-
-  final String source;
-  final String alt;
-  final IngestedAsset? asset;
-}
-
-class _ImageAssetTransaction {
-  _ImageAssetTransaction({required this.service, required this.request});
-
-  final AssetIngestionService service;
-  final AssetIngestionRequest request;
-  final List<IngestedAsset> _assets = [];
-  bool _closed = false;
-
-  void register(IngestedAsset asset) {
-    if (_assets.any((candidate) => identical(candidate, asset))) return;
-    if (_closed) {
-      unawaited(service.rollback(asset));
-      return;
-    }
-    _assets.add(asset);
-  }
-
-  IngestedAsset? assetForMarkdownPath(String markdownPath) {
-    for (final asset in _assets.reversed) {
-      if (asset.markdownPath == markdownPath) return asset;
-    }
-    return null;
-  }
-
-  Future<IngestedAsset> ingestSelectedImage(String sourcePath) async {
-    final asset = await service.ingestFile(
-      sourcePath: sourcePath,
-      request: request,
-      origin: AssetIngestionOrigin.imagePicker,
-    );
-    if (_closed) {
-      await service.rollback(asset);
-      return asset;
-    }
-    register(asset);
-    return asset;
-  }
-
-  Future<void> rollbackAll() async {
-    if (_closed) return;
-    _closed = true;
-    await service.rollbackAll(_assets);
-  }
-
-  Future<void> commitSelected(IngestedAsset? selected) async {
-    if (_closed) return;
-    _closed = true;
-    Object? finalizationError;
-    StackTrace? finalizationStack;
-    if (selected != null &&
-        _assets.any((asset) => identical(asset, selected))) {
-      try {
-        await service.commit(selected);
-      } on Object catch (error, stack) {
-        // The document already references this file. Preserve the file and
-        // its pending record; only unused alternatives remain rollback-safe.
-        finalizationError = error;
-        finalizationStack = stack;
-      }
-    }
-    await service.rollbackAll(
-      _assets.where((asset) => !identical(asset, selected)),
-    );
-    if (finalizationError != null) {
-      Error.throwWithStackTrace(finalizationError, finalizationStack!);
-    }
-  }
-}
-
-abstract final class BusyMarkImageDialogKeys {
-  static const source = ValueKey<String>('wysiwyg-image-source-field');
-  static const alt = ValueKey<String>('wysiwyg-image-alt-field');
-  static const choose = ValueKey<String>('wysiwyg-image-choose');
-  static const cancel = ValueKey<String>('wysiwyg-image-cancel');
-  static const submit = ValueKey<String>('wysiwyg-image-submit');
-}
-
-class _ImageDialog extends StatefulWidget {
-  const _ImageDialog({
-    required this.title,
-    this.initialSource = '',
-    this.initialAlt = '',
-    required this.submitLabel,
-    required this.ingestSelectedImage,
-    required this.findSelectedAsset,
-    this.initialAsset,
-    this.onSaveRequired,
-  });
-
-  final String title;
-  final String initialSource;
-  final String initialAlt;
-  final String submitLabel;
-  final IngestedAsset? initialAsset;
-  final Future<IngestedAsset> Function(String sourcePath) ingestSelectedImage;
-  final IngestedAsset? Function(String markdownPath) findSelectedAsset;
-  final VoidCallback? onSaveRequired;
-
-  @override
-  State<_ImageDialog> createState() => _ImageDialogState();
-}
-
-class _ImageDialogState extends State<_ImageDialog> {
-  final _sourceController = TextEditingController();
-  final _altController = TextEditingController();
-  String? _errorMessage;
-  IngestedAsset? _selectedAsset;
-
-  @override
-  void initState() {
-    super.initState();
-    _sourceController.text = widget.initialSource;
-    _altController.text = widget.initialAlt;
-    _selectedAsset = widget.initialAsset;
-    _sourceController.addListener(_handleSourceChanged);
-  }
-
-  @override
-  void dispose() {
-    _sourceController.removeListener(_handleSourceChanged);
-    _sourceController.dispose();
-    _altController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return BusyMarkModalEditorScaffold(
-      title: widget.title,
-      cancelLabel: context.l10n.cancel,
-      saveLabel: widget.submitLabel,
-      cancelKey: BusyMarkImageDialogKeys.cancel,
-      saveKey: BusyMarkImageDialogKeys.submit,
-      onCancel: () => Navigator.pop(context),
-      onSave: _canSubmit ? _submit : null,
-      children: [
-        BusyMarkGroupedList(
-          filled: true,
-          children: [
-            BusyMarkGroupedTextEntry(
-              key: BusyMarkImageDialogKeys.source,
-              label: context.l10n.source,
-              controller: _sourceController,
-              hintText: 'images/example.png',
-              autofocus: true,
-              textDirection: TextDirection.ltr,
-              textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontFamily: BusyMarkTypography.monoFontFamily,
-                fontFamilyFallback: BusyMarkTypography.monoFontFamilyFallback,
-              ),
-              textInputAction: TextInputAction.next,
-              trailing: BusyMarkPushButton.standardIcon(
-                key: BusyMarkImageDialogKeys.choose,
-                icon: const Icon(BusyMarkGlyphs.folderOpen),
-                label: Text(context.l10n.choose),
-                onPressed: _chooseImage,
-              ),
-            ),
-            if (_errorMessage case final message?)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  BusyMarkSpacing.md,
-                  BusyMarkSpacing.xs,
-                  BusyMarkSpacing.md,
-                  BusyMarkSpacing.sm,
-                ),
-                child: Text(
-                  message,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                ),
-              ),
-            BusyMarkGroupedTextEntry(
-              key: BusyMarkImageDialogKeys.alt,
-              label: context.l10n.altText,
-              controller: _altController,
-              hintText: context.l10n.describeTheImage,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-            ),
-          ],
-        ),
-        const SizedBox(height: BusyMarkSpacing.lg),
-      ],
-    );
-  }
-
-  bool get _canSubmit => _sourceController.text.trim().isNotEmpty;
-
-  void _handleSourceChanged() {
-    final source = _sourceController.text.trim();
-    if (source != _selectedAsset?.markdownPath) {
-      _selectedAsset = widget.findSelectedAsset(source);
-    }
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  Future<void> _chooseImage() async {
-    final file = await openFile(
-      acceptedTypeGroups: [
-        XTypeGroup(
-          label: context.l10n.fileTypeImages,
-          extensions: const ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'],
-        ),
-      ],
-    );
-    if (file == null || !mounted) {
-      return;
-    }
-    try {
-      final asset = await widget.ingestSelectedImage(file.path);
-      if (!mounted) {
-        return;
-      }
-      _selectedAsset = asset;
-      _sourceController.text = asset.markdownPath;
-      if (_altController.text.trim().isEmpty) {
-        _altController.text = p.basenameWithoutExtension(file.name);
-      }
-      setState(() => _errorMessage = null);
-    } on AssetSaveRequiredException {
-      if (!mounted) {
-        return;
-      }
-      Navigator.pop(context);
-      widget.onSaveRequired?.call();
-    } on AssetIngestionException catch (error) {
-      if (mounted) {
-        setState(() => _errorMessage = error.message);
-      }
-    }
-  }
-
-  void _submit() {
-    final source = _sourceController.text.trim();
-    if (source.isEmpty) {
-      return;
-    }
-    Navigator.pop(
-      context,
-      _ImageDialogResult(
-        source: source,
-        alt: _altController.text.trim(),
-        asset: source == _selectedAsset?.markdownPath ? _selectedAsset : null,
-      ),
-    );
-  }
-}
-
-class _TableDialogResult {
-  const _TableDialogResult({required this.columns, required this.rows});
-
-  final int columns;
-  final int rows;
-}
-
-abstract final class BusyMarkTableDialogKeys {
-  static const grid = ValueKey<String>('wysiwyg-table-size-grid');
-  static const columns = ValueKey<String>('wysiwyg-table-columns-field');
-  static const rows = ValueKey<String>('wysiwyg-table-rows-field');
-  static const submit = ValueKey<String>('wysiwyg-table-submit');
-
-  static ValueKey<String> gridCell({required int columns, required int rows}) =>
-      ValueKey<String>('wysiwyg-table-size-$columns-$rows');
-}
-
-class _TableDialog extends StatefulWidget {
-  const _TableDialog({required this.initialColumns, required this.initialRows});
-
-  final int initialColumns;
-  final int initialRows;
-
-  @override
-  State<_TableDialog> createState() => _TableDialogState();
-}
-
-class _TableDialogState extends State<_TableDialog> {
-  late final TextEditingController _columnsController;
-  late final TextEditingController _rowsController;
-  late final FocusNode _rowsFocusNode;
-  late final FocusNode _gridFocusNode;
-  late final ScrollController _gridScrollController;
-  late int _selectedColumns;
-  late int _selectedRows;
-  int? _hoveredColumns;
-  int? _hoveredRows;
-  bool _gridFocused = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedColumns = widget.initialColumns
-        .clamp(BusyMarkSizes.tableMinColumns, BusyMarkSizes.tableMaxColumns)
-        .toInt();
-    _selectedRows = widget.initialRows
-        .clamp(BusyMarkSizes.tableMinRows, BusyMarkSizes.tableMaxRows)
-        .toInt();
-    _columnsController = TextEditingController(text: '$_selectedColumns');
-    _rowsController = TextEditingController(text: '$_selectedRows');
-    _rowsFocusNode = FocusNode(debugLabel: 'BusyMark table rows');
-    _gridFocusNode = FocusNode(debugLabel: 'BusyMark table size grid');
-    _gridScrollController = ScrollController();
-  }
-
-  @override
-  void dispose() {
-    _columnsController.dispose();
-    _rowsController.dispose();
-    _rowsFocusNode.dispose();
-    _gridFocusNode.dispose();
-    _gridScrollController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final columns = _validDimension(
-      _columnsController,
-      min: BusyMarkSizes.tableMinColumns,
-      max: BusyMarkSizes.tableMaxColumns,
-    );
-    final rows = _validDimension(
-      _rowsController,
-      min: BusyMarkSizes.tableMinRows,
-      max: BusyMarkSizes.tableMaxRows,
-    );
-    final previewColumns = _hoveredColumns ?? _selectedColumns;
-    final previewRows = _hoveredRows ?? _selectedRows;
-    return BusyMarkModalEditorScaffold(
-      title: context.l10n.table,
-      cancelLabel: context.l10n.cancel,
-      saveLabel: context.l10n.insert,
-      onCancel: () => Navigator.pop(context),
-      saveKey: BusyMarkTableDialogKeys.submit,
-      onSave: columns != null && rows != null ? _submit : null,
-      children: [
-        _buildSizeGrid(
-          context,
-          previewColumns: previewColumns,
-          previewRows: previewRows,
-        ),
-        const SizedBox(height: BusyMarkSpacing.lg),
-        BusyMarkGroupedList(
-          filled: true,
-          children: [
-            BusyMarkGroupedTextEntry(
-              key: BusyMarkTableDialogKeys.columns,
-              label: context.l10n.columns,
-              controller: _columnsController,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              hintText: '2',
-              errorText: columns == null
-                  ? '${BusyMarkSizes.tableMinColumns}–${BusyMarkSizes.tableMaxColumns}'
-                  : null,
-              textInputAction: TextInputAction.next,
-              onChanged: _handleColumnsChanged,
-              onSubmitted: (_) => _rowsFocusNode.requestFocus(),
-            ),
-            BusyMarkGroupedTextEntry(
-              key: BusyMarkTableDialogKeys.rows,
-              label: context.l10n.rows,
-              controller: _rowsController,
-              focusNode: _rowsFocusNode,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              hintText: '2',
-              errorText: rows == null
-                  ? '${BusyMarkSizes.tableMinRows}–${BusyMarkSizes.tableMaxRows}'
-                  : null,
-              textInputAction: TextInputAction.done,
-              onChanged: _handleRowsChanged,
-              onSubmitted: (_) {
-                if (_canSubmit) {
-                  _submit();
-                }
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: BusyMarkSpacing.lg),
-      ],
-    );
-  }
-
-  Widget _buildSizeGrid(
-    BuildContext context, {
-    required int previewColumns,
-    required int previewRows,
-  }) {
-    final theme = Theme.of(context);
-    final colors = BusyMarkSurfaceColors.of(context);
-    return Semantics(
-      label: context.l10n.table,
-      value:
-          '${context.l10n.columns}: $_selectedColumns, '
-          '${context.l10n.rows}: $_selectedRows',
-      child: Focus(
-        focusNode: _gridFocusNode,
-        onFocusChange: (focused) => setState(() => _gridFocused = focused),
-        onKeyEvent: _handleGridKeyEvent,
-        child: MouseRegion(
-          onExit: (_) => _clearGridPreview(),
-          child: DecoratedBox(
-            key: BusyMarkTableDialogKeys.grid,
-            decoration: BoxDecoration(
-              color: busyMarkGroupedSurfaceColor(context),
-              border: Border.all(
-                color: _gridFocused ? theme.colorScheme.primary : colors.border,
-                width: _gridFocused
-                    ? BusyMarkStroke.focus
-                    : BusyMarkStroke.hairline,
-              ),
-              borderRadius: BorderRadius.circular(BusyMarkRadius.lg),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(BusyMarkSpacing.sm),
-              child: SizedBox(
-                height: BusyMarkSizes.tablePickerHeight,
-                child: Scrollbar(
-                  controller: _gridScrollController,
-                  thumbVisibility: true,
-                  child: GridView.builder(
-                    controller: _gridScrollController,
-                    primary: false,
-                    padding: const EdgeInsetsDirectional.only(
-                      end: BusyMarkSpacing.sm,
-                    ),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: BusyMarkSizes.tableMaxColumns,
-                          mainAxisSpacing: BusyMarkSpacing.xs,
-                          crossAxisSpacing: BusyMarkSpacing.xs,
-                        ),
-                    itemCount:
-                        BusyMarkSizes.tableMaxColumns *
-                        BusyMarkSizes.tableMaxRows,
-                    itemBuilder: (context, index) {
-                      final row = index ~/ BusyMarkSizes.tableMaxColumns + 1;
-                      final column = index % BusyMarkSizes.tableMaxColumns + 1;
-                      final highlighted =
-                          column <= previewColumns && row <= previewRows;
-                      final selected =
-                          column == _selectedColumns && row == _selectedRows;
-                      final label =
-                          '${context.l10n.columns}: $column, '
-                          '${context.l10n.rows}: $row';
-                      return Semantics(
-                        button: true,
-                        selected: selected,
-                        label: label,
-                        onTap: () => _selectGridSize(column, row),
-                        child: ExcludeSemantics(
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            onEnter: (_) => _previewGridSize(column, row),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                _gridFocusNode.requestFocus();
-                                _selectGridSize(column, row);
-                              },
-                              child: DecoratedBox(
-                                key: BusyMarkTableDialogKeys.gridCell(
-                                  columns: column,
-                                  rows: row,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: highlighted
-                                      ? theme.colorScheme.primary
-                                      : colors.dialog,
-                                  border: Border.all(
-                                    color: highlighted
-                                        ? theme.colorScheme.primary
-                                        : colors.border,
-                                    width: BusyMarkStroke.hairline,
-                                  ),
-                                  borderRadius: BorderRadius.circular(
-                                    BusyMarkRadius.sm,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  int? _validDimension(
-    TextEditingController controller, {
-    required int min,
-    required int max,
-  }) {
-    final value = int.tryParse(controller.text.trim());
-    return value != null && value >= min && value <= max ? value : null;
-  }
-
-  bool get _canSubmit =>
-      _validDimension(
-            _columnsController,
-            min: BusyMarkSizes.tableMinColumns,
-            max: BusyMarkSizes.tableMaxColumns,
-          ) !=
-          null &&
-      _validDimension(
-            _rowsController,
-            min: BusyMarkSizes.tableMinRows,
-            max: BusyMarkSizes.tableMaxRows,
-          ) !=
-          null;
-
-  void _handleColumnsChanged(String _) {
-    final columns = _validDimension(
-      _columnsController,
-      min: BusyMarkSizes.tableMinColumns,
-      max: BusyMarkSizes.tableMaxColumns,
-    );
-    setState(() {
-      _hoveredColumns = null;
-      _hoveredRows = null;
-      if (columns != null) {
-        _selectedColumns = columns;
-      }
-    });
-  }
-
-  void _handleRowsChanged(String _) {
-    final rows = _validDimension(
-      _rowsController,
-      min: BusyMarkSizes.tableMinRows,
-      max: BusyMarkSizes.tableMaxRows,
-    );
-    setState(() {
-      _hoveredColumns = null;
-      _hoveredRows = null;
-      if (rows != null) {
-        _selectedRows = rows;
-      }
-    });
-  }
-
-  void _previewGridSize(int columns, int rows) {
-    if (_hoveredColumns == columns && _hoveredRows == rows) {
-      return;
-    }
-    setState(() {
-      _hoveredColumns = columns;
-      _hoveredRows = rows;
-    });
-  }
-
-  void _clearGridPreview() {
-    if (_hoveredColumns == null && _hoveredRows == null) {
-      return;
-    }
-    setState(() {
-      _hoveredColumns = null;
-      _hoveredRows = null;
-    });
-  }
-
-  void _selectGridSize(int columns, int rows) {
-    _columnsController.text = '$columns';
-    _rowsController.text = '$rows';
-    setState(() {
-      _selectedColumns = columns;
-      _selectedRows = rows;
-      _hoveredColumns = null;
-      _hoveredRows = null;
-    });
-  }
-
-  KeyEventResult _handleGridKeyEvent(FocusNode _, KeyEvent event) {
-    if (event is! KeyDownEvent) {
-      return KeyEventResult.ignored;
-    }
-    final key = event.logicalKey;
-    var columns = _selectedColumns;
-    var rows = _selectedRows;
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      columns = math.max(BusyMarkSizes.tableMinColumns, columns - 1);
-    } else if (key == LogicalKeyboardKey.arrowRight) {
-      columns = math.min(BusyMarkSizes.tableMaxColumns, columns + 1);
-    } else if (key == LogicalKeyboardKey.arrowUp) {
-      rows = math.max(BusyMarkSizes.tableMinRows, rows - 1);
-    } else if (key == LogicalKeyboardKey.arrowDown) {
-      rows = math.min(BusyMarkSizes.tableMaxRows, rows + 1);
-    } else if (key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter ||
-        key == LogicalKeyboardKey.space) {
-      return KeyEventResult.handled;
-    } else {
-      return KeyEventResult.ignored;
-    }
-    _selectGridSize(columns, rows);
-    return KeyEventResult.handled;
-  }
-
-  void _submit() {
-    final columns = _validDimension(
-      _columnsController,
-      min: BusyMarkSizes.tableMinColumns,
-      max: BusyMarkSizes.tableMaxColumns,
-    );
-    final rows = _validDimension(
-      _rowsController,
-      min: BusyMarkSizes.tableMinRows,
-      max: BusyMarkSizes.tableMaxRows,
-    );
-    if (columns == null || rows == null) {
-      return;
-    }
-    Navigator.pop(context, _TableDialogResult(columns: columns, rows: rows));
-  }
 }

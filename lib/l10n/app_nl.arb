@@ -215,6 +215,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "App-informatie",
   "aboutLicenseLabel": "Licentie",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -1759,7 +1760,7 @@
   "@topicIsStartPageRemovalWarning": {
     "description": "Warning that blocks Safe Delete of a Writerside Home Page."
   },
-  "topicUsagesCount": "{count} gebruikslocaties gevonden.",
+  "topicUsagesCount": "{count, plural, =1{{count} gebruikslocatie gevonden.} other{{count} gebruikslocaties gevonden.}}",
   "@topicUsagesCount": {
     "description": "Heading with the number of Writerside topic usages.",
     "placeholders": {
@@ -2395,6 +2396,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "De herstelgegevens konden niet worden opgeslagen. Als BusyMark onverwacht wordt afgesloten, kunnen recente wijzigingen verloren gaan.",
+  "workspaceRecoveryRetry": "Opnieuw proberen",
   "workspaceRecoveryDamaged": "{count, plural, =1{1 beschadigd herstelrecord kon niet worden hersteld. Het oorspronkelijke herstelbestand is bewaard voor inspectie.} other{{count} beschadigde herstelrecords konden niet worden hersteld. Geldige herstelrecords blijven beschikbaar.}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",
@@ -4926,6 +4929,8 @@
   "localHistoryRestoreOriginalLocation": "Herstel naar Originele Locatie",
   "localHistoryRestoreNewLocation": "Herstel naar Nieuwe Locatie…",
   "localHistoryRestoreChange": "Herstel Wijziging",
+  "markdownMoveFailed": "Het bestand kon niet worden verplaatst. Controleer de bron en de bestemming en probeer het opnieuw.",
+  "localHistoryComparisonFailed": "Deze versies konden niet worden vergeleken.",
   "localHistoryRestoreUnavailable": "Deze wijziging kan niet worden hersteld omdat de vergelijking niet meer actueel is.",
   "localHistoryComparisonSimplified": "Deze grote vergelijking is vereenvoudigd. Het herstellen van individuele wijzigingen is niet mogelijk.",
   "localHistoryOlderChange": "Oudere versie wijziging: {text}",
@@ -5213,6 +5218,7 @@
   "shortcutRecord": "Sneltoets opnemen",
   "shortcutRestoreAll": "Alle standaardwaarden herstellen",
   "shortcutRestoreAllQuestion": "Standaardsneltoetsen van alle acties herstellen? Aangepaste toewijzingen worden verwijderd.",
+  "settingsSaveFailed": "Kan de instellingen niet opslaan. Probeer het opnieuw om uw wijzigingen na het herstarten te behouden.",
   "shortcutSaveFailed": "Sneltoetsen zijn actief, maar konden niet worden opgeslagen. Probeer opnieuw om ze na herstart te behouden.",
   "shortcutRetry": "Opslaan opnieuw proberen",
   "shortcutChanged": "Toewijzingen zijn gewijzigd. Controleer de huidige sneltoetsen en probeer opnieuw.",

@@ -1,4 +1,4 @@
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import '../markdown/semantic_html_inline.dart';
 import 'spelling_projection.dart';
 import 'spelling_text_patterns.dart';
@@ -142,6 +142,24 @@ List<SpellingInlineProjection> projectSpellingInlineRuns({
     fieldOffset += fieldValue.length;
   }
 
+  void emitProse(BusyInline inline, List<int> path) {
+    var cursor = 0;
+    for (final address in spellingPlainAddress.allMatches(inline.text)) {
+      if (address.start > cursor) {
+        emitLeaf(
+          inline.copyWith(text: inline.text.substring(cursor, address.start)),
+          path,
+        );
+      }
+      barrier();
+      fieldOffset += address.end - address.start;
+      cursor = address.end;
+    }
+    if (cursor < inline.text.length) {
+      emitLeaf(inline.copyWith(text: inline.text.substring(cursor)), path);
+    }
+  }
+
   void visit(
     BusyInline inline,
     List<int> path, {
@@ -199,26 +217,7 @@ List<SpellingInlineProjection> projectSpellingInlineRuns({
           barrier();
           return;
         }
-        var cursor = 0;
-        for (final address in spellingPlainAddress.allMatches(inline.text)) {
-          if (address.start > cursor) {
-            emitLeaf(
-              inline.copyWith(
-                text: inline.text.substring(cursor, address.start),
-              ),
-              imageFieldPath ?? path,
-            );
-          }
-          barrier();
-          fieldOffset += address.end - address.start;
-          cursor = address.end;
-        }
-        if (cursor < inline.text.length) {
-          emitLeaf(
-            inline.copyWith(text: inline.text.substring(cursor)),
-            imageFieldPath ?? path,
-          );
-        }
+        emitProse(inline, imageFieldPath ?? path);
         barrier();
         return;
       case BusyInlineKind.softBreak:
@@ -239,26 +238,7 @@ List<SpellingInlineProjection> projectSpellingInlineRuns({
       case BusyInlineKind.strikethrough:
       case BusyInlineKind.link:
         if (inline.children.isEmpty) {
-          var cursor = 0;
-          for (final address in spellingPlainAddress.allMatches(inline.text)) {
-            if (address.start > cursor) {
-              emitLeaf(
-                inline.copyWith(
-                  text: inline.text.substring(cursor, address.start),
-                ),
-                imageFieldPath ?? path,
-              );
-            }
-            barrier();
-            fieldOffset += address.end - address.start;
-            cursor = address.end;
-          }
-          if (cursor < inline.text.length) {
-            emitLeaf(
-              inline.copyWith(text: inline.text.substring(cursor)),
-              imageFieldPath ?? path,
-            );
-          }
+          emitProse(inline, imageFieldPath ?? path);
           return;
         }
         for (final (index, child) in inline.children.indexed) {

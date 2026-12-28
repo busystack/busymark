@@ -1,7 +1,7 @@
 name: busymark
 description: Local-first Markdown and Writerside-compatible documentation editor.
 publish_to: 'none'
-version: 0.8.1
+version: 0.8.2
 
 environment:
   sdk: ">=3.12.1 <4.0.0"
@@ -9,9 +9,15 @@ environment:
 
 dependencies:
   busystack_git:
-    path: ../busystack_git
+    git:
+      url: https://github.com/busystack/busystack_git.git
+      tag_pattern: v{{version}}
+    version: ^0.1.1
   busystack_git_flutter:
-    path: ../busystack_git_flutter
+    git:
+      url: https://github.com/busystack/busystack_git_flutter.git
+      tag_pattern: v{{version}}
+    version: ^0.3.0
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -46,6 +52,7 @@ dependencies:
   yaru: 12.0.0
 
 dev_dependencies:
+  analyzer: 13.3.0
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

@@ -563,6 +563,9 @@ class AppLocalizationsPl extends AppLocalizations {
       'Przestrzeń robocza dla dokumentów Markdown, Nextcloud Notes i projektów Writerside.';
 
   @override
+  String get aboutAppInformation => 'Informacje o aplikacji';
+
+  @override
   String get aboutLicenseLabel => 'Licencja';
 
   @override
@@ -2381,6 +2384,13 @@ class AppLocalizationsPl extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Nie udało się zapisać danych odzyskiwania. Jeśli BusyMark zostanie nieoczekiwanie zamknięty, ostatnie zmiany mogą zostać utracone.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Ponów';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4722,6 +4732,14 @@ class AppLocalizationsPl extends AppLocalizations {
   String get localHistoryRestoreChange => 'Przywróć Zmianę';
 
   @override
+  String get markdownMoveFailed =>
+      'Nie udało się przenieść pliku. Sprawdź źródło i miejsce docelowe i spróbuj ponownie.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Nie udało się porównać tych wersji.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Ta zmiana nie może być przywrócona, ponieważ porównanie nie jest już aktualne.';
 
@@ -5759,6 +5777,10 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Przywrócić domyślne skróty wszystkich działań? Własne przypisania zostaną usunięte.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Nie udało się zapisać ustawień. Spróbuj ponownie, aby zachować zmiany po ponownym uruchomieniu.';
 
   @override
   String get shortcutSaveFailed =>

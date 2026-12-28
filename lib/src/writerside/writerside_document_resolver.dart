@@ -4,11 +4,11 @@ import 'package:html/parser.dart' as html;
 import 'package:path/path.dart' as p;
 
 import '../core/diagnostic.dart';
-import '../export/openapi_static_export_mapper.dart';
-import '../markdown/busymark_document.dart';
-import 'writerside_document.dart';
+import '../publishing/openapi_static_export_mapper.dart';
+import '../markup/busymark_document.dart';
+import '../markup/writerside_document.dart';
 import 'writerside_model.dart';
-import 'writerside_schema.dart';
+import '../markup/writerside_schema.dart';
 import 'writerside_source_loader.dart';
 import 'writerside_code_selection.dart';
 
@@ -1354,7 +1354,3 @@ Set<String> _tokens(String? value) => {
   for (final token in value?.split(',') ?? const <String>[])
     if (token.trim().isNotEmpty) token.trim(),
 };
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}

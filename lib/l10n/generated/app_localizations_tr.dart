@@ -562,6 +562,9 @@ class AppLocalizationsTr extends AppLocalizations {
       'Markdown belgeleri, Nextcloud Notes ve Writerside projeleri için çalışma alanı.';
 
   @override
+  String get aboutAppInformation => 'Uygulama bilgileri';
+
+  @override
   String get aboutLicenseLabel => 'Lisans';
 
   @override
@@ -2351,6 +2354,13 @@ class AppLocalizationsTr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Kurtarma verileri kaydedilemedi. BusyMark beklenmedik şekilde kapanırsa son değişiklikler kaybolabilir.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Yeniden dene';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4673,6 +4683,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get localHistoryRestoreChange => 'Değişikliği Geri Yükle';
 
   @override
+  String get markdownMoveFailed =>
+      'Dosya taşınamadı. Kaynağı ve hedefi kontrol edip tekrar deneyin.';
+
+  @override
+  String get localHistoryComparisonFailed => 'Bu sürümler karşılaştırılamadı.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Bu değişiklik geri alınamaz çünkü karşılaştırma artık geçerli değil.';
 
@@ -5705,6 +5722,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Tüm eylemlerin varsayılan kısayolları geri yüklensin mi? Özel atamalar kaldırılacak.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Ayarlar kaydedilemedi. Yeniden başlattıktan sonra değişiklikleri korumak için tekrar deneyin.';
 
   @override
   String get shortcutSaveFailed =>

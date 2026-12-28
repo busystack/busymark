@@ -3,7 +3,7 @@ import 'dart:io';
 import '../support/writerside_responsiveness.dart';
 import 'package:busymark/src/writerside/writerside_execution.dart';
 import 'package:busymark/src/writerside/writerside_project.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/writerside/writerside_document_renderer.dart';
 import 'package:busymark/src/writerside/writerside_document_resolver.dart';
 import 'package:busymark/src/writerside/writerside_module_service.dart';

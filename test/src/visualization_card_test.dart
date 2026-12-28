@@ -7,7 +7,7 @@ import 'dart:io';
 
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/visualization/visualization_cache.dart';
-import 'package:busymark/src/visualization/visualization_card.dart';
+import 'package:busymark/src/preview/visualization_card.dart';
 import 'package:busymark/src/visualization/visualization_coordinator.dart';
 import 'package:busymark/src/visualization/visualization_models.dart';
 import 'package:busymark/src/visualization/visualization_providers.dart';

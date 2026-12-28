@@ -9,7 +9,7 @@ import 'package:busymark/src/core/save_destination.dart';
 import 'package:busymark/src/editor/document_audio_view.dart';
 import 'package:busymark/src/speech/narration.dart';
 import 'package:busymark/src/speech/speech.dart';
-import 'package:busymark/src/speech/speech_dialog.dart';
+import 'package:busymark/src/assistance/speech_dialog.dart';
 import 'package:busymark/src/speech/speech_pcm.dart';
 import 'package:busymark/src/speech/speech_preferences.dart';
 import 'package:flutter/services.dart'

@@ -1,13 +1,11 @@
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/source_digest.dart';
 import '../core/source_span.dart';
-import '../markdown/markdown_model.dart';
 import '../markdown/markdown_parser.dart';
+import '../markdown/markdown_references.dart';
+import '../markup/markdown_model.dart';
 import '../nextcloud_notes/data/server_uri.dart';
-import 'markdown_references.dart';
 
 enum ReferenceResolution {
   resolved,
@@ -16,9 +14,6 @@ enum ReferenceResolution {
   unavailable,
   unsupported,
 }
-
-String referenceRevision(String source) =>
-    sha256.convert(utf8.encode(source)).toString();
 
 class ReferenceDocument {
   const ReferenceDocument({
@@ -36,7 +31,7 @@ class ReferenceDocument {
   final int? serverId;
   final MarkdownMode mode;
   final bool available;
-  String get revision => referenceRevision(source);
+  String get revision => sourceDigest(source);
 }
 
 class ReferenceTarget {

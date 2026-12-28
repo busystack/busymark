@@ -1,8 +1,9 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/app/busymark_app.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/system_accent.dart';
 import 'package:dbus/dbus.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,7 +36,7 @@ void main() {
       );
       final io =
           FakePortalIO(); // Ubuntu 24.04: neither portal key is available.
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           linuxAccentPlatformProvider.overrideWithValue(true),
           linuxPortalAccentSourceProvider.overrideWithValue(
@@ -84,7 +85,7 @@ void main() {
     final portal = FakeAccentSource(
       () => throw StateError('must not read portal'),
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         linuxAccentPlatformProvider.overrideWithValue(false),
         linuxGtkAccentSourceProvider.overrideWithValue(gtk),
@@ -120,7 +121,7 @@ void main() {
         named: YaruVariant.purple.color,
         rgb: const Color(0xff112233),
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           linuxAccentPlatformProvider.overrideWithValue(true),
           linuxPortalAccentSourceProvider.overrideWithValue(
@@ -275,7 +276,7 @@ void main() {
           ),
         ],
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           linuxAccentPlatformProvider.overrideWithValue(true),
           // The same pre-frame handoff as main; the production stream provider runs.
@@ -357,7 +358,7 @@ void main() {
         ..rgbRead = Completer<Color?>();
       late LinuxAccentCoordinator coordinator;
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             linuxAccentPlatformProvider.overrideWithValue(true),
             linuxGtkAccentSourceProvider.overrideWithValue(gtk),

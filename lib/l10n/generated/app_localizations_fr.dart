@@ -572,6 +572,9 @@ class AppLocalizationsFr extends AppLocalizations {
       'Espace de travail pour les documents Markdown, Nextcloud Notes et les projets Writerside.';
 
   @override
+  String get aboutAppInformation => 'Informations sur l’application';
+
+  @override
   String get aboutLicenseLabel => 'Licence';
 
   @override
@@ -1888,7 +1891,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return '$count utilisations trouvées.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count utilisations trouvées.',
+      one: '$count utilisation trouvée.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2383,6 +2392,13 @@ class AppLocalizationsFr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Impossible d’enregistrer les données de récupération. Si BusyMark se ferme de manière inattendue, les dernières modifications risquent d’être perdues.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Réessayer';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4716,6 +4732,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get localHistoryRestoreChange => 'Restaurer la modification';
 
   @override
+  String get markdownMoveFailed =>
+      'Impossible de déplacer le fichier. Vérifiez la source et la destination, puis réessayez.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Impossible de comparer ces versions.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Cette modification ne peut pas être restaurée car la comparaison n\'est plus à jour.';
 
@@ -5763,6 +5787,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Rétablir les raccourcis par défaut de toutes les actions ? Les affectations personnalisées seront supprimées.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Impossible d’enregistrer les paramètres. Réessayez pour conserver vos modifications après le redémarrage.';
 
   @override
   String get shortcutSaveFailed =>

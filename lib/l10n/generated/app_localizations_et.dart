@@ -562,6 +562,9 @@ class AppLocalizationsEt extends AppLocalizations {
       'Tööruum Markdowni dokumentide, Nextcloud Notesi ja Writerside’i projektide jaoks.';
 
   @override
+  String get aboutAppInformation => 'Rakenduse teave';
+
+  @override
   String get aboutLicenseLabel => 'Litsents';
 
   @override
@@ -1860,7 +1863,13 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return 'Leiti $count kasutuskohta.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Leiti $count kasutuskohta.',
+      one: 'Leiti $count kasutuskoht.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2348,6 +2357,13 @@ class AppLocalizationsEt extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Taasteandmete salvestamine nurjus. Kui BusyMark ootamatult sulgub, võivad viimased muudatused kaotsi minna.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Proovi uuesti';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4666,6 +4682,14 @@ class AppLocalizationsEt extends AppLocalizations {
   String get localHistoryRestoreChange => 'Taasta muudatus';
 
   @override
+  String get markdownMoveFailed =>
+      'Faili ei saanud teisaldada. Kontrolli lähte- ja sihtkohta ning proovi uuesti.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Neid versioone ei saanud võrrelda.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Seda muudatust ei saa taastada, kuna võrdlemine pole enam kehtiv.';
 
@@ -5700,6 +5724,10 @@ class AppLocalizationsEt extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Kas taastada kõigi toimingute vaikekiirklahvid? Kohandatud määrangud eemaldatakse.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Seadeid ei õnnestunud salvestada. Proovi uuesti, et muudatused säiliksid pärast taaskäivitamist.';
 
   @override
   String get shortcutSaveFailed =>

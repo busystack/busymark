@@ -240,6 +240,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "Informações da aplicação",
   "aboutLicenseLabel": "Licença",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -2755,7 +2756,7 @@
   "@topicIsStartPageRemovalWarning": {
     "description": "Warning shown when the topic is used as an instance start page."
   },
-  "topicUsagesCount": "{count} utilizações encontradas.",
+  "topicUsagesCount": "{count, plural, =1{{count} utilização encontrada.} other{{count} utilizações encontradas.}}",
   "@topicUsagesCount": {
     "description": "Number of discovered topic usages.",
     "placeholders": {
@@ -3294,6 +3295,8 @@
   "workspaceReplaceIssuePartialConflict": "A reversão foi interrompida porque o ficheiro foi alterado simultaneamente. Algumas substituições podem permanecer; o conteúdo deslocado foi preservado no caminho abaixo.",
   "workspaceReplaceIssueApplyFailed": "Nenhuma substituição foi aplicada porque o conjunto revisto não pôde ser guardado com segurança.",
   "workspaceRecoveryRestored": "{count, plural, =1{Foi recuperado 1 documento não guardado. Reveja-o antes de o guardar ou descartar.} other{Foram recuperados {count} documentos não guardados. Reveja cada um antes de o guardar ou descartar.}}",
+  "workspaceRecoveryWriteFailed": "Não foi possível guardar os dados de recuperação. Se o BusyMark fechar inesperadamente, as alterações recentes poderão perder-se.",
+  "workspaceRecoveryRetry": "Tentar novamente",
   "workspaceRecoveryDamaged": "{count, plural, =1{Não foi possível restaurar 1 registo de recuperação danificado. O ficheiro de recuperação original foi preservado para inspeção.} other{Não foi possível restaurar {count} registos de recuperação danificados. Os registos de recuperação válidos continuam disponíveis.}}",
   "recoveredDocumentReview": "O conteúdo não guardado de {fileName} foi recuperado. Reveja-o e, em seguida, guarde-o, guarde-o como ou descarte-o.",
   "commandUnavailableInContext": "Este comando não está disponível no contexto atual.",
@@ -3399,6 +3402,8 @@
   "localHistoryRestoreOriginalLocation": "Restaurar para Localização Original",
   "localHistoryRestoreNewLocation": "Restaurar para Nova Localização…",
   "localHistoryRestoreChange": "Restaurar Alteração",
+  "markdownMoveFailed": "Não foi possível mover o ficheiro. Verifique a origem e o destino e tente novamente.",
+  "localHistoryComparisonFailed": "Não foi possível comparar estas versões.",
   "localHistoryRestoreUnavailable": "Esta alteração não pode ser restaurada porque a comparação não está mais atualizada.",
   "localHistoryComparisonSimplified": "Esta alteração grande foi simplificada. Restaurar alterações individuais não está disponível.",
   "localHistoryOlderChange": "Alteração de versão anterior: {text}",
@@ -3686,6 +3691,7 @@
   "shortcutRecord": "Capturar atalho",
   "shortcutRestoreAll": "Repor todas as predefinições",
   "shortcutRestoreAllQuestion": "Repor os atalhos predefinidos de todas as ações? As atribuições personalizadas serão removidas.",
+  "settingsSaveFailed": "Não foi possível guardar as definições. Tente novamente para manter as alterações após reiniciar.",
   "shortcutSaveFailed": "Os atalhos estão ativos, mas não foram guardados. Tente novamente para os manter após reiniciar.",
   "shortcutRetry": "Tentar guardar novamente",
   "shortcutChanged": "As atribuições mudaram. Reveja os atalhos atuais e tente novamente.",

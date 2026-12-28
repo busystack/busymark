@@ -9,7 +9,7 @@ import 'package:busymark/src/app/busymark_glyphs.dart';
 import 'package:busymark/src/app/system_accent.dart';
 import 'package:busymark/src/git/application/shared_git_integration.dart';
 import 'package:material_ui/material_ui.dart';
-import '../../../../busystack_git_flutter/test/support/actions_presentation_contract.dart';
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/test/support/actions_presentation_contract.dart';
 
 void main() {
   test(

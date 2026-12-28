@@ -112,13 +112,13 @@ jobs:
         id: flutter-packages
         if: ${{ !cancelled() && steps.flutter-sdk.outcome == 'success' }}
         run: |
-          python3 tools/checkout_shared_dependencies.py
-          python3 ../busystack_git/tool/build_runtime.py --build-dir "$RUNNER_TEMP/git-native"
+          flutter pub get --enforce-lockfile
+          engine=$(python3 tools/package_root.py busystack_git)
+          python3 "$engine/tool/build_runtime.py" --build-dir "$RUNNER_TEMP/git-native"
           echo "BUSYSTACK_GIT_EXECUTABLE=$RUNNER_TEMP/git-native/git-runtime/bin/git" >> "$GITHUB_ENV"
           echo "BUSYSTACK_TEST_GIT=$RUNNER_TEMP/git-native/git-runtime/bin/git" >> "$GITHUB_ENV"
           echo "BUSYSTACK_TEST_GIT_256=$RUNNER_TEMP/git-native/git-runtime/bin/git" >> "$GITHUB_ENV"
           echo "BUSYSTACK_GIT_HELPER_PATH=$RUNNER_TEMP/git-native/busystack-git-helper" >> "$GITHUB_ENV"
-          flutter pub get --enforce-lockfile
 
       - name: Build Linux release
         id: release-build
@@ -942,13 +942,13 @@ jobs:
           flutter-version: '3.50.1'
           cache: true
       - run: |
-          python3 tools/checkout_shared_dependencies.py
-          python3 ../busystack_git/tool/build_runtime.py --build-dir "$RUNNER_TEMP/git-native"
+          flutter pub get --enforce-lockfile
+          engine=$(python3 tools/package_root.py busystack_git)
+          python3 "$engine/tool/build_runtime.py" --build-dir "$RUNNER_TEMP/git-native"
           echo "BUSYSTACK_GIT_EXECUTABLE=$RUNNER_TEMP/git-native/git-runtime/bin/git" >> "$GITHUB_ENV"
           echo "BUSYSTACK_TEST_GIT=$RUNNER_TEMP/git-native/git-runtime/bin/git" >> "$GITHUB_ENV"
           echo "BUSYSTACK_TEST_GIT_256=$RUNNER_TEMP/git-native/git-runtime/bin/git" >> "$GITHUB_ENV"
           echo "BUSYSTACK_GIT_HELPER_PATH=$RUNNER_TEMP/git-native/busystack-git-helper" >> "$GITHUB_ENV"
-          flutter pub get --enforce-lockfile
         id: flutter-packages
         if: ${{ !cancelled() && steps.flutter-sdk.outcome == 'success' }}
       - name: Build official development mode

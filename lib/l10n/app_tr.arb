@@ -215,6 +215,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "Uygulama bilgileri",
   "aboutLicenseLabel": "Lisans",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -2395,6 +2396,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "Kurtarma verileri kaydedilemedi. BusyMark beklenmedik şekilde kapanırsa son değişiklikler kaybolabilir.",
+  "workspaceRecoveryRetry": "Yeniden dene",
   "workspaceRecoveryDamaged": "{count, plural, =1{Hasarlı bir kurtarma kaydı geri yüklenemedi. Özgün kurtarma dosyası incelenmek üzere korundu.} other{{count} hasarlı kurtarma kaydı geri yüklenemedi. Geçerli kurtarma kayıtları kullanılabilir durumda.}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",
@@ -4926,6 +4929,8 @@
   "localHistoryRestoreOriginalLocation": "Orijinal Konuma Geri Yükle",
   "localHistoryRestoreNewLocation": "Yeni Konuma Geri Yükle…",
   "localHistoryRestoreChange": "Değişikliği Geri Yükle",
+  "markdownMoveFailed": "Dosya taşınamadı. Kaynağı ve hedefi kontrol edip tekrar deneyin.",
+  "localHistoryComparisonFailed": "Bu sürümler karşılaştırılamadı.",
   "localHistoryRestoreUnavailable": "Bu değişiklik geri alınamaz çünkü karşılaştırma artık geçerli değil.",
   "localHistoryComparisonSimplified": "Bu büyük karşılaştırma basitleştirildi. Tek tek değişiklikleri geri yüklemek mümkün değil.",
   "localHistoryOlderChange": "Eski versiyon değişikliği: {text}",
@@ -5213,6 +5218,7 @@
   "shortcutRecord": "Kısayol kaydet",
   "shortcutRestoreAll": "Tüm varsayılanları geri yükle",
   "shortcutRestoreAllQuestion": "Tüm eylemlerin varsayılan kısayolları geri yüklensin mi? Özel atamalar kaldırılacak.",
+  "settingsSaveFailed": "Ayarlar kaydedilemedi. Yeniden başlattıktan sonra değişiklikleri korumak için tekrar deneyin.",
   "shortcutSaveFailed": "Kısayollar etkin ancak kaydedilemedi. Yeniden başlatmadan sonra korumak için tekrar kaydedin.",
   "shortcutRetry": "Kaydetmeyi yeniden dene",
   "shortcutChanged": "Atamalar değişti. Geçerli kısayolları gözden geçirip yeniden deneyin.",

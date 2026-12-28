@@ -14,7 +14,6 @@ import 'package:xml/xml.dart' as xml;
 import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
 import '../app/localization.dart';
-import '../core/local_image_resolver.dart';
 import '../core/source_span.dart';
 import '../core/uri_utils.dart';
 import '../platform/native_menu_service.dart';
@@ -141,20 +140,7 @@ class MarkdownImageView extends StatelessWidget {
         },
       );
     }
-    if (uri != null && uri.hasScheme) {
-      if (uri.scheme == 'file') {
-        final resolvedPath = resolveLocalImagePath(
-          activeFilePath: activeFilePath,
-          destination: File.fromUri(uri).path,
-          workspaceRoot: workspaceRoot,
-          writersideRoot: writersideRoot,
-          imagesDir: imagesDir,
-        );
-        if (resolvedPath == null) {
-          return null;
-        }
-        return _fileImage(File(resolvedPath), source, _isSvgPath(resolvedPath));
-      }
+    if (uri != null && uri.hasScheme && uri.scheme != 'file') {
       if (uri.scheme == 'http' || uri.scheme == 'https') {
         if (_isSvgPath(uri.path)) {
           return _networkSvg(source);
@@ -176,17 +162,20 @@ class MarkdownImageView extends StatelessWidget {
       }
       return null;
     }
-    final resolvedPath = resolveLocalImagePath(
+    return LocalMediaBuilder(
       activeFilePath: activeFilePath,
-      destination: source,
+      destination: uri?.scheme == 'file' ? File.fromUri(uri!).path : source,
       workspaceRoot: workspaceRoot,
       writersideRoot: writersideRoot,
       imagesDir: imagesDir,
+      builder: (path) => path == null
+          ? _MarkdownImagePlaceholder(
+              source: source,
+              alt: alt,
+              height: _imageHeight ?? 120,
+            )
+          : _fileImage(File(path), source, _isSvgPath(path)),
     );
-    if (resolvedPath == null) {
-      return null;
-    }
-    return _fileImage(File(resolvedPath), source, _isSvgPath(resolvedPath));
   }
 
   Widget _fileImage(File file, String source, bool svg) {
@@ -197,13 +186,6 @@ class MarkdownImageView extends StatelessWidget {
         alt: alt,
         width: width,
         height: _imageHeight,
-      );
-    }
-    if (!file.existsSync()) {
-      return _MarkdownImagePlaceholder(
-        source: source,
-        alt: alt,
-        height: _imageHeight ?? 120,
       );
     }
     return Image.file(

@@ -215,6 +215,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "Informasi aplikasi",
   "aboutLicenseLabel": "Lisensi",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -2395,6 +2396,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "Data pemulihan tidak dapat disimpan. Perubahan terbaru mungkin hilang jika BusyMark tertutup secara tiba-tiba.",
+  "workspaceRecoveryRetry": "Coba lagi",
   "workspaceRecoveryDamaged": "{count, plural, =1{1 catatan pemulihan yang rusak tidak dapat dipulihkan. File pemulihan asli dipertahankan untuk diperiksa.} other{{count} catatan pemulihan yang rusak tidak dapat dipulihkan. Catatan pemulihan yang valid tetap tersedia.}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",
@@ -4926,6 +4929,8 @@
   "localHistoryRestoreOriginalLocation": "Kembalikan ke Lokasi Asli",
   "localHistoryRestoreNewLocation": "Kembalikan ke Lokasi Baru…",
   "localHistoryRestoreChange": "Kembalikan Perubahan",
+  "markdownMoveFailed": "Berkas tidak dapat dipindahkan. Periksa sumber dan tujuan, lalu coba lagi.",
+  "localHistoryComparisonFailed": "Versi ini tidak dapat dibandingkan.",
   "localHistoryRestoreUnavailable": "Perubahan ini tidak dapat dikembalikan karena perbandingan tidak lagi berlaku.",
   "localHistoryComparisonSimplified": "Perbandingan besar ini disederhanakan. Kembalikan perubahan individual tidak tersedia.",
   "localHistoryOlderChange": "Perubahan revisi yang lebih lama: {text}",
@@ -5213,6 +5218,7 @@
   "shortcutRecord": "Rekam pintasan",
   "shortcutRestoreAll": "Pulihkan semua bawaan",
   "shortcutRestoreAllQuestion": "Pulihkan pintasan bawaan semua tindakan? Penetapan khusus akan dihapus.",
+  "settingsSaveFailed": "Pengaturan tidak dapat disimpan. Coba lagi agar perubahan tetap ada setelah aplikasi dimulai ulang.",
   "shortcutSaveFailed": "Pintasan aktif tetapi tidak dapat disimpan. Coba lagi agar tetap tersedia setelah mulai ulang.",
   "shortcutRetry": "Coba simpan lagi",
   "shortcutChanged": "Penetapan berubah. Tinjau pintasan saat ini dan coba lagi.",

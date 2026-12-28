@@ -1,12 +1,12 @@
 import 'package:busymark/src/search/search_session.dart';
-import 'package:busymark/src/search/search_sidebar.dart';
+import 'package:busymark/src/shell/search/search_sidebar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:busymark/src/app/localization.dart';
-import 'package:busymark/src/app/quick_open.dart';
+import 'package:busymark/src/navigation/quick_open.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/command_registry.dart';
-import 'package:busymark/src/nextcloud_notes/application/notes_transfer_service.dart';
-import 'package:busymark/src/nextcloud_notes/presentation/notes_workspace_ui.dart';
+import 'package:busymark/src/export/notes_transfer_service.dart';
+import 'package:busymark/src/shell/notes/notes_workspace_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

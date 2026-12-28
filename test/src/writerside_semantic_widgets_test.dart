@@ -1,7 +1,7 @@
 import 'package:busymark/src/app/localization.dart';
-import 'package:busymark/src/markdown/preview_model.dart';
-import 'package:busymark/src/writerside/writerside_tabs_view.dart';
-import 'package:busymark/src/writerside/writerside_table_view.dart';
+import 'package:busymark/src/preview/preview_model.dart';
+import 'package:busymark/src/preview/writerside_tabs_view.dart';
+import 'package:busymark/src/preview/writerside_table_view.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

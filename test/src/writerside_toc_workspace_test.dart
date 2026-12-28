@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:busymark/src/core/busymark_exception.dart';
+import 'package:busymark/src/shell/workspace/writerside_toc_navigation_state.dart';
+import 'package:busymark/src/shell/workspace/writerside_toc_tree.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:busymark/src/writerside/writerside_title_editor.dart';
 import 'package:busymark/src/writerside/writerside_toc_editor.dart';
@@ -34,6 +36,89 @@ void main() {
     }
     return root;
   }
+
+  test(
+    'active topics prefer the current instance and reveal collapsed ancestors',
+    () async {
+      final root = await fixture();
+      final workspace = (await const WorkspaceService().openPath(
+        root.path,
+      )).copyWith(activeFilePath: null);
+      final module = workspace.writersideModule!;
+      final toc = TocTreeNavigation(workspace, storedInstanceId: 'api');
+      final shared = workspace.copyWith(
+        activeFilePath: module.topicByReference('details.topic')!.filePath,
+      );
+      toc.update(workspace, shared);
+      expect(toc.instanceFor(module).id, 'api');
+      expect(toc.activeKey, '1');
+
+      final guide = module.instances.firstWhere(
+        (instance) => instance.id == 'guide',
+      );
+      toc.selectInstance(workspace, guide.sourceTreePath);
+      final before = toc.visibleEntries(guide);
+      toc.select('1');
+      toc.update(workspace, workspace.copyWith(openFilePaths: ['/notes/a.md']));
+      expect(toc.visibleEntries(guide), same(before));
+      toc.setExpanded('1', false);
+      expect(toc.visibleEntries(guide), isNot(same(before)));
+      expect(
+        toc.visibleEntries(guide).any((entry) => entry.pathKey == '1/0'),
+        isFalse,
+      );
+      toc.update(workspace, shared);
+      expect(toc.instanceFor(module), same(guide));
+      expect(toc.activeKey, '1/0');
+      expect(toc.isExpanded('1'), isTrue);
+      expect(
+        toc.visibleEntries(guide).any((entry) => entry.pathKey == '1/0'),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'a tree edit invalidates positional selections and cut identities',
+    () async {
+      final root = await fixture();
+      const service = WorkspaceService();
+      final workspace = await service.openPath(root.path);
+      final toc = TocTreeNavigation(workspace, storedInstanceId: 'guide');
+      final guide = toc.instanceFor(workspace.writersideModule!);
+      final entries = toc.visibleEntries(guide);
+      toc.selectRow(entries, 1, (control: false, shift: false));
+      toc.selectRow(entries, 3, (control: false, shift: true));
+      expect(toc.selectedKeys, {'1', '1/0', '1/1'});
+      final selected = entries
+          .where((entry) => toc.selectedKeys.contains(entry.pathKey))
+          .toList();
+      expect(topLevelTocEntries(selected).single.pathKey, '1');
+      final node = rawTocNodeForEntry(
+        workspace,
+        guide.sourceTreePath,
+        entries[1],
+      )!;
+      final cut = TocTreeClipboardEntry(
+        treePath: guide.sourceTreePath,
+        nodePath: entries[1].editPath!,
+        nodeFingerprint: tocNodeFingerprint(node),
+        nodeIdentity: WritersideTocNodeIdentity.fromNode(node),
+      );
+      toc.cut([cut]);
+      expect(tocClipboardEntryStillMatches(workspace, cut), isTrue);
+      final file = File(guide.sourceTreePath);
+      await file.writeAsString(
+        (await file.readAsString()).replaceFirst('Workspace', 'Renamed'),
+      );
+      final updated = await service.openPath(root.path);
+      expect(tocClipboardEntryStillMatches(updated, cut), isFalse);
+      toc.update(workspace, updated);
+      expect(toc.selectedKeys, isEmpty);
+      expect(toc.cutEntries, isEmpty);
+      expect(toc.treePath, guide.sourceTreePath);
+    },
+  );
 
   test(
     'row titles, markers and included source identity use selected context',

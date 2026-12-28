@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 
-import '../markdown/busymark_document.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
 import '../writerside/writerside_model.dart';
-import 'export_metadata_mapper.dart';
-import 'export_options.dart';
+import '../publishing/export_metadata_mapper.dart';
+import '../preferences/export_options.dart';
 
 /// Resolved text for one PDF export, never a global preference. Empty optional
 /// values deliberately suppress metadata defaults. All values are plain text.

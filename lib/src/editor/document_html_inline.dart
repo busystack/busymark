@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../markdown/raw_html_policy.dart';
+import '../markup/raw_html_policy.dart';
 import '../markdown/semantic_html_inline.dart';
 import 'document_text_direction.dart';
 

@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import '../support/document_history_harness.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -9,15 +10,14 @@ import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/app/busymark_dialogs.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/busymark_glyphs.dart';
-import 'package:busymark/src/editor/wysiwyg/wysiwyg_session_state.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/platform/rich_clipboard_service.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/wysiwyg_session_state.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/clipboard/rich_clipboard_service.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:busymark/src/visualization/visualization_providers.dart';
 import 'package:busymark/src/visualization/visualization_renderer.dart';
 import 'package:busymark/src/visualization/web_render_host.dart';
@@ -130,7 +130,7 @@ Future<WysiwygEditableHarnessState> _mount(
   addTearDown(history.dispose);
   final key = GlobalKey<WysiwygEditableHarnessState>();
   await tester.pumpWidget(
-    ProviderScope(
+    workspaceTestScope(
       overrides: [
         if (renderMath)
           webRenderHostProvider.overrideWithValue(_LifecycleMathHost()),

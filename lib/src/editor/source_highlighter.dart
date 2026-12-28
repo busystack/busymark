@@ -2,11 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../markdown/markdown_escapes.dart';
 import '../app/busymark_design.dart';
 import '../markdown/markdown_fence.dart';
-import 'source/source_document.dart';
-import 'source/source_hidden_ranges.dart';
-import 'source/source_search.dart';
+import '../text/source_document.dart';
+import '../text/source_hidden_ranges.dart';
+import '../text/source_search.dart';
 import 'source_folding.dart';
 import 'source_language.dart';
 
@@ -1005,7 +1006,7 @@ void _addMarkdownInlineMathRanges(
     final start = line.indexOf(r'$', index);
     if (start < 0) return;
     final globalStart = lineStart + start;
-    if (_isEscapedAt(line, start) ||
+    if (isMarkdownEscaped(line, start) ||
         _positionInsideRange(ranges, globalStart) ||
         (start + 1 < line.length && line[start + 1] == r'$')) {
       index = start + 1;
@@ -1014,7 +1015,7 @@ void _addMarkdownInlineMathRanges(
     final github = start + 1 < line.length && line[start + 1] == '`';
     final closeToken = github ? '`\$' : r'$';
     var close = line.indexOf(closeToken, start + (github ? 2 : 1));
-    while (close >= 0 && !github && _isEscapedAt(line, close)) {
+    while (close >= 0 && !github && isMarkdownEscaped(line, close)) {
       close = line.indexOf(closeToken, close + 1);
     }
     if (close < 0 || close == start + 1) {
@@ -1051,14 +1052,6 @@ void _addMarkdownInlineMathRanges(
     );
     index = end;
   }
-}
-
-bool _isEscapedAt(String source, int offset) {
-  var backslashes = 0;
-  for (var index = offset - 1; index >= 0 && source[index] == r'\'; index--) {
-    backslashes++;
-  }
-  return backslashes.isOdd;
 }
 
 bool _looksLikeCurrencyRange(String line, int start, int close) {

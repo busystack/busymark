@@ -567,6 +567,9 @@ class AppLocalizationsNb extends AppLocalizations {
       'Arbeidsområde for Markdown-dokumenter, Nextcloud Notes og Writerside-prosjekter.';
 
   @override
+  String get aboutAppInformation => 'Appinformasjon';
+
+  @override
   String get aboutLicenseLabel => 'Lisens';
 
   @override
@@ -1867,7 +1870,13 @@ class AppLocalizationsNb extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return '$count brukssteder funnet.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count brukssteder funnet.',
+      one: '$count brukssted funnet.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2357,6 +2366,13 @@ class AppLocalizationsNb extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Kunne ikke lagre gjenopprettingsdata. De siste endringene kan gå tapt hvis BusyMark avsluttes uventet.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Prøv igjen';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4674,6 +4690,14 @@ class AppLocalizationsNb extends AppLocalizations {
   String get localHistoryRestoreChange => 'Gjenopprett Endring';
 
   @override
+  String get markdownMoveFailed =>
+      'Kunne ikke flytte filen. Kontroller kilden og målet, og prøv igjen.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Kunne ikke sammenligne disse versjonene.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Denne endringen kan ikke gjenopprettes fordi sammenligningen er ikke lenger aktuell.';
 
@@ -5710,6 +5734,10 @@ class AppLocalizationsNb extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Gjenopprette standardhurtigtaster for alle handlinger? Egne tilordninger fjernes.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Kunne ikke lagre innstillingene. Prøv igjen for å beholde endringene etter omstart.';
 
   @override
   String get shortcutSaveFailed =>

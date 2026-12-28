@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' show Abi;
@@ -6,11 +7,10 @@ import 'dart:io';
 import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
-import 'package:busymark/src/workspace/text_format_metadata.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -1090,7 +1090,7 @@ void main() {
           }
         },
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localHistoryStoreProvider.overrideWithValue(realStore),
           localSettingsStoreProvider.overrideWithValue(_LockSettingsStore()),
@@ -1858,6 +1858,45 @@ void main() {
       expect(retried?.currentPath, laterPath, reason: entry.name);
     }
   });
+
+  test(
+    'both stores reject stale targets before a filesystem mutation',
+    () async {
+      for (final backend in <LocalHistoryStore>[
+        store,
+        MemoryLocalHistoryStore(),
+      ]) {
+        const source = '/workspace/stale.md';
+        await backend.capture(
+          request('first', DateTime.utc(2026), path: source),
+          policy,
+        );
+        final targets = await backend.resolvePathTargets(
+          source,
+          recursive: false,
+        );
+        expect(targets, hasLength(1));
+        await backend.capture(
+          request('later', DateTime.utc(2026, 1, 2), path: source),
+          policy,
+        );
+        var mutations = 0;
+        await expectLater(
+          backend.runPathReconciliation(
+            kind: LocalHistoryPathReconciliationKind.deletion,
+            sourcePath: source,
+            recursive: false,
+            preparedTargets: targets,
+            operation: (_) async => ++mutations,
+            didCommit: (_) => true,
+          ),
+          throwsA(isA<LocalHistoryReconciliationConflict>()),
+        );
+        expect(mutations, 0);
+        expect((await backend.load()).documents.single.deleted, isFalse);
+      }
+    },
+  );
 
   test(
     'atomic path preflight accepts the same target already reconciled elsewhere',

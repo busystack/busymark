@@ -47,11 +47,17 @@ class AssetSaveRequiredException extends AssetIngestionException {
 class AssetIngestionRequest {
   const AssetIngestionRequest({
     required this.documentFilePath,
-    required this.workspaceKind,
+    AssetWorkspaceKind? workspaceKind,
     this.workspaceRoot,
     this.writersideRoot,
     this.imagesDir = 'images',
-  });
+  }) : workspaceKind =
+           workspaceKind ??
+           (writersideRoot != null
+               ? AssetWorkspaceKind.writerside
+               : workspaceRoot != null
+               ? AssetWorkspaceKind.markdownWorkspace
+               : AssetWorkspaceKind.standalone);
 
   final String documentFilePath;
   final AssetWorkspaceKind workspaceKind;

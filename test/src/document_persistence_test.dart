@@ -1,15 +1,18 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/core/linux_private_permissions.dart';
+import 'package:busymark/src/core/private_state_file.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
+import 'package:busymark/src/workspace/document_state_file.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
-import 'package:busymark/src/workspace/text_format_metadata.dart';
-import 'package:busymark/src/workspace/workspace_file_snapshot.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
+import 'package:busymark/src/document/workspace_file_snapshot.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -18,6 +21,162 @@ typedef _UmaskNative = Uint32 Function(Uint32);
 typedef _UmaskDart = int Function(int);
 
 void main() {
+  test(
+    'directory errors cannot silently redirect durable state to temporary files',
+    () async {
+      Future<Directory> unavailable() async =>
+          throw const FileSystemException('offline');
+      for (final name in ['session.json', 'recovery.json']) {
+        await expectLater(
+          documentStateFile(name, null, supportDirectory: unavailable),
+          throwsA(isA<FileSystemException>()),
+        );
+        final file = await documentStateFile(
+          name,
+          '/explicit/$name',
+          supportDirectory: unavailable,
+        );
+        expect(file.path, '/explicit/$name');
+      }
+    },
+  );
+
+  group('session journal lifetime', () {
+    late String path;
+    const bootA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    const bootB = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+    JsonDocumentSessionStore store(String? boot) => JsonDocumentSessionStore(
+      filePathOverride: path,
+      bootId: () async => boot,
+    );
+    const retired = WorkspaceSessionSnapshot(
+      workspacePath: '/docs',
+      activeBufferId: null,
+      tabs: [],
+      retiredLocalHistoryReconciliationIds: ['removed'],
+      retiredLocalHistoryWorkOwnerIds: ['promotion'],
+    );
+    const stale = WorkspaceSessionSnapshot(
+      workspacePath: '/docs',
+      activeBufferId: null,
+      tabs: [],
+      pendingLocalHistoryReconciliations: [
+        LocalHistoryPathReconciliation.deletion(
+          operationId: 'removed',
+          sourcePath: '/a',
+          recursive: false,
+          targets: [],
+        ),
+      ],
+      pendingLocalHistoryAssociations: [
+        PendingLocalHistoryAssociation(
+          bufferId: 'buffer',
+          documentId: 'doc',
+          destinationPath: '/b',
+          displayName: 'b',
+          operationOwnerId: 'promotion',
+        ),
+      ],
+    );
+
+    setUp(() async {
+      final dir = await Directory.systemTemp.createTemp();
+      addTearDown(() => dir.delete(recursive: true));
+      path = p.join(dir.path, 'session.json');
+    });
+    test(
+      'same-file stores queue both journal edits and retain every retirement',
+      () async {
+        final first = store(bootA), second = store(bootA);
+        final entered = Completer<void>(), release = Completer<void>();
+        final order = <String>[];
+        final hold = first.runIfNoPendingLocalHistoryWork(() async {
+          entered.complete();
+          await release.future;
+          order.add('release');
+        });
+        await entered.future;
+        final save = second.save(retired).then((_) => order.add('save'));
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+        release.complete();
+        await hold;
+        await save;
+        expect(order, ['release', 'save']);
+        await Future.wait([
+          for (var i = 0; i < 12; i++)
+            store(bootA).save(
+              WorkspaceSessionSnapshot(
+                workspacePath: null,
+                tabs: const [],
+                activeBufferId: null,
+                retiredLocalHistoryReconciliationIds: ['item-$i'],
+              ),
+            ),
+        ]);
+        expect(
+          (await first.load())!.retiredLocalHistoryReconciliationIds,
+          hasLength(13),
+        );
+      },
+    );
+
+    test(
+      'clear and a late save cannot revive retired work on the same boot',
+      () async {
+        final first = store(bootA);
+        await first.save(retired);
+        await first.clear();
+        await store(bootA).save(stale);
+        final result = (await first.load())!;
+        expect(result.pendingLocalHistoryAssociations, isEmpty);
+        expect(result.pendingLocalHistoryReconciliations, isEmpty);
+        expect(result.retiredLocalHistoryWorkOwnerIds, ['promotion']);
+        expect(
+          (await store(null).load())!.retiredLocalHistoryReconciliationIds,
+          ['removed'],
+        );
+        final nextBoot = store(bootB);
+        final compacted = (await nextBoot.load())!;
+        expect(compacted.workspacePath, '/docs');
+        expect(compacted.hasJournal, isFalse);
+        await nextBoot.clear();
+        expect(await File(path).exists(), isFalse);
+      },
+    );
+
+    test(
+      'legacy sessions and pending journals retain retirement evidence',
+      () async {
+        await store(null).save(retired);
+        expect((await store(bootA).load())!.hasJournal, isTrue);
+        await store(bootA).save(
+          const WorkspaceSessionSnapshot(
+            workspacePath: null,
+            activeBufferId: null,
+            tabs: [],
+            pendingLocalHistoryReconciliations: [
+              LocalHistoryPathReconciliation.deletion(
+                operationId: 'active',
+                sourcePath: '/y',
+                recursive: true,
+                targets: [],
+              ),
+            ],
+          ),
+        );
+        final nextBoot = store(bootB);
+        await nextBoot.clear();
+        final loaded = (await nextBoot.load())!;
+        expect(
+          loaded.pendingLocalHistoryReconciliations.single.operationId,
+          'active',
+        );
+        expect(loaded.retiredLocalHistoryReconciliationIds, ['removed']);
+        expect(loaded.retiredLocalHistoryWorkOwnerIds, ['promotion']);
+      },
+    );
+  });
+
   for (final mask in [0x3f, 0x100, 0x1ff]) {
     test(
       'atomic publication protects files created with umask $mask',
@@ -384,6 +543,46 @@ void main() {
       expect(store.value?.pendingLocalHistoryAssociations, [second]);
     },
   );
+
+  for (final action in ['write', 'clear', 'checkpoint']) {
+    test('failed recovery $action keeps ownership until retry', () async {
+      final root = await Directory.systemTemp.createTemp('busymark-retry-');
+      addTearDown(() => root.delete(recursive: true));
+      final file = File(p.join(root.path, 'recovery.json'));
+      final store = JsonDocumentRecoveryStore(filePathOverride: file.path);
+      final other = JsonDocumentRecoveryStore(filePathOverride: file.path);
+      for (final writer in [store, other]) {
+        await writer.writeEntries([
+          DocumentRecoveryEntry.fromBuffer(
+            DocumentBuffer.untitled(
+              id: 'draft',
+              name: 'Draft',
+              text: writer.ownerId,
+            ),
+            workspacePath: null,
+          ),
+        ]);
+      }
+      Future<void> retire() => switch (action) {
+        'write' => store.writeEntries(const []),
+        'clear' => store.clear(),
+        _ => store.markCleanShutdown(),
+      };
+
+      // Force the final rename to fail, then restore the last good snapshot.
+      final saved = await file.rename('${file.path}.previous');
+      final blocker = await Directory(file.path).create();
+      await expectLater(retire(), throwsA(isA<FileSystemException>()));
+      await blocker.delete();
+      await saved.rename(file.path);
+      await retire();
+
+      final restarted = await JsonDocumentRecoveryStore(
+        filePathOverride: file.path,
+      ).beginRun();
+      expect(restarted.entries.single.text, other.ownerId);
+    });
+  }
 
   test('recovery store distinguishes clean and unclean runs', () async {
     final directory = await Directory.systemTemp.createTemp(

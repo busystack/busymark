@@ -565,6 +565,9 @@ class AppLocalizationsUk extends AppLocalizations {
       'Робочий простір для документів Markdown, Nextcloud Notes і проєктів Writerside.';
 
   @override
+  String get aboutAppInformation => 'Інформація про застосунок';
+
+  @override
   String get aboutLicenseLabel => 'Ліцензія';
 
   @override
@@ -2386,6 +2389,13 @@ class AppLocalizationsUk extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Не вдалося зберегти дані для відновлення. Якщо BusyMark несподівано завершить роботу, останні зміни може бути втрачено.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Повторити';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4734,6 +4744,13 @@ class AppLocalizationsUk extends AppLocalizations {
   String get localHistoryRestoreChange => 'Відновити зміни';
 
   @override
+  String get markdownMoveFailed =>
+      'Не вдалося перемістити файл. Перевірте джерело та місце призначення й повторіть спробу.';
+
+  @override
+  String get localHistoryComparisonFailed => 'Не вдалося порівняти ці версії.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Ці зміни не можуть бути відновлені, оскільки порівняння більше не актуальне.';
 
@@ -5773,6 +5790,10 @@ class AppLocalizationsUk extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Відновити типові сполучення всіх дій? Власні призначення буде видалено.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Не вдалося зберегти налаштування. Повторіть спробу, щоб зберегти зміни після перезапуску.';
 
   @override
   String get shortcutSaveFailed =>

@@ -9,18 +9,19 @@ import '../core/local_image_resolver.dart';
 import '../core/path_utils.dart';
 import '../core/source_span.dart';
 import '../core/uri_utils.dart';
-import 'busymark_document.dart';
+import '../markup/busymark_document.dart';
 import 'audio_source_binding.dart';
 import 'authored_html_diagnostics.dart';
 import 'markdown_ast_adapter.dart';
+import 'markdown_image_binding.dart';
 import 'markdown_fence.dart';
 import 'markdown_list_source.dart';
 import 'markdown_front_matter.dart';
-import 'markdown_model.dart';
+import '../markup/markdown_model.dart';
 import 'math_syntax.dart';
-import 'raw_html_adapter.dart';
-import 'raw_html_policy.dart';
-import '../writerside/writerside_schema.dart';
+import 'markdown_source_lines.dart';
+import '../markup/raw_html_policy.dart';
+import '../markup/writerside_schema.dart';
 
 // Cross-file diagnostics are intentionally scoped to Markdown files that
 // resolve inside the opened workspace. Targets outside that root, unsupported
@@ -53,13 +54,28 @@ Future<ParsedMarkdownDocument> _parseInWorker(_MarkdownParseInput input) =>
           ),
     );
 
+BusyDocument parseWritersideSegment(String filePath, String source) =>
+    const MarkdownParser()
+        .parse(
+          filePath: filePath,
+          source: source,
+          mode: MarkdownMode.writersideMarkdown,
+          validateLocalReferences: false,
+        )
+        .busyDocument;
+
+const _astAdapter = MarkdownAstAdapter(parseSegment: parseWritersideSegment);
+
 class MarkdownParser {
-  const MarkdownParser({this.preserveHtmlSemantics = false});
+  const MarkdownParser({this.preserveHtmlSemantics = false, this.mediaIndex});
+
+  /// Optional prepared inventory for synchronous validation.
+  final LocalMediaIndex? mediaIndex;
 
   /// Rebind an already edited projection to its emitted source. This reuses
   /// the ordinary positioned scanner; it does not infer lists from adjacency.
   BusyDocument rebindSourceMetadata(BusyDocument document, String source) {
-    final projected = const MarkdownAstAdapter().bindImageSpans(
+    final projected = _astAdapter.bindImageSpans(
       _withScannedSourceMetadata(
         document.copyWith(source: source),
         document.diagnostics,
@@ -157,6 +173,7 @@ class MarkdownParser {
     String? workspaceRoot,
     bool validateLocalReferences = true,
     Map<String, String> sourceOverrides = const {},
+    LocalMediaIndex? mediaIndex,
   }) async {
     final parsed =
         source.length < _backgroundParseThresholdCodeUnits ||
@@ -181,6 +198,7 @@ class MarkdownParser {
     final diagnostics = sortDiagnostics([
       ...parsed.diagnostics,
       ...await _validateLocalReferencesAsync(
+        mediaIndex: mediaIndex ?? this.mediaIndex,
         sourceOverrides: sourceOverrides,
         filePath: filePath,
         workspaceRoot: workspaceRoot,
@@ -223,7 +241,6 @@ class MarkdownParser {
     final codeBlocks = <MarkdownCodeBlock>[];
     final xmlBlocks = <MarkdownXmlBlock>[];
     final variables = <MarkdownVariableToken>[];
-    const astAdapter = MarkdownAstAdapter();
     // Writerside defines a Markdown topic title exclusively as its H1. Keep
     // front matter in the document model, but never let its `title` metadata
     // shadow (or substitute for) the authored Writerside heading.
@@ -264,22 +281,13 @@ class MarkdownParser {
     var offset = 0;
     String? previousSetextCandidateLine;
     int? previousSetextCandidateOffset;
-    final lines = source.split(RegExp('(?<=\n)'));
-    final scannedLines = <_ScannedSourceLine>[];
-    var scannedOffset = 0;
-    for (final rawLine in lines) {
-      scannedLines.add(
-        _ScannedSourceLine(rawLine: rawLine, offset: scannedOffset),
-      );
-      scannedOffset += rawLine.length;
-    }
+    final scannedLines = markdownSourceLines(source);
     var lineIndex = 0;
     var rawHtmlBlockEndOffset = 0;
 
-    for (final rawLine in lines) {
-      final line = rawLine.endsWith('\n')
-          ? rawLine.substring(0, rawLine.length - 1)
-          : rawLine;
+    for (final scanned in scannedLines) {
+      final rawLine = scanned.rawLine;
+      final line = scanned.line;
       final trimmed = line.trimRight();
       final activeFence = openFence;
       if (activeFence != null) {
@@ -321,7 +329,7 @@ class MarkdownParser {
       }
 
       if (offset >= rawHtmlBlockEndOffset) {
-        final htmlEndIndex = _rawHtmlContainerSourceEndIndex(
+        final htmlEndIndex = rawHtmlContainerEndIndex(
           source,
           scannedLines,
           lineIndex,
@@ -391,14 +399,14 @@ class MarkdownParser {
     }
 
     _extractAuthoredHtmlDiagnostics(filePath, source, mode, diagnostics);
-    final renderedDocument = astAdapter.parse(
+    final renderedDocument = _astAdapter.parse(
       filePath: filePath,
       source: source,
       mode: mode,
       title: title,
       preserveHtmlSemantics: preserveHtmlSemantics,
     );
-    var busyDocument = astAdapter.bindImageSpans(
+    var busyDocument = _astAdapter.bindImageSpans(
       _withScannedSourceMetadata(
         renderedDocument,
         sortDiagnostics(diagnostics),
@@ -1005,17 +1013,10 @@ class MarkdownParser {
     String source, {
     required MarkdownMode mode,
   }) {
-    var scanOffset = _frontMatterEndOffset(source);
+    final scanOffset = _frontMatterEndOffset(source);
     final sourceLocationMapper = SourceLocationMapper(source);
     final chunks = <_ScannedBlockSource>[];
-    final lines = source.substring(scanOffset).split(RegExp('(?<=\n)'));
-    final indexedLines = <_ScannedSourceLine>[];
-    for (final rawLine in lines) {
-      indexedLines.add(
-        _ScannedSourceLine(rawLine: rawLine, offset: scanOffset),
-      );
-      scanOffset += rawLine.length;
-    }
+    final indexedLines = markdownSourceLines(source, start: scanOffset);
 
     void addChunk(int startIndex, int endIndex, {bool sourceOnly = false}) {
       if (startIndex >= indexedLines.length || endIndex <= startIndex) {
@@ -1093,7 +1094,7 @@ class MarkdownParser {
         continue;
       }
 
-      final htmlEndIndex = _rawHtmlContainerSourceEndIndex(
+      final htmlEndIndex = rawHtmlContainerEndIndex(
         source,
         indexedLines,
         index,
@@ -1104,9 +1105,10 @@ class MarkdownParser {
         continue;
       }
       if (mode == MarkdownMode.writersideMarkdown) {
-        final writersideEndIndex = _writersideContainerSourceEndIndex(
+        final writersideEndIndex = writersideContainerEndIndex(
           indexedLines,
           index,
+          WritersideSchema.isMarkdownSemanticBlock,
         );
         if (writersideEndIndex != null) {
           addChunk(startIndex, writersideEndIndex);
@@ -1231,7 +1233,7 @@ class MarkdownParser {
   }
 
   int? _footnoteDefinitionEndIndex(
-    List<_ScannedSourceLine> lines,
+    List<MarkdownSourceLine> lines,
     int startIndex,
   ) {
     const syntax = md.FootnoteDefSyntax();
@@ -1267,7 +1269,7 @@ class MarkdownParser {
   }
 
   int? _linkReferenceDefinitionEndIndex(
-    List<_ScannedSourceLine> lines,
+    List<MarkdownSourceLine> lines,
     int startIndex,
   ) {
     const syntax = md.LinkReferenceDefinitionSyntax();
@@ -1322,7 +1324,7 @@ class MarkdownParser {
   }
 
   int _nextLinkDefinitionBoundary(
-    List<_ScannedSourceLine> lines,
+    List<MarkdownSourceLine> lines,
     int searchStart,
   ) {
     for (var index = searchStart; index < lines.length; index++) {
@@ -1334,7 +1336,7 @@ class MarkdownParser {
     return lines.length;
   }
 
-  int _nextBlankLineBoundary(List<_ScannedSourceLine> lines, int searchStart) {
+  int _nextBlankLineBoundary(List<MarkdownSourceLine> lines, int searchStart) {
     for (var index = searchStart; index < lines.length; index++) {
       if (lines[index].trimmed.isEmpty) {
         return index;
@@ -1344,7 +1346,7 @@ class MarkdownParser {
   }
 
   List<md.Line> _footnoteCandidateLines(
-    List<_ScannedSourceLine> lines,
+    List<MarkdownSourceLine> lines,
     int startIndex,
   ) {
     final result = <md.Line>[];
@@ -1367,7 +1369,7 @@ class MarkdownParser {
   }
 
   bool _hasPotentialLinkReferenceLabel(
-    List<_ScannedSourceLine> lines,
+    List<MarkdownSourceLine> lines,
     int startIndex,
   ) {
     const maximumLabelLength = 999;
@@ -1408,7 +1410,7 @@ class MarkdownParser {
     return busyMarkMarkdownDocument(MarkdownMode.commonMark);
   }
 
-  int? _displayMathEndIndex(List<_ScannedSourceLine> lines, int startIndex) {
+  int? _displayMathEndIndex(List<MarkdownSourceLine> lines, int startIndex) {
     if (!_startsDisplayMath(lines[startIndex].line)) {
       return null;
     }
@@ -1485,73 +1487,6 @@ class MarkdownParser {
   int? _listItemIndent(String line) {
     final match = RegExp(r'^(\s*)([-+*]|\d+[.)])\s+').firstMatch(line);
     return match?.group(1)!.length;
-  }
-
-  int? _rawHtmlContainerSourceEndIndex(
-    String source,
-    List<_ScannedSourceLine> lines,
-    int startIndex,
-  ) {
-    final start = lines[startIndex];
-    final end = const RawHtmlAdapter().rawHtmlContainerEnd(
-      source,
-      start.offset,
-      start.endOffset,
-    );
-    if (end == null) return null;
-    var index = startIndex;
-    while (lines[index].endOffset < end) {
-      index++;
-    }
-    return index + 1;
-  }
-
-  int? _writersideContainerSourceEndIndex(
-    List<_ScannedSourceLine> lines,
-    int startIndex,
-  ) {
-    final match = RegExp(
-      r'^\s{0,3}<([A-Za-z][A-Za-z0-9_-]*)\b',
-    ).firstMatch(lines[startIndex].line);
-    final tag = match?.group(1)?.toLowerCase();
-    if (tag == null || !WritersideSchema.isMarkdownSemanticBlock(tag)) {
-      return null;
-    }
-    var balance = 0;
-    for (var index = startIndex; index < lines.length; index += 1) {
-      balance += _rawHtmlTagBalance(lines[index].line, tag);
-      if (balance <= 0) {
-        return index + 1;
-      }
-    }
-    return null;
-  }
-
-  int _rawHtmlTagBalance(String line, String tag) {
-    final pattern = RegExp(
-      '</?\\s*${RegExp.escape(tag)}(?=\\s|>|/)',
-      caseSensitive: false,
-    );
-    var balance = 0;
-    for (final match in pattern.allMatches(line)) {
-      if (line.startsWith('</', match.start)) {
-        balance -= 1;
-        continue;
-      }
-      if (_rawHtmlTagLooksSelfClosing(line, match.start)) {
-        continue;
-      }
-      balance += 1;
-    }
-    return balance;
-  }
-
-  bool _rawHtmlTagLooksSelfClosing(String line, int start) {
-    final end = line.indexOf('>', start);
-    if (end == -1) {
-      return false;
-    }
-    return line.substring(start, end + 1).trimRight().endsWith('/>');
   }
 
   int _frontMatterEndOffset(String source) => frontMatterEndOffset(source);
@@ -1697,56 +1632,50 @@ class MarkdownParser {
   }) {
     final diagnostics = <Diagnostic>[];
     final anchors = headings.map((item) => item.id).toSet();
-    for (final link in links) {
-      final destination = link.destination.trim();
-      if (hasUriScheme(destination)) {
-        continue;
-      }
-      final fragmentIndex = destination.indexOf('#');
-      final targetPath = fragmentIndex == -1
-          ? destination
-          : destination.substring(0, fragmentIndex);
-      final anchor = fragmentIndex == -1
-          ? null
-          : destination.substring(fragmentIndex + 1);
-      final decodedAnchor = anchor == null
-          ? null
-          : _decodeLocalReferenceAnchor(anchor);
-      final target = _resolveLocalLinkTarget(
-        filePath: filePath,
-        workspaceRoot: workspaceRoot,
-        targetPath: targetPath,
+    late final root = _canonicalWorkspaceRootSync(workspaceRoot);
+    final missingTargets = <String, bool>{};
+    for (final link in _localLinks(links)) {
+      final missing =
+          link.path.isNotEmpty &&
+          (missingTargets[link.path] ??= _missingLocalTarget(
+            filePath,
+            link.path,
+            root,
+          ));
+      _checkLink(
+        diagnostics,
+        filePath,
+        link,
+        missing: missing,
+        anchors: link.path.isEmpty ? anchors : null,
       );
-      if (targetPath.isNotEmpty && target.blocksTargetValidation) {
-        diagnostics.add(
-          Diagnostic(
-            code: 'markdown.link.unresolved-target',
-            severity: DiagnosticSeverity.warning,
-            filePath: filePath,
-            args: {'targetPath': targetPath},
-            sourceSpan: link.span,
-          ),
-        );
-        continue;
-      }
-      if (decodedAnchor != null && decodedAnchor.isNotEmpty) {
-        var targetAnchors = anchors;
-        if (targetPath.isNotEmpty) {
-          continue;
-        }
-        if (!targetAnchors.contains(decodedAnchor)) {
-          diagnostics.add(
-            Diagnostic(
-              code: 'markdown.link.unresolved-anchor',
-              severity: DiagnosticSeverity.warning,
-              filePath: filePath,
-              args: {'anchor': anchor},
-              sourceSpan: link.span,
-            ),
-          );
-        }
-      }
     }
+    final missing = <String>{
+      for (final destination in _localImageDestinations(images))
+        if (resolveLocalMediaPath(
+              activeFilePath: filePath,
+              destination: destination,
+              workspaceRoot: workspaceRoot,
+              index: mediaIndex,
+            ) ==
+            null)
+          destination,
+    };
+    _addImageDiagnostics(diagnostics, filePath, images, missing);
+    return diagnostics;
+  }
+
+  Set<String> _localImageDestinations(List<MarkdownImage> images) => {
+    for (final image in images)
+      if (!hasUriScheme(image.destination.trim())) image.destination.trim(),
+  };
+
+  void _addImageDiagnostics(
+    List<Diagnostic> diagnostics,
+    String filePath,
+    List<MarkdownImage> images,
+    Set<String> missing,
+  ) {
     for (final image in images) {
       if (image.alt.trim().isEmpty) {
         diagnostics.add(
@@ -1760,14 +1689,7 @@ class MarkdownParser {
         );
       }
       final destination = image.destination.trim();
-      if (hasUriScheme(destination)) {
-        continue;
-      }
-      if (!localImageExists(
-        activeFilePath: filePath,
-        destination: destination,
-        workspaceRoot: workspaceRoot,
-      )) {
+      if (missing.contains(destination)) {
         diagnostics.add(
           Diagnostic(
             code: 'markdown.image.missing-file',
@@ -1779,10 +1701,10 @@ class MarkdownParser {
         );
       }
     }
-    return diagnostics;
   }
 
   Future<List<Diagnostic>> _validateLocalReferencesAsync({
+    required LocalMediaIndex? mediaIndex,
     Map<String, String> sourceOverrides = const {},
     required String filePath,
     required String? workspaceRoot,
@@ -1792,261 +1714,179 @@ class MarkdownParser {
   }) async {
     final diagnostics = <Diagnostic>[];
     final anchors = headings.map((item) => item.id).toSet();
-    final hasFileTargets = links.any((link) {
-      final destination = link.destination.trim();
-      return destination.isNotEmpty &&
-          !hasUriScheme(destination) &&
-          !destination.startsWith('#');
-    });
-    final canonicalSelf =
-        (hasFileTargets ? await _canonicalBufferPath(filePath) : null) ??
-        p.normalize(p.absolute(filePath));
+    final localLinks = _localLinks(links).toList();
+    final hasFileTargets = localLinks.any((link) => link.path.isNotEmpty);
+    final root = hasFileTargets
+        ? await _canonicalWorkspaceRoot(workspaceRoot)
+        : null;
     final sources = <String, String>{};
-    for (final entry
-        in hasFileTargets
-            ? sourceOverrides.entries
-            : const <MapEntry<String, String>>[]) {
-      sources[await _canonicalBufferPath(entry.key)] = entry.value;
-    }
-    final targetCache = <String, _LocalLinkTarget>{};
-    final anchorCache = <String, Set<String>>{canonicalSelf: anchors};
-    final bufferedPaths = {canonicalSelf, ...sources.keys};
-    for (final link in links) {
-      final destination = link.destination.trim();
-      if (hasUriScheme(destination)) {
-        continue;
+    final anchorCache = <String, Set<String>>{};
+    if (hasFileTargets) {
+      anchorCache[await _canonicalBufferPath(filePath)] = anchors;
+      for (final entry in sourceOverrides.entries) {
+        sources[await _canonicalBufferPath(entry.key)] = entry.value;
       }
-      final fragmentIndex = destination.indexOf('#');
-      final targetPath = fragmentIndex == -1
-          ? destination
-          : destination.substring(0, fragmentIndex);
-      final anchor = fragmentIndex == -1
-          ? null
-          : destination.substring(fragmentIndex + 1);
-      final decodedAnchor = anchor == null
-          ? null
-          : _decodeLocalReferenceAnchor(anchor);
-      final target = targetCache[targetPath] ??=
-          await _resolveLocalLinkTargetAsync(
-            filePath: filePath,
-            workspaceRoot: workspaceRoot,
-            targetPath: targetPath,
-            bufferedPaths: bufferedPaths,
-          );
-      if (targetPath.isNotEmpty && target.blocksTargetValidation) {
-        diagnostics.add(
-          Diagnostic(
-            code: 'markdown.link.unresolved-target',
-            severity: DiagnosticSeverity.warning,
-            filePath: filePath,
-            args: {'targetPath': targetPath},
-            sourceSpan: link.span,
-          ),
+    }
+    final bufferedPaths = {...anchorCache.keys, ...sources.keys};
+    final targetCache = <String, _LocalLinkTarget>{};
+    for (final link in localLinks) {
+      if (link.path.isEmpty) {
+        _checkLink(
+          diagnostics,
+          filePath,
+          link,
+          missing: false,
+          anchors: anchors,
         );
         continue;
       }
-      if (decodedAnchor == null || decodedAnchor.isEmpty) {
-        continue;
-      }
-      if (targetPath.isEmpty) {
-        if (!anchors.contains(decodedAnchor)) {
-          diagnostics.add(
-            Diagnostic(
-              code: 'markdown.link.unresolved-anchor',
-              severity: DiagnosticSeverity.warning,
-              filePath: filePath,
-              args: {'anchor': anchor},
-              sourceSpan: link.span,
-            ),
+      final target = targetCache[link.path] ??=
+          await _resolveLocalLinkTargetAsync(
+            filePath: filePath,
+            root: root,
+            targetPath: link.path,
+            bufferedPaths: bufferedPaths,
           );
-        }
-        continue;
-      }
-      if (!target.canValidateAnchors || target.path == null) {
-        continue;
-      }
-      try {
-        var targetAnchors = anchorCache[target.path!];
-        if (targetAnchors == null) {
-          final targetSource =
-              sources[target.path!] ?? await File(target.path!).readAsString();
-          targetAnchors = (await parseAsync(
-            filePath: target.path!,
-            source: targetSource,
+      final path = target.anchorPath;
+      var missing = target.missing;
+      if (link.anchor != null &&
+          path != null &&
+          !anchorCache.containsKey(path)) {
+        try {
+          final source = sources[path] ?? await File(path).readAsString();
+          anchorCache[path] = (await parseAsync(
+            filePath: path,
+            source: source,
             workspaceRoot: workspaceRoot,
             validateLocalReferences: false,
           )).anchors;
-          anchorCache[target.path!] = targetAnchors;
+        } on Object {
+          missing = true;
         }
-        if (!targetAnchors.contains(decodedAnchor)) {
-          diagnostics.add(
-            Diagnostic(
-              code: 'markdown.link.unresolved-anchor',
-              severity: DiagnosticSeverity.warning,
-              filePath: filePath,
-              args: {'anchor': anchor},
-              sourceSpan: link.span,
-            ),
-          );
-        }
-      } on Object {
-        diagnostics.add(
-          Diagnostic(
-            code: 'markdown.link.unresolved-target',
-            severity: DiagnosticSeverity.warning,
-            filePath: filePath,
-            args: {'targetPath': targetPath},
-            sourceSpan: link.span,
-          ),
-        );
       }
+      _checkLink(
+        diagnostics,
+        filePath,
+        link,
+        missing: missing,
+        anchors: anchorCache[path],
+      );
     }
-    for (final image in images) {
-      if (image.alt.trim().isEmpty) {
-        diagnostics.add(
-          Diagnostic(
-            code: 'markdown.image.missing-alt',
-            severity: DiagnosticSeverity.warning,
-            filePath: filePath,
-            args: {'destination': image.destination},
-            sourceSpan: image.span,
-          ),
-        );
-      }
-      final destination = image.destination.trim();
-      if (hasUriScheme(destination)) {
-        continue;
-      }
-      if (!localImageExists(
+    final missing = <String>{};
+    final index = mediaIndex ?? LocalMediaIndex();
+    for (final destination in _localImageDestinations(images)) {
+      final path = await index.resolve(
         activeFilePath: filePath,
         destination: destination,
         workspaceRoot: workspaceRoot,
-      )) {
-        diagnostics.add(
-          Diagnostic(
-            code: 'markdown.image.missing-file',
-            severity: DiagnosticSeverity.warning,
-            filePath: filePath,
-            args: {'destination': destination},
-            sourceSpan: image.span,
-          ),
-        );
-      }
+      );
+      if (path == null) missing.add(destination);
     }
+    _addImageDiagnostics(diagnostics, filePath, images, missing);
     return diagnostics;
   }
 
-  _LocalLinkTarget _resolveLocalLinkTarget({
-    required String filePath,
-    required String? workspaceRoot,
-    required String targetPath,
-  }) {
-    if (targetPath.isEmpty) {
-      return const _LocalLinkTarget.currentDocument();
-    }
-    if (hasUriScheme(targetPath)) {
-      return const _LocalLinkTarget.blocked();
-    }
-    final localTargetPath = _decodeLocalReferencePath(targetPath);
-    final root = _canonicalWorkspaceRootSync(workspaceRoot);
-    if (root == null) {
-      return const _LocalLinkTarget.unvalidated();
-    }
-    final resolved = p.isAbsolute(localTargetPath)
-        ? p.normalize(localTargetPath)
-        : p.normalize(p.join(p.dirname(filePath), localTargetPath));
-    final absoluteTarget = p.normalize(p.absolute(resolved));
-    final canonicalTarget = _canonicalExistingPathSync(absoluteTarget);
-    if (canonicalTarget == null || !_isWithinDirectory(root, canonicalTarget)) {
-      return const _LocalLinkTarget.blocked();
-    }
-    FileSystemEntityType type;
-    try {
-      type = FileSystemEntity.typeSync(canonicalTarget, followLinks: false);
-    } on Object {
-      return const _LocalLinkTarget.blocked();
-    }
-    if (type != FileSystemEntityType.file) {
-      return const _LocalLinkTarget.blocked();
-    }
-    if (!isMarkdownPath(canonicalTarget)) {
-      return _LocalLinkTarget.found(
-        path: canonicalTarget,
-        canValidateAnchors: false,
+  Iterable<_LocalLink> _localLinks(List<MarkdownLink> links) sync* {
+    for (final link in links) {
+      final value = link.destination.trim();
+      if (hasUriScheme(value)) continue;
+      final hash = value.indexOf('#');
+      yield (
+        path: hash == -1 ? value : value.substring(0, hash),
+        anchor: hash == -1 || hash == value.length - 1
+            ? null
+            : value.substring(hash + 1),
+        span: link.span,
       );
     }
-    FileStat stat;
-    try {
-      stat = File(canonicalTarget).statSync();
-    } on Object {
-      return const _LocalLinkTarget.blocked();
+  }
+
+  void _checkLink(
+    List<Diagnostic> diagnostics,
+    String filePath,
+    _LocalLink link, {
+    required bool missing,
+    required Set<String>? anchors,
+  }) {
+    final anchor = link.anchor;
+    if (!missing &&
+        (anchors == null ||
+            anchor == null ||
+            anchors.contains(decodeReferenceComponent(anchor)))) {
+      return;
     }
-    return _LocalLinkTarget.found(
-      path: canonicalTarget,
-      canValidateAnchors: stat.size <= _maxLocalReferenceTargetBytes,
+    diagnostics.add(
+      Diagnostic(
+        code: missing
+            ? 'markdown.link.unresolved-target'
+            : 'markdown.link.unresolved-anchor',
+        severity: DiagnosticSeverity.warning,
+        filePath: filePath,
+        args: missing ? {'targetPath': link.path} : {'anchor': anchor},
+        sourceSpan: link.span,
+      ),
     );
+  }
+
+  String _absoluteLinkPath(String filePath, String target) {
+    final path = decodeReferenceComponent(target);
+    return p.normalize(p.absolute(p.join(p.dirname(filePath), path)));
+  }
+
+  // Synchronous parsing checks file existence and same-document anchors
+  // only. Reading another document belongs to the asynchronous parser.
+  bool _missingLocalTarget(String filePath, String target, String? root) {
+    if (hasUriScheme(target)) return true;
+    if (root == null) return false;
+    final path = _canonicalExistingPathSync(
+      _absoluteLinkPath(filePath, target),
+    );
+    if (path == null || !_isWithinDirectory(root, path)) return true;
+    try {
+      return FileSystemEntity.typeSync(path, followLinks: false) !=
+          FileSystemEntityType.file;
+    } on Object {
+      return true;
+    }
   }
 
   Future<_LocalLinkTarget> _resolveLocalLinkTargetAsync({
     required String filePath,
-    required String? workspaceRoot,
+    required String? root,
     required String targetPath,
-    Set<String> bufferedPaths = const {},
+    required Set<String> bufferedPaths,
   }) async {
-    if (targetPath.isEmpty) {
-      return const _LocalLinkTarget.currentDocument();
-    }
-    if (hasUriScheme(targetPath)) {
-      return const _LocalLinkTarget.blocked();
-    }
-    final localTargetPath = _decodeLocalReferencePath(targetPath);
-    final root = await _canonicalWorkspaceRoot(workspaceRoot);
-    if (root == null) {
-      return const _LocalLinkTarget.unvalidated();
-    }
-    final resolved = p.isAbsolute(localTargetPath)
-        ? p.normalize(localTargetPath)
-        : p.normalize(p.join(p.dirname(filePath), localTargetPath));
-    final absoluteTarget = p.normalize(p.absolute(resolved));
+    if (hasUriScheme(targetPath)) return const _LocalLinkTarget.missing();
+    if (root == null) return const _LocalLinkTarget();
+    final absoluteTarget = _absoluteLinkPath(filePath, targetPath);
     var canonicalTarget = await _canonicalExistingPath(absoluteTarget);
     if (canonicalTarget == null) {
       final bufferPath = await _canonicalBufferPath(absoluteTarget);
       if (bufferedPaths.contains(bufferPath)) canonicalTarget = bufferPath;
     }
     if (canonicalTarget == null || !_isWithinDirectory(root, canonicalTarget)) {
-      return const _LocalLinkTarget.blocked();
+      return const _LocalLinkTarget.missing();
     }
     if (bufferedPaths.contains(canonicalTarget)) {
-      return _LocalLinkTarget.found(
-        path: canonicalTarget,
-        canValidateAnchors: isMarkdownPath(canonicalTarget),
+      return _LocalLinkTarget(
+        anchorPath: isMarkdownPath(canonicalTarget) ? canonicalTarget : null,
       );
     }
-    FileSystemEntityType type;
     try {
-      type = await FileSystemEntity.type(canonicalTarget, followLinks: false);
-    } on Object {
-      return const _LocalLinkTarget.blocked();
-    }
-    if (type != FileSystemEntityType.file) {
-      return const _LocalLinkTarget.blocked();
-    }
-    if (!isMarkdownPath(canonicalTarget)) {
-      return _LocalLinkTarget.found(
-        path: canonicalTarget,
-        canValidateAnchors: false,
+      if (await FileSystemEntity.type(canonicalTarget, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return const _LocalLinkTarget.missing();
+      }
+      if (!isMarkdownPath(canonicalTarget)) return const _LocalLinkTarget();
+      final stat = await File(canonicalTarget).stat();
+      return _LocalLinkTarget(
+        anchorPath: stat.size <= _maxLocalReferenceTargetBytes
+            ? canonicalTarget
+            : null,
       );
-    }
-    FileStat stat;
-    try {
-      stat = await File(canonicalTarget).stat();
     } on Object {
-      return const _LocalLinkTarget.blocked();
+      return const _LocalLinkTarget.missing();
     }
-    return _LocalLinkTarget.found(
-      path: canonicalTarget,
-      canValidateAnchors: stat.size <= _maxLocalReferenceTargetBytes,
-    );
   }
 
   Future<String> _canonicalBufferPath(String path) async {
@@ -2143,62 +1983,15 @@ class _CanonicalHeadingProjection {
   final String? title;
 }
 
-String _decodeLocalReferencePath(String value) {
-  try {
-    return Uri.decodeComponent(value);
-  } on FormatException {
-    return value;
-  }
-}
-
-String _decodeLocalReferenceAnchor(String value) {
-  try {
-    return Uri.decodeComponent(value);
-  } on FormatException {
-    return value;
-  }
-}
+typedef _LocalLink = ({String path, String? anchor, SourceSpan span});
 
 class _LocalLinkTarget {
-  const _LocalLinkTarget._({
-    required this.path,
-    required this.blocksTargetValidation,
-    required this.canValidateAnchors,
-  });
+  const _LocalLinkTarget({this.anchorPath}) : missing = false;
+  const _LocalLinkTarget.missing() : missing = true, anchorPath = null;
 
-  const _LocalLinkTarget.currentDocument()
-    : this._(
-        path: null,
-        blocksTargetValidation: false,
-        canValidateAnchors: true,
-      );
-
-  const _LocalLinkTarget.unvalidated()
-    : this._(
-        path: null,
-        blocksTargetValidation: false,
-        canValidateAnchors: false,
-      );
-
-  const _LocalLinkTarget.blocked()
-    : this._(
-        path: null,
-        blocksTargetValidation: true,
-        canValidateAnchors: false,
-      );
-
-  const _LocalLinkTarget.found({
-    required String path,
-    required bool canValidateAnchors,
-  }) : this._(
-         path: path,
-         blocksTargetValidation: false,
-         canValidateAnchors: canValidateAnchors,
-       );
-
-  final String? path;
-  final bool blocksTargetValidation;
-  final bool canValidateAnchors;
+  final bool missing;
+  // Only readable Markdown targets within the size budget need anchor checks.
+  final String? anchorPath;
 }
 
 class _ScannedBlockSource {
@@ -2243,19 +2036,4 @@ class _ScannedBlockSource {
   final SourceSpan span;
   final bool sourceOnly;
   final bool protectEdits;
-}
-
-class _ScannedSourceLine {
-  const _ScannedSourceLine({required this.rawLine, required this.offset});
-
-  final String rawLine;
-  final int offset;
-
-  String get line => rawLine.endsWith('\n')
-      ? rawLine.substring(0, rawLine.length - 1)
-      : rawLine;
-
-  String get trimmed => line.trim();
-
-  int get endOffset => offset + rawLine.length;
 }

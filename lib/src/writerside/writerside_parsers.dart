@@ -4,13 +4,13 @@ import 'package:xml/xml.dart';
 import '../core/diagnostic.dart';
 import '../core/path_utils.dart';
 import '../core/source_span.dart';
-import '../markdown/busymark_document.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
 import '../markdown/markdown_parser.dart';
 import 'writerside_model.dart';
-import 'writerside_document.dart';
-import 'writerside_document_parser.dart';
-import 'writerside_schema.dart';
+import '../markup/writerside_document.dart';
+import '../markdown/writerside_document_parser.dart';
+import '../markup/writerside_schema.dart';
 
 class WritersideConfigParser {
   const WritersideConfigParser();
@@ -26,7 +26,7 @@ class WritersideConfigParser {
       );
     }
     if (document == null) {
-      return _emptyConfig(filePath, diagnostics);
+      return WritersideConfig.empty(filePath, diagnostics: diagnostics);
     }
     final root = document.rootElement;
     if (root.name.local != 'ihp') {
@@ -190,29 +190,6 @@ class WritersideConfigParser {
       instanceGroupsFile: instanceGroupsFile,
       instances: instances,
       settings: settings,
-      diagnostics: diagnostics,
-    );
-  }
-
-  WritersideConfig _emptyConfig(String filePath, List<Diagnostic> diagnostics) {
-    return WritersideConfig(
-      filePath: filePath,
-      version: null,
-      moduleName: null,
-      topicRoots: const [WritersideTopicRoot(dir: 'topics', explicit: false)],
-      imageRoots: const [WritersideImageRoot(dir: 'images', explicit: false)],
-      apiSpecificationsDir: 'specifications',
-      apiSpecificationsExplicit: false,
-      buildConfigDir: 'cfg',
-      buildConfigExplicit: false,
-      snippetsDir: null,
-      resourcesFile: null,
-      resourcesDir: null,
-      varsFile: null,
-      categoriesFile: null,
-      instanceGroupsFile: null,
-      instances: const [],
-      settings: const WritersideSettingsConfig(),
       diagnostics: diagnostics,
     );
   }

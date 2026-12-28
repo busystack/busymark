@@ -3,21 +3,21 @@ import 'package:crypto/crypto.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as parser;
 import 'package:path/path.dart' as p;
-import '../markdown/audio_media.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/audio_media.dart';
+import '../markup/busymark_document.dart';
 import '../core/path_utils.dart';
 import '../core/uri_utils.dart';
-import '../markdown/raw_html_policy.dart';
+import '../markup/raw_html_policy.dart';
 import '../markdown/semantic_html_inline.dart';
 import '../visualization/visualization_models.dart';
-import '../writerside/writerside_document.dart';
+import '../markup/writerside_document.dart';
 import 'html_export_links.dart';
 import 'html_export_styles.dart';
-import 'export_metadata_mapper.dart';
+import '../publishing/export_metadata_mapper.dart';
 import 'html_export_models.dart';
 import 'html_publication_plan.dart';
 import 'html_rich_content.dart';
-import 'markdown_export_document.dart';
+import '../publishing/markdown_export_document.dart';
 
 // Every string enters the DOM as text or a validated attribute. Source HTML
 // takes the separate structural allowlist path below; it is never interpolated.

@@ -80,10 +80,9 @@ host verification and does not copy private keys into its profile. [Released
 snapd 2.78 policy](https://raw.githubusercontent.com/canonical/snapd/2.78/interfaces/builtin/ssh_keys.go) ·
 [Canonical's SSH agent interface discussion](https://forum.snapcraft.io/t/ssh-agent-plug-request/1250)
 
-Shared source archives are verified against their pinned hashes. Snapcraft
-recreates their extracted siblings inside its managed part directory on each
-application build, so updating a pin cannot reuse an older extraction. The
-ordinary checkout helper preserves existing sibling working trees.
+Snapcraft resolves the published Git packages using the committed Pub lockfile.
+CMake reads the generated package configuration and builds the shared native
+components in the application build directory.
 
 The recipe explicitly stages the existing DejaVu core and monospace fonts
 alongside Noto. Depending on another package's alternative font dependency can

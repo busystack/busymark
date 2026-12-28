@@ -21,8 +21,8 @@ X11 recovery shutdown failure is retained with its passing repeat and unresolved
 cause. These observations supersede no independent native gate below.
 
 The 2026-11-06 decision requires one Git interface in BusyMark and BusyFiles.
-The maintained [shared ownership and action map](../../busystack_git_flutter/docs/one-git-ui.md)
-and [native contract](../../busystack_git_flutter/docs/native-presentation.md)
+The maintained [shared ownership and action map](https://github.com/busystack/busystack_git_flutter/blob/v0.3.0/docs/one-git-ui.md)
+and [native contract](https://github.com/busystack/busystack_git_flutter/blob/v0.3.0/docs/native-presentation.md)
 define that implementation. Their intermediate verification observations retain
 historical evidence; current acceptance is bound to the source and artifacts in
 [the local evidence directory](../build/git-unification-20261106/).
@@ -46,7 +46,7 @@ contextual; ordinary file comparisons are independent content tabs.
 The artifact directory contains `current-work-state.json` while work is active,
 full test coverage manifests, source/payload receipts, producer manifests and
 actual native screenshots. An incomplete progress record is never acceptance.
-The final report must identify each actual source revision, archive/tree hash,
+The final report must identify each actual source revision, resolved dependency revision,
 compiled production hash and installed payload. Source-only and relocated-package
 runs cannot stand in for installed acceptance.
 
@@ -78,7 +78,8 @@ Every discovered Flutter test file runs, including the native GTK conditional
 case on an owned Xvfb. Bounded full-file invocations prevent compiler-retention
 pressure from requiring exclusions. The coverage manifest records all inputs,
 commands, results and log hashes. Production and imported test-fixture changes
-invalidate qualification.
+invalidate qualification. Prepare test fixture links from the locked Pub
+resolution before running the corpus with `python3 tools/prepare_git_test_support.py`.
 
 The local Snap helper can consume that completed corpus with
 `--test-corpus-receipt FILE`. It still runs analysis and independently verifies

@@ -1,16 +1,13 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-
-import '../core/linux_private_permissions.dart';
-
-import 'document_buffer.dart';
-import 'session_persistence.dart';
-import 'text_format_metadata.dart';
-import 'workspace_file_snapshot.dart';
+import '../core/private_state_file.dart';
+import '../core/process_identity.dart';
+import '../core/state_file_lock.dart';
+import '../document/document_buffer.dart';
+import 'document_state_file.dart';
+import '../document/text_format_metadata.dart';
+import '../document/workspace_file_snapshot.dart';
 
 class DocumentRecoveryEntry {
   const DocumentRecoveryEntry({
@@ -251,23 +248,17 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
   JsonDocumentRecoveryStore({this.filePathOverride})
     : ownerId =
           'recovery:$pid:'
-          '${_linuxProcessStartIdentity(pid) ?? DateTime.now().toUtc().microsecondsSinceEpoch}:'
-          '${++_ownerSerial}',
-      _fallbackDirectory = Directory(
-        p.join(
-          Directory.systemTemp.path,
-          'busymark-test-$pid-${DateTime.now().microsecondsSinceEpoch}',
-        ),
-      );
+          '${tryReadLinuxProcessStart(pid) ?? DateTime.now().toUtc().microsecondsSinceEpoch}:'
+          '${++_ownerSerial}';
 
   final String? filePathOverride;
   static var _ownerSerial = 0;
 
   @override
   final String ownerId;
-  final Directory _fallbackDirectory;
+  // Track the last published snapshot. A failed rename must leave ownership
+  // intact so a retry can retire this window's previous recovery entries.
   final _ownedEntryKeys = <String>{};
-  Future<void> _queue = Future<void>.value();
 
   @override
   bool ownerIsLiveOtherProcess(String? candidateOwnerId) {
@@ -280,34 +271,20 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
     final expectedStart = int.tryParse(match.group(2)!);
     if (ownerPid == null || ownerPid == pid) return false;
     if (Platform.isLinux) {
-      final actualStart = _linuxProcessStartIdentity(ownerPid);
+      final actualStart = tryReadLinuxProcessStart(ownerPid);
       return actualStart != null && actualStart == expectedStart;
     }
-    if (Platform.isMacOS) {
-      return Process.runSync('kill', ['-0', '$ownerPid']).exitCode == 0;
-    }
-    if (Platform.isWindows) {
-      final result = Process.runSync('tasklist', [
-        '/FI',
-        'PID eq $ownerPid',
-        '/NH',
-      ]);
-      return result.exitCode == 0 &&
-          result.stdout.toString().contains('$ownerPid');
-    }
-    return false;
+    return processIsLive(ownerPid);
   }
 
   @override
   Future<RecoverySnapshot> beginRun() async {
     final file = await _file();
-    return _serialized(
-      () => _withRecoveryLock(file, () async {
-        final current = await _loadUnlocked(file);
-        await _writeFile(file, cleanShutdown: false, entries: current.entries);
-        return current;
-      }),
-    );
+    return withStateFileLock(file, () async {
+      final current = await _loadUnlocked(file);
+      await _writeFile(file, cleanShutdown: false, entries: current.entries);
+      return current;
+    });
   }
 
   @override
@@ -315,40 +292,38 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
     List<DocumentRecoveryEntry> entries,
   ) async {
     final file = await _file();
-    return _serialized(
-      () => _withRecoveryLock(file, () async {
-        final current = await _loadUnlocked(file);
-        final byKey = <String, DocumentRecoveryEntry>{
-          for (final entry in current.entries) _entryKey(entry): entry,
-        };
-        final adopted = <DocumentRecoveryAdoption>[];
-        for (final requested in entries) {
-          final sourceKey = _entryKey(requested);
-          if (byKey.remove(sourceKey) == null) continue;
-          var adoptedId = requested.id;
-          var suffix = 1;
-          while (byKey.containsKey('$ownerId\u0000$adoptedId')) {
-            adoptedId = '${requested.id}:recovered:${suffix++}';
-          }
-          final entry = requested.withIdentity(id: adoptedId, ownerId: ownerId);
-          byKey[_entryKey(entry)] = entry;
-          _ownedEntryKeys.add(_entryKey(entry));
-          adopted.add(
-            DocumentRecoveryAdoption(
-              sourceOwnerId: requested.ownerId,
-              sourceId: requested.id,
-              entry: entry,
-            ),
-          );
+    return withStateFileLock(file, () async {
+      final current = await _loadUnlocked(file);
+      final byKey = <String, DocumentRecoveryEntry>{
+        for (final entry in current.entries) _entryKey(entry): entry,
+      };
+      final adopted = <DocumentRecoveryAdoption>[];
+      for (final requested in entries) {
+        final sourceKey = _entryKey(requested);
+        if (byKey.remove(sourceKey) == null) continue;
+        var adoptedId = requested.id;
+        var suffix = 1;
+        while (byKey.containsKey('$ownerId\u0000$adoptedId')) {
+          adoptedId = '${requested.id}:recovered:${suffix++}';
         }
-        await _writeFile(
-          file,
-          cleanShutdown: false,
-          entries: List.unmodifiable(byKey.values),
+        final entry = requested.withIdentity(id: adoptedId, ownerId: ownerId);
+        byKey[_entryKey(entry)] = entry;
+        adopted.add(
+          DocumentRecoveryAdoption(
+            sourceOwnerId: requested.ownerId,
+            sourceId: requested.id,
+            entry: entry,
+          ),
         );
-        return List.unmodifiable(adopted);
-      }),
-    );
+      }
+      await _writeFile(
+        file,
+        cleanShutdown: false,
+        entries: List.unmodifiable(byKey.values),
+      );
+      _ownedEntryKeys.addAll(adopted.map((item) => _entryKey(item.entry)));
+      return List.unmodifiable(adopted);
+    });
   }
 
   @override
@@ -357,114 +332,106 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
   ) async {
     if (adoptions.isEmpty) return;
     final file = await _file();
-    await _serialized(
-      () => _withRecoveryLock(file, () async {
-        final current = await _loadUnlocked(file);
-        final byKey = <String, DocumentRecoveryEntry>{
-          for (final entry in current.entries) _entryKey(entry): entry,
-        };
-        for (final adoption in adoptions) {
-          final adoptedKey = _entryKey(adoption.entry);
-          final adopted = byKey.remove(adoptedKey);
-          _ownedEntryKeys.remove(adoptedKey);
-          if (adopted == null) continue;
-          final original = adopted.withIdentity(
-            id: adoption.sourceId,
-            ownerId: adoption.sourceOwnerId,
-          );
-          byKey.putIfAbsent(_entryKey(original), () => original);
-        }
-        await _writeFile(
-          file,
-          cleanShutdown: false,
-          entries: List.unmodifiable(byKey.values),
+    await withStateFileLock(file, () async {
+      final current = await _loadUnlocked(file);
+      final byKey = <String, DocumentRecoveryEntry>{
+        for (final entry in current.entries) _entryKey(entry): entry,
+      };
+      for (final adoption in adoptions) {
+        final adoptedKey = _entryKey(adoption.entry);
+        final adopted = byKey.remove(adoptedKey);
+        if (adopted == null) continue;
+        final original = adopted.withIdentity(
+          id: adoption.sourceId,
+          ownerId: adoption.sourceOwnerId,
         );
-      }),
-    );
+        byKey.putIfAbsent(_entryKey(original), () => original);
+      }
+      await _writeFile(
+        file,
+        cleanShutdown: false,
+        entries: List.unmodifiable(byKey.values),
+      );
+      _ownedEntryKeys.removeAll(adoptions.map((item) => _entryKey(item.entry)));
+    });
   }
 
   @override
   Future<void> writeEntries(List<DocumentRecoveryEntry> entries) async {
     final file = await _file();
-    await _serialized(
-      () => _withRecoveryLock(file, () async {
-        final current = await _loadUnlocked(file);
-        final ownedEntries = [
-          for (final entry in entries)
-            entry.ownerId == null
-                ? DocumentRecoveryEntry(
-                    id: entry.id,
-                    workspacePath: entry.workspacePath,
-                    filePath: entry.filePath,
-                    untitledName: entry.untitledName,
-                    text: entry.text,
-                    lastSavedText: entry.lastSavedText,
-                    diskSnapshot: entry.diskSnapshot,
-                    format: entry.format,
-                    editorState: entry.editorState,
-                    revision: entry.revision,
-                    ownerId: ownerId,
-                  )
-                : entry,
-        ];
-        final incomingIds = ownedEntries.map((entry) => entry.id).toSet();
-        final incomingKeys = ownedEntries
-            .where((entry) => entry.ownerId == ownerId)
-            .map(_entryKey)
-            .toSet();
-        final merged = <String, DocumentRecoveryEntry>{
-          for (final entry in current.entries)
-            if (!_ownedEntryKeys.contains(_entryKey(entry)) &&
-                !(entry.ownerId == null && incomingIds.contains(entry.id)))
-              _entryKey(entry): entry,
-          for (final entry in ownedEntries) _entryKey(entry): entry,
-        };
-        _ownedEntryKeys
-          ..clear()
-          ..addAll(incomingKeys);
-        await _writeFile(
-          file,
-          cleanShutdown: false,
-          entries: List.unmodifiable(merged.values),
-        );
-      }),
-    );
+    await withStateFileLock(file, () async {
+      final current = await _loadUnlocked(file);
+      final ownedEntries = [
+        for (final entry in entries)
+          entry.ownerId == null
+              ? DocumentRecoveryEntry(
+                  id: entry.id,
+                  workspacePath: entry.workspacePath,
+                  filePath: entry.filePath,
+                  untitledName: entry.untitledName,
+                  text: entry.text,
+                  lastSavedText: entry.lastSavedText,
+                  diskSnapshot: entry.diskSnapshot,
+                  format: entry.format,
+                  editorState: entry.editorState,
+                  revision: entry.revision,
+                  ownerId: ownerId,
+                )
+              : entry,
+      ];
+      final incomingIds = ownedEntries.map((entry) => entry.id).toSet();
+      final incomingKeys = ownedEntries
+          .where((entry) => entry.ownerId == ownerId)
+          .map(_entryKey)
+          .toSet();
+      final merged = <String, DocumentRecoveryEntry>{
+        for (final entry in current.entries)
+          if (!_ownedEntryKeys.contains(_entryKey(entry)) &&
+              !(entry.ownerId == null && incomingIds.contains(entry.id)))
+            _entryKey(entry): entry,
+        for (final entry in ownedEntries) _entryKey(entry): entry,
+      };
+      await _writeFile(
+        file,
+        cleanShutdown: false,
+        entries: List.unmodifiable(merged.values),
+      );
+      _ownedEntryKeys
+        ..clear()
+        ..addAll(incomingKeys);
+    });
   }
 
   @override
   Future<void> markCleanShutdown() async {
     final file = await _file();
-    await _serialized(
-      () => _withRecoveryLock(file, () async {
-        final current = await _loadUnlocked(file);
-        final remaining = [
-          for (final entry in current.entries)
-            if (!_ownedEntryKeys.contains(_entryKey(entry))) entry,
-        ];
-        _ownedEntryKeys.clear();
-        await _writeFile(file, cleanShutdown: true, entries: remaining);
-      }),
-    );
+    await withStateFileLock(file, () async {
+      final current = await _loadUnlocked(file);
+      final remaining = [
+        for (final entry in current.entries)
+          if (!_ownedEntryKeys.contains(_entryKey(entry))) entry,
+      ];
+      await _writeFile(file, cleanShutdown: true, entries: remaining);
+      _ownedEntryKeys.clear();
+    });
   }
 
   @override
   Future<void> clear() async {
     final file = await _file();
-    await _serialized(
-      () => _withRecoveryLock(file, () async {
-        final current = await _loadUnlocked(file);
-        final remaining = [
-          for (final entry in current.entries)
-            if (!_ownedEntryKeys.contains(_entryKey(entry))) entry,
-        ];
-        _ownedEntryKeys.clear();
-        await _writeFile(
-          file,
-          cleanShutdown: remaining.isEmpty,
-          entries: remaining,
-        );
-      }),
-    );
+    await withStateFileLock(file, () async {
+      final current = await _loadUnlocked(file);
+      final remaining = [
+        for (final entry in current.entries)
+          if (!_ownedEntryKeys.contains(_entryKey(entry))) entry,
+      ];
+      await _writeFile(
+        file,
+        cleanShutdown: remaining.isEmpty,
+        entries: remaining,
+      );
+      _ownedEntryKeys.clear();
+    });
   }
 
   String _entryKey(DocumentRecoveryEntry entry) =>
@@ -538,80 +505,5 @@ class JsonDocumentRecoveryStore implements DocumentRecoveryStore {
     });
   }
 
-  Future<T> _serialized<T>(Future<T> Function() operation) {
-    final completer = Completer<T>();
-
-    _queue = _queue.then((_) async {
-      try {
-        completer.complete(await operation());
-      } on Object catch (error, stackTrace) {
-        completer.completeError(error, stackTrace);
-      }
-    });
-    return completer.future;
-  }
-
-  Future<File> _file() async {
-    if (filePathOverride case final path?) {
-      return File(path);
-    }
-    late final Directory directory;
-    try {
-      directory = await getApplicationSupportDirectory();
-    } on Object {
-      directory = _fallbackDirectory;
-    }
-    return File(p.join(directory.path, 'recovery.json'));
-  }
-}
-
-int? _linuxProcessStartIdentity(int processId) {
-  if (!Platform.isLinux) return null;
-  try {
-    final stat = File('/proc/$processId/stat').readAsStringSync();
-    final commandEnd = stat.lastIndexOf(') ');
-    if (commandEnd < 0) return null;
-    final fields = stat.substring(commandEnd + 2).trim().split(' ');
-    return fields.length > 19 ? int.tryParse(fields[19]) : null;
-  } on Object {
-    return null;
-  }
-}
-
-Future<T> _withRecoveryLock<T>(File recovery, Future<T> Function() body) async {
-  await recovery.parent.create(recursive: true);
-  final lockFile = File('${recovery.path}.lock');
-  final lock = await lockFile.open(mode: FileMode.append);
-  final deadline = DateTime.now().add(const Duration(seconds: 30));
-  var acquired = false;
-  try {
-    // Protect a newly created lock before releasing its first handle. Otherwise
-    // an owner-read-stripping creation mask prevents subsequent checkpoints.
-    if (Platform.isLinux) {
-      await LinuxPrivatePermissions.instance.restrict(
-        lockFile.path,
-        directory: false,
-      );
-    }
-    while (!acquired) {
-      try {
-        await lock.lock(FileLock.exclusive);
-        acquired = true;
-      } on FileSystemException catch (error) {
-        final code = error.osError?.errorCode;
-        final contention = Platform.isLinux
-            ? code == 11 || code == 13
-            : Platform.isWindows
-            ? code == 33
-            : false;
-        if (!contention || !DateTime.now().isBefore(deadline)) rethrow;
-
-        await Future<void>.delayed(const Duration(milliseconds: 25));
-      }
-    }
-    return await body();
-  } finally {
-    if (acquired) await lock.unlock();
-    await lock.close();
-  }
+  Future<File> _file() => documentStateFile('recovery.json', filePathOverride);
 }

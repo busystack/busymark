@@ -12,10 +12,12 @@ import '../app/busymark_dialogs.dart';
 import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
 import '../app/localization.dart';
+import 'document_authorizations.dart';
 import 'workspace_controller.dart';
-import 'workspace_message.dart';
-import 'workspace_model.dart';
-import 'text_format_metadata.dart';
+import '../document/document_buffer.dart';
+import '../document/workspace_message.dart';
+import '../document/workspace_model.dart';
+import '../document/text_format_metadata.dart';
 
 enum _UnsavedChangesAction { cancel, discard, save }
 
@@ -35,9 +37,11 @@ Future<bool> confirmWorkspaceDeparture(
   BuildContext context,
   ProviderContainer container, {
   bool Function()? canContinue,
+  Future<bool> Function()? validateDestination,
   bool deferDiscard = false,
 }) async {
   if (!await container.read(busyMarkGitDismissalProvider).mayDismiss() ||
+      (validateDestination != null && !await validateDestination()) ||
       !context.mounted ||
       canContinue?.call() == false) {
     return false;
@@ -55,6 +59,7 @@ Future<bool> confirmWorkspaceDeparture(
     container,
     dirtyBufferIds: state.dirtyBuffers.map((buffer) => buffer.id).toList(),
     canContinue: canContinue,
+    validateDestination: validateDestination,
     deferDiscard: deferDiscard,
   );
 }
@@ -156,6 +161,7 @@ Future<bool> _confirmUnsavedChanges(
   required List<String> dirtyBufferIds,
   bool withoutActivatingBuffers = false,
   bool Function()? canContinue,
+  Future<bool> Function()? validateDestination,
   bool deferDiscard = false,
 }) async {
   final initialState = container.read(workspaceControllerProvider);
@@ -244,7 +250,11 @@ Future<bool> _confirmUnsavedChanges(
     ),
   );
 
-  if (canContinue?.call() == false || !context.mounted) {
+  // Check disk availability again after the dialog, before approving
+  // a destructive discard. Recheck navigation and buffer identity after I/O.
+  if ((validateDestination != null && !await validateDestination()) ||
+      canContinue?.call() == false ||
+      !context.mounted) {
     return false;
   }
   final currentState = container.read(workspaceControllerProvider);
@@ -323,14 +333,15 @@ Future<bool> _saveDirtyDocumentsWithoutActivation(
     );
     if (!normalizedResult.succeeded) return false;
   }
-  return bufferIds.every((id) {
-    final buffer = container
-        .read(workspaceControllerProvider)
-        .documentBuffers
-        .where((candidate) => candidate.id == id)
-        .firstOrNull;
-    return buffer == null || !buffer.isDirty;
-  });
+  return _allSaved(container, bufferIds);
+}
+
+bool _allSaved(ProviderContainer container, List<String> bufferIds) {
+  final requested = bufferIds.toSet();
+  return !container
+      .read(workspaceControllerProvider)
+      .documentBuffers
+      .any((buffer) => requested.contains(buffer.id) && buffer.isDirty);
 }
 
 Future<bool> _saveDirtyDocuments(
@@ -338,69 +349,49 @@ Future<bool> _saveDirtyDocuments(
   ProviderContainer container,
   List<String> bufferIds,
 ) async {
-  final controller = container.read(workspaceControllerProvider.notifier);
-  final originalActiveId = container
-      .read(workspaceControllerProvider)
-      .activeBufferId;
-  for (final bufferId in bufferIds) {
-    final current = container
-        .read(workspaceControllerProvider)
-        .documentBuffers
-        .where((buffer) => buffer.id == bufferId)
-        .firstOrNull;
-    if (current == null || !current.isDirty) {
-      continue;
-    }
-    if (!await controller.activateDocumentBuffer(bufferId) ||
-        !context.mounted ||
-        !await _saveActiveWithOverwriteConfirmation(context, container)) {
-      await _restoreActiveBuffer(container, controller, originalActiveId);
-      return false;
-    }
-  }
-  await _restoreActiveBuffer(container, controller, originalActiveId);
-  return bufferIds.every((id) {
-    final buffer = container
-        .read(workspaceControllerProvider)
-        .documentBuffers
-        .where((candidate) => candidate.id == id)
-        .firstOrNull;
-    return buffer == null || !buffer.isDirty;
+  final saved = await _visitDirtyDocuments(container, bufferIds, (_, _) async {
+    if (!context.mounted) return false;
+    return _saveActiveWithOverwriteConfirmation(context, container);
   });
+  return saved && _allSaved(container, bufferIds);
 }
 
 Future<bool> _discardDirtyDocuments(
   ProviderContainer container,
   List<String> bufferIds,
+) => _visitDirtyDocuments(container, bufferIds, (controller, current) {
+  final target = controller.captureActiveDocumentSaveTarget();
+  return current.deletedOnDisk
+      ? controller.closeDocumentBuffer(current.id, discard: true)
+      : controller.discardActiveChanges(target: target);
+});
+
+Future<bool> _visitDirtyDocuments(
+  ProviderContainer container,
+  List<String> bufferIds,
+  Future<bool> Function(WorkspaceController, DocumentBuffer) action,
 ) async {
   final controller = container.read(workspaceControllerProvider.notifier);
   final originalActiveId = container
       .read(workspaceControllerProvider)
       .activeBufferId;
-  for (final bufferId in bufferIds) {
-    final current = container
-        .read(workspaceControllerProvider)
-        .documentBuffers
-        .where((buffer) => buffer.id == bufferId)
-        .firstOrNull;
-    if (current == null || !current.isDirty) {
-      continue;
+  try {
+    for (final id in bufferIds) {
+      final current = container
+          .read(workspaceControllerProvider)
+          .documentBuffers
+          .where((buffer) => buffer.id == id)
+          .firstOrNull;
+      if (current == null || !current.isDirty) continue;
+      if (!await controller.activateDocumentBuffer(id) ||
+          !await action(controller, current)) {
+        return false;
+      }
     }
-    if (!await controller.activateDocumentBuffer(bufferId)) {
-      await _restoreActiveBuffer(container, controller, originalActiveId);
-      return false;
-    }
-    final target = controller.captureActiveDocumentSaveTarget();
-    final discarded = current.deletedOnDisk
-        ? await controller.closeDocumentBuffer(bufferId, discard: true)
-        : await controller.discardActiveChanges(target: target);
-    if (!discarded) {
-      await _restoreActiveBuffer(container, controller, originalActiveId);
-      return false;
-    }
+    return true;
+  } finally {
+    await _restoreActiveBuffer(container, controller, originalActiveId);
   }
-  await _restoreActiveBuffer(container, controller, originalActiveId);
-  return true;
 }
 
 Future<void> _restoreActiveBuffer(

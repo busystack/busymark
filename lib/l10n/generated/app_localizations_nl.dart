@@ -568,6 +568,9 @@ class AppLocalizationsNl extends AppLocalizations {
       'Werkruimte voor Markdown-documenten, Nextcloud Notes en Writerside-projecten.';
 
   @override
+  String get aboutAppInformation => 'App-informatie';
+
+  @override
   String get aboutLicenseLabel => 'Licentie';
 
   @override
@@ -1872,7 +1875,13 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return '$count gebruikslocaties gevonden.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count gebruikslocaties gevonden.',
+      one: '$count gebruikslocatie gevonden.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2369,6 +2378,13 @@ class AppLocalizationsNl extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'De herstelgegevens konden niet worden opgeslagen. Als BusyMark onverwacht wordt afgesloten, kunnen recente wijzigingen verloren gaan.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Opnieuw proberen';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4716,6 +4732,14 @@ class AppLocalizationsNl extends AppLocalizations {
   String get localHistoryRestoreChange => 'Herstel Wijziging';
 
   @override
+  String get markdownMoveFailed =>
+      'Het bestand kon niet worden verplaatst. Controleer de bron en de bestemming en probeer het opnieuw.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Deze versies konden niet worden vergeleken.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Deze wijziging kan niet worden hersteld omdat de vergelijking niet meer actueel is.';
 
@@ -5757,6 +5781,10 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Standaardsneltoetsen van alle acties herstellen? Aangepaste toewijzingen worden verwijderd.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Kan de instellingen niet opslaan. Probeer het opnieuw om uw wijzigingen na het herstarten te behouden.';
 
   @override
   String get shortcutSaveFailed =>

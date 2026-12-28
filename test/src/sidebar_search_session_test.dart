@@ -1,26 +1,29 @@
+import '../support/workspace_providers.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/l10n/generated/app_localizations_en.dart';
-import 'package:busymark/src/app/quick_open.dart';
-import 'package:busymark/src/search/search_sidebar.dart';
+import 'package:busymark/src/navigation/quick_open.dart';
+import 'package:busymark/src/shell/search/search_sidebar.dart';
 import 'package:busymark/src/search/search_result_presentation.dart';
+import 'package:busymark/src/search/workspace_text_search.dart';
 import 'dart:collection';
-import 'package:busymark/src/editor/source/source_document.dart';
+import 'package:busymark/src/text/source_document.dart';
 import 'package:busymark/src/markdown/document_outline.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
+import 'package:busymark/src/local_history/local_history_state.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
-import 'package:busymark/src/workspace/text_format_metadata.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
 import 'dart:async';
 
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/command_registry.dart';
-import 'package:busymark/src/editor/source/source_search.dart';
+import 'package:busymark/src/text/source_search.dart';
 import 'package:busymark/src/search/search_session.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,7 +39,7 @@ void main() {
     SourceSearchWorker? worker,
     LocalHistoryController? history,
   }) {
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         if (worker != null)
           searchSessionProvider.overrideWith(
@@ -52,11 +55,7 @@ void main() {
           workspaceServiceProvider.overrideWithValue(service),
       ],
     );
-    final router = container.read(appRouterProvider);
-    addTearDown(() {
-      container.dispose();
-      router.dispose();
-    });
+    addTearDown(container.dispose);
     return container;
   }
 
@@ -630,6 +629,44 @@ void main() {
       expect(find.text(AppLocalizationsEn().noResults), findsNothing);
     },
   );
+
+  testWidgets('XML text results separate paragraphs and keep attribute hits', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        localizationsDelegates: busyMarkLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Text('Topic fixture'),
+      ),
+    );
+    final context = tester.element(find.text('Topic fixture'));
+    const xml =
+        '<topic id="outside-search" title="Outside Search Topic">'
+        '<p>semantic selection</p><chapter id="outline-presentation" '
+        'title="Outline presentation target"><p>Section text.</p></chapter></topic>';
+    final line = SourceDocument(fullText: xml).lineIndex.lineAt(1);
+    String title(String query) {
+      final start = xml.indexOf(query);
+      final match = WorkspaceTextMatch(
+        filePath: '/docs/topic.topic',
+        relativePath: 'topic.topic',
+        fileKind: DocumentKind.writersideXmlTopic,
+        sourceLine: line,
+        startOffset: start,
+        endOffset: start + query.length,
+        query: query,
+        digest: 'fixture',
+      );
+      return presentSearchResult(
+        context,
+        TextSearchResult('docs', match),
+      ).title;
+    }
+
+    expect(title('semantic'), 'semantic selection Section text.');
+    expect(title('outside-search'), contains('id="outside-search"'));
+  });
 
   testWidgets(
     'result metadata stays concise and never exposes remote identities',
@@ -1722,7 +1759,7 @@ class _GatedService extends WorkspaceService {
   final started = Completer<void>();
   final release = Completer<String>();
   @override
-  Future<String> loadText(String path) {
+  Future<String> loadText(String path, {int? maximumBytes}) {
     started.complete();
     return release.future;
   }
@@ -1732,7 +1769,7 @@ class _ReadAheadService extends _GatedService {
   int reads = 0;
   final windowStarted = Completer<void>();
   @override
-  Future<String> loadText(String path) {
+  Future<String> loadText(String path, {int? maximumBytes}) {
     reads++;
     if (reads == 8) windowStarted.complete();
     return release.future;
@@ -1741,7 +1778,7 @@ class _ReadAheadService extends _GatedService {
 
 class _ProgressService extends _GatedService {
   @override
-  Future<String> loadText(String path) =>
+  Future<String> loadText(String path, {int? maximumBytes}) =>
       path.endsWith('/a.md') ? Future.value('needle') : release.future;
 }
 

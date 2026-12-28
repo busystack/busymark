@@ -2,18 +2,18 @@ import 'dart:io';
 
 import 'package:busymark/src/core/diagnostic.dart';
 import 'package:busymark/src/core/source_span.dart';
-import 'package:busymark/src/editor/wysiwyg/writerside_editing_adapter.dart';
-import 'package:busymark/src/markdown/preview_model.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/writerside_editing_adapter.dart';
+import 'package:busymark/src/preview/preview_model.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
-import 'package:busymark/src/writerside/writerside_document.dart';
-import 'package:busymark/src/writerside/writerside_document_parser.dart';
+import 'package:busymark/src/markup/writerside_document.dart';
+import 'package:busymark/src/markdown/writerside_document_parser.dart';
 import 'package:busymark/src/writerside/writerside_document_renderer.dart';
 import 'package:busymark/src/writerside/writerside_document_resolver.dart';
-import 'package:busymark/src/writerside/writerside_document_serializer.dart';
+import 'package:busymark/src/markup/writerside_document_serializer.dart';
 import 'package:busymark/src/writerside/writerside_module_service.dart';
-import 'package:busymark/src/writerside/writerside_schema.dart';
+import 'package:busymark/src/markup/writerside_schema.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -62,6 +62,48 @@ void main() {
     );
     expect(different.rootElement!.span.startLine, 1);
     expect(different.rootElement!.span.endLine, 1);
+  });
+
+  test('embedded Markdown keeps its positions on both sides of CDATA', () {
+    const source =
+        '<chapter title="Example">\n\n'
+        'First **paragraph**.\n\n'
+        '<![CDATA[**literal**]]>\n\n'
+        'Second **paragraph**.\n\n'
+        '</chapter>';
+    const filePath = 'example.md';
+    final document = const WritersideDocumentParser().parseMarkdown(
+      filePath: filePath,
+      source: source,
+      markdown: BusyDocument(
+        filePath: filePath,
+        mode: MarkdownMode.writersideMarkdown,
+        blocks: [
+          BusyBlock(
+            id: 'chapter',
+            kind: BusyBlockKind.writersideRawXml,
+            rawSource: source,
+            sourceSpan: SourceSpan.entireFile(filePath, source),
+          ),
+        ],
+      ),
+    );
+    final children = document.rootElement!.children;
+    final paragraphs = children.whereType<WritersideMarkdownBlockNode>();
+    expect(paragraphs.map((node) => node.block.plainText), [
+      'First paragraph.',
+      'Second paragraph.',
+    ]);
+    for (final node in paragraphs) {
+      final span = node.block.sourceSpan!;
+      expect(span.startOffset, source.indexOf(node.rawSource));
+      expect(
+        source.substring(span.startOffset, span.endOffset),
+        node.rawSource,
+      );
+    }
+    expect(children.whereType<WritersideTextNode>().single.text, '**literal**');
+    expect(const WritersideDocumentSerializer().serialize(document), source);
   });
 
   for (final protectedSource in [false, true]) {

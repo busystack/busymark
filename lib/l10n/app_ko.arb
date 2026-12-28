@@ -215,6 +215,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "앱 정보",
   "aboutLicenseLabel": "라이선스",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -2395,6 +2396,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "복구 데이터를 저장할 수 없습니다. BusyMark가 예기치 않게 종료되면 최근 변경 사항이 손실될 수 있습니다.",
+  "workspaceRecoveryRetry": "다시 시도",
   "workspaceRecoveryDamaged": "{count, plural, =1{손상된 복구 기록 1개를 복원하지 못했습니다. 검사를 위해 원본 복구 파일을 보존했습니다.} other{손상된 복구 기록 {count}개를 복원하지 못했습니다. 유효한 복구 기록은 계속 사용할 수 있습니다.}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",
@@ -4926,6 +4929,8 @@
   "localHistoryRestoreOriginalLocation": "원래 위치로 복원",
   "localHistoryRestoreNewLocation": "새로운 위치로 복원…",
   "localHistoryRestoreChange": "변경 사항 복원",
+  "markdownMoveFailed": "파일을 이동할 수 없습니다. 원본과 대상 위치를 확인한 후 다시 시도하세요.",
+  "localHistoryComparisonFailed": "이 버전들을 비교할 수 없습니다.",
   "localHistoryRestoreUnavailable": "이 변경 사항은 더 이상 비교가 불가능합니다.",
   "localHistoryComparisonSimplified": "이 큰 비교는 단순화되었습니다. 개별 변경 사항 복원은 불가능합니다.",
   "localHistoryOlderChange": "이전 버전의 변경: {text}",
@@ -5213,6 +5218,7 @@
   "shortcutRecord": "단축키 기록",
   "shortcutRestoreAll": "모든 기본값 복원",
   "shortcutRestoreAllQuestion": "모든 동작의 기본 단축키를 복원할까요? 사용자 지정 할당이 제거됩니다.",
+  "settingsSaveFailed": "설정을 저장할 수 없습니다. 다시 시작한 후에도 변경 사항을 유지하려면 다시 시도하세요.",
   "shortcutSaveFailed": "단축키가 활성화되었지만 저장하지 못했습니다. 다시 시작 후에도 유지하려면 저장을 다시 시도하세요.",
   "shortcutRetry": "저장 다시 시도",
   "shortcutChanged": "할당이 변경되었습니다. 현재 단축키를 확인하고 다시 시도하세요.",

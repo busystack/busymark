@@ -195,7 +195,7 @@ class NotesApiClient {
     }
   }
 
-  static NoteState _note(http.Response response) {
+  static NoteState _note(http.Response response, {int? expectedId}) {
     final json = _json(response);
     if (json is! Map<String, dynamic>) {
       throw const NotesException(
@@ -203,11 +203,19 @@ class NotesApiClient {
         'Nextcloud returned an invalid note.',
       );
     }
-    return NoteState.fromJson(json);
+    final note = NoteState.fromJson(json);
+    if (expectedId != null && note.id != expectedId) {
+      throw const NotesException(
+        NotesFailureCode.invalidResponse,
+        'Nextcloud returned a different note.',
+      );
+    }
+    return note;
   }
 
   void _check(
     http.Response response, {
+    int? expectedId,
     NotesRequestScope scope = NotesRequestScope.note,
   }) {
     final status = response.statusCode;
@@ -253,7 +261,7 @@ class NotesApiClient {
     NoteState? remote;
     if (status == 412) {
       try {
-        remote = _note(response);
+        remote = _note(response, expectedId: expectedId);
       } on NotesException {
         /* Fetch fresh state separately. */
       }
@@ -382,15 +390,8 @@ class NotesApiClient {
       }
       return NotesNotModified(cached);
     }
-    _check(response);
-    final note = _note(response);
-    if (note.id != id) {
-      throw const NotesException(
-        NotesFailureCode.invalidResponse,
-        'Nextcloud returned a different note.',
-      );
-    }
-    return NotesReturned(note);
+    _check(response, expectedId: id);
+    return NotesReturned(_note(response, expectedId: id));
   }
 
   Future<NotesProjection> getProjection(
@@ -403,7 +404,7 @@ class NotesApiClient {
     final response = await _send(
       http.Request('GET', _endpoint('v1/notes/$id', scope.query)),
     );
-    _check(response);
+    _check(response, expectedId: id);
     final value = _json(response);
     if (value is! Map<String, dynamic>) {
       throw const NotesException(
@@ -561,15 +562,15 @@ class NotesApiClient {
         note.readonly ? {'favorite': note.favorite} : writable(note),
       );
     final response = await _send(request);
-    _check(response);
-    return _note(response);
+    _check(response, expectedId: note.serverId);
+    return _note(response, expectedId: note.serverId);
   }
 
   Future<void> delete(int id) async {
     final response = await _send(
       http.Request('DELETE', _endpoint('v1/notes/$id')),
     );
-    _check(response);
+    _check(response, expectedId: id);
   }
 
   Future<String> uploadAttachment(

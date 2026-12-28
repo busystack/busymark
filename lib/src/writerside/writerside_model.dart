@@ -1,9 +1,8 @@
 import 'writerside_input_snapshot.dart';
 import '../core/diagnostic.dart';
 import '../core/source_span.dart';
-import '../markdown/markdown_model.dart';
-import 'writerside_document.dart';
-import 'writerside_source_loader.dart';
+import '../markup/markdown_model.dart';
+import '../markup/writerside_document.dart';
 import 'writerside_reference_data.dart';
 import 'package:path/path.dart' as p;
 
@@ -161,6 +160,34 @@ class WritersideConfig {
     required this.settings,
     required this.diagnostics,
   });
+
+  const WritersideConfig.empty(
+    String filePath, {
+    List<Diagnostic> diagnostics = const [],
+  }) : this(
+         filePath: filePath,
+         version: null,
+         moduleName: null,
+         topicRoots: const [
+           WritersideTopicRoot(dir: 'topics', explicit: false),
+         ],
+         imageRoots: const [
+           WritersideImageRoot(dir: 'images', explicit: false),
+         ],
+         apiSpecificationsDir: 'specifications',
+         apiSpecificationsExplicit: false,
+         buildConfigDir: 'cfg',
+         buildConfigExplicit: false,
+         snippetsDir: null,
+         resourcesFile: null,
+         resourcesDir: null,
+         varsFile: null,
+         categoriesFile: null,
+         instanceGroupsFile: null,
+         instances: const [],
+         settings: const WritersideSettingsConfig(),
+         diagnostics: diagnostics,
+       );
 
   final String filePath;
   final String? version;
@@ -714,9 +741,4 @@ String decodeWritersideReferenceComponent(String value) {
   } on FormatException {
     return value;
   }
-}
-
-extension _FirstOrNull<T> on List<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-  T? get singleOrNull => length == 1 ? single : null;
 }

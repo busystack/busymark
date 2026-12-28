@@ -13,6 +13,7 @@ from pathlib import Path
 import subprocess
 
 from git_native_build_receipt import payloads, sha, sources, verify
+from package_root import package_root
 
 
 def main():
@@ -35,11 +36,13 @@ def main():
     release.verify_locked_identity(manifest)
     release.require_baseline(manifest['producer'])
     release.verify_source(contract['source'], app)
+    release.verify_dependencies(app, contract['source'])
     if (manifest['engine_contract_sha256'] != release.digest_json(contract)
             or manifest['source_manifest_sha256'] != contract['source_manifest_sha256']
             or contract['source_manifest_sha256'] != contract['source']['source_manifest_sha256']):
         raise RuntimeError('Package producer source/engine/payload binding differs')
-    subprocess.run(['python3', str(workspace/'busystack_git_flutter/tool/check_consumer_consistency.py'),
+    ui = package_root(app / '.dart_tool/package_config.json', 'busystack_git_flutter')
+    subprocess.run(['python3', '-B', str(ui/'tool/check_consumer_consistency.py'),
                     '--consumer', str(app)], check=True)
     packages = list(artifact.glob('*.deb'))
     if len(packages) != 1:

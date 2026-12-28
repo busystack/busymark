@@ -20,7 +20,7 @@ void main() {
   test('each design boundary owns exactly one upstream focus-border primitive', () {
     const owners = {
       'lib/src/app/busymark_focus.dart': 'BusyMarkFocusIndicator',
-      '../busystack_git_flutter/lib/src/native_primitives.dart':
+      '.dart_tool/resolved_git/busystack_git_flutter/lib/src/native_primitives.dart':
           'NativeFocusIndicator',
     };
     final construction = RegExp(r'\bYaruFocusBorder(?:\.\w+)?\s*\(');
@@ -33,7 +33,10 @@ void main() {
       File('lib/src/app/busymark_focus.dart').readAsStringSync(),
       isNot(contains("import 'package:busystack_git_flutter/")),
     );
-    for (final root in ['lib', '../busystack_git_flutter/lib']) {
+    for (final root in [
+      'lib',
+      '.dart_tool/resolved_git/busystack_git_flutter/lib',
+    ]) {
       for (final file
           in Directory(root)
               .listSync(recursive: true)

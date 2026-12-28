@@ -174,6 +174,38 @@ void main() {
       id: 'new',
     );
     expect(result, startsWith('# New\n'));
+    final literal = WritersideTemplateService.generate(
+      template.copyWith(source: '# Old {id="keep"}\r\n\r\nBody\r\n'),
+      title: '%product%',
+      id: 'new',
+    );
+    expect(literal, '# &#37;product&#37; {id="keep"}\r\n\r\nBody\r\n');
+    const title = r'Using <code>$x$</code> {id="fake"}';
+    for (final category in ['tgdp', 'custom']) {
+      final source = WritersideTemplateService.generate(
+        WritersideTemplate(
+          id: template.id,
+          name: template.name,
+          extension: template.extension,
+          url: template.url,
+          category: category,
+          source: '# \${TITLE} {id="keep"}\n\n\${TITLE}\n',
+        ),
+        title: title,
+        id: 'new',
+      );
+      final topic = const WritersideTopicParser().parseMarkdown(
+        filePath: 'template.md',
+        source: source,
+        topicsRoot: '.',
+      );
+      expect(topic.title, title);
+      expect(
+        topic.document.markdownTitleHeading!.block.attributes['id'],
+        'keep',
+      );
+      if (category == 'custom') expect(source, endsWith('\n$title\n'));
+    }
     expect(result, contains('{(Project)} {style="note"}'));
     expect(
       result,

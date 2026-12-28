@@ -14,6 +14,7 @@ import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/busymark_dialogs.dart';
 import 'package:busymark/src/app/busymark_glyphs.dart';
 import 'package:busymark/src/app/busymark_shortcuts.dart';
+import 'package:busymark/src/core/source_span.dart';
 import 'package:busymark/src/editor/document_callout.dart';
 import 'package:busymark/src/editor/document_layout.dart';
 import 'package:busymark/src/editor/document_list_marker.dart';
@@ -21,18 +22,18 @@ import 'package:busymark/src/editor/document_text_geometry.dart';
 import 'package:busymark/src/editor/markdown_image_view.dart';
 import 'package:busymark/src/editor/markdown_image_permission_scope.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_block_widgets.dart';
-import 'package:busymark/src/editor/wysiwyg/wysiwyg_commands.dart';
+import 'package:busymark/src/app/wysiwyg_commands.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';
-import 'package:busymark/src/editor/wysiwyg/wysiwyg_session_state.dart';
+import 'package:busymark/src/document/wysiwyg_session_state.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_toolbar.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/markdown/busymark_markdown_serializer.dart';
 import 'package:busymark/src/markdown/document_outline.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
-import 'package:busymark/src/markdown/preview_model.dart';
+import 'package:busymark/src/preview/preview_model.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -53,6 +54,57 @@ Iterable<BusyBlock> _structuralBlocks(Iterable<BusyBlock> blocks) sync* {
 
 void main() {
   const parser = MarkdownParser();
+
+  test(
+    'image block rendering and editing use the same nested image and span',
+    () {
+      final span = SourceSpan.fromOffsets(
+        filePath: 'guide.md',
+        source: '![a](cat.png)',
+        startOffset: 0,
+        endOffset: 13,
+      );
+      final block = BusyBlock(
+        id: 'image',
+        kind: BusyBlockKind.image,
+        attributes: const {'src': '  '},
+        inlines: [
+          const BusyInline(
+            kind: BusyInlineKind.image,
+            text: '',
+            destination: ' ',
+          ),
+          BusyInline(
+            kind: BusyInlineKind.link,
+            text: '',
+            destination: 'link.md',
+            children: [
+              BusyInline(
+                kind: BusyInlineKind.image,
+                text: 'a',
+                destination: ' cat.png ',
+                imageSpan: span,
+              ),
+            ],
+          ),
+          const BusyInline(
+            kind: BusyInlineKind.image,
+            text: 'b',
+            destination: 'dog.png',
+          ),
+        ],
+      );
+      expect(block.imageReference, (source: 'cat.png', span: span));
+      expect(
+        block.copyWith(attributes: {'src': ' logo.svg '}).imageReference.source,
+        'logo.svg',
+      );
+      expect(block.copyWith(inlines: []).imageReference, (
+        source: '',
+        span: null,
+      ));
+    },
+  );
 
   test('WYSIWYG hit testing includes shared document surface borders', () {
     const codeBlock = BusyBlock(id: 'code', kind: BusyBlockKind.codeBlock);

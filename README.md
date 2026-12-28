@@ -94,7 +94,6 @@ separately in BusyMark.
 Prepare and run the application:
 
 ```bash
-python3 tools/checkout_shared_dependencies.py
 flutter pub get --enforce-lockfile
 flutter run -d linux
 ```
@@ -110,9 +109,11 @@ flutter run -d linux --dart-entrypoint-args=/absolute/path/to/documentation
 Build and run the standard checks with:
 
 ```bash
-flutter build linux
-flutter analyze
-flutter test
+flutter build linux --no-pub
+python3 tools/prepare_git_test_support.py
+(cd tools/git_ui_audit && dart pub get --enforce-lockfile)
+flutter analyze --no-pub
+flutter test --no-pub
 ```
 
 The build assembles BusyMark's runtime components, including Git 2.56.0 and its
@@ -121,8 +122,28 @@ Java, Node.js, Chromium, Dart or Flutter installations for those components.
 Configured SSH/signing/credential tools use the packaging permissions described
 in [Snap confinement](docs/snap-confinement.md).
 
-`busystack_git` and `busystack_git_flutter` are sibling source dependencies,
-materialized from the hash-pinned archives in `tool/shared_dependencies.json`.
+Pub resolves the released `busystack_git` and `busystack_git_flutter` packages
+to the commits in `pubspec.lock`. Linux CMake and the Git audit tools read
+`.dart_tool/package_config.json` to find those packages. For offline resolution,
+prepare the Pub cache online first, then run
+`flutter pub get --offline --enforce-lockfile`.
+
+To develop both libraries alongside BusyMark, create a local
+`pubspec_overrides.yaml` at the repository root and adjust the paths to your
+working trees:
+
+```yaml
+dependency_overrides:
+  busystack_git:
+    path: /path/to/busystack_git
+  busystack_git_flutter:
+    path: /path/to/busystack_git_flutter
+```
+
+Run `flutter pub get` and refresh the test fixture links with
+`python3 tools/prepare_git_test_support.py` after changing the overrides.
+Remove the file and restore the committed lockfile before release verification.
+
 BusyMark owns workspace association, trust, all affected dirty-document checks,
 navigation, preferences and optional AI message drafting. The shared packages
 own Git semantics and specialized views; BusyMark has no BusyFiles daemon
@@ -149,7 +170,8 @@ existing ARB catalogs in every supported locale. Regenerate the adapter with the
 same configuration used by `.github/workflows/flutter-linux.yml`:
 
 ```sh
-python3 ../busystack_git_flutter/tool/sync_host_localizations.py \
+ui=$(python3 tools/package_root.py busystack_git_flutter)
+python3 "$ui/tool/sync_host_localizations.py" \
   --arb lib/l10n/app_en.arb \
   --adapter lib/src/git/application/shared_git_localizations.dart \
   --class-name AppLocalizations \

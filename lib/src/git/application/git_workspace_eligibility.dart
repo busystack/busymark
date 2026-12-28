@@ -3,7 +3,7 @@ import 'package:path/path.dart' as p;
 import 'package:busystack_git/busystack_git.dart' as shared;
 
 import '../../core/anchored_path_guard.dart';
-import '../../workspace/workspace_model.dart';
+import '../../document/workspace_model.dart';
 
 bool canAttachGitWorkspace(Workspace? workspace) => switch (workspace?.kind) {
   WorkspaceKind.markdownFolder || WorkspaceKind.writersideModule => true,

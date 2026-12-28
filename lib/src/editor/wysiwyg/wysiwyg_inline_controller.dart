@@ -1,180 +1,16 @@
+import '../../markdown/editable_text_projection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show CharacterBoundary;
 
 import '../../app/busymark_design.dart';
-import '../../markdown/audio_media.dart';
-import '../../markdown/busymark_document.dart';
-import '../../markdown/busymark_markdown_serializer.dart';
-import '../../markdown/markdown_model.dart';
-import '../../markdown/markdown_source_map.dart';
+import '../../markup/audio_media.dart';
+import '../../markup/busymark_document.dart';
 import '../../markdown/semantic_html_inline.dart';
 import '../document_audio_view.dart';
 import '../document_html_inline.dart';
 import '../document_text_direction.dart';
 import '../text_edit_offsets.dart';
-
-bool busyMarkWysiwygBlockContainsMath(BusyBlock block) {
-  bool contains(List<BusyInline> inlines) => inlines.any(
-    (inline) =>
-        inline.kind == BusyInlineKind.math ||
-        inline.audio == null && contains(inline.children),
-  );
-  return block.kind == BusyBlockKind.math || contains(block.inlines);
-}
-
-Map<int, BusyAudio> busyMarkWysiwygInlineAudio(List<BusyInline> inlines) {
-  final positions = <int, BusyAudio>{};
-  var offset = 0;
-
-  void visit(BusyInline inline) {
-    if (inline.audio case final audio?) {
-      positions[offset++] = audio;
-    } else if (inline.children.isEmpty) {
-      offset += inline.text.length;
-    } else {
-      inline.children.forEach(visit);
-    }
-  }
-
-  inlines.forEach(visit);
-  return positions;
-}
-
-bool busyMarkWysiwygBlockDescendantsContainMath(BusyBlock block) {
-  return block.children.any(
-    (child) =>
-        busyMarkWysiwygBlockContainsMath(child) ||
-        busyMarkWysiwygBlockDescendantsContainMath(child),
-  );
-}
-
-String busyMarkWysiwygEditableText(BusyBlock block) {
-  if (!busyMarkWysiwygBlockContainsMath(block)) {
-    return block.plainText;
-  }
-  if (block.kind != BusyBlockKind.math && block.inlines.isNotEmpty) {
-    final raw = block.rawSource;
-    if (!block.dirty &&
-        block.sourceSpan != null &&
-        raw != null &&
-        _containsImage(block.inlines)) {
-      if (_authoredMathFieldSource(raw) case final authored?) {
-        return authored;
-      }
-    }
-    return _serializeEditableInlines(block).source;
-  }
-  final source =
-      block.rawSource ??
-      const BusyMarkMarkdownSerializer().serializeBlock(block);
-  return source.replaceFirst(RegExp(r'(?:\r\n|\r|\n)$'), '');
-}
-
-BusyMarkSerializedInlineFragment _serializeEditableInlines(
-  BusyBlock block, {
-  int textOffset = 0,
-}) => const BusyMarkMarkdownSerializer().serializeInlineFragmentAtTextOffset(
-  block.inlines,
-  textOffset: textOffset,
-  atBlockStart: true,
-);
-
-/// Projects a semantic caret into a regenerated editable field, closing any
-/// inline delimiters at that boundary before placing the caret.
-int busyMarkWysiwygFieldOffsetForTextOffset(BusyBlock block, int textOffset) =>
-    busyMarkWysiwygBlockContainsMath(block)
-    ? _serializeEditableInlines(block, textOffset: textOffset).sourceOffset
-    : textOffset;
-
-bool _containsImage(List<BusyInline> inlines) => inlines.any(
-  (inline) =>
-      inline.kind == BusyInlineKind.image || _containsImage(inline.children),
-);
-
-String? _authoredMathFieldSource(String raw) {
-  final mapped = const MarkdownSourceMapper()
-      .createInlineParserContext(
-        documentSource: raw,
-        mode: MarkdownMode.commonMark,
-      )
-      .parsePositionedBlocks(raw);
-  if (mapped.length != 1 || !mapped.single.positionRecordsComplete) {
-    return null;
-  }
-  final content = mapped.single;
-  final start = content.sourceStart;
-  final end = content.sourceEnd;
-  if (start == null ||
-      end == null ||
-      start < 0 ||
-      end <= start ||
-      end > raw.length) {
-    return null;
-  }
-  final breaks = [...content.positionedLineBreaks]
-    ..sort(
-      (left, right) =>
-          (left.sourceOffset ?? -1).compareTo(right.sourceOffset ?? -1),
-    );
-  final field = StringBuffer();
-  var cursor = start;
-  for (final lineBreak in breaks) {
-    final offset = lineBreak.sourceOffset;
-    if (offset == null || offset < cursor || offset >= end) continue;
-    final prefixEnd =
-        offset +
-        lineBreak.lineEnding.length +
-        lineBreak.continuationPrefix.length;
-    if (prefixEnd > end ||
-        !raw.startsWith(
-          '${lineBreak.lineEnding}${lineBreak.continuationPrefix}',
-          offset,
-        )) {
-      return null;
-    }
-    field.write(raw.substring(cursor, offset + lineBreak.lineEnding.length));
-    cursor = prefixEnd;
-  }
-  field.write(raw.substring(cursor, end));
-  return field.toString();
-}
-
-/// Maps an inline Markdown source boundary back to the block's semantic text
-/// coordinate. Math-bearing fields use source coordinates while the document
-/// insertion APIs and ordinary fields use semantic coordinates.
-int busyMarkWysiwygTextOffsetForSourceOffset(
-  BusyBlock block,
-  int sourceOffset,
-) {
-  final source = busyMarkWysiwygEditableText(block);
-  final target = sourceOffset.clamp(0, source.length).toInt();
-  final textLength = block.plainText.length;
-  var low = 0;
-  var high = textLength;
-  var bestTextOffset = 0;
-  var bestSourceOffset = 0;
-  while (low <= high) {
-    final textOffset = low + ((high - low) ~/ 2);
-    final mapped = _serializeEditableInlines(
-      block,
-      textOffset: textOffset,
-    ).sourceOffset;
-    if ((mapped - target).abs() < (bestSourceOffset - target).abs() ||
-        ((mapped - target).abs() == (bestSourceOffset - target).abs() &&
-            mapped <= target)) {
-      bestTextOffset = textOffset;
-      bestSourceOffset = mapped;
-    }
-    if (mapped == target) return textOffset;
-    if (mapped < target) {
-      low = textOffset + 1;
-    } else {
-      high = textOffset - 1;
-    }
-  }
-  return bestTextOffset;
-}
 
 class BusyInlineStyleRange {
   const BusyInlineStyleRange({
@@ -366,7 +202,13 @@ class BusyMarkWysiwygTextController extends TextEditingController {
       return TextSpan(text: text, style: baseStyle);
     }
     final spans = <InlineSpan>[];
-    final ranges = _normalizedRanges(styleRanges, text.length);
+    // Paint in source order. Document edits retain caller order for ties
+    // between overlapping ranges of the same kind.
+    final ranges = normalizeInlineStyles(styleRanges, text.length)
+      ..sort((a, b) {
+        final byStart = a.start.compareTo(b.start);
+        return byStart == 0 ? a.end.compareTo(b.end) : byStart;
+      });
     final boundaries = <int>{0, text.length};
     if (!composing.isCollapsed) {
       boundaries
@@ -407,7 +249,7 @@ class BusyMarkWysiwygTextController extends TextEditingController {
       }
       final segmentStyle = _styleForRanges(
         context,
-        _activeRangesForSegment(ranges, start, end),
+        activeInlineStyles(ranges, start, end),
         baseStyle,
       );
       spans.add(
@@ -440,7 +282,7 @@ class BusyMarkWysiwygTextController extends TextEditingController {
     TextStyle baseStyle,
   ) {
     var style = baseStyle;
-    for (final range in ranges..sort(_compareRangesByStylePriority)) {
+    for (final range in ranges) {
       style = _styleForRange(context, range, style);
     }
     return style;
@@ -831,13 +673,35 @@ List<BusyInlineStyleRange> busyInlineStyleRanges(
   return ranges;
 }
 
-List<BusyInlineStyleRange> _normalizedRanges(
+List<BusyInlineStyleRange> sliceInlineStyles(
+  List<BusyInlineStyleRange> ranges,
+  int start,
+  int end,
+) {
+  if (end <= start) {
+    return const [];
+  }
+  return [
+    for (final range in ranges)
+      if (range.end > start && range.start < end)
+        BusyInlineStyleRange(
+          start: (range.start < start ? start : range.start) - start,
+          end: (range.end > end ? end : range.end) - start,
+          kind: range.kind,
+          destination: range.destination,
+          attributes: range.attributes,
+        ),
+  ];
+}
+
+List<BusyInlineStyleRange> normalizeInlineStyles(
   List<BusyInlineStyleRange> ranges,
   int textLength,
 ) {
+  if (textLength <= 0) return [];
   return [
     for (final range in ranges)
-      if (range.end > range.start)
+      if (range.end > range.start && range.end > 0 && range.start < textLength)
         BusyInlineStyleRange(
           start: range.start.clamp(0, textLength).toInt(),
           end: range.end.clamp(0, textLength).toInt(),
@@ -845,13 +709,10 @@ List<BusyInlineStyleRange> _normalizedRanges(
           destination: range.destination,
           attributes: range.attributes,
         ),
-  ].where((range) => range.end > range.start).toList()..sort((a, b) {
-    final byStart = a.start.compareTo(b.start);
-    return byStart == 0 ? a.end.compareTo(b.end) : byStart;
-  });
+  ];
 }
 
-List<BusyInlineStyleRange> _activeRangesForSegment(
+List<BusyInlineStyleRange> activeInlineStyles(
   List<BusyInlineStyleRange> ranges,
   int start,
   int end,
@@ -865,6 +726,7 @@ List<BusyInlineStyleRange> _activeRangesForSegment(
   return byKind.values.toList()..sort(_compareRangesByStylePriority);
 }
 
+// Keep links whole across interior formatting boundaries.
 int _compareRangesByStylePriority(
   BusyInlineStyleRange a,
   BusyInlineStyleRange b,

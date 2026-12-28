@@ -1,9 +1,23 @@
 import 'dart:convert';
 
-import 'package:busymark/src/workspace/text_format_metadata.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('snapshot equality is stricter than encoding compatibility', () {
+    const format = TextFormatMetadata.utf8Lf;
+    expect(format.matchesExactly(format.copyWith()), isTrue);
+    for (final other in [
+      format.copyWith(lineEnding: DocumentLineEnding.none),
+      format.copyWith(lfCount: 1),
+      format.copyWith(crlfCount: 1),
+      format.copyWith(crCount: 1),
+    ]) {
+      expect(format.sameEncoding(other), isTrue);
+      expect(format.matchesExactly(other), isFalse);
+    }
+  });
+
   test('detects and preserves UTF-8 BOM, CRLF, and final newline', () {
     final bytes = <int>[0xef, 0xbb, 0xbf, ...utf8.encode('one\r\ntwo\r\n')];
 

@@ -6,7 +6,7 @@ import '../app/busymark_design.dart';
 import '../app/busymark_dialogs.dart';
 import '../app/localization.dart';
 import '../writerside/writerside_model.dart';
-import 'export_options.dart';
+import '../preferences/export_options.dart';
 import 'html_export_styles.dart';
 import 'pdf_title_page.dart';
 

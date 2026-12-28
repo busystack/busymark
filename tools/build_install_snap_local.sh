@@ -343,6 +343,8 @@ echo "== Resolve locked dependencies =="
 
 if [[ "$SKIP_TESTS" != "1" ]]; then
   echo "== Validate source =="
+  python3 tools/prepare_git_test_support.py
+  (cd tools/git_ui_audit && "$FLUTTER_BIN" pub get --enforce-lockfile)
   "$FLUTTER_BIN" analyze --no-pub
   if [[ -n "$TEST_CORPUS_RECEIPT" ]]; then
     python3 tools/verify_flutter_test_corpus.py "$TEST_CORPUS_RECEIPT" "$FLUTTER_BIN"

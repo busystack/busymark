@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:busymark/src/ai/ai_markdown_edit_resolver.dart';
 import 'package:busymark/src/ai/ai_models.dart';
 import 'package:busymark/src/ai/ai_policy.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

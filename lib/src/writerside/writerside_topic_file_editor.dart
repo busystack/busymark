@@ -3,19 +3,22 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import 'writerside_file_publication.dart';
+import '../core/collection_equality.dart';
 import '../core/anchored_path_guard.dart';
 import '../core/busymark_exception.dart';
 import '../core/path_utils.dart';
 import '../core/source_span.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import '../markdown/markdown_ast_adapter.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/markdown_model.dart';
 import '../markdown/markdown_parser.dart';
-import 'writerside_html_reference_scanner.dart';
+import '../markdown/writerside_html_reference_scanner.dart';
 import 'writerside_model.dart';
 import 'writerside_module_service.dart';
 import 'writerside_project.dart';
-import 'writerside_schema.dart';
+import '../markup/writerside_schema.dart';
+import 'writerside_text.dart';
 import 'writerside_topic_file_name.dart';
 import 'writerside_web_file_name.dart';
 
@@ -346,11 +349,12 @@ class WritersideTopicFileEditor {
     await _ensurePreparedPlanUnchanged(plan);
     validateBeforePublish?.call(plan.affectedPaths);
 
-    await _writeNewFile(
+    await createWritersideTopicFile(
       context.anchor,
       plan.newTopicPath,
       prepared.targetSource,
-      sourceStat: context.topicStat,
+      renameSource: context.topicStat,
+      beforeCreate: _beforeNewFileCreate,
     );
     final appliedTreeEdits = <_TreeEdit>[];
     try {
@@ -383,7 +387,7 @@ class WritersideTopicFileEditor {
             targetModuleRoot: context.module.rootPath,
           );
       if (safeToCleanUp) {
-        await _deleteCreatedFileBestEffort(
+        await rollbackCreatedTopic(
           context.anchor,
           plan.newTopicPath,
           prepared.targetSource,
@@ -410,7 +414,7 @@ class WritersideTopicFileEditor {
     WritersideTopic requestedTopic,
   ) async {
     final suppliedAnchor = await _moduleAnchor(suppliedModule.rootPath);
-    await _resolvePath(
+    await resolveWritersideEditPath(
       suppliedAnchor,
       requestedTopic.filePath,
       allowRoot: false,
@@ -426,8 +430,8 @@ class WritersideTopicFileEditor {
     final module = await moduleService.load(suppliedModule.rootPath);
     final topicSourcesAfter = await _topicSources(suppliedAnchor, module);
     final after = await _configurationSources(suppliedModule.rootPath);
-    if (!_sameStringMap(before, after) ||
-        !_sameStringMap(topicSourcesBefore, topicSourcesAfter)) {
+    if (!sameStringMap(before, after) ||
+        !sameStringMap(topicSourcesBefore, topicSourcesAfter)) {
       throw BusyMarkException(
         'writerside.topic-file.tree-changed',
         args: {'path': module.config.filePath},
@@ -476,7 +480,7 @@ class WritersideTopicFileEditor {
   ) async {
     final result = <String, String>{};
     for (final topicRoot in module.config.topicRoots) {
-      final root = await _resolvePath(
+      final root = await resolveWritersideEditPath(
         anchor,
         p.join(module.rootPath, topicRoot.dir),
         allowRoot: true,
@@ -515,7 +519,7 @@ class WritersideTopicFileEditor {
       }
       candidatePaths.sort();
       for (final candidatePath in candidatePaths) {
-        final resolution = await _resolvePath(
+        final resolution = await resolveWritersideEditPath(
           anchor,
           candidatePath,
           allowRoot: false,
@@ -545,7 +549,7 @@ class WritersideTopicFileEditor {
     final module = snapshot.module;
     final requestedTopic = snapshot.topic;
     final anchor = await _moduleAnchor(module.rootPath);
-    final topicResolution = await _resolvePath(
+    final topicResolution = await resolveWritersideEditPath(
       anchor,
       requestedTopic.filePath,
       allowRoot: false,
@@ -569,7 +573,7 @@ class WritersideTopicFileEditor {
       );
     }
     final topic = resolvedTopics.single;
-    final topicRootResolution = await _resolvePath(
+    final topicRootResolution = await resolveWritersideEditPath(
       anchor,
       topic.topicRoot,
       allowRoot: true,
@@ -620,8 +624,8 @@ class WritersideTopicFileEditor {
     final module = await moduleService.load(suppliedModule.rootPath);
     final topicSources = await _topicSources(anchor, module);
     final configurationSources = await _configurationSources(module.rootPath);
-    if (!_sameStringMap(configurationBefore, configurationSources) ||
-        !_sameStringMap(topicSourcesBefore, topicSources) ||
+    if (!sameStringMap(configurationBefore, configurationSources) ||
+        !sameStringMap(topicSourcesBefore, topicSources) ||
         module.instances.length != module.config.instanceSources.length) {
       throw BusyMarkException(
         'writerside.topic-file.tree-changed',
@@ -664,7 +668,7 @@ class WritersideTopicFileEditor {
     final trees = <_LoadedTree>[];
     final seenPaths = <String>{};
     for (final instance in module.instances) {
-      final resolution = await _resolvePath(
+      final resolution = await resolveWritersideEditPath(
         anchor,
         instance.sourceTreePath,
         allowRoot: false,
@@ -707,7 +711,7 @@ class WritersideTopicFileEditor {
     required String newTopicFileName,
     required String newFileName,
   }) async {
-    final target = await _resolvePath(
+    final target = await resolveWritersideEditPath(
       context.anchor,
       targetPath,
       allowRoot: false,
@@ -1010,7 +1014,7 @@ class WritersideTopicFileEditor {
           if (htmlAttributeQuotes[spanKey] case final quote?) {
             replacement = _escapeHtmlAttributeValue(replacement, quote);
           } else if (xmlAttributeSpans.contains(spanKey)) {
-            replacement = _escapeXmlAttributeValue(replacement);
+            replacement = escapeWritersideXmlAttribute(replacement);
           } else if (markdownDestinationSpans.contains(spanKey)) {
             replacement = _renamedMarkdownReferenceSource(
               decodedOriginal: reference.value,
@@ -1678,19 +1682,12 @@ class WritersideTopicFileEditor {
       '${normalizePath(reference.filePath)}:'
       '${reference.span.startOffset}:${reference.span.endOffset}';
 
-  String _escapeXmlAttributeValue(String value) => value
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&apos;');
-
   String _escapeHtmlAttributeValue(
     String value,
     WritersideHtmlAttributeQuote quote,
   ) {
     if (quote != WritersideHtmlAttributeQuote.unquoted) {
-      return _escapeXmlAttributeValue(value);
+      return escapeWritersideXmlAttribute(value);
     }
     final escaped = StringBuffer();
     for (final rune in value.runes) {
@@ -1958,10 +1955,11 @@ class WritersideTopicFileEditor {
     required List<_TreeEdit> applied,
   }) async {
     for (final edit in edits) {
-      await _replaceFileAtomically(
+      await WritersideFileUpdate.topicRename.replace(
         edit.anchor ?? anchor,
         edit.path,
         edit.updatedSource,
+        beforePublish: _beforeTreePublish,
         expectedCurrentSource: edit.originalSource,
       );
       applied.add(edit);
@@ -1975,10 +1973,11 @@ class WritersideTopicFileEditor {
     var restored = true;
     for (final edit in edits.reversed) {
       try {
-        await _replaceFileAtomically(
+        await WritersideFileUpdate.topicRename.replace(
           edit.anchor ?? anchor,
           edit.path,
           edit.originalSource,
+          beforePublish: _beforeTreePublish,
           expectedCurrentSource: edit.updatedSource,
         );
       } on Object {
@@ -1987,129 +1986,6 @@ class WritersideTopicFileEditor {
       }
     }
     return restored;
-  }
-
-  Future<void> _replaceFileAtomically(
-    CanonicalPathAnchor anchor,
-    String path,
-    String source, {
-    required String expectedCurrentSource,
-  }) async {
-    final resolution = await _resolvePath(anchor, path, allowRoot: false);
-    if (resolution.type != FileSystemEntityType.file ||
-        await File(resolution.path).readAsString() != expectedCurrentSource) {
-      throw BusyMarkException(
-        'writerside.topic-file.tree-changed',
-        args: {'path': resolution.path},
-      );
-    }
-    final temporary = await _newTemporaryFile(anchor, resolution.path);
-    try {
-      await temporary.writeAsString(source, flush: true);
-      final checked = await _resolvePath(anchor, path, allowRoot: false);
-      if (checked.type != FileSystemEntityType.file ||
-          await File(checked.path).readAsString() != expectedCurrentSource) {
-        throw BusyMarkException(
-          'writerside.topic-file.tree-changed',
-          args: {'path': checked.path},
-        );
-      }
-      await _copyFileMode(await File(checked.path).stat(), temporary);
-      await _beforeTreePublish?.call(checked.path);
-      final publishTarget = await _resolvePath(anchor, path, allowRoot: false);
-      if (publishTarget.type != FileSystemEntityType.file ||
-          await File(publishTarget.path).readAsString() !=
-              expectedCurrentSource) {
-        throw BusyMarkException(
-          'writerside.topic-file.tree-changed',
-          args: {'path': publishTarget.path},
-        );
-      }
-      await temporary.rename(publishTarget.path);
-    } finally {
-      if (await temporary.exists()) {
-        await temporary.delete();
-      }
-    }
-  }
-
-  Future<File> _newTemporaryFile(
-    CanonicalPathAnchor anchor,
-    String targetPath,
-  ) async {
-    for (var attempt = 0; attempt < 100; attempt += 1) {
-      final name =
-          '.${p.basename(targetPath)}.busymark-topic-edit-'
-          '$pid-${DateTime.now().microsecondsSinceEpoch}-$attempt';
-      final candidatePath = p.join(p.dirname(targetPath), name);
-      final resolution = await _resolvePath(
-        anchor,
-        candidatePath,
-        allowRoot: false,
-      );
-      if (resolution.type != FileSystemEntityType.notFound) {
-        continue;
-      }
-      try {
-        return await File(resolution.path).create(exclusive: true);
-      } on FileSystemException {
-        continue;
-      }
-    }
-    throw BusyMarkException(
-      'writerside.topic-file.temporary-file-failed',
-      args: {'path': targetPath},
-    );
-  }
-
-  Future<void> _writeNewFile(
-    CanonicalPathAnchor anchor,
-    String path,
-    String source, {
-    required FileStat sourceStat,
-  }) async {
-    final resolution = await _resolvePath(anchor, path, allowRoot: false);
-    if (resolution.type != FileSystemEntityType.notFound) {
-      throw BusyMarkException(
-        'writerside.topic-file.target-exists',
-        args: {'path': resolution.path},
-      );
-    }
-    final file = File(resolution.path);
-    var createdByThisOperation = false;
-    try {
-      await _beforeNewFileCreate?.call(file.path);
-      await file.create(exclusive: true);
-      createdByThisOperation = true;
-      final created = await _resolvePath(anchor, file.path, allowRoot: false);
-      if (created.type != FileSystemEntityType.file) {
-        throw BusyMarkException(
-          'writerside.topic-file.target-unsafe',
-          args: {'path': created.path},
-        );
-      }
-      await _copyFileMode(sourceStat, File(created.path));
-      await File(created.path).writeAsString(source, flush: true);
-    } on Object {
-      if (createdByThisOperation) {
-        await _deleteCreatedFileBestEffort(anchor, file.path, source);
-      }
-      rethrow;
-    }
-  }
-
-  Future<void> _copyFileMode(FileStat sourceStat, File target) async {
-    if (Platform.isWindows) {
-      return;
-    }
-    final mode = (sourceStat.mode & 0xfff).toRadixString(8);
-    final result = await Process.run('chmod', [mode, target.path]);
-    if (result.exitCode != 0) {
-      throw FileSystemException(
-        'Failed to apply file mode $mode: ${result.stderr}',
-        target.path,
-      );
-    }
   }
 
   Future<void> _ensureReferenceContextsUnchanged(
@@ -2126,7 +2002,7 @@ class WritersideTopicFileEditor {
       final configuration = await _configurationSources(
         context.module.rootPath,
       );
-      if (!_sameStringMap(configuration, context.configurationSources)) {
+      if (!sameStringMap(configuration, context.configurationSources)) {
         throw BusyMarkException(
           'writerside.topic-file.tree-changed',
           args: {'path': context.module.config.filePath},
@@ -2134,7 +2010,7 @@ class WritersideTopicFileEditor {
       }
       for (final tree in context.trees) {
         final expected = updatedSources[tree.path] ?? tree.source;
-        final resolved = await _resolvePath(
+        final resolved = await resolveWritersideEditPath(
           context.anchor,
           tree.path,
           allowRoot: false,
@@ -2156,7 +2032,7 @@ class WritersideTopicFileEditor {
           normalizePath(targetPath): targetSource,
       };
       final currentTopics = await _topicSources(context.anchor, context.module);
-      if (!_sameStringMap(currentTopics, expectedTopics)) {
+      if (!sameStringMap(currentTopics, expectedTopics)) {
         throw BusyMarkException(
           'writerside.topic-file.topic-inventory-changed',
           args: {'path': context.module.rootPath},
@@ -2173,14 +2049,14 @@ class WritersideTopicFileEditor {
       final configuration = await _configurationSources(
         context.module.rootPath,
       );
-      if (!_sameStringMap(configuration, context.configurationSources)) {
+      if (!sameStringMap(configuration, context.configurationSources)) {
         throw BusyMarkException(
           'writerside.topic-file.tree-changed',
           args: {'path': context.module.config.filePath},
         );
       }
       for (final tree in context.trees) {
-        final resolved = await _resolvePath(
+        final resolved = await resolveWritersideEditPath(
           context.anchor,
           tree.path,
           allowRoot: false,
@@ -2194,14 +2070,14 @@ class WritersideTopicFileEditor {
         }
       }
       final currentTopics = await _topicSources(context.anchor, context.module);
-      if (!_sameStringMap(currentTopics, context.topicSources)) {
+      if (!sameStringMap(currentTopics, context.topicSources)) {
         throw BusyMarkException(
           'writerside.topic-file.topic-inventory-changed',
           args: {'path': context.module.rootPath},
         );
       }
     }
-    final destination = await _resolvePath(
+    final destination = await resolveWritersideEditPath(
       prepared.target.anchor,
       plan.newTopicPath,
       allowRoot: false,
@@ -2225,11 +2101,11 @@ class WritersideTopicFileEditor {
         final configuration = await _configurationSources(
           context.module.rootPath,
         );
-        if (!_sameStringMap(configuration, context.configurationSources)) {
+        if (!sameStringMap(configuration, context.configurationSources)) {
           return false;
         }
         for (final tree in context.trees) {
-          final resolved = await _resolvePath(
+          final resolved = await resolveWritersideEditPath(
             context.anchor,
             tree.path,
             allowRoot: false,
@@ -2248,7 +2124,7 @@ class WritersideTopicFileEditor {
           context.anchor,
           context.module,
         );
-        if (!_sameStringMap(currentTopics, expectedTopics)) return false;
+        if (!sameStringMap(currentTopics, expectedTopics)) return false;
       }
       return true;
     } on Object {
@@ -2259,7 +2135,7 @@ class WritersideTopicFileEditor {
   }
 
   Future<void> _deleteUnchangedTopicSource(_MutationContext context) async {
-    final resolution = await _resolvePath(
+    final resolution = await resolveWritersideEditPath(
       context.anchor,
       context.topicPath,
       allowRoot: false,
@@ -2272,41 +2148,6 @@ class WritersideTopicFileEditor {
       );
     }
     await File(resolution.path).delete();
-  }
-
-  Future<void> _deleteCreatedFileBestEffort(
-    CanonicalPathAnchor anchor,
-    String path,
-    String expectedSource,
-  ) async {
-    try {
-      final resolution = await _resolvePath(anchor, path, allowRoot: false);
-      if (resolution.type == FileSystemEntityType.file &&
-          await File(resolution.path).readAsString() == expectedSource) {
-        await File(resolution.path).delete();
-      }
-    } on Object {
-      // Best effort cleanup after a failed multi-file mutation.
-    }
-  }
-
-  Future<AnchoredPathResolution> _resolvePath(
-    CanonicalPathAnchor anchor,
-    String path, {
-    required bool allowRoot,
-  }) async {
-    try {
-      return await resolveAnchoredPath(
-        anchor,
-        normalizePath(path),
-        allowRoot: allowRoot,
-      );
-    } on AnchoredPathViolation catch (error) {
-      throw BusyMarkException(
-        'writerside.topic-file.path-unsafe',
-        args: {'path': error.path},
-      );
-    }
   }
 
   String _safeRenamedFileName(String value, {required String oldPath}) {
@@ -2521,18 +2362,6 @@ class _PreparedTopicRename {
   final List<_ReferenceModuleContext> referenceContexts;
   final String targetSource;
   final List<_TreeEdit> publishedEdits;
-}
-
-bool _sameStringMap(Map<String, String?> first, Map<String, String?> second) {
-  if (first.length != second.length) {
-    return false;
-  }
-  for (final entry in first.entries) {
-    if (!second.containsKey(entry.key) || second[entry.key] != entry.value) {
-      return false;
-    }
-  }
-  return true;
 }
 
 bool _isTreePath(String path) => p.extension(path).toLowerCase() == '.tree';

@@ -9,6 +9,8 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../assets/asset_limits.dart';
+import '../../core/process_identity.dart';
+import '../../core/source_digest.dart';
 import '../domain/notes_models.dart';
 import '../domain/notes_search.dart';
 
@@ -378,8 +380,7 @@ class _NotesStoreSession {
 
   static String? _processStart(int process) {
     try {
-      final stat = File('/proc/$process/stat').readAsStringSync();
-      return stat.substring(stat.lastIndexOf(')') + 2).split(' ')[19];
+      return readLinuxProcessStart(process).toString();
     } on FileSystemException catch (error) {
       // Access denial or an I/O failure is not evidence that an owner died.
       // Keep its claim rather than reclassifying a potentially live request.
@@ -855,7 +856,7 @@ Object? _execute(Database db, String action, dynamic argument) {
                 continuation['revision'] != note.revision ||
                 continuation['title'] != note.title ||
                 continuation['category'] != note.category ||
-                continuation['digest'] != notesSearchDigest(note.content))) {
+                continuation['digest'] != sourceDigest(note.content))) {
           throw StateError('Search continuation changed; refresh the query.');
         }
         final deleted =

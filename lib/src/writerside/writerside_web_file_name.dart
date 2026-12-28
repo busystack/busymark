@@ -4,7 +4,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/diagnostic.dart';
 import '../core/source_span.dart';
-import 'writerside_document.dart';
+import '../markup/writerside_document.dart';
 import 'writerside_document_resolver.dart';
 import 'writerside_model.dart';
 
@@ -228,8 +228,4 @@ List<Diagnostic> writersideWebFileNameDiagnostics(
     }
   }
   return sortDiagnostics(diagnostics);
-}
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }

@@ -240,6 +240,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "ऐप की जानकारी",
   "aboutLicenseLabel": "लाइसेंस",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -2755,7 +2756,7 @@
   "@topicIsStartPageRemovalWarning": {
     "description": "Warning shown when the topic is used as an instance start page."
   },
-  "topicUsagesCount": "{count} उपयोग मिले।",
+  "topicUsagesCount": "{count, plural, =1{{count} उपयोग मिला।} other{{count} उपयोग मिले।}}",
   "@topicUsagesCount": {
     "description": "Number of discovered topic usages.",
     "placeholders": {
@@ -3294,6 +3295,8 @@
   "workspaceReplaceIssuePartialConflict": "रोलबैक रोक दिया गया क्योंकि फ़ाइल उसी समय बदल गई थी। कुछ प्रतिस्थापन बने रह सकते हैं; हटाई गई सामग्री नीचे दिए गए पथ पर सुरक्षित रखी गई है।",
   "workspaceReplaceIssueApplyFailed": "कोई प्रतिस्थापन लागू नहीं किया गया क्योंकि समीक्षा किए गए समूह को सुरक्षित रूप से सहेजा नहीं जा सका।",
   "workspaceRecoveryRestored": "{count, plural, =1{1 बिना सहेजा दस्तावेज़ पुनर्प्राप्त किया गया। इसे सहेजने या हटाने से पहले समीक्षा करें।} other{{count} बिना सहेजे दस्तावेज़ पुनर्प्राप्त किए गए। प्रत्येक की समीक्षा करके सहेजें या हटाएँ।}}",
+  "workspaceRecoveryWriteFailed": "रिकवरी डेटा सहेजा नहीं जा सका। अगर BusyMark अचानक बंद हो जाता है, तो हाल के बदलाव खो सकते हैं।",
+  "workspaceRecoveryRetry": "फिर से कोशिश करें",
   "workspaceRecoveryDamaged": "{count, plural, =1{एक क्षतिग्रस्त पुनर्प्राप्ति रिकॉर्ड पुनर्स्थापित नहीं किया जा सका। मूल पुनर्प्राप्ति फ़ाइल निरीक्षण के लिए सुरक्षित रखी गई।} other{{count} क्षतिग्रस्त पुनर्प्राप्ति रिकॉर्ड पुनर्स्थापित नहीं किए जा सके। वैध पुनर्प्राप्ति रिकॉर्ड अभी भी उपलब्ध हैं।}}",
   "recoveredDocumentReview": "{fileName} की सहेजी नहीं गई सामग्री पुनर्प्राप्त हुई। इसकी समीक्षा करें, फिर सहेजें, इस रूप में सहेजें या छोड़ दें।",
   "commandUnavailableInContext": "यह आदेश वर्तमान संदर्भ में उपलब्ध नहीं है।",
@@ -3399,6 +3402,8 @@
   "localHistoryRestoreOriginalLocation": "मूल स्थान पर पुनर्स्थापित करें",
   "localHistoryRestoreNewLocation": "नए स्थान पर पुनर्स्थापित करें…",
   "localHistoryRestoreChange": "परिवर्तन को पुनर्स्थापित करें",
+  "markdownMoveFailed": "फ़ाइल को स्थानांतरित नहीं किया जा सका। स्रोत और गंतव्य की जाँच करें और फिर से प्रयास करें।",
+  "localHistoryComparisonFailed": "इन संस्करणों की तुलना नहीं की जा सकी।",
   "localHistoryRestoreUnavailable": "इस परिवर्तन को पुनर्स्थापित नहीं किया जा सकता क्योंकि तुलना अब अद्यतित नहीं है।",
   "localHistoryComparisonSimplified": "यह बड़ा परिवर्तन सरलीकृत है। व्यक्तिगत परिवर्तनों को पुनर्स्थापित करना संभव नहीं है।",
   "localHistoryOlderChange": "पुराने संस्करण में परिवर्तन: {text}",
@@ -3686,6 +3691,7 @@
   "shortcutRecord": "शॉर्टकट रिकॉर्ड करें",
   "shortcutRestoreAll": "सभी डिफ़ॉल्ट पुनर्स्थापित करें",
   "shortcutRestoreAllQuestion": "सभी क्रियाओं के डिफ़ॉल्ट शॉर्टकट पुनर्स्थापित करें? कस्टम असाइनमेंट हटा दिए जाएँगे।",
+  "settingsSaveFailed": "सेटिंग सहेजी नहीं जा सकीं। फिर से शुरू करने के बाद बदलाव बनाए रखने के लिए दोबारा कोशिश करें।",
   "shortcutSaveFailed": "शॉर्टकट सक्रिय हैं लेकिन सहेजे नहीं जा सके। पुनः प्रारंभ के बाद रखने के लिए दोबारा सहेजें।",
   "shortcutRetry": "सहेजने का पुनः प्रयास करें",
   "shortcutChanged": "असाइनमेंट बदल गए हैं। वर्तमान शॉर्टकट जाँचें और पुनः प्रयास करें।",

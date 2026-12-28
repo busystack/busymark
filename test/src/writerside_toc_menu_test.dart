@@ -2,7 +2,7 @@ import 'package:busymark/src/app/busymark_dialogs.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/platform/native_menu_service.dart';
 import 'package:busymark/src/app/localization.dart';
-import 'package:busymark/src/workspace/presentation/writerside_toc_dialogs.dart';
+import 'package:busymark/src/shell/workspace/writerside_toc_dialogs.dart';
 import 'package:busymark/src/writerside/writerside_model.dart';
 import 'package:busymark/src/writerside/writerside_parsers.dart';
 import 'package:material_ui/material_ui.dart';

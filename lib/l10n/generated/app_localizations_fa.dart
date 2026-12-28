@@ -563,6 +563,9 @@ class AppLocalizationsFa extends AppLocalizations {
       'فضای کاری برای اسناد Markdown، Nextcloud Notes و پروژه‌های Writerside.';
 
   @override
+  String get aboutAppInformation => 'اطلاعات برنامه';
+
+  @override
   String get aboutLicenseLabel => 'مجوز';
 
   @override
@@ -2391,6 +2394,13 @@ class AppLocalizationsFa extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'ذخیرهٔ داده‌های بازیابی ممکن نشد. اگر BusyMark به‌طور غیرمنتظره بسته شود، ممکن است تغییرات اخیر از دست بروند.';
+
+  @override
+  String get workspaceRecoveryRetry => 'تلاش مجدد';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4712,6 +4722,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get localHistoryRestoreChange => 'بازگرداندن تغییر';
 
   @override
+  String get markdownMoveFailed =>
+      'انتقال فایل ممکن نشد. مبدأ و مقصد را بررسی کنید و دوباره تلاش کنید.';
+
+  @override
+  String get localHistoryComparisonFailed => 'مقایسهٔ این نسخه‌ها ممکن نشد.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'این تغییر قابل بازگشت نیست زیرا مقایسه دیگر معتبر نیست.';
 
@@ -5741,6 +5758,10 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'میان‌برهای پیش‌فرض همهٔ کنش‌ها بازیابی شوند؟ تخصیص‌های سفارشی حذف می‌شوند.';
+
+  @override
+  String get settingsSaveFailed =>
+      'ذخیرهٔ تنظیمات ممکن نشد. برای حفظ تغییرات پس از راه‌اندازی مجدد، دوباره تلاش کنید.';
 
   @override
   String get shortcutSaveFailed =>

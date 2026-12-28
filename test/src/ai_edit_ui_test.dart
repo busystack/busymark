@@ -1,24 +1,25 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 
 import 'package:busymark/src/app/localization.dart';
-import 'package:busymark/src/ai/ai_edit_ui.dart';
+import 'package:busymark/src/assistance/ai_edit_ui.dart';
 import 'package:busymark/src/ai/ai_models.dart';
 import 'package:busymark/src/ai/ai_provider.dart';
 import 'package:busymark/src/ai/ai_provider_registry.dart';
-import 'package:busymark/src/ai/ai_providers.dart';
+import 'package:busymark/src/assistance/ai_providers.dart';
 import 'package:busymark/src/ai/ai_secret_store.dart';
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/editor/source/source_editor.dart';
-import 'package:busymark/src/editor/source/source_search.dart';
+import 'package:busymark/src/text/source_search.dart';
 import 'package:busymark/src/editor/source_language.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
@@ -30,7 +31,7 @@ void main() {
     'missing AI configuration opens Settings and preserves the document',
     (tester) async {
       final settings = AppSettings.defaults();
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _MemorySettingsStore(settings.toJson()),
@@ -449,7 +450,7 @@ void main() {
       aiModelRoutingPreference: AiModelRoutingPreference.automatic,
     );
     final provider = _ImmediateAiProvider(model: 'alternate-model');
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         localSettingsStoreProvider.overrideWithValue(
           _MemorySettingsStore(settings.toJson()),
@@ -536,7 +537,7 @@ void main() {
       kind: AiProviderKind.gemini,
       model: 'gemini-model',
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         localSettingsStoreProvider.overrideWithValue(
           _MemorySettingsStore(settings.toJson()),
@@ -604,7 +605,7 @@ void main() {
       aiProviderPreference: AiProviderPreference.ollamaLocal,
       aiOllamaModel: 'local-model',
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         localSettingsStoreProvider.overrideWithValue(
           _MemorySettingsStore(settings.toJson()),
@@ -665,7 +666,7 @@ void main() {
         aiOllamaModel: 'local-model',
         aiCloudProviderConsentIds: [AiProviderKind.gemini.id],
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _MemorySettingsStore(settings.toJson()),
@@ -775,7 +776,7 @@ void main() {
     );
     final store = _MemorySettingsStore(settings.toJson());
     final provider = _ImmediateAiProvider();
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         localSettingsStoreProvider.overrideWithValue(store),
         aiProviderRegistryProvider.overrideWithValue(
@@ -974,7 +975,7 @@ ProviderContainer _aiContainer({
   final settings = AppSettings.defaults().copyWith(
     aiProviderPreference: AiProviderPreference.ollamaLocal,
   );
-  final container = ProviderContainer(
+  final container = workspaceTestContainer(
     overrides: [
       if (remote)
         workspaceControllerProvider.overrideWith(_RemoteWorkspace.new),

@@ -8,16 +8,16 @@ import 'package:path_provider/path_provider.dart';
 
 import '../app/app_settings.dart';
 import '../core/atomic_file_writer.dart';
-import '../markdown/busymark_document.dart';
-import '../markdown/markdown_model.dart';
-import '../workspace/document_buffer.dart';
-import '../workspace/workspace_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
+import '../document/document_buffer.dart';
+import '../document/workspace_model.dart';
 import 'spelling_catalog.dart';
 import 'spelling_coordinator.dart';
 import 'spelling_dictionary_downloader.dart';
 import 'spelling_dictionary_importer.dart';
 import 'spelling_dictionary_installer.dart';
-import 'spelling_language.dart';
+import '../preferences/spelling_language.dart';
 import 'spelling_projection.dart';
 import 'spelling_word_store.dart';
 import 'spelling_worker.dart';
@@ -48,13 +48,9 @@ Future<SpellingWordStoreSnapshot> _readSpellingWordStore(
 ) => store.read();
 
 final spellingSessionControllerProvider =
-    ChangeNotifierProvider<SpellingSessionController>((ref) {
-      return SpellingSessionController(
-        applicationSupportRoot: Platform.environment.containsKey('FLUTTER_TEST')
-            ? p.join(Directory.systemTemp.path, 'busymark-spelling-tests-$pid')
-            : null,
-      );
-    });
+    ChangeNotifierProvider<SpellingSessionController>(
+      (ref) => SpellingSessionController(),
+    );
 
 enum SpellingDictionaryInstallPhase { downloading, validating, failed }
 
@@ -1039,7 +1035,7 @@ final class SpellingSessionController extends ChangeNotifier {
         !identical(store, _personalStore) ||
         mutationGeneration != _personalMutationGeneration ||
         refreshGeneration != _personalRefreshGeneration ||
-        _sameWordStoreSnapshot(snapshot, _personalWords)) {
+        snapshot.matches(_personalWords)) {
       return false;
     }
     _personalWords = snapshot;
@@ -1260,7 +1256,7 @@ final class SpellingSessionController extends ChangeNotifier {
         return;
       }
       final recovering = _recoverProjectReadFailure(store);
-      if (_sameWordStoreSnapshot(snapshot, _projectWords) && !recovering) {
+      if (snapshot.matches(_projectWords) && !recovering) {
         return;
       }
       _projectWords = snapshot;
@@ -1502,28 +1498,6 @@ String? resolveSpellingLanguageId({
     SpellingLanguageOverrideKind.inherit => projectLanguage ?? defaultLanguage,
     SpellingLanguageOverrideKind.disabled => null,
   };
-}
-
-bool _sameWordStoreSnapshot(
-  SpellingWordStoreSnapshot left,
-  SpellingWordStoreSnapshot right,
-) {
-  if (left.revision != right.revision ||
-      left.projectLanguage != right.projectLanguage ||
-      left.wordsByLanguage.length != right.wordsByLanguage.length) {
-    return false;
-  }
-  for (final entry in left.wordsByLanguage.entries) {
-    final other = right.wordsByLanguage[entry.key];
-    if (other == null || other.length != entry.value.length) return false;
-    for (var index = 0; index < other.length; index++) {
-      if (entry.value[index].key != other[index].key ||
-          entry.value[index].display != other[index].display) {
-        return false;
-      }
-    }
-  }
-  return true;
 }
 
 String? _projectScopeRoot(Workspace? workspace) => switch (workspace?.kind) {

@@ -5,8 +5,8 @@ import '../../app/busymark_design.dart';
 import '../../app/busymark_glyphs.dart';
 import '../../app/command_registry.dart';
 import '../../app/localization.dart';
-import '../../markdown/busymark_document.dart';
-import 'wysiwyg_commands.dart';
+import '../../markup/busymark_document.dart';
+import '../../app/wysiwyg_commands.dart';
 
 String busyMarkWritersideInsertLabel(
   BuildContext context,

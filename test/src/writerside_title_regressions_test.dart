@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/core/busymark_exception.dart';
 import 'package:busymark/src/core/source_span.dart';
-import 'package:busymark/src/workspace/presentation/writerside_toc_dialogs.dart';
+import 'package:busymark/src/shell/workspace/writerside_toc_dialogs.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
-import 'package:busymark/src/writerside/writerside_document.dart';
-import 'package:busymark/src/writerside/writerside_document_parser.dart';
+import 'package:busymark/src/markup/writerside_document.dart';
+import 'package:busymark/src/markdown/writerside_document_parser.dart';
 import 'package:busymark/src/writerside/writerside_parsers.dart';
 import 'package:busymark/src/writerside/writerside_title_editor.dart';
 import 'package:busymark/src/writerside/writerside_model.dart';
@@ -83,6 +83,46 @@ void main() {
       edit,
       validateBeforeCommit: () {},
       onCommitted: (_, _) {},
+    );
+  }
+
+  for (final title in [
+    '%product%',
+    'Foo ~~strike~~',
+    'C# {demo}',
+    'Ruby ==value==',
+    'A & "B"',
+    r'Cost $alpha$ literal',
+    r'Alt ^upper^ and ~lower~',
+    r'Math $x^2$ and $y$',
+    'Title {id="hello"}',
+    'Title --- ... &amp; &#93;',
+    'Control <b>**test**</b>',
+    'Using <b>bold</b>',
+    'Using <code>text</code>',
+    'Using <kbd>Ctrl</kbd>',
+    'List<T> and Map<K, V>',
+    'The <img> element',
+  ]) {
+    test(
+      'Markdown title stays literal after saving and reopening "$title"',
+      () async {
+        final root = await fixture('# Old\n\nBody.\n');
+        final current = await session(root);
+        await save(current, WritersideTitleEdit(title: title));
+        final reopened = await service.openPath(root.path);
+        final topic = reopened.writersideModule!.topics.single;
+        expect(topic.title, title);
+        expect(topic.document.source, endsWith('\n\nBody.\n'));
+        expect(
+          reopened.diagnostics.map((d) => d.code),
+          isNot(contains('writerside.variable.unresolved')),
+        );
+        expect(
+          reopened.diagnostics.map((d) => d.code),
+          isNot(contains('markdown.attribute.malformed')),
+        );
+      },
     );
   }
 

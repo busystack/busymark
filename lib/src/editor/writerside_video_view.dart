@@ -10,7 +10,7 @@ import '../app/localization.dart';
 import '../core/source_span.dart';
 import '../core/uri_utils.dart';
 import 'markdown_image_permission_scope.dart';
-import '../writerside/writerside_video.dart';
+import '../markup/writerside_video.dart';
 import 'markdown_image_view.dart';
 import 'writerside_video_player_host.dart';
 
@@ -123,14 +123,24 @@ class _BusyMarkWritersideVideoViewState
         ),
       );
     }
-    return _buildVideo(
-      context,
-      resolveWritersideVideoPlaybackSource(
-        source: widget.source,
-        activeFilePath: widget.activeFilePath,
-        workspaceRoot: widget.workspaceRoot,
-        writersideRoot: widget.writersideRoot,
-        imagesDir: widget.imagesDir,
+    final source = widget.source.trim();
+    if (!isLocalWritersideVideoSource(source)) {
+      return _buildVideo(context, resolveWritersideHostedVideoSource(source));
+    }
+    return LocalMediaBuilder(
+      activeFilePath: widget.activeFilePath,
+      destination: source,
+      workspaceRoot: widget.workspaceRoot,
+      writersideRoot: widget.writersideRoot,
+      imagesDir: widget.imagesDir,
+      builder: (path) => _buildVideo(
+        context,
+        path == null
+            ? null
+            : WritersideVideoPlaybackSource(
+                kind: WritersideVideoPlaybackKind.localFile,
+                value: path,
+              ),
       ),
     );
   }

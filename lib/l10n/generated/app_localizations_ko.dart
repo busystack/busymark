@@ -542,6 +542,9 @@ class AppLocalizationsKo extends AppLocalizations {
       'Markdown 문서, Nextcloud Notes, Writerside 프로젝트를 위한 작업 공간.';
 
   @override
+  String get aboutAppInformation => '앱 정보';
+
+  @override
   String get aboutLicenseLabel => '라이선스';
 
   @override
@@ -2273,6 +2276,13 @@ class AppLocalizationsKo extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      '복구 데이터를 저장할 수 없습니다. BusyMark가 예기치 않게 종료되면 최근 변경 사항이 손실될 수 있습니다.';
+
+  @override
+  String get workspaceRecoveryRetry => '다시 시도';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4532,6 +4542,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get localHistoryRestoreChange => '변경 사항 복원';
 
   @override
+  String get markdownMoveFailed => '파일을 이동할 수 없습니다. 원본과 대상 위치를 확인한 후 다시 시도하세요.';
+
+  @override
+  String get localHistoryComparisonFailed => '이 버전들을 비교할 수 없습니다.';
+
+  @override
   String get localHistoryRestoreUnavailable => '이 변경 사항은 더 이상 비교가 불가능합니다.';
 
   @override
@@ -5547,6 +5563,10 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       '모든 동작의 기본 단축키를 복원할까요? 사용자 지정 할당이 제거됩니다.';
+
+  @override
+  String get settingsSaveFailed =>
+      '설정을 저장할 수 없습니다. 다시 시작한 후에도 변경 사항을 유지하려면 다시 시도하세요.';
 
   @override
   String get shortcutSaveFailed =>

@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -373,7 +374,7 @@ Widget _harness(
   void Function(WidgetRef)? ready,
   MarkdownPdfExportService? markdown,
   WritersidePdfExportService? writerside,
-}) => ProviderScope(
+}) => workspaceTestScope(
   overrides: [
     localSettingsStoreProvider.overrideWithValue(settings),
     if (markdown != null)
@@ -417,12 +418,12 @@ class _Settings implements LocalSettingsStore {
 class _MarkdownExporter extends MarkdownPdfExportService {
   MarkdownPdfExportRequest? request;
   @override
-  Future<MarkdownPdfExportResult> export(
+  Future<PdfExportResult> export(
     MarkdownPdfExportRequest request, {
     MarkdownPdfCancellationToken? cancellationToken,
   }) async {
     this.request = request;
-    return MarkdownPdfExportResult(
+    return PdfExportResult(
       destinationPath: request.destinationPath,
       pageCount: 2,
       warnings: const [],
@@ -433,12 +434,12 @@ class _MarkdownExporter extends MarkdownPdfExportService {
 class _WritersideExporter extends WritersidePdfExportService {
   WritersidePdfExportRequest? request;
   @override
-  Future<WritersidePdfExportResult> export(
+  Future<PdfExportResult> export(
     WritersidePdfExportRequest request, {
     WritersidePdfCancellationToken? cancellationToken,
   }) async {
     this.request = request;
-    return WritersidePdfExportResult(
+    return PdfExportResult(
       destinationPath: request.destinationPath,
       pageCount: 2,
       warnings: const [],

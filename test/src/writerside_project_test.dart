@@ -1,16 +1,16 @@
 import 'dart:io';
 import 'dart:convert';
 
-import 'package:busymark/src/workspace/workspace_model.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/workspace_model.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:busymark/src/core/diagnostic.dart';
 import 'package:busymark/src/editor/source/source_autocomplete.dart';
-import 'package:busymark/src/editor/source/source_document.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/text/source_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/writerside/writerside_document_renderer.dart';
 import 'package:busymark/src/writerside/writerside_document_resolver.dart';
-import 'package:busymark/src/writerside/writerside_document_serializer.dart';
+import 'package:busymark/src/markup/writerside_document_serializer.dart';
 import 'package:busymark/src/writerside/writerside_project.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -26,6 +26,41 @@ DocumentBuffer _documentBuffer(Workspace workspace, String source) {
 }
 
 void main() {
+  test(
+    'Writerside reuses the workspace inventory within each symbol root',
+    () async {
+      final fixture = await _ProjectFixture.create();
+      addTearDown(fixture.dispose);
+      final main = p.join(fixture.path, 'main');
+      for (final path in [
+        'images/nested/diagram.svg',
+        'images/.drafts/hidden.svg',
+        'images/build/temporary.svg',
+        'images-other/neighbor.svg',
+      ]) {
+        await File(p.join(main, path)).create(recursive: true);
+      }
+      final listed = <String>[];
+      final workspace = await WorkspaceService(
+        directoryLister: (directory, {required followLinks}) {
+          listed.add(directory.path);
+          return directory.list(followLinks: followLinks);
+        },
+      ).openPath(fixture.path);
+      expect(listed, contains(p.join(main, 'images', 'nested')));
+      expect(listed.toSet(), hasLength(listed.length));
+      final index = workspace.writersideProject!.index;
+      expect(index.names(WritersideSymbolKind.image).toSet(), {
+        'logo.svg',
+        p.join('nested', 'diagram.svg'),
+      });
+      expect(
+        workspace.fileByPath(p.join(main, 'images/build/temporary.svg')),
+        isNotNull,
+      );
+    },
+  );
+
   test(
     'formal root diagnostics reject broad conditional capabilities while preserving input',
     () async {

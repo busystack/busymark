@@ -1,3 +1,4 @@
+import '../support/workspace_providers.dart';
 import 'package:busymark/src/editor/document_edit_history.dart';
 import 'package:busymark/src/editor/link_destination.dart';
 import 'package:busymark/src/assets/document_media_context.dart';
@@ -19,7 +20,7 @@ import 'package:busymark/src/clipboard/clipboard_models.dart';
 import 'package:busymark/src/core/diagnostic.dart';
 import 'package:busymark/src/core/save_destination.dart';
 import 'package:busymark/src/core/source_span.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/markdown/busymark_markdown_serializer.dart';
 import 'package:busymark/src/markdown/markdown_ast_adapter.dart';
 import 'package:busymark/src/editor/document_text_geometry.dart';
@@ -30,27 +31,27 @@ import 'package:busymark/src/editor/source/source_editor.dart';
 import 'package:busymark/src/editor/source/source_autocomplete.dart';
 import 'package:busymark/src/editor/source/source_gutter.dart'
     show BusyMarkSourceGutter, sourceTextHeightBehavior;
-import 'package:busymark/src/editor/source/source_search.dart';
+import 'package:busymark/src/text/source_search.dart';
 import 'package:busymark/src/editor/source_folding.dart';
 import 'package:busymark/src/editor/source_language.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_clipboard_fragment.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/platform/native_menu_service.dart';
-import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/clipboard/rich_clipboard_service.dart';
 import 'package:busymark/src/speech/speech_pcm.dart';
 import 'package:busymark/src/speech/speech_provider.dart' show SpeechPcm;
 import 'package:busymark/src/spellcheck/spelling_coordinator.dart';
 import 'package:busymark/src/spellcheck/spelling_projection.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
 import 'package:busymark/src/search/search_session.dart';
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/writerside/writerside_project.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -631,7 +632,7 @@ void main() {
     'Source consumes shared pages and replaces in an unsaved buffer',
     (tester) async {
       final source = 'needle\n' * 81;
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           workspaceControllerProvider.overrideWith(
             () => _SharedSourceWorkspace(source),
@@ -639,12 +640,8 @@ void main() {
           localSettingsStoreProvider.overrideWithValue(_SharedSearchSettings()),
         ],
       );
-      final router = container.read(appRouterProvider);
-      addTearDown(() {
-        container.dispose();
-        router.dispose();
-      });
-      router.go('/workspace');
+      addTearDown(container.dispose);
+      container.read(appRouterProvider).go('/workspace');
       await tester.pump();
       final session = container.read(searchSessionProvider.notifier);
       session.open(category: SearchCategory.file);

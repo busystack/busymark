@@ -88,10 +88,18 @@ BUSYMARK_NATIVE_PROBE=1 GDK_BACKEND=x11 NO_AT_BRIDGE=0 \
 flutter build linux --debug --no-pub --target lib/main.dart
 ```
 
+Both Writerside harnesses use `test/support/linux_accessibility_probe.dart`
+to keep an AT-SPI client connected while GTK handles input. The TOC harness
+opens the sidebar selector to switch panes and sends a native Return key to
+submit the Group dialog. It targets visible rows so retained sidebar pages
+and the active filename in the title bar cannot satisfy a menu interaction.
+
 The harness exits nonzero on failure and writes `result.json` with its checks
-and temporary fixture path. Remove the output and disposable fixture after
-inspection. It verifies BusyMark's native interactions, not visual parity with
-the original IDE or comprehensive assistive-technology support.
+and temporary fixture path. A failed screenshot preserves the original
+failure in this report. Remove the output and disposable fixture after
+inspection. These checks cover BusyMark's native interactions. Visual parity
+with the original IDE and broader assistive-technology support need separate
+verification.
 
 ## Linux Element Properties harness
 

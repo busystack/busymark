@@ -1,8 +1,7 @@
-import 'dart:convert';
-
 import 'package:characters/characters.dart';
-import 'package:crypto/crypto.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unorm;
+
+import '../../core/source_digest.dart';
 
 String normalizeNotesSearch(String value) => unorm.nfc(value).toLowerCase();
 
@@ -102,9 +101,9 @@ class NotesSearchHit {
   );
 }
 
-String notesSearchDigest(String source) =>
-    sha256.convert(utf8.encode(source)).toString();
-Iterable<({int start, int end})> _ranges(String normalized, String term) sync* {
+typedef _Range = ({int start, int end});
+
+Iterable<_Range> _ranges(String normalized, String term) sync* {
   var position = 0;
   while (position <= normalized.length) {
     final start = normalized.indexOf(term, position);
@@ -112,6 +111,50 @@ Iterable<({int start, int end})> _ranges(String normalized, String term) sync* {
     final end = start + term.length;
     yield (start: start, end: end);
     position = end;
+  }
+}
+
+/// Per-term matches are in normalized coordinates. Several different matches
+/// can start or end inside the same grapheme. Merge at authored boundaries
+/// before counting hits or comparing the continuation cursor.
+Iterable<_Range> _authoredRanges(
+  String source,
+  List<Iterator<_Range>> streams,
+) sync* {
+  int compareStarts(Iterator<_Range> a, Iterator<_Range> b) =>
+      a.current.start.compareTo(b.current.start);
+  streams.sort(compareStarts);
+  final clusters = source.characters.iterator;
+  var normalizedEnd = 0;
+  while (streams.isNotEmpty && clusters.moveNext()) {
+    normalizedEnd += normalizeNotesSearch(clusters.current).length;
+    if (streams.first.current.start >= normalizedEnd) continue;
+
+    final ends = <int>{};
+    streams.removeWhere((stream) {
+      while (stream.current.start < normalizedEnd) {
+        ends.add(stream.current.end);
+        if (!stream.moveNext()) return true;
+      }
+      return false;
+    });
+    streams.sort(compareStarts);
+
+    // Only scan ahead as far as the longest term starting in this cluster.
+    final start = clusters.stringBeforeLength;
+    final tail = clusters.copy();
+    var tailOffset = normalizedEnd;
+    var previousEnd = -1;
+    for (final boundary in ends.toList()..sort()) {
+      while (tailOffset < boundary && tail.moveNext()) {
+        tailOffset += normalizeNotesSearch(tail.current).length;
+      }
+      if (tailOffset < boundary) break;
+      final end = tail.stringBeforeLength + tail.current.length;
+      if (end == previousEnd) continue;
+      previousEnd = end;
+      yield (start: start, end: end);
+    }
   }
 }
 
@@ -129,60 +172,35 @@ List<NotesSearchHit> matchNotesDocument({
   int afterEnd = -1,
 }) {
   if (query.terms.isEmpty || limit <= 0) return [];
-  final body = normalizeNotesSearch(source);
+  late final body = normalizeNotesSearch(source);
   final normalizedTitle = normalizeNotesSearch(title);
   final normalizedCategory = normalizeNotesSearch(category);
-  final iterators = <Iterator<({int start, int end})>>[];
-  ({String text, int start, int end})? metadataMatch;
+  final iterators = <Iterator<_Range>>[];
+  ({String text, Iterator<_Range> ranges})? metadataMatch;
   for (final term in query.terms) {
+    final literal = term.literal;
     final contentMatches =
-        (term.field == null
-                ? _ranges(body, term.literal)
-                : const <({int start, int end})>[])
+        (term.field == null ? _ranges(body, literal) : const <_Range>[])
             .iterator;
     final hasContent = contentMatches.moveNext();
-    final titleMatches = term.field != 'category'
-        ? _ranges(normalizedTitle, term.literal)
-        : <({int start, int end})>[];
-    final categoryMatches = term.field != 'title'
-        ? _ranges(normalizedCategory, term.literal)
-        : <({int start, int end})>[];
-    if (!hasContent && titleMatches.isEmpty && categoryMatches.isEmpty) {
-      return [];
-    }
-    if (metadataMatch == null && titleMatches.isNotEmpty) {
-      metadataMatch = (
-        text: title,
-        start: titleMatches.first.start,
-        end: titleMatches.first.end,
-      );
-    } else if (metadataMatch == null && categoryMatches.isNotEmpty) {
-      metadataMatch = (
-        text: category,
-        start: categoryMatches.first.start,
-        end: categoryMatches.first.end,
-      );
+    if (metadataMatch == null || !hasContent) {
+      final titleMatches = _ranges(normalizedTitle, literal).iterator;
+      final categoryMatches = _ranges(normalizedCategory, literal).iterator;
+      if (term.field != 'category' && titleMatches.moveNext()) {
+        metadataMatch ??= (text: title, ranges: titleMatches);
+      } else if (term.field != 'title' && categoryMatches.moveNext()) {
+        metadataMatch ??= (text: category, ranges: categoryMatches);
+      } else if (!hasContent) {
+        return [];
+      }
     }
     if (hasContent) iterators.add(contentMatches);
   }
-  final digest = notesSearchDigest(source);
+  final digest = sourceDigest(source);
   if (iterators.isEmpty) {
     if (afterStart >= 0) return [];
     final match = metadataMatch!;
-    var normalizedOffset = 0, originalOffset = 0, from = 0, to = 0;
-    for (final cluster in match.text.characters) {
-      final length = normalizeNotesSearch(cluster).length;
-      if (match.start >= normalizedOffset &&
-          match.start < normalizedOffset + length) {
-        from = originalOffset;
-      }
-      if (match.end > normalizedOffset &&
-          match.end <= normalizedOffset + length) {
-        to = originalOffset + cluster.length;
-      }
-      normalizedOffset += length;
-      originalOffset += cluster.length;
-    }
+    final original = _authoredRanges(match.text, [match.ranges]).first;
     return [
       NotesSearchHit(
         localId: localId,
@@ -192,72 +210,31 @@ List<NotesSearchHit> matchNotesDocument({
         category: category,
         snippet: match.text,
         snippetStart: 0,
-        snippetMatchStart: from,
-        snippetMatchEnd: to,
+        snippetMatchStart: original.start,
+        snippetMatchEnd: original.end,
       ),
     ];
   }
-  // Merge lazy per-term streams. Bounds limit transferred hits, never the
-  // searchable occurrences. A range cursor also distinguishes overlapping terms.
-  final ranges = <({int start, int end})>[];
-  final normalizedAfterStart = afterStart < 0
-      ? -1
-      : normalizeNotesSearch(source.substring(0, afterStart)).length;
-  final normalizedAfterEnd = afterEnd < 0
-      ? -1
-      : normalizeNotesSearch(source.substring(0, afterEnd)).length;
-  ({int start, int end})? previous;
-  while (iterators.isNotEmpty && ranges.length < limit) {
-    iterators.sort((a, b) {
-      final start = a.current.start.compareTo(b.current.start);
-      return start != 0 ? start : a.current.end.compareTo(b.current.end);
-    });
-    final iterator = iterators.first;
-    final range = iterator.current;
-    if (range != previous &&
-        (range.start > normalizedAfterStart ||
-            range.start == normalizedAfterStart &&
-                range.end > normalizedAfterEnd)) {
-      ranges.add(range);
+  final hits = <NotesSearchHit>[];
+  for (final range in _authoredRanges(source, iterators)) {
+    if (range.start < afterStart ||
+        range.start == afterStart && range.end <= afterEnd) {
+      continue;
     }
-    previous = range;
-    if (!iterator.moveNext()) iterators.removeAt(0);
+    hits.add(
+      _hit(
+        localId,
+        revision,
+        digest,
+        title,
+        category,
+        source,
+        range.start,
+        range.end,
+      ),
+    );
+    if (hits.length == limit) break;
   }
-  // Map only page boundaries through authored graphemes, including overlapping
-  // occurrences. No array proportional to document length is transferred.
-  final startBoundaries = ranges.map((r) => r.start).toSet().toList()..sort();
-  final endBoundaries = ranges.map((r) => r.end).toSet().toList()..sort();
-  final starts = <int, int>{}, ends = <int, int>{};
-  var normalizedOffset = 0, originalOffset = 0, startIndex = 0, endIndex = 0;
-  for (final cluster in source.characters) {
-    final normalizedEnd =
-        normalizedOffset + normalizeNotesSearch(cluster).length;
-    while (startIndex < startBoundaries.length &&
-        startBoundaries[startIndex] < normalizedEnd) {
-      starts[startBoundaries[startIndex++]] = originalOffset;
-    }
-    while (endIndex < endBoundaries.length &&
-        endBoundaries[endIndex] <= normalizedEnd) {
-      ends[endBoundaries[endIndex++]] = originalOffset + cluster.length;
-    }
-    if (endIndex == endBoundaries.length) break;
-    normalizedOffset = normalizedEnd;
-    originalOffset += cluster.length;
-  }
-  final hits = <NotesSearchHit>[
-    for (final range in ranges)
-      if (starts.containsKey(range.start) && ends.containsKey(range.end))
-        _hit(
-          localId,
-          revision,
-          digest,
-          title,
-          category,
-          source,
-          starts[range.start]!,
-          ends[range.end]!,
-        ),
-  ];
   return hits;
 }
 

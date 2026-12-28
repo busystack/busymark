@@ -3,7 +3,7 @@ import 'package:path/path.dart' as p;
 
 import '../app/app_settings.dart';
 import '../app/busymark_glyphs.dart';
-import 'workspace_model.dart';
+import '../document/workspace_model.dart';
 
 abstract final class WorkspaceGlyphs {
   const WorkspaceGlyphs._();

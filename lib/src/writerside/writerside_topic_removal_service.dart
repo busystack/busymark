@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import 'writerside_file_publication.dart';
 import '../core/anchored_path_guard.dart';
 import '../core/busymark_exception.dart';
 import '../core/linux_atomic_file_api.dart';
@@ -14,11 +15,11 @@ import '../core/uri_utils.dart';
 import 'writerside_model.dart';
 import 'writerside_module_service.dart';
 import 'writerside_project.dart';
-import 'writerside_document.dart';
+import '../markup/writerside_document.dart';
 import 'writerside_document_resolver.dart';
-import 'writerside_document_parser.dart';
-import 'writerside_html_reference_scanner.dart';
-import 'writerside_schema.dart';
+import '../markdown/writerside_document_parser.dart';
+import '../markdown/writerside_html_reference_scanner.dart';
+import '../markup/writerside_schema.dart';
 import 'writerside_toc_presentation.dart';
 import 'writerside_web_file_name.dart';
 
@@ -2576,35 +2577,12 @@ class WritersideTopicRemovalService {
     File? temporary;
     var preserveTemporary = false;
     try {
-      for (var attempt = 0; attempt < 100; attempt += 1) {
-        final candidate = File(
-          p.join(
-            p.dirname(path),
-            '.${p.basename(path)}.busymark-safe-delete-'
-            '$pid-${DateTime.now().microsecondsSinceEpoch}-$attempt',
-          ),
-        );
-        try {
-          temporary = await candidate.create(exclusive: true);
-          break;
-        } on FileSystemException {
-          continue;
-        }
-      }
+      temporary = await createWritersideStagingFile(path, 'safe-delete');
       if (temporary == null) {
         throw FileSystemException('Unable to create a temporary file.', path);
       }
       await temporary.writeAsString(source, flush: true);
-      if (!Platform.isWindows) {
-        final mode = (stat.mode & 0xfff).toRadixString(8);
-        final chmod = await Process.run('chmod', [mode, temporary.path]);
-        if (chmod.exitCode != 0) {
-          throw FileSystemException(
-            'Unable to preserve file permissions: ${chmod.stderr}',
-            path,
-          );
-        }
-      }
+      await copyWritersideFileMode(stat, temporary);
       final checked = await resolveAnchoredPath(anchor, path, allowRoot: false);
       if (checked.type != FileSystemEntityType.file ||
           await File(checked.path).readAsString() != expected) {
@@ -2969,7 +2947,3 @@ final RegExp _xmlAnchorPattern = RegExp(
 final RegExp _writersideVariableReference = RegExp(
   r'(?<!\\)%([A-Za-z_][A-Za-z0-9_.-]*)%',
 );
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}

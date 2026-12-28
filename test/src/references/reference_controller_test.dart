@@ -1,13 +1,13 @@
+import '../../support/workspace_providers.dart';
 import 'dart:io';
 import 'dart:async';
 import 'package:busymark/src/references/reference_controller.dart';
 import 'package:busymark/src/references/reference_index.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/nextcloud_notes/application/nextcloud_connection.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,7 +42,7 @@ void main() {
         activeBufferId: buffer.id,
       ),
     );
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         workspaceControllerProvider.overrideWith(() => controller),
         nextcloudNotesRepositoryProvider.overrideWith(
@@ -114,7 +114,7 @@ void main() {
       final held = Completer<List<ParsedReferenceDocument>>();
       final started = Completer<List<ReferenceDocument>>();
       final batches = <List<ReferenceDocument>>[];
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           workspaceControllerProvider.overrideWith(
             () => IndexedWorkspace(WorkspaceState(workspace: workspace)),
@@ -203,7 +203,7 @@ void main() {
       await target.writeAsString('# Old');
       const service = WorkspaceService();
       var workspace = await service.openPath(root.path);
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           workspaceControllerProvider.overrideWith(
             () => IndexedWorkspace(WorkspaceState(workspace: workspace)),

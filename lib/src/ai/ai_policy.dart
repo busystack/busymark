@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../core/diagnostic.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/busymark_document.dart';
 import '../markdown/markdown_fence.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/markdown_model.dart';
 import '../markdown/markdown_parser.dart';
 import 'ai_models.dart';
 

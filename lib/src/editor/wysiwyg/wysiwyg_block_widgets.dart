@@ -1,3 +1,4 @@
+import '../../markdown/editable_text_projection.dart';
 import '../../assets/document_media_context.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -20,13 +21,13 @@ import '../inline_semantics.dart';
 import '../markdown_image_view.dart';
 import '../writerside_video_view.dart';
 import '../document_audio_view.dart';
-import '../../markdown/busymark_document.dart';
+import '../../markup/busymark_document.dart';
 import '../../markdown/table_grid.dart';
-import '../../writerside/writerside_table_view.dart';
+import '../../preview/writerside_table_view.dart';
 import '../../math/math_widget.dart';
-import '../../visualization/visualization_card.dart';
+import '../../preview/visualization_card.dart';
 import '../../visualization/visualization_models.dart';
-import '../../writerside/writerside_video.dart';
+import '../../markup/writerside_video.dart';
 import '../editor_text_context_menu.dart';
 import '../editor_focus_restoration.dart';
 import 'wysiwyg_inline_controller.dart';
@@ -527,6 +528,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
                 (block.kind == BusyBlockKind.image
                     ? _ImageBlockEditor(
                         block: block,
+                        width: busyMarkDocumentImageWidth(block.attributes),
                         documentFilePath: documentFilePath,
                         workspaceRoot: workspaceRoot,
                         writersideRoot: writersideRoot,
@@ -1099,18 +1101,13 @@ class _RenderedHtmlBlock extends StatelessWidget {
           top: first ? 0 : BusyMarkSpacing.xs,
           bottom: BusyMarkSpacing.xs,
         ),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: MarkdownImageView(
-            source: _imageSource(block),
-            sourceSpan: _imageSpan(block.inlines),
-            alt: block.plainText,
-            activeFilePath: documentFilePath,
-            workspaceRoot: workspaceRoot,
-            writersideRoot: writersideRoot,
-            imagesDir: imagesDir,
-            allowRemoteImages: allowRemoteImages,
-          ),
+        child: _ImageBlockEditor(
+          block: block,
+          documentFilePath: documentFilePath,
+          workspaceRoot: workspaceRoot,
+          writersideRoot: writersideRoot,
+          imagesDir: imagesDir,
+          allowRemoteImages: allowRemoteImages,
         ),
       ),
       BusyBlockKind.codeBlock => BusyMarkDocumentCodeBlock(
@@ -2812,6 +2809,7 @@ TextSelection _editableSelection(
 class _ImageBlockEditor extends StatelessWidget {
   const _ImageBlockEditor({
     required this.block,
+    this.width,
     required this.documentFilePath,
     required this.workspaceRoot,
     required this.writersideRoot,
@@ -2820,6 +2818,7 @@ class _ImageBlockEditor extends StatelessWidget {
   });
 
   final BusyBlock block;
+  final double? width;
   final String documentFilePath;
   final String? workspaceRoot;
   final String? writersideRoot;
@@ -2828,13 +2827,12 @@ class _ImageBlockEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final source = _imageSource(block);
-    final width = busyMarkDocumentImageWidth(block.attributes);
+    final image = block.imageReference;
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: MarkdownImageView(
-        source: source,
-        sourceSpan: _imageSpan(block.inlines),
+        source: image.source,
+        sourceSpan: image.span,
         alt: block.plainText,
         activeFilePath: documentFilePath,
         workspaceRoot: workspaceRoot,
@@ -2846,41 +2844,4 @@ class _ImageBlockEditor extends StatelessWidget {
       ),
     );
   }
-}
-
-String _imageSource(BusyBlock block) {
-  final attributeSource = block.attributes['src'];
-  if (attributeSource != null && attributeSource.trim().isNotEmpty) {
-    return attributeSource.trim();
-  }
-  for (final inline in block.inlines) {
-    final source = _imageSourceFromInline(inline);
-    if (source != null) {
-      return source;
-    }
-  }
-  return '';
-}
-
-String? _imageSourceFromInline(BusyInline inline) {
-  if (inline.kind == BusyInlineKind.image &&
-      inline.destination != null &&
-      inline.destination!.trim().isNotEmpty) {
-    return inline.destination!.trim();
-  }
-  for (final child in inline.children) {
-    final source = _imageSourceFromInline(child);
-    if (source != null) {
-      return source;
-    }
-  }
-  return null;
-}
-
-SourceSpan? _imageSpan(List<BusyInline> inlines) {
-  for (final inline in inlines) {
-    if (inline.kind == BusyInlineKind.image) return inline.imageSpan;
-    if (_imageSpan(inline.children) case final span?) return span;
-  }
-  return null;
 }

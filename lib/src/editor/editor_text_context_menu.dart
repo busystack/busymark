@@ -1,10 +1,29 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/busymark_design.dart';
 import '../app/busymark_glyphs.dart';
 import '../app/command_registry.dart';
+import '../clipboard/clipboard_insertion.dart';
+
+BusyMarkPasteMode? editorPasteShortcut(
+  BusyMarkCommandRegistry commands,
+  KeyEvent event,
+  HardwareKeyboard keyboard,
+) {
+  if (commands.shortcutAccepts(
+    BusyMarkCommandIds.textPastePlainText,
+    event,
+    keyboard,
+  )) {
+    return BusyMarkPasteMode.plainText;
+  }
+  return commands.shortcutAccepts(BusyMarkCommandIds.textPaste, event, keyboard)
+      ? BusyMarkPasteMode.normal
+      : null;
+}
 
 @immutable
 class BusyMarkEditorTextPasteAvailability {

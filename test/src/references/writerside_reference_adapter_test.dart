@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:busymark/src/references/reference_index.dart';
-import 'package:busymark/src/references/markdown_references.dart';
+import 'package:busymark/src/markdown/markdown_references.dart';
 import 'package:busymark/src/references/writerside_reference_adapter.dart';
 import 'package:busymark/src/writerside/writerside_project.dart';
 import 'package:flutter_test/flutter_test.dart';

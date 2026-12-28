@@ -5,10 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/busymark_dialogs.dart';
 import '../app/busymark_design.dart';
 import '../app/localization.dart';
+import '../core/debug_log.dart';
 import '../workspace/workspace_controller.dart';
-import '../workspace/workspace_model.dart';
+import '../document/workspace_model.dart';
 import '../workspace/workspace_safety.dart';
-import 'markdown_move_service.dart';
+import '../workspace/markdown_move_service.dart';
 
 Future<void> reviewMarkdownRecovery(
   BuildContext context,
@@ -66,7 +67,8 @@ Future<void> reviewMarkdownRecovery(
           .read(workspaceControllerProvider.notifier)
           .recoverMarkdownMove(plan);
     }
-  } on Object catch (error) {
+  } on Object catch (error, stack) {
+    busyMarkDebugLogError('Markdown move failed', error, stack);
     if (context.mounted) {
       await showBusyMarkModalDialog<void>(
         context,
@@ -81,7 +83,7 @@ Future<void> reviewMarkdownRecovery(
           ],
           children: [
             BusyMarkStatusBox(
-              message: error.toString(),
+              message: context.l10n.markdownMoveFailed,
               kind: BusyMarkStatusKind.error,
             ),
           ],
@@ -158,7 +160,8 @@ Future<({bool proceed, MarkdownMovePlan? plan})> reviewMarkdownMove(
     );
     if (focus?.context?.mounted == true) focus!.requestFocus();
     return (proceed: accepted == true, plan: plan);
-  } on Object catch (error) {
+  } on Object catch (error, stack) {
+    busyMarkDebugLogError('Markdown move failed', error, stack);
     if (context.mounted) {
       await showBusyMarkModalDialog<void>(
         context,
@@ -170,7 +173,7 @@ Future<({bool proceed, MarkdownMovePlan? plan})> reviewMarkdownMove(
               label: context.l10n.close,
             ),
           ],
-          children: [Text(error.toString())],
+          children: [Text(context.l10n.markdownMoveFailed)],
         ),
       );
     }

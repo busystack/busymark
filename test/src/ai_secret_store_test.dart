@@ -4,7 +4,7 @@ import 'package:busymark/src/ai/ai_models.dart';
 import 'package:busymark/src/ai/ai_secret_store.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/localization.dart';
-import 'package:busymark/src/app/provider_api_key_settings.dart';
+import 'package:busymark/src/settings/provider_api_key_settings.dart';
 import 'package:busymark/src/speech/speech_credentials.dart';
 import 'package:busymark/src/speech/speech_provider.dart';
 import 'package:flutter/services.dart';

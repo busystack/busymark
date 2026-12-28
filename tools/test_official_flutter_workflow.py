@@ -206,17 +206,6 @@ raise SystemExit(77 if sys.argv[1:2] == ['build'] else 0)
             calls = root / 'calls.jsonl'
             application = root / 'busymark'
             application.mkdir()
-            for name in ['tools/checkout_shared_dependencies.py',
-                         'tools/shared_source_archives.py',
-                         'tool/shared_dependencies.json']:
-                destination = application / name
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(ROOT / name, destination)
-            dependencies = json.loads((application / 'tool/shared_dependencies.json').read_text())
-            for dependency in dependencies['dependencies']:
-                destination = application / dependency['archive']
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(ROOT / dependency['archive'], destination)
             result = subprocess.run(['bash', '-euc', self.recipe['parts']['busymark']['override-build']],
                                     cwd=application, env={**os.environ, 'CRAFT_STAGE': str(stage),
                                                    'CRAFT_PART_BUILD': str(root / 'build'),
@@ -298,7 +287,7 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
     def test_pull_requests_cover_the_integrated_release_and_main(self):
         triggers = self.workflow.get('on', self.workflow.get(True))
         for event in ['pull_request', 'push']:
-            self.assertTrue({'main', 'release/v0.8.1'}.issubset(triggers[event]['branches']))
+            self.assertTrue({'main', 'release/v0.8.2'}.issubset(triggers[event]['branches']))
         for event in ['pull_request', 'push']:
             self.assertNotIn('paths', triggers[event])
             self.assertNotIn('paths-ignore', triggers[event])
@@ -316,7 +305,7 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
         self.assertNotIn('needs', caller)
         self.assertNotIn('continue-on-error', caller)
         self.assertEqual(caller['with']['run-stress'],
-                         "${{ github.ref == 'refs/heads/release/v0.8.1' }}")
+                         "${{ github.ref == 'refs/heads/release/v0.8.2' }}")
         triggers = self.native.get('on', self.native.get(True))
         setting = triggers['workflow_call']['inputs']['run-stress']
         self.assertEqual(setting['type'], 'boolean')
@@ -733,8 +722,11 @@ raise SystemExit(int(os.environ[variable]))
                        if 'flutter pub get --enforce-lockfile' in
                        step.get('run', '').splitlines()]
         self.assertEqual(len(preparation), 1)
-        self.assertIn('python3 tools/checkout_shared_dependencies.py',
-                      preparation[0]['run'].splitlines())
+        commands = preparation[0]['run'].splitlines()
+        self.assertLess(commands.index('flutter pub get --enforce-lockfile'),
+                        commands.index('engine=$(python3 tools/package_root.py busystack_git)'))
+        self.assertIn('python3 "$engine/tool/build_runtime.py" --build-dir "$RUNNER_TEMP/git-native"',
+                      commands)
         # Clean jobs need dependency resolution before each --no-pub build.
         self.assertIn("steps.flutter-sdk.outcome == 'success'", preparation[0]['if'])
         self.assertIn('!cancelled()', preparation[0]['if'])

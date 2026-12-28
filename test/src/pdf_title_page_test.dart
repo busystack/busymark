@@ -1,11 +1,11 @@
 import 'dart:convert';
 
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/export/markdown_export_mapper.dart';
+import 'package:busymark/src/publishing/markdown_export_mapper.dart';
 import 'package:busymark/src/export/markdown_pdf_models.dart';
 import 'package:busymark/src/export/typst_payload_builder.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/writerside/writerside_model.dart';
 import 'package:flutter_test/flutter_test.dart';

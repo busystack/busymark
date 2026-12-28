@@ -5,22 +5,23 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:xml/xml.dart';
 
 import '../core/path_utils.dart';
-import '../core/source_span.dart';
 import '../core/uri_utils.dart';
+import '../markup/writerside_syntax_parser.dart';
 import 'audio_syntax.dart';
-import 'busymark_document.dart';
+import '../markup/busymark_document.dart';
 import 'markdown_fence.dart';
 import 'markdown_front_matter.dart';
-import 'markdown_model.dart';
+import '../markup/markdown_model.dart';
 import 'markdown_list_source.dart';
-import 'markdown_source_map.dart';
+import 'markdown_source_annotation.dart';
+import 'markdown_source_lines.dart';
 import 'math_syntax.dart';
 import 'raw_html_adapter.dart';
-import 'raw_html_policy.dart';
+import '../markup/raw_html_policy.dart';
 import 'writerside_variable_syntax.dart';
 import 'writerside_authoring_syntax.dart';
-import '../writerside/writerside_schema.dart';
-import '../editor/wysiwyg/writerside_editing_adapter.dart';
+import '../markup/writerside_schema.dart';
+import '../markup/writerside_editing_adapter.dart';
 
 const _rawHtmlAdapter = RawHtmlAdapter();
 
@@ -46,7 +47,18 @@ String _decodeMarkdownAttribute(String value) => value
     .replaceAll('&amp;', '&');
 
 class MarkdownAstAdapter {
-  const MarkdownAstAdapter();
+  const MarkdownAstAdapter({this.parseSegment = _parseAstSegment});
+
+  /// Standalone AST probes only need rendered blocks. The document parser
+  /// supplies its positioned parser for nested Writerside content.
+  final MarkdownSegmentParser parseSegment;
+
+  static BusyDocument _parseAstSegment(String path, String source) =>
+      const MarkdownAstAdapter().parse(
+        filePath: path,
+        source: source,
+        mode: MarkdownMode.writersideMarkdown,
+      );
 
   /// Parses Markdown in an inline-only context, such as a table cell.
   ///
@@ -104,171 +116,6 @@ class MarkdownAstAdapter {
     );
   }
 
-  /// Binds rendered images to authored markup. The inline mapper provides
-  /// exact Markdown ranges and the HTML parser provides tag ranges, including
-  /// images inside HTML containers. If the two projections disagree about the
-  /// images in a chunk, the chunk contributes no guessed identities.
-  BusyDocument bindImageSpans(BusyDocument document) {
-    final source = document.source;
-    if (source == null) return document;
-    BusyMarkInlineParserContext? context;
-
-    Iterable<BusyInline> images(Iterable<BusyInline> inlines) sync* {
-      for (final inline in inlines) {
-        if (inline.kind == BusyInlineKind.image) yield inline;
-        yield* images(inline.children);
-      }
-    }
-
-    Iterable<BusyInline> blockImages(BusyBlock block) sync* {
-      yield* images(block.inlines);
-      for (final child in block.children) {
-        yield* blockImages(child);
-      }
-    }
-
-    Iterable<BusyBlock> posters(BusyBlock block) sync* {
-      if (block.kind == BusyBlockKind.video &&
-          isRemoteImageSource(block.attributes['preview-src'])) {
-        yield block;
-      }
-      for (final child in block.children) {
-        yield* posters(child);
-      }
-    }
-
-    BusyBlock bind(BusyBlock block) {
-      final rendered = blockImages(block).toList();
-      final renderedPosters = posters(block).toList();
-      if (rendered.isEmpty && renderedPosters.isEmpty) return block;
-      final blockSpan = block.sourceSpan;
-      final bindings = Map<BusyInline, SourceSpan>.identity();
-      final posterBindings = Map<BusyBlock, SourceSpan>.identity();
-      if (blockSpan != null &&
-          blockSpan.filePath == document.filePath &&
-          blockSpan.startOffset >= 0 &&
-          blockSpan.endOffset <= source.length &&
-          (renderedPosters.isNotEmpty ||
-              rendered.any(
-                (image) => isRemoteImageSource(image.destination),
-              ))) {
-        final start = blockSpan.startOffset;
-        final raw = source.substring(start, blockSpan.endOffset);
-        final candidates = <(BusyInline, int, int)>[];
-        SourceSpan bindRange(int from, int to) => SourceSpan.fromOffsets(
-          filePath: document.filePath,
-          source: source,
-          startOffset: start + from,
-          endOffset: start + to,
-        );
-
-        var id = 0;
-        String nextId() => 'media-${id++}';
-        final semantic =
-            document.mode == MarkdownMode.writersideMarkdown &&
-                block.attributes.containsKey('element') &&
-                raw.trimLeft().startsWith('<')
-            ? const WritersideEditingAdapter().parseMarkdownElement(raw, nextId)
-            : null;
-        if (semantic != null ||
-            (block.attributes['sourceFormat'] == 'html' &&
-                raw.trimLeft().startsWith('<'))) {
-          final children = semantic != null
-              ? [semantic]
-              : _rawHtmlAdapter
-                        .parseRawHtmlBlock(raw, nextId, trackImageSpans: true)
-                        ?.blocks ??
-                    const <BusyBlock>[];
-          for (final child in children) {
-            for (final image in blockImages(child)) {
-              if (image.imageSpan case final span?) {
-                candidates.add((image, span.startOffset, span.endOffset));
-              }
-            }
-          }
-          if (semantic != null && renderedPosters.isNotEmpty) {
-            final authored = posters(semantic).toList();
-            if (authored.length == renderedPosters.length) {
-              for (final (index, poster) in renderedPosters.indexed) {
-                final candidate = authored[index];
-                final span = candidate.posterSpan;
-                if (span != null &&
-                    candidate.attributes['preview-src'] ==
-                        poster.attributes['preview-src']) {
-                  posterBindings[poster] = bindRange(
-                    span.startOffset,
-                    span.endOffset,
-                  );
-                }
-              }
-            }
-          }
-        } else {
-          context ??= const MarkdownSourceMapper().createInlineParserContext(
-            documentSource: source,
-            mode: document.mode,
-          );
-          final replacements = <(int, int)>[];
-          final normalized = _protectImageDestinationsWithSpaces(
-            raw,
-            onReplacement: (end, shift) => replacements.add((end, shift)),
-          );
-          int authoredOffset(int offset) {
-            for (final (end, shift) in replacements.reversed) {
-              if (end <= offset) return offset - shift;
-            }
-            return offset;
-          }
-
-          for (final mapped in context!.parsePositionedBlocks(
-            normalized,
-            includeCodeBlocks: false,
-            requireUnambiguousPositions: true,
-          )) {
-            for (final image in images(mapped.inlines)) {
-              if (mapped.ranges[image] case final range?) {
-                candidates.add((
-                  image,
-                  authoredOffset(range.start),
-                  authoredOffset(range.end),
-                ));
-              }
-            }
-          }
-        }
-
-        if (candidates.length == rendered.length &&
-            rendered.indexed.every(
-              (entry) =>
-                  entry.$2.destination == candidates[entry.$1].$1.destination,
-            )) {
-          for (final (index, image) in rendered.indexed) {
-            final (_, from, to) = candidates[index];
-            bindings[image] = bindRange(from, to);
-          }
-        }
-      }
-
-      BusyInline applyInline(BusyInline inline) => inline.copyWith(
-        children: inline.children.map(applyInline).toList(),
-        imageSpan: bindings[inline],
-        clearImageSpan: !bindings.containsKey(inline),
-      );
-      BusyBlock applyBlock(BusyBlock current) => current.copyWith(
-        posterSpan: posterBindings[current],
-        clearPosterSpan: !posterBindings.containsKey(current),
-        inlines: current.inlines.map(applyInline).toList(),
-        children: current.children.map(applyBlock).toList(),
-      );
-      return applyBlock(block);
-    }
-
-    return document.copyWith(
-      imageSource: source,
-      blocks: document.blocks.map(bind).toList(),
-    );
-  }
-
   /// Use the existing grammar in two phases so definitions on either side of
   /// a raw HTML block share one reference context. No source text is changed.
   List<BusyBlock> _blocksForHtml(
@@ -286,7 +133,7 @@ class MarkdownAstAdapter {
         );
       } else {
         final text = _protectProseHyphenLines(
-          _protectImageDestinationsWithSpaces(segment.text),
+          protectImageDestinationsWithSpaces(segment.text),
         );
         nodes.addAll(
           md.BlockParser(
@@ -435,7 +282,7 @@ class MarkdownAstAdapter {
       return const [];
     }
     final packageSource = _protectProseHyphenLines(
-      _protectImageDestinationsWithSpaces(source),
+      protectImageDestinationsWithSpaces(source),
     );
     final document = busyMarkMarkdownDocument(mode);
     final nodes = document.parse(packageSource);
@@ -541,24 +388,32 @@ class MarkdownAstAdapter {
     }
     if (_headingLevel(tag) case final level?) {
       final rawText = node.textContent.trim();
-      final attrId = _attributeValue(rawText, 'id');
-      final trailingAttributes = mode == MarkdownMode.writersideMarkdown
-          ? _trailingAttributeBlock(rawText)
-          : const <String, String>{};
+      final parsedInlines = _inlinesFromNodes(children);
+      // Entity-decoded title text can look exactly like an attribute block.
+      // Only accept a token recognized in the original Writerside source.
+      final authored = mode == MarkdownMode.writersideMarkdown
+          ? _trailingAttributeInline(parsedInlines)
+          : null;
+      final trailingAttributes =
+          authored?.attributes ?? const <String, String>{};
+      final attrId = authored == null
+          ? _attributeValue(rawText, 'id')
+          : trailingAttributes['id'];
       final hasSupportedAttributeBlock =
           attrId != null || trailingAttributes.isNotEmpty;
       final text = hasSupportedAttributeBlock
           ? _stripTrailingAttributeBlock(rawText)
           : rawText;
       final anchorId = attrId ?? slugForHeading(text);
-      final parsedInlines = _inlinesFromNodes(children);
       return [
         BusyBlock(
           id: nextId(),
           kind: BusyBlockKind.heading,
-          inlines: hasSupportedAttributeBlock
-              ? _stripTrailingAttributeInline(parsedInlines)
-              : parsedInlines,
+          inlines:
+              authored?.inlines ??
+              (attrId == null
+                  ? parsedInlines
+                  : _stripTrailingAttributeInline(parsedInlines)),
           attributes: {
             'level': '$level',
             'id': anchorId,
@@ -598,7 +453,7 @@ class MarkdownAstAdapter {
         return [imageBlock];
       }
       final paragraphProperties = mode == MarkdownMode.writersideMarkdown
-          ? _paragraphAttributeInline(inlines)
+          ? _trailingAttributeInline(inlines)
           : (attributes: const <String, String>{}, inlines: inlines);
       return [
         BusyBlock(
@@ -1589,6 +1444,7 @@ class MarkdownAstAdapter {
     final semantic = const WritersideEditingAdapter().parseMarkdownElement(
       value,
       nextId,
+      parseSegment,
     );
     if (semantic != null &&
         !{
@@ -1791,7 +1647,7 @@ class MarkdownAstAdapter {
   }
 
   ({Map<String, String> attributes, List<BusyInline> inlines})
-  _paragraphAttributeInline(List<BusyInline> inlines) {
+  _trailingAttributeInline(List<BusyInline> inlines) {
     var index = inlines.length - 1;
     while (index >= 0 &&
         inlines[index].kind == BusyInlineKind.text &&
@@ -1875,11 +1731,6 @@ class MarkdownAstAdapter {
 
   String _stripTrailingAttributeBlock(String value) {
     return value.replaceFirst(RegExp(r'\s*\{[^}]+\}\s*$'), '').trim();
-  }
-
-  Map<String, String> _trailingAttributeBlock(String value) {
-    final match = RegExp(r'(\{[^{}]+\})\s*$').firstMatch(value);
-    return match == null ? const {} : _parseAttributeBlock(match.group(1)!);
   }
 
   List<BusyBlock> _attachWritersideCodeAttributes(List<BusyBlock> blocks) {
@@ -1990,7 +1841,7 @@ class MarkdownAstAdapter {
     return attributes;
   }
 
-  String _protectImageDestinationsWithSpaces(
+  String protectImageDestinationsWithSpaces(
     String source, {
     void Function(int end, int shift)? onReplacement,
   }) {
@@ -2116,16 +1967,10 @@ class MarkdownAstAdapter {
   }
 
   bool _looksLikeImageDestination(String value) {
-    var path = value.split('#').first.split('?').first;
-    try {
-      path = Uri.decodeComponent(path);
-    } on FormatException {
-      // Keep the original path for the extension check.
-    }
     return RegExp(
       r'\.(?:avif|bmp|gif|ico|jpe?g|png|svg|tiff?|webp)$',
       caseSensitive: false,
-    ).hasMatch(path);
+    ).hasMatch(decodeMediaPath(value));
   }
 
   String _encodeImageDestinationWhitespace(String value) {
@@ -2289,7 +2134,7 @@ class MarkdownAstAdapter {
     String source,
     MarkdownMode mode,
   ) {
-    final lines = _markdownSourceLines(source);
+    final lines = markdownSourceLines(source);
     final segments = <_MarkdownSourceSegment>[];
     var segmentStart = 0;
     var index = 0;
@@ -2362,7 +2207,11 @@ class MarkdownAstAdapter {
         continue;
       }
 
-      final writersideEndIndex = _writersideContainerEndIndex(lines, index);
+      final writersideEndIndex = writersideContainerEndIndex(
+        lines,
+        index,
+        _writersideBlockTag,
+      );
       if (writersideEndIndex != null) {
         final startOffset = lines[index].offset;
         final endOffset = lines[writersideEndIndex - 1].endOffset;
@@ -2385,7 +2234,7 @@ class MarkdownAstAdapter {
         continue;
       }
 
-      final htmlEndIndex = _rawHtmlContainerEndIndex(source, lines, index);
+      final htmlEndIndex = rawHtmlContainerEndIndex(source, lines, index);
       if (htmlEndIndex == null) {
         index += 1;
         continue;
@@ -2422,84 +2271,6 @@ class MarkdownAstAdapter {
     return segments;
   }
 
-  List<_MarkdownSourceLine> _markdownSourceLines(String source) {
-    final lines = <_MarkdownSourceLine>[];
-    var offset = 0;
-    for (final rawLine in source.split(RegExp('(?<=\n)'))) {
-      lines.add(_MarkdownSourceLine(rawLine: rawLine, offset: offset));
-      offset += rawLine.length;
-    }
-    return lines;
-  }
-
-  int? _rawHtmlContainerEndIndex(
-    String source,
-    List<_MarkdownSourceLine> lines,
-    int startIndex,
-  ) {
-    final start = lines[startIndex];
-    final end = _rawHtmlAdapter.rawHtmlContainerEnd(
-      source,
-      start.offset,
-      start.endOffset,
-    );
-    if (end == null) return null;
-    var index = startIndex;
-    while (lines[index].endOffset < end) {
-      index++;
-    }
-    return index + 1;
-  }
-
-  int? _writersideContainerEndIndex(
-    List<_MarkdownSourceLine> lines,
-    int startIndex,
-  ) {
-    final match = RegExp(
-      r'^\s{0,3}<([A-Za-z][A-Za-z0-9_-]*)\b',
-    ).firstMatch(lines[startIndex].line);
-    final tag = match?.group(1)?.toLowerCase();
-    if (tag == null || !_writersideBlockTag(tag)) {
-      return null;
-    }
-    var balance = 0;
-    for (var index = startIndex; index < lines.length; index += 1) {
-      balance += _rawHtmlTagBalance(lines[index].line, tag);
-      if (balance <= 0) {
-        return index + 1;
-      }
-    }
-    return null;
-  }
-
-  int _rawHtmlTagBalance(String line, String tag) {
-    final pattern = RegExp(
-      '</?\\s*${RegExp.escape(tag)}(?=\\s|>|/)',
-      caseSensitive: false,
-    );
-    var balance = 0;
-    for (final match in pattern.allMatches(line)) {
-      final closing = line.startsWith('</', match.start);
-      if (closing) {
-        balance -= 1;
-        continue;
-      }
-      if (_rawHtmlTagLooksSelfClosing(line, match.start)) {
-        continue;
-      }
-      balance += 1;
-    }
-    return balance;
-  }
-
-  bool _rawHtmlTagLooksSelfClosing(String line, int start) {
-    final end = line.indexOf('>', start);
-    if (end == -1) {
-      return false;
-    }
-    return line.substring(start, end + 1).trimRight().endsWith('/>');
-  }
-
   String _codeBlockText(String text) {
     // package:markdown appends one structural LF to non-empty code blocks.
     return text.endsWith('\n') ? text.substring(0, text.length - 1) : text;
@@ -2513,19 +2284,6 @@ class _MarkdownSourceSegment {
   final bool rawHtml;
 }
 
-class _MarkdownSourceLine {
-  const _MarkdownSourceLine({required this.rawLine, required this.offset});
-
-  final String rawLine;
-  final int offset;
-
-  int get endOffset => offset + rawLine.length;
-
-  String get line => rawLine.endsWith('\n')
-      ? rawLine.substring(0, rawLine.length - 1)
-      : rawLine;
-}
-
 class _FrontMatter {
   const _FrontMatter({
     required this.raw,
@@ -2536,8 +2294,4 @@ class _FrontMatter {
   final String raw;
   final int endOffset;
   final Map<String, String> values;
-}
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }

@@ -564,6 +564,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Workspace for Markdown documents, Nextcloud Notes, and Writerside projects.';
 
   @override
+  String get aboutAppInformation => 'App information';
+
+  @override
   String get aboutLicenseLabel => 'License';
 
   @override
@@ -573,7 +576,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutWebsite => 'Website';
 
   @override
-  String get aboutSourceCode => 'Source code';
+  String get aboutSourceCode => 'Source Code';
 
   @override
   String get reportIssue => 'Report an issue';
@@ -1859,7 +1862,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return '$count usages found.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count usages found.',
+      one: '$count usage found.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2353,6 +2362,13 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Could not save recovery data. Recent changes may be lost if BusyMark closes unexpectedly.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Retry';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4691,6 +4707,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get localHistoryRestoreChange => 'Restore Change';
 
   @override
+  String get markdownMoveFailed =>
+      'Could not move the file. Check the source and destination and try again.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Could not compare these versions.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'This change cannot be restored because the comparison is no longer current.';
 
@@ -5720,6 +5744,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Restore every action’s default shortcut? Custom assignments will be removed.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Could not save settings. Retry to keep your changes after restart.';
 
   @override
   String get shortcutSaveFailed =>

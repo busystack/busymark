@@ -1,6 +1,6 @@
 import '../core/path_utils.dart';
-import 'busymark_document.dart';
-import 'markdown_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
 
 /// One heading in the active document's outline.
 ///

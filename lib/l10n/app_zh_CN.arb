@@ -215,6 +215,7 @@
   "@aboutTagline": {
     "description": "Short tagline shown under the app name in the About dialog."
   },
+  "aboutAppInformation": "应用信息",
   "aboutLicenseLabel": "许可证",
   "@aboutLicenseLabel": {
     "description": "Label for the license row in the About dialog."
@@ -2395,6 +2396,8 @@
       }
     }
   },
+  "workspaceRecoveryWriteFailed": "无法保存恢复数据。如果 BusyMark 意外关闭，最近的更改可能会丢失。",
+  "workspaceRecoveryRetry": "重试",
   "workspaceRecoveryDamaged": "{count, plural, =1{无法恢复一条损坏的恢复记录。原始恢复文件已保留以供检查。} other{无法恢复 {count} 条损坏的恢复记录。有效的恢复记录仍可用。}}",
   "@workspaceRecoveryDamaged": {
     "description": "Notice shown when recovery data is partly or wholly malformed.",
@@ -4926,6 +4929,8 @@
   "localHistoryRestoreOriginalLocation": "恢复到原始位置",
   "localHistoryRestoreNewLocation": "恢复到新位置…",
   "localHistoryRestoreChange": "恢复更改",
+  "markdownMoveFailed": "无法移动文件。请检查源位置和目标位置，然后重试。",
+  "localHistoryComparisonFailed": "无法比较这些版本。",
   "localHistoryRestoreUnavailable": "无法恢复此更改，因为比较已过时。",
   "localHistoryComparisonSimplified": "此大型比较已简化。 无法恢复单个更改。",
   "localHistoryOlderChange": "较旧的版本更改： {text}",
@@ -5213,6 +5218,7 @@
   "shortcutRecord": "录制快捷键",
   "shortcutRestoreAll": "恢复所有默认设置",
   "shortcutRestoreAllQuestion": "恢复所有操作的默认快捷键？自定义分配将被移除。",
+  "settingsSaveFailed": "无法保存设置。请重试，以便在重启后保留更改。",
   "shortcutSaveFailed": "快捷键已生效，但无法保存。请重试保存以便重启后保留。",
   "shortcutRetry": "重试保存",
   "shortcutChanged": "分配已更改。请检查当前快捷键并重试。",

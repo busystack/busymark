@@ -8,7 +8,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:busymark/src/git/application/shared_git_integration.dart';
 import 'package:busystack_git_flutter/busystack_git_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../../../../busystack_git_flutter/test/support/presentation_fixture.dart'
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/test/support/presentation_fixture.dart'
     as fixture;
 
 GitSession _session(GitDraftStore store) {

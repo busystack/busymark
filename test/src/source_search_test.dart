@@ -1,6 +1,6 @@
-import 'package:busymark/src/editor/source/source_document.dart';
-import 'package:busymark/src/editor/source/source_hidden_ranges.dart';
-import 'package:busymark/src/editor/source/source_search.dart';
+import 'package:busymark/src/text/source_document.dart';
+import 'package:busymark/src/text/source_hidden_ranges.dart';
+import 'package:busymark/src/text/source_search.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

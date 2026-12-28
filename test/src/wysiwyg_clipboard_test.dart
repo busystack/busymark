@@ -1,3 +1,5 @@
+import 'package:busymark/src/markdown/editable_text_projection.dart';
+import '../support/workspace_providers.dart';
 import '../support/document_history_harness.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -20,10 +22,10 @@ import 'package:busymark/src/editor/wysiwyg/wysiwyg_clipboard_html.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_document_controller.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_inline_controller.dart';
-import 'package:busymark/src/editor/wysiwyg/wysiwyg_session_state.dart';
+import 'package:busymark/src/document/wysiwyg_session_state.dart';
 import 'package:busymark/src/editor/writerside_video_player_host.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/markdown/raw_html_adapter.dart';
 import 'package:busymark/src/nextcloud_notes/application/notes_media.dart';
@@ -32,7 +34,7 @@ import 'package:busymark/src/nextcloud_notes/data/notes_api_client.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_attachment_references.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_store.dart';
 import 'package:busymark/src/platform/native_menu_service.dart';
-import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/clipboard/rich_clipboard_service.dart';
 import 'package:busymark/src/speech/speech_pcm.dart';
 import 'package:busymark/src/speech/speech_provider.dart';
 import 'package:busymark/src/visualization/visualization_providers.dart';
@@ -1184,7 +1186,7 @@ void main() {
       );
       await tester.pumpWidget(
         providerScope
-            ? ProviderScope(
+            ? workspaceTestScope(
                 overrides: [
                   webRenderHostProvider.overrideWithValue(_ClipboardMathHost()),
                 ],
@@ -3260,7 +3262,7 @@ void main() {
           for (final reference in references) {
             File('${root.path}/$reference').writeAsBytesSync(bytes);
           }
-          final historyScope = ProviderContainer(
+          final historyScope = workspaceTestContainer(
             overrides: [
               localSettingsStoreProvider.overrideWithValue(
                 _ClipboardMemorySettingsStore(),
@@ -5232,7 +5234,7 @@ void main() {
           generation: 31,
         ),
       );
-      final historyScope = ProviderContainer(
+      final historyScope = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _ClipboardMemorySettingsStore(),
@@ -5335,7 +5337,7 @@ void main() {
             generation: 33,
           ),
         );
-        final historyScope = ProviderContainer(
+        final historyScope = workspaceTestContainer(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _ClipboardMemorySettingsStore(),
@@ -5414,7 +5416,7 @@ void main() {
         final sourceFile = File('${root.path}/original.png');
         await tester.runAsync(() => sourceFile.writeAsBytes(original));
         systemData = {'text': sourceFile.path};
-        final historyScope = ProviderContainer(
+        final historyScope = workspaceTestContainer(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _ClipboardMemorySettingsStore(),
@@ -5606,7 +5608,7 @@ void main() {
       final clipboard = _WysiwygHistoryClipboard(
         RichClipboardData(text: sourceFile.path, generation: 80),
       );
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _ClipboardMemorySettingsStore(),
@@ -5920,7 +5922,7 @@ void main() {
         );
         final clip = File('${from.path}/clip.mp4')..writeAsBytesSync(video);
         final poster = File('${from.path}/poster.png')..writeAsBytesSync(png);
-        final historyScope = ProviderContainer(
+        final historyScope = workspaceTestContainer(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _ClipboardMemorySettingsStore(),
@@ -6520,7 +6522,7 @@ void main() {
           'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         );
         final ingestion = _FileSystemFailingAssetIngestionService();
-        final historyScope = ProviderContainer(
+        final historyScope = workspaceTestContainer(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _ClipboardMemorySettingsStore(),

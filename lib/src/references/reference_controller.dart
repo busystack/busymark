@@ -9,8 +9,8 @@ import '../nextcloud_notes/application/nextcloud_connection.dart';
 import '../nextcloud_notes/application/notes_navigation.dart';
 import '../nextcloud_notes/domain/notes_models.dart';
 import '../workspace/workspace_controller.dart';
-import '../workspace/workspace_model.dart';
-import '../markdown/markdown_model.dart';
+import '../document/workspace_model.dart';
+import '../markup/markdown_model.dart';
 import 'reference_index.dart';
 import 'writerside_reference_adapter.dart';
 

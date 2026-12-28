@@ -7,15 +7,15 @@ import 'package:path/path.dart' as p;
 
 import '../core/uri_utils.dart';
 import '../core/diagnostic.dart';
-import '../markdown/busymark_document.dart';
-import '../markdown/markdown_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
 import '../writerside/writerside_document_renderer.dart';
 import '../writerside/writerside_document_resolver.dart';
-import '../writerside/writerside_document.dart';
+import '../markup/writerside_document.dart';
 import '../writerside/writerside_model.dart';
 import '../writerside/writerside_module_service.dart';
 import '../writerside/writerside_project.dart';
-import 'pdf_footnotes.dart';
+import '../publishing/pdf_footnotes.dart';
 import 'markdown_pdf_export_service.dart';
 import 'markdown_pdf_models.dart';
 import 'writerside_pdf_models.dart';
@@ -43,7 +43,7 @@ class WritersidePdfExportService {
   final int maximumTopics;
   final int maximumCombinedSourceBytes;
 
-  Future<WritersidePdfExportResult> export(
+  Future<PdfExportResult> export(
     WritersidePdfExportRequest request, {
     WritersidePdfCancellationToken? cancellationToken,
   }) async {
@@ -147,7 +147,7 @@ class WritersidePdfExportService {
         ),
         cancellationToken: markdownToken,
       );
-      return WritersidePdfExportResult(
+      return PdfExportResult(
         destinationPath: result.destinationPath,
         pageCount: result.pageCount,
         warnings: [
@@ -674,8 +674,4 @@ class _ComposedWritersideDocument {
 
   final BusyDocument document;
   final List<Diagnostic> diagnostics;
-}
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }

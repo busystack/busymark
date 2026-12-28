@@ -1,18 +1,18 @@
+import '../support/workspace_providers.dart';
 import 'package:busymark/l10n/generated/app_localizations_en.dart';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/app/app_router.dart';
-import 'package:busymark/src/app/busymark_app.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/busymark_shortcuts.dart';
-import 'package:busymark/src/workspace/presentation/settings_screen.dart';
+import 'package:busymark/src/shell/workspace/settings_screen.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('unknown routes retain the Material error page', (tester) async {
-    final container = ProviderContainer();
+    final container = workspaceTestContainer();
     addTearDown(container.dispose);
     final router = container.read(appRouterProvider)..go('/unknown-route');
 
@@ -102,7 +102,7 @@ void main() {
     'Settings opened from Welcome returns to Welcome with a stale workspace',
     (tester) async {
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             localSettingsStoreProvider.overrideWithValue(
               _MemorySettingsStore(),
@@ -145,7 +145,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           localSettingsStoreProvider.overrideWithValue(
             _MemorySettingsStore(

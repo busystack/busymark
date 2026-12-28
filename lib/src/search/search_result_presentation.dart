@@ -41,7 +41,7 @@ SearchResultPresentation presentSearchResult(
 
   return switch (result) {
     TextSearchResult(:final match) => SearchResultPresentation(
-      searchResultTitle(context, match.lineText ?? ''),
+      searchResultTitle(context, match),
       context.l10n.searchResultLine(match.relativePath, match.line),
     ),
     NoteSearchResult(:final hit, :final accountId) => SearchResultPresentation(

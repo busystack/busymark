@@ -566,6 +566,9 @@ class AppLocalizationsIt extends AppLocalizations {
       'Spazio di lavoro per documenti Markdown, Nextcloud Notes e progetti Writerside.';
 
   @override
+  String get aboutAppInformation => 'Informazioni sull’app';
+
+  @override
   String get aboutLicenseLabel => 'Licenza';
 
   @override
@@ -1880,7 +1883,13 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String topicUsagesCount(int count) {
-    return '$count utilizzi trovati.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count utilizzi trovati.',
+      one: '$count utilizzo trovato.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2373,6 +2382,13 @@ class AppLocalizationsIt extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Impossibile salvare i dati di ripristino. Se BusyMark si chiude in modo imprevisto, le modifiche recenti potrebbero andare perse.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Riprova';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4709,6 +4725,14 @@ class AppLocalizationsIt extends AppLocalizations {
   String get localHistoryRestoreChange => 'Ripristina Modifica';
 
   @override
+  String get markdownMoveFailed =>
+      'Impossibile spostare il file. Controlla l’origine e la destinazione e riprova.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Impossibile confrontare queste versioni.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Questa modifica non può essere ripristinata perché il confronto non è più valido.';
 
@@ -5754,6 +5778,10 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Ripristinare le scorciatoie predefinite di tutte le azioni? Le assegnazioni personalizzate verranno rimosse.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Impossibile salvare le impostazioni. Riprova per mantenere le modifiche dopo il riavvio.';
 
   @override
   String get shortcutSaveFailed =>

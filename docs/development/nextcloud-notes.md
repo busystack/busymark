@@ -165,17 +165,26 @@ local work arrives during a pass; manual Refresh is awaitable. Visible active
 workspaces check every 60 seconds, including authenticated read-side connectivity
 recovery. Inactive-but-visible windows keep polling; hidden/minimized windows and
 other screens suspend healthy polling. Focus/resume coalesces checks completed
-within ten seconds. Timers/listeners are disposed and account generations fenced.
+within ten seconds. Returning to the same account starts a new activation. A
+Refresh requested during the previous activation's last pass waits for that pass
+to finish and then runs for the new activation.
+
 Transient writes receive six delayed retries (5, 10, 20, 40, 80, 160 seconds).
-Healthy reads/focus never reset their durable exhausted budgets. Successful read-side
-connectivity recovery releases only network failures. Valid Retry-After delta/date
-deadlines are durable and never shortened. Conflicts, uncertain outcomes,
-authentication, permissions, quota and permanent rejection require correction;
-a relevant edit or deliberate Retry can release a rejected operation. Separate
-last-successful-server-check time means a complete GET/304, not all writes/media
-having synchronized. Local activity uses an injectable microsecond clock and
-writable API modified uses Unix seconds; internal attachment publication retains
-the human edit time. Read-only favorite writes still contain only favorite.
+SQLite records each note's next automatic retry time. The coordinator wakes
+for the earliest eligible write. Editing another note does not consume or delay
+these retries. A relevant edit or the note's Retry button resets that note's
+budget. Manual Refresh resets transient write budgets for the account. Healthy
+reads and focus never replenish exhausted budgets. Successful read-side
+connectivity recovery releases only network failures. Server Retry-After
+deadlines survive restarts and take precedence even on manual retries.
+
+Conflicts, uncertain outcomes, authentication, permissions, quota and permanent
+rejection require correction. A relevant edit or deliberate Retry can release
+a rejected operation. The last successful server check records a completed GET
+or 304 response. Writes and media can still be pending. Local activity uses an
+injectable microsecond clock and the API's modified field uses Unix seconds.
+Internal attachment publication retains the human edit time. Read-only favorite
+writes still contain only favorite.
 
 List synchronization sends `If-None-Match`, the **previous server
 Last-Modified** as `pruneBefore`, `chunkSize` and the opaque chunk cursor. Header

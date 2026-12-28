@@ -1,3 +1,5 @@
+import 'writerside_reference_binding.dart';
+import '../../markdown/editable_text_projection.dart';
 import '../../writerside/writerside_property_validation.dart';
 import 'dart:convert';
 import '../../core/source_span.dart';
@@ -5,10 +7,10 @@ import '../../core/uri_utils.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../core/path_utils.dart';
-import '../../markdown/busymark_document.dart';
+import '../../markup/busymark_document.dart';
 import '../../markdown/document_outline.dart';
 import '../../markdown/busymark_markdown_serializer.dart';
-import '../../markdown/markdown_model.dart';
+import '../../markup/markdown_model.dart';
 import '../../markdown/markdown_list_source.dart';
 import '../../markdown/semantic_html_inline.dart';
 import '../../markdown/markdown_source_map.dart';
@@ -18,14 +20,15 @@ import '../../markdown/math_syntax.dart';
 import '../../markdown/raw_html_adapter.dart';
 import '../../spellcheck/spelling_replacement.dart';
 import '../inline_semantics.dart';
-import 'wysiwyg_commands.dart';
+import '../../app/wysiwyg_commands.dart';
 import 'wysiwyg_inline_controller.dart';
-import 'writerside_editing_adapter.dart';
-import '../../writerside/writerside_schema.dart';
+import '../../markup/writerside_editing_adapter.dart';
+import 'writerside_editing_bindings.dart';
+import '../../markup/writerside_schema.dart';
 import '../../writerside/writerside_project.dart';
-import '../../writerside/writerside_document_parser.dart';
-import '../../writerside/writerside_document_serializer.dart';
-import '../../writerside/writerside_document.dart';
+import '../../markdown/writerside_document_parser.dart';
+import '../../markup/writerside_document_serializer.dart';
+import '../../markup/writerside_document.dart';
 
 BusyBlock busyMarkWysiwygImmutableBlockSnapshot(BusyBlock block) {
   BusyInline snapshotInline(BusyInline inline) {
@@ -1050,8 +1053,7 @@ class BusyMarkWysiwygDocumentController extends ChangeNotifier {
   }
 
   bool resetTopicNavigation() {
-    if (!_document.isWriterside ||
-        !WritersideEditingAdapter.topicNavigationEditable(_document)) {
+    if (!_document.isWriterside || !topicNavigationEditable(_document)) {
       return false;
     }
     final root = _document.blocks
@@ -1266,7 +1268,7 @@ class BusyMarkWysiwygDocumentController extends ChangeNotifier {
     String depth = '',
   }) {
     if (!_document.isWriterside ||
-        !WritersideEditingAdapter.topicNavigationEditable(_document) ||
+        !topicNavigationEditable(_document) ||
         validateWritersideProperty('show-structure', 'depth', depth) != null ||
         validateWritersideProperty('show-structure', 'for', forElements) !=
             null) {
@@ -1573,16 +1575,15 @@ class BusyMarkWysiwygDocumentController extends ChangeNotifier {
   ) {
     final source = _document.source;
     if (source == null || source != markdown) return false;
-    final occurrence =
-        WritersideEditingAdapter.authoredInlineRanges(_document, source, block)
-            .where(
-              (e) =>
-                  e.range.kind == range.kind &&
-                  e.range.start == range.start &&
-                  e.range.end == range.end &&
-                  e.range.referenceIndex == range.referenceIndex,
-            )
-            .singleOrNull;
+    final occurrence = authoredInlineRanges(_document, source, block)
+        .where(
+          (e) =>
+              e.range.kind == range.kind &&
+              e.range.start == range.start &&
+              e.range.end == range.end &&
+              e.range.referenceIndex == range.referenceIndex,
+        )
+        .singleOrNull;
     if (occurrence == null) return false;
     var begin = occurrence.begin;
     var end = occurrence.end;
@@ -5635,7 +5636,7 @@ List<BusyInline> _inlinesFromStyleRangesWithHardBreaks(
         _nonEmptyInlines(
           _inlinesFromStyleRanges(
             text.substring(offset, match.start),
-            _styleRangesForSlice(ranges, offset, match.start),
+            sliceInlineStyles(ranges, offset, match.start),
           ),
         ),
       );
@@ -5648,7 +5649,7 @@ List<BusyInline> _inlinesFromStyleRangesWithHardBreaks(
       _nonEmptyInlines(
         _inlinesFromStyleRanges(
           text.substring(offset),
-          _styleRangesForSlice(ranges, offset, text.length),
+          sliceInlineStyles(ranges, offset, text.length),
         ),
       ),
     );
@@ -7388,93 +7389,6 @@ String _incrementOrderedMarker(String? marker, int offset) {
 // The authored Markdown parser retains interpolation tokens for the preview
 // resolver. Bind those tokens to the editor's reference representation on
 // loading, without changing source, dirty flags, or the preview projection.
-BusyDocument busyMarkWysiwygBindMarkdownReferences(BusyDocument document) {
-  if (document.mode != MarkdownMode.writersideMarkdown || document.isXmlTopic) {
-    return document;
-  }
-  bool ignores(Map<String, String> attributes, bool inherited) =>
-      switch (attributes['ignore-vars']) {
-        'true' => true,
-        'false' => false,
-        _ => inherited,
-      };
-  List<BusyInline> bind(List<BusyInline> inlines, bool inherited) {
-    final result = <BusyInline>[];
-    for (final inline in inlines) {
-      final ignore = ignores(inline.attributes, inherited);
-      if (ignore ||
-          {
-            BusyInlineKind.code,
-            BusyInlineKind.math,
-            BusyInlineKind.html,
-            BusyInlineKind.writersideVariable,
-          }.contains(inline.kind)) {
-        result.add(inline);
-      } else if (inline.kind == BusyInlineKind.text) {
-        final parts = const WritersideEditingAdapter().textInlines(inline.text);
-        if (!parts.any((p) => p.kind == BusyInlineKind.writersideVariable)) {
-          result.add(inline);
-        } else {
-          result.addAll(
-            parts.map(
-              (part) => part.kind == BusyInlineKind.writersideVariable
-                  ? part.copyWith(
-                      attributes: {...inline.attributes, ...part.attributes},
-                    )
-                  : inline.copyWith(text: part.text),
-            ),
-          );
-        }
-      } else if (inline.children.isNotEmpty) {
-        final children = bind(inline.children, ignore);
-        result.add(
-          listEquals(children, inline.children)
-              ? inline
-              : inline.copyWith(children: children),
-        );
-      } else {
-        result.add(inline);
-      }
-    }
-    return result;
-  }
-
-  BusyBlock visit(BusyBlock block, bool inherited) {
-    if (block.isSourceProtected || block.preserveRaw || block.isSourceOnly) {
-      return block;
-    }
-    final ignore = ignores(block.attributes, inherited);
-    final inlines =
-        {
-              BusyBlockKind.paragraph,
-              BusyBlockKind.heading,
-              BusyBlockKind.unorderedListItem,
-              BusyBlockKind.orderedListItem,
-              BusyBlockKind.taskListItem,
-            }.contains(block.kind) &&
-            !WritersideEditingAdapter.titleElements.contains(
-              block.attributes['element'],
-            )
-        ? bind(block.inlines, ignore)
-        : block.inlines;
-    final children = block.children.map((b) => visit(b, ignore)).toList();
-    if (listEquals(inlines, block.inlines) &&
-        listEquals(children, block.children)) {
-      return block;
-    }
-    return block.copyWith(
-      inlines: inlines,
-      children: children,
-      dirty: block.dirty,
-    );
-  }
-
-  final blocks = document.blocks.map((b) => visit(b, false)).toList();
-  return listEquals(blocks, document.blocks)
-      ? document
-      : document.copyWith(blocks: blocks);
-}
-
 BusyDocument _ensureEditableDocument(BusyDocument document) {
   if (document.isXmlTopic) return document;
   if (document.isWriterside) {
@@ -7697,7 +7611,7 @@ List<BusyInline> _inlinesFromStyleRanges(
   if (text.isEmpty) {
     return const [BusyInline(kind: BusyInlineKind.text, text: '')];
   }
-  final normalized = _normalizedStyleRanges(ranges, text.length);
+  final normalized = normalizeInlineStyles(ranges, text.length);
   final boundaries = <int>{0, text.length};
   for (final range in normalized) {
     boundaries
@@ -7710,7 +7624,7 @@ List<BusyInline> _inlinesFromStyleRanges(
       if (sortedBoundaries[index + 1] > sortedBoundaries[index])
         _inlineForSegment(
           text.substring(sortedBoundaries[index], sortedBoundaries[index + 1]),
-          _activeStyleRangesForSegment(
+          activeInlineStyles(
             normalized,
             sortedBoundaries[index],
             sortedBoundaries[index + 1],
@@ -7817,58 +7731,6 @@ bool _canMergeInlineStyles(BusyInline left, BusyInline right) {
       };
 }
 
-List<BusyInlineStyleRange> _styleRangesForSlice(
-  List<BusyInlineStyleRange> ranges,
-  int start,
-  int end,
-) {
-  if (end <= start) {
-    return const [];
-  }
-  return [
-    for (final range in ranges)
-      if (range.end > start && range.start < end)
-        BusyInlineStyleRange(
-          start: (range.start < start ? start : range.start) - start,
-          end: (range.end > end ? end : range.end) - start,
-          kind: range.kind,
-          destination: range.destination,
-          attributes: range.attributes,
-        ),
-  ];
-}
-
-List<BusyInlineStyleRange> _normalizedStyleRanges(
-  List<BusyInlineStyleRange> ranges,
-  int textLength,
-) {
-  return [
-    for (final range in ranges)
-      if (range.end > range.start)
-        BusyInlineStyleRange(
-          start: range.start.clamp(0, textLength).toInt(),
-          end: range.end.clamp(0, textLength).toInt(),
-          kind: range.kind,
-          destination: range.destination,
-          attributes: range.attributes,
-        ),
-  ].where((range) => range.end > range.start).toList();
-}
-
-List<BusyInlineStyleRange> _activeStyleRangesForSegment(
-  List<BusyInlineStyleRange> ranges,
-  int start,
-  int end,
-) {
-  final byKind = <BusyInlineKind, BusyInlineStyleRange>{};
-  for (final range in ranges) {
-    if (range.start <= start && range.end >= end) {
-      byKind[range.kind] = range;
-    }
-  }
-  return byKind.values.toList()..sort(_compareStyleRanges);
-}
-
 BusyInline _inlineForSegment(String text, List<BusyInlineStyleRange> styles) {
   var inline = BusyInline(kind: BusyInlineKind.text, text: text);
   for (final style in styles.reversed) {
@@ -7885,23 +7747,4 @@ BusyInline _inlineForSegment(String text, List<BusyInlineStyleRange> styles) {
     );
   }
   return inline;
-}
-
-int _compareStyleRanges(BusyInlineStyleRange a, BusyInlineStyleRange b) {
-  // Keep links whole across interior formatting boundaries. Refreshing a
-  // bare URL subsequently restores any formatting enclosing its entire text.
-  return _stylePriority(a.kind).compareTo(_stylePriority(b.kind));
-}
-
-int _stylePriority(BusyInlineKind kind) {
-  return switch (kind) {
-    BusyInlineKind.link => 0,
-    BusyInlineKind.strong => 1,
-    BusyInlineKind.emphasis => 2,
-    BusyInlineKind.underline => 3,
-    BusyInlineKind.strikethrough => 4,
-    BusyInlineKind.code => 5,
-    BusyInlineKind.image => 6,
-    _ => 7,
-  };
 }

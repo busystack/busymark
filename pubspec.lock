@@ -10,7 +10,7 @@ packages:
     source: hosted
     version: "103.0.0"
   analyzer:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: analyzer
       sha256: "61c04d0c1bfed555c681ea079519933f071a5a026578ff73c4ff0df2d3462e5e"
@@ -83,17 +83,21 @@ packages:
   busystack_git:
     dependency: "direct main"
     description:
-      path: "../busystack_git"
-      relative: true
-    source: path
-    version: "0.1.0"
+      path: "."
+      resolved-ref: "24467ba0911ae2dacf5004e8634ecc5bb5804d75"
+      tag-pattern: "v{{version}}"
+      url: "https://github.com/busystack/busystack_git.git"
+    source: git
+    version: "0.1.1"
   busystack_git_flutter:
     dependency: "direct main"
     description:
-      path: "../busystack_git_flutter"
-      relative: true
-    source: path
-    version: "0.2.0"
+      path: "."
+      resolved-ref: e3d115018737ed689eb16f077a48f9b5c2c6a1d3
+      tag-pattern: "v{{version}}"
+      url: "https://github.com/busystack/busystack_git_flutter.git"
+    source: git
+    version: "0.3.0"
   characters:
     dependency: "direct main"
     description:

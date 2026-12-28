@@ -8,10 +8,12 @@ import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
 import '../data/notes_api_client.dart';
+import '../domain/note_reconciliation.dart';
 import '../data/notes_attachment_references.dart';
 import '../data/notes_store.dart';
 import '../data/notes_capabilities.dart';
 import '../domain/notes_models.dart';
+import '../domain/notes_write_policy.dart';
 import '../domain/notes_retrieval.dart';
 import '../domain/notes_conflict.dart';
 import 'notes_navigation.dart';
@@ -175,41 +177,45 @@ class NotesRepository {
     }
   }
 
-  bool _writeEligible(NextcloudNote note) =>
-      note.retryCount <= 6 &&
-      (note.retryNotBefore == null || !clock().isBefore(note.retryNotBefore!));
-  bool hasRetryableWork(String id) => notes.any(
-    (n) =>
-        n.accountId == id &&
-        n.hasPendingChanges &&
-        !_isBlocked(n) &&
-        (n.retryCount > 0 || n.retryNotBefore?.isAfter(clock()) == true) &&
-        n.retryCount <= 6,
+  DateTime? _accountDeadline(String id) => laterNotesDeadline(
+    _accounts[id]?.throttleNotBefore,
+    accountError(id)?.retryNotBefore,
   );
-  DateTime? writeDeadline(String id) {
-    final deadlines = notes
-        .where(
-          (n) =>
-              n.accountId == id &&
-              n.hasPendingChanges &&
-              !_isBlocked(n) &&
-              n.retryCount <= 6,
-        )
-        .map((n) => n.retryNotBefore)
-        .whereType<DateTime>()
-        .toList();
-    final accountDeadline =
-        _accounts[id]?.throttleNotBefore ?? accountError(id)?.retryNotBefore;
-    if (accountDeadline != null) deadlines.add(accountDeadline);
-    deadlines.sort();
-    return deadlines.lastOrNull;
+
+  bool canRetry(NextcloudNote note) {
+    final deadline = laterNotesDeadline(
+      _accountDeadline(note.accountId),
+      note.retryNotBefore,
+    );
+    return deadline == null || !clock().isBefore(deadline);
   }
 
-  Future<void> retryWrites(String id) => _mutate(() async {
+  bool hasRetryableWork(String id) => nextWriteRetry(id) != null;
+
+  DateTime? nextWriteRetry(String id) {
+    final account = _accounts[id];
+    if (account == null ||
+        !_currentAccount(id, accountGeneration(id)) ||
+        !account.apiSupported ||
+        account.settingsAttempt != null ||
+        _settingsTransitions.contains(id)) {
+      return null;
+    }
+    return nextNotesWriteRetry(
+      notes: _notes.values,
+      accountId: id,
+      deleting: _deletingNotes,
+      now: clock(),
+      accountDeadline: _accountDeadline(id),
+    );
+  }
+
+  Future<void> retryWrites(String id, {String? localId}) => _mutate(() async {
     final reset = notes
         .where(
           (n) =>
               n.accountId == id &&
+              (localId == null || n.localId == localId) &&
               n.failureCode != null &&
               {
                 NotesFailureCode.network,
@@ -217,7 +223,7 @@ class NotesRepository {
                 NotesFailureCode.locked,
                 NotesFailureCode.throttled,
               }.contains(n.failureCode) &&
-              !_isBlocked(n),
+              !noteWriteBlocked(n),
         )
         .map((n) => n.copyWith(retryCount: 0))
         .toList();
@@ -233,7 +239,7 @@ class NotesRepository {
           (n) =>
               n.accountId == id &&
               n.failureCode == NotesFailureCode.network &&
-              !_isBlocked(n),
+              !noteWriteBlocked(n),
         )
         .map(
           (n) => n.copyWith(
@@ -261,7 +267,7 @@ class NotesRepository {
         current.creationAttempt != null ||
         (current.readonly &&
             (current.base == null ||
-                _readonlyBlocks(current, current.base!)))) {
+                readOnlyBlocksNoteWrite(current, current.base!)))) {
       throw const NotesException(
         NotesFailureCode.conflict,
         'Resolve this operation before retrying it.',
@@ -399,7 +405,8 @@ class NotesRepository {
           : metadataConflict != null ||
                 current.syncState == NoteSyncState.conflict
           ? NoteSyncState.conflict
-          : _isBlocked(current) && current.syncState != NoteSyncState.rejected
+          : noteWriteBlocked(current) &&
+                current.syncState != NoteSyncState.rejected
           ? current.syncState
           : NoteSyncState.pending,
       failureCode: null,
@@ -1438,9 +1445,7 @@ class NotesRepository {
         _settingsTransitions.contains(accountId)) {
       return;
     }
-    final deadline =
-        _accounts[accountId]?.throttleNotBefore ??
-        _accountErrors[accountId]?.retryNotBefore;
+    final deadline = _accountDeadline(accountId);
     if (deadline != null && clock().isBefore(deadline)) {
       _accountErrors[accountId] = NotesException(
         NotesFailureCode.throttled,
@@ -1504,16 +1509,13 @@ class NotesRepository {
         _accounts[accountId]?.apiSupported != true) {
       return;
     }
-    // One pass, bounded retries through deliberate refresh, never a lock spin loop.
+    // Recheck eligibility before sending. An earlier write can take long
+    // enough for a local edit or another state transition to intervene.
     final pendingIds = _notes.values
         .where(
           (n) =>
               n.accountId == accountId &&
-              n.hasPendingChanges &&
-              (!onlyFreshWrites ||
-                  (n.retryCount == 0 && n.failureCode == null)) &&
-              !_isBlocked(n) &&
-              _writeEligible(n),
+              noteWriteEligible(n, clock(), onlyFresh: onlyFreshWrites),
         )
         .map((n) => n.localId)
         .toList();
@@ -1522,10 +1524,7 @@ class NotesRepository {
       var note = _notes[id];
       if (note == null ||
           _deletingNotes.contains(id) ||
-          _isBlocked(note) ||
-          !_writeEligible(note) ||
-          (onlyFreshWrites &&
-              (note.retryCount != 0 || note.failureCode != null))) {
+          !noteWriteEligible(note, clock(), onlyFresh: onlyFreshWrites)) {
         continue;
       }
       try {
@@ -1561,10 +1560,10 @@ class NotesRepository {
             continue;
           }
         }
-        if (_isBlocked(_require(id))) continue;
+        if (noteWriteBlocked(_require(id))) continue;
         await _publishAttachments(id, client);
         note = _require(id);
-        if (note.hasPendingChanges && !_isBlocked(note)) {
+        if (note.hasPendingChanges && !noteWriteBlocked(note)) {
           final sent = await _markSending(id);
           final remote = await client.update(sent);
           await _acknowledge(sent, remote);
@@ -1578,33 +1577,6 @@ class NotesRepository {
       }
     }
   }
-
-  bool _isBlocked(NextcloudNote note) =>
-      note.metadataConflict != null ||
-      (note.serverId == null && note.creationAttempt != null) ||
-      note.error ||
-      (note.readonly &&
-          (note.base == null ||
-              note.content != note.base!.content ||
-              note.title != note.base!.title ||
-              note.category != note.base!.category)) ||
-      {
-        NoteSyncState.conflict,
-        NoteSyncState.creationUncertain,
-        NoteSyncState.deletedRemotely,
-        NoteSyncState.unavailable,
-        NoteSyncState.rejected,
-        NoteSyncState.forbidden,
-        NoteSyncState.reconnectRequired,
-        NoteSyncState.storageFull,
-        NoteSyncState.recoveryRequired,
-      }.contains(note.syncState);
-
-  bool _readonlyBlocks(NextcloudNote note, NoteState remote) =>
-      remote.readonly &&
-      (note.content != remote.content ||
-          note.title != remote.title ||
-          note.category != remote.category);
 
   Future<void> _applyList(
     String accountId,
@@ -1725,7 +1697,7 @@ class NotesRepository {
   ) {
     final updated = <NextcloudNote>[];
     if (current == null) {
-      updated.add(_fromRemote(_uuid.v4(), accountId, remote));
+      updated.add(noteFromRemote(_uuid.v4(), accountId, remote));
     } else if (remote.error) {
       updated.add(
         current.copyWith(
@@ -1761,7 +1733,7 @@ class NotesRepository {
         );
       } else if (current.readonly != remote.readonly || current.error) {
         final forbidden =
-            _readonlyBlocks(current, remote) &&
+            readOnlyBlocksNoteWrite(current, remote) &&
             current.syncState != NoteSyncState.conflict;
         updated.add(
           current.copyWith(
@@ -1782,7 +1754,7 @@ class NotesRepository {
       }
     } else {
       updated.add(
-        _fromRemote(
+        noteFromRemote(
           current.localId,
           accountId,
           remote,
@@ -1915,38 +1887,11 @@ class NotesRepository {
     });
   }
 
-  NextcloudNote _fromRemote(
-    String localId,
-    String accountId,
-    NoteState remote, {
-    int revision = 1,
-    NextcloudNote? previous,
-  }) => NextcloudNote(
-    localId: localId,
-    accountId: accountId,
-    serverId: remote.id,
-    content: remote.content,
-    title: remote.title,
-    category: remote.category,
-    favorite: remote.favorite,
-    readonly: remote.readonly,
-    error: remote.error,
-    modified: remote.modified,
-    etag: remote.etag,
-    base: remote,
-    revision: revision,
-    ackRevision: revision,
-    localActivityMicros: previous?.localActivityMicros,
-    editorRevision: previous?.editorRevision ?? 0,
-    editorContentDigest: previous?.editorContentDigest,
-    syncState: remote.error ? NoteSyncState.unavailable : NoteSyncState.synced,
-  );
-
   Future<NextcloudNote> _markCreationSending(String id) => _mutate(() async {
     final current = _require(id);
     if (current.serverId != null ||
         current.creationAttempt != null ||
-        _isBlocked(current)) {
+        noteWriteBlocked(current)) {
       throw const NotesException(
         NotesFailureCode.conflict,
         'Resolve the previous creation attempt before creating another.',
@@ -1978,59 +1923,11 @@ class NotesRepository {
     return sent;
   });
 
-  NextcloudNote _adoptCreation(NextcloudNote current, NoteState remote) {
-    final attempt = current.creationAttempt!;
-    final wire = attempt.attributes;
-    final latest = current.revision == attempt.revision;
-    final staged = current.content != remote.content;
-    final adopted = current.copyWith(
-      serverId: remote.id,
-      etag: remote.etag,
-      base: remote,
-      remote: null,
-      content: current.content,
-      title: current.metadataConflict == null && current.title == wire['title']
-          ? remote.title
-          : current.title,
-      category:
-          current.metadataConflict == null &&
-              current.category == wire['category']
-          ? remote.category
-          : current.category,
-      favorite:
-          current.metadataConflict == null &&
-              current.favorite == wire['favorite']
-          ? remote.favorite
-          : current.favorite,
-      readonly: remote.readonly,
-      modified: remote.modified,
-      error: false,
-      ackRevision: attempt.revision,
-      revision: latest && staged ? current.revision + 1 : current.revision,
-      syncState: current.metadataConflict != null
-          ? NoteSyncState.conflict
-          : latest && !staged
-          ? NoteSyncState.synced
-          : NoteSyncState.pending,
-      creationAttempt: null,
-      errorMessage: current.metadataConflict != null
-          ? current.errorMessage
-          : null,
-    );
-    return _readonlyBlocks(adopted, remote)
-        ? adopted.copyWith(
-            syncState: NoteSyncState.forbidden,
-            errorMessage:
-                'Nextcloud became read-only. Local changes and staged attachments are preserved for recovery.',
-          )
-        : adopted;
-  }
-
   Future<NextcloudNote> _markSending(String id) => _mutate(() async {
     final current = _require(id);
     // Revalidate inside the mutation boundary: a properties review can become
     // conflicted while attachment publication or an earlier queue entry awaits.
-    if (_isBlocked(current)) {
+    if (noteWriteBlocked(current)) {
       throw const NotesException(
         NotesFailureCode.conflict,
         'Resolve the outstanding note conflict before publishing another revision.',
@@ -2046,99 +1943,42 @@ class NotesRepository {
     return sent;
   });
 
-  Future<void> _acknowledge(
-    NextcloudNote sent,
-    NoteState remote,
-  ) => _mutate(() async {
-    final current = _require(sent.localId);
-    if (_removing.containsKey(current.accountId) ||
-        !_accounts.containsKey(current.accountId) ||
-        (sent.serverId == null &&
-            (current.serverId != null ||
-                current.creationAttempt?.id != sent.creationAttempt?.id)) ||
-        (sent.serverId != null && current.serverId != sent.serverId)) {
-      throw const NotesException(
-        NotesFailureCode.conflict,
-        'This response no longer belongs to the active request.',
-      );
-    }
-    if (remote.error) {
-      final unavailable = current.copyWith(
-        serverId: remote.id,
-        remote: remote,
-        readonly: true,
-        error: true,
-        syncState: NoteSyncState.unavailable,
-        errorMessage:
-            'Nextcloud could not read the saved note. Local content has been preserved.',
-      );
-      await store.saveNote(unavailable);
-      _notes[sent.localId] = unavailable;
-    } else {
-      final latest = current.revision == sent.revision;
+  Future<void> _acknowledge(NextcloudNote sent, NoteState remote) => _mutate(
+    () async {
+      final current = _require(sent.localId);
+      if (_removing.containsKey(current.accountId) ||
+          !_accounts.containsKey(current.accountId) ||
+          !ownsNoteResponse(current, sent)) {
+        throw const NotesException(
+          NotesFailureCode.conflict,
+          'This response no longer belongs to the active request.',
+        );
+      }
       final staged =
+          !remote.error &&
           sent.serverId == null &&
           current.content.contains('busymark-attachment:') &&
           (await scanNotesAttachmentReferences(
             current.content,
           )).any((r) => r.reference.startsWith('busymark-attachment:'));
-      // Apply acknowledgments only to the captured revision, retain newer edits.
-      var acknowledged = current.copyWith(
-        serverId: remote.id,
-        creationAttempt: null,
-        etag: remote.etag,
-        base: remote,
-        remote: null,
-        ackRevision: sent.revision,
-        failureCode: null,
-        failureScope: null,
-        retryCount: 0,
-        retryNotBefore: null,
-        content: latest && !staged ? remote.content : current.content,
-        title:
-            current.metadataConflict == null &&
-                (latest || current.title == sent.title)
-            ? remote.title
-            : current.title,
-        category:
-            current.metadataConflict == null &&
-                (latest || current.category == sent.category)
-            ? remote.category
-            : current.category,
-        favorite: latest && current.metadataConflict == null
-            ? remote.favorite
-            : current.favorite,
-        readonly: remote.readonly,
-        error: false,
-        modified: remote.modified,
-        revision: latest && staged ? current.revision + 1 : current.revision,
-        syncState: current.metadataConflict != null
-            ? NoteSyncState.conflict
-            : latest && !staged
-            ? NoteSyncState.synced
-            : NoteSyncState.pending,
-        errorMessage: current.metadataConflict != null
-            ? current.errorMessage
-            : null,
+      final acknowledged = acknowledgeNoteWrite(
+        current: current,
+        sent: sent,
+        remote: remote,
+        staged: staged,
       );
-      if (acknowledged.hasPendingChanges &&
-          _readonlyBlocks(acknowledged, remote)) {
-        acknowledged = acknowledged.copyWith(
-          syncState: NoteSyncState.forbidden,
-          errorMessage:
-              'Nextcloud became read-only during synchronization. Newer local changes are preserved; recover them as a new note.',
-        );
-      }
       await store.saveNote(acknowledged);
       _notes[sent.localId] = acknowledged;
-      if (_attachmentCategory(current) != _attachmentCategory(acknowledged)) {
-        _invalidateMediaFreshness(sent.localId);
+      if (!remote.error) {
+        if (_attachmentCategory(current) != _attachmentCategory(acknowledged)) {
+          _invalidateMediaFreshness(sent.localId);
+        }
+        _acknowledgmentGenerations[sent.localId] =
+            (_acknowledgmentGenerations[sent.localId] ?? 0) + 1;
       }
-      _acknowledgmentGenerations[sent.localId] =
-          (_acknowledgmentGenerations[sent.localId] ?? 0) + 1;
-    }
-    _notify();
-  });
+      _notify();
+    },
+  );
 
   Future<void> _setState(
     String id,
@@ -2216,6 +2056,9 @@ class NotesRepository {
         failureCode: error.code,
         failureScope: error.scope,
         retryNotBefore: error.retryNotBefore,
+        automaticRetryAt: error.retryable
+            ? automaticWriteRetryAt(current.retryCount, clock())
+            : null,
         retryCount: error.retryable
             ? current.retryCount + 1
             : current.retryCount,
@@ -2640,7 +2483,7 @@ class NotesRepository {
         final merge = NotesConflictMerge(current, fresh);
         final merging = resolution == NoteConflictResolution.merge;
         final resolved = resolution == NoteConflictResolution.takeRemote
-            ? _fromRemote(
+            ? noteFromRemote(
                 localId,
                 current.accountId,
                 fresh,
@@ -2686,7 +2529,7 @@ class NotesRepository {
               );
         if (fresh.readonly &&
             resolution != NoteConflictResolution.takeRemote &&
-            _readonlyBlocks(resolved, fresh)) {
+            readOnlyBlocksNoteWrite(resolved, fresh)) {
           throw const NotesException(
             NotesFailureCode.forbidden,
             'The server note is read-only. Only its favorite can be changed; recover protected local changes as a new note.',
@@ -2808,7 +2651,8 @@ class NotesRepository {
             ? 'The server also changed. Review its state against your selected properties.'
             : null,
       );
-      if (fresh?.readonly == true && _readonlyBlocks(resolved, fresh!)) {
+      if (fresh?.readonly == true &&
+          readOnlyBlocksNoteWrite(resolved, fresh!)) {
         throw const NotesException(
           NotesFailureCode.forbidden,
           'The server note is read-only. Recover protected changes as a new note.',
@@ -2973,7 +2817,7 @@ class NotesRepository {
             'New editor changes appeared or a downloaded candidate is still open. Preserve those edits, close candidate tabs, and review again.',
           );
         }
-        final adopted = _adoptCreation(current, fresh);
+        final adopted = adoptNoteCreation(current, fresh);
         // Binding/outbox and clean-twin removal are a single SQLite transaction.
         await store.commit(notes: [adopted], removeNotes: ids.toList());
         for (final id in ids) {
@@ -3157,7 +3001,7 @@ class NotesRepository {
       if (storedAttachment == null) continue;
       var attachment = storedAttachment;
       final note = _require(localId);
-      if (_isBlocked(note)) return;
+      if (noteWriteBlocked(note)) return;
       if (attachment.state == 'deleted') continue;
       if (attachment.state == 'deletePending') {
         try {

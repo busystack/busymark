@@ -1,12 +1,12 @@
 import 'document_history_harness.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
+import 'package:busymark/src/document/document_buffer.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/clipboard/clipboard_insertion.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
-import 'package:busymark/src/editor/wysiwyg/wysiwyg_session_state.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
+import 'package:busymark/src/document/wysiwyg_session_state.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
-import 'package:busymark/src/platform/rich_clipboard_service.dart';
+import 'package:busymark/src/clipboard/rich_clipboard_service.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Accepts editor output and rebuilds from the accepted source, as the workspace

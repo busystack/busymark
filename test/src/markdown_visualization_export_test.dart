@@ -4,14 +4,14 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:busymark/src/export/markdown_export_document.dart';
-import 'package:busymark/src/export/markdown_export_mapper.dart';
+import 'package:busymark/src/publishing/markdown_export_document.dart';
+import 'package:busymark/src/publishing/markdown_export_mapper.dart';
 import 'package:busymark/src/export/markdown_pdf_export_service.dart';
 import 'package:busymark/src/export/markdown_pdf_models.dart';
 import 'package:busymark/src/export/markdown_visualization_export.dart';
-import 'package:busymark/src/export/openapi_static_export_mapper.dart';
+import 'package:busymark/src/publishing/openapi_static_export_mapper.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/visualization/visualization_cache.dart';
 import 'package:busymark/src/visualization/visualization_coordinator.dart';
 import 'package:busymark/src/visualization/visualization_models.dart';

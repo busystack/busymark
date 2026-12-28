@@ -5,9 +5,9 @@ import 'dart:isolate';
 import 'package:busymark_spellcheck_native/busymark_spellcheck_native.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
-import '../markdown/busymark_document.dart';
-import '../markdown/markdown_model.dart';
-import '../workspace/workspace_model.dart';
+import '../markup/busymark_document.dart';
+import '../markup/markdown_model.dart';
+import '../document/workspace_model.dart';
 import 'markdown_spelling_projection.dart';
 import 'spelling_projection.dart';
 import 'writerside_spelling_projection.dart';

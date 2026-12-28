@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:busymark/src/core/diagnostic.dart';
 import 'package:busymark/src/core/source_span.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
-import 'package:busymark/src/markdown/raw_html_policy.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/markup/raw_html_policy.dart';
+import 'package:busymark/src/document/document_buffer.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
 import 'package:busymark/src/writerside/writerside_module_service.dart';
 import 'package:busymark/src/writerside/writerside_document_resolver.dart';

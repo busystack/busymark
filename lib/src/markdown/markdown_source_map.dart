@@ -3,9 +3,11 @@ import 'dart:convert';
 
 import 'package:markdown/markdown.dart' as md;
 
-import 'busymark_document.dart';
+import '../core/collection_equality.dart';
+import 'markdown_escapes.dart';
+import '../markup/busymark_document.dart';
 import 'markdown_ast_adapter.dart';
-import 'markdown_model.dart';
+import '../markup/markdown_model.dart';
 import 'markdown_source_annotation.dart';
 import 'math_syntax.dart';
 import 'writerside_authoring_syntax.dart';
@@ -134,20 +136,11 @@ void _setSourceMappingAttributes(
     return null;
   }
   final openingDelimiter = endDelimiter == ')' ? '(' : endDelimiter;
-  bool escaped(int offset) {
-    var backslashes = 0;
-    for (
-      var index = offset - 1;
-      index >= insideStart && source.codeUnitAt(index) == 0x5c;
-      index--
-    ) {
-      backslashes++;
-    }
-    return backslashes.isOdd;
-  }
-
   for (var opening = closing - 1; opening >= insideStart; opening--) {
-    if (source[opening] != openingDelimiter || escaped(opening)) continue;
+    if (source[opening] != openingDelimiter ||
+        isMarkdownEscaped(source, opening, start: insideStart)) {
+      continue;
+    }
     if (opening == insideStart || !whitespace(opening - 1)) continue;
     return (start: opening + 1, end: closing, delimiter: openingDelimiter);
   }
@@ -261,50 +254,20 @@ class _SourceMappingDelimiterSyntax extends md.DelimiterSyntax {
   }
 }
 
-class _SourceMappingLinkSyntax extends md.LinkSyntax {
+class _SourceMappingLinkSyntax extends md.LinkSyntax with _LabelSourceMapping {
   @override
-  Iterable<md.Node>? close(
-    md.InlineParser parser,
-    covariant md.SimpleDelimiter opener,
-    md.Delimiter? closer, {
-    String? tag,
-    required List<md.Node> Function() getChildren,
-  }) {
-    final labelEnd = parser.pos;
-    final result = super.close(
-      parser,
-      opener,
-      closer,
-      tag: tag,
-      getChildren: getChildren,
-    );
-    if (result == null) return null;
-    final nodes = result.toList(growable: false);
-    final isReference =
-        labelEnd + 1 >= parser.source.length ||
-        parser.source.codeUnitAt(labelEnd + 1) != 0x28;
-    for (final node in nodes.whereType<md.Element>()) {
-      if (node.tag != 'a') continue;
-      final title = isReference || !node.attributes.containsKey('title')
-          ? null
-          : _mappedInlineTitle(parser.source, labelEnd, parser.pos + 1);
-      _setSourceMappingAttributes(
-        node,
-        start: opener.endPos - 1,
-        end: parser.pos + 1,
-        labelStart: opener.endPos,
-        labelEnd: labelEnd,
-        titleStart: title?.start,
-        titleEnd: title?.end,
-        titleDelimiter: title?.delimiter,
-        isReference: isReference,
-      );
-    }
-    return nodes;
-  }
+  bool get _image => false;
 }
 
-class _SourceMappingImageSyntax extends md.ImageSyntax {
+class _SourceMappingImageSyntax extends md.ImageSyntax
+    with _LabelSourceMapping {
+  @override
+  bool get _image => true;
+}
+
+mixin _LabelSourceMapping on md.LinkSyntax {
+  bool get _image;
+
   @override
   Iterable<md.Node>? close(
     md.InlineParser parser,
@@ -327,13 +290,13 @@ class _SourceMappingImageSyntax extends md.ImageSyntax {
         labelEnd + 1 >= parser.source.length ||
         parser.source.codeUnitAt(labelEnd + 1) != 0x28;
     for (final node in nodes.whereType<md.Element>()) {
-      if (node.tag != 'img') continue;
+      if (node.tag != (_image ? 'img' : 'a')) continue;
       final title = isReference || !node.attributes.containsKey('title')
           ? null
           : _mappedInlineTitle(parser.source, labelEnd, parser.pos + 1);
       _setSourceMappingAttributes(
         node,
-        start: opener.endPos - 2,
+        start: opener.endPos - (_image ? 2 : 1),
         end: parser.pos + 1,
         labelStart: opener.endPos,
         labelEnd: labelEnd,
@@ -1234,7 +1197,7 @@ bool _sameSemanticsIgnoringMarkers(
         final text = clean(inline.text);
         if (text.isEmpty) continue;
         if (pendingText != null &&
-            _sameStringMap(pendingAttributes!, inline.attributes)) {
+            sameStringMap(pendingAttributes!, inline.attributes)) {
           pendingText = '$pendingText$text';
         } else {
           flushText();
@@ -1251,11 +1214,6 @@ bool _sameSemanticsIgnoringMarkers(
   };
 
   return encodeSiblings(left) == encodeSiblings(right);
-}
-
-bool _sameStringMap(Map<String, String> left, Map<String, String> right) {
-  if (left.length != right.length) return false;
-  return left.entries.every((entry) => right[entry.key] == entry.value);
 }
 
 class _MappedSourceLine {
@@ -1348,32 +1306,13 @@ class _MappedBlockInlineProjection {
       positions.add(sourceLine.contentStart + position);
     }
 
-    final rawOffsets = <int>[];
-    final logicalLineStarts = <int>[];
-    for (var index = 0; index < logicalLines.length; index++) {
-      logicalLineStarts.add(rawOffsets.length);
-      final lineStart = positions[index];
-      for (
-        var character = 0;
-        character < logicalLines[index].length;
-        character++
-      ) {
-        rawOffsets.add(lineStart + character);
-      }
-      if (index + 1 < logicalLines.length) {
-        final sourceLine = sourceLines[firstSourceLine + index];
-        if (sourceLine.end == sourceLine.contentEnd) return null;
-        rawOffsets.add(sourceLine.end - 1);
-      }
-    }
-    if (rawOffsets.length != logicalSource.length) return null;
-    return _MappedBlockInlineProjection(
-      source: source,
-      rawOffsets: rawOffsets,
-      logicalLineStarts: logicalLineStarts,
-      rawLineStarts: positions,
-      sourceLines: sourceLines,
-      firstSourceLine: firstSourceLine,
+    return _fromLinePositions(
+      source,
+      sourceLines,
+      logicalLines,
+      positions,
+      firstSourceLine,
+      logicalSource.length,
     );
   }
 
@@ -1420,6 +1359,7 @@ class _MappedBlockInlineProjection {
         logicalLines,
         positions,
         lineIndex,
+        logicalSource.length,
       );
     }
     return null;
@@ -1445,6 +1385,7 @@ class _MappedBlockInlineProjection {
     List<String> logicalLines,
     List<int> positions,
     int firstSourceLine,
+    int logicalLength,
   ) {
     final rawOffsets = <int>[];
     final logicalLineStarts = <int>[];
@@ -1464,8 +1405,7 @@ class _MappedBlockInlineProjection {
         rawOffsets.add(sourceLine.end - 1);
       }
     }
-    if (rawOffsets.length != logicalLines.join('\n').length ||
-        rawOffsets.isEmpty) {
+    if (rawOffsets.length != logicalLength || rawOffsets.isEmpty) {
       return null;
     }
     return _MappedBlockInlineProjection(

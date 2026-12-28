@@ -1,4 +1,4 @@
-import 'markdown_model.dart';
+import '../markup/markdown_model.dart';
 
 /// A lossless editor for one heading section in a Markdown source document.
 ///

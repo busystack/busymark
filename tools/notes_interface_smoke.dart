@@ -5,13 +5,13 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'dart:typed_data';
 
-import 'package:busymark/src/app/app_router.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
 import 'package:busymark/src/app/app_settings.dart';
-import 'package:busymark/src/app/busymark_app.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/l10n/generated/app_localizations.dart';
 import 'package:busymark/src/app/busymark_dialogs.dart';
 import 'package:busymark/src/nextcloud_notes/application/notes_navigation.dart';
-import 'package:busymark/src/nextcloud_notes/application/notes_transfer_service.dart';
+import 'package:busymark/src/export/notes_transfer_service.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/startup_path.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
@@ -19,9 +19,9 @@ import 'package:busymark/src/local_history/local_history_store.dart';
 import 'package:busymark/src/nextcloud_notes/application/nextcloud_connection.dart';
 import 'package:busymark/src/nextcloud_notes/application/notes_repository.dart';
 import 'package:busymark/src/nextcloud_notes/domain/notes_models.dart';
-import 'package:busymark/src/nextcloud_notes/presentation/notes_sidebar.dart';
+import 'package:busymark/src/shell/notes/notes_sidebar.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_store.dart';
-import 'package:busymark/src/nextcloud_notes/presentation/notes_workspace_ui.dart';
+import 'package:busymark/src/shell/notes/notes_workspace_ui.dart';
 import 'package:busymark/src/nextcloud_notes/application/notes_settings_controller.dart';
 import 'package:busymark/src/search/search_session.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
@@ -321,14 +321,16 @@ Gdk.pixbuf_get_from_window(root,0,0,root.get_width(),root.get_height()).savev(sy
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
 
-  Future<void> key(String value) async {
+  Future<void> key(String value) => _sendInput([value]);
+
+  Future<void> _sendInput(List<String> arguments) async {
     final result = await Process.run(
       '/usr/bin/python3',
-      ['tools/nextcloud_notes_native_key.py', value],
+      ['tools/nextcloud_notes_native_key.py', ...arguments],
       environment: {'BUSYMARK_NATIVE_ACCEPTANCE': '1'},
     );
     if (result.exitCode != 0) {
-      throw StateError('Native key failed: ${result.stderr}');
+      throw StateError('Native input failed: ${result.stderr}');
     }
     await settle();
   }
@@ -395,18 +397,12 @@ Gdk.pixbuf_get_from_window(root,0,0,root.get_width(),root.get_height()).savev(sy
     if (box == null) throw StateError('Missing pointer target');
     final origin = await windowManager.getPosition();
     final point = box!.localToGlobal(box!.size.center(Offset.zero)) + origin;
-    final result = await Process.run('xdotool', [
-      'mousemove',
-      '--sync',
+    await _sendInput([
+      'click',
       '${point.dx.round()}',
       '${point.dy.round()}',
-      'click',
       '$button',
     ]);
-    if (result.exitCode != 0) {
-      throw StateError('Native pointer delivery failed: ${result.stderr}');
-    }
-    await settle();
   }
 
   Future<void> transfers() async {
@@ -860,48 +856,31 @@ Gdk.pixbuf_get_from_window(root,0,0,root.get_width(),root.get_height()).savev(sy
         await key('shift+F10');
         await capture('notes-keyboard-menu');
         await key('escape');
-        final trigger = widgets<BusyMarkCompactIconButton>().firstWhere(
-          (b) => b.tooltip == 'Note actions',
-        );
-        await click(trigger);
-        await capture('notes-overflow-menu');
+        await key('menu');
+        await capture('notes-context-key-menu');
         await key('escape');
         await click(firstNote, button: 3);
         await capture('notes-pointer-menu');
         await key('escape');
         if (widget.keyboardOnly) {
           final repository = ref.read(nextcloudNotesRepositoryProvider).value!;
-          BusyMarkCompactIconButton triggerFor(String id) {
-            final rows = widgets<BusyMarkSidebarRecordRow>();
-            final index = rows.indexWhere(
-              (r) => r.key == ValueKey('nextcloud-note-$id'),
-            );
-            return widgets<BusyMarkCompactIconButton>()
-                .where((b) => b.tooltip == 'Note actions')
-                .elementAt(index);
-          }
-
           final a = _noteId(0), b = _noteId(1);
           final favoriteA = repository.noteById(a)!.favorite;
-          await click(triggerFor(a));
-          await key('escape');
-          final rowB = widgets<BusyMarkSidebarRecordRow>().firstWhere(
-            (r) => r.key == ValueKey('nextcloud-note-$b'),
-          );
-          rowB.focusNode!.requestFocus();
-          await settle();
-          for (
-            var i = 0;
-            i < 40 && triggerFor(b).focusNode?.hasPrimaryFocus != true;
-            i++
-          ) {
-            await key('tab');
+          // A pointer menu owns its captured row. A subsequent keyboard menu
+          // must target the newly focused row, even after a list rebuild.
+          Future<void> openSecondNoteMenu() async {
+            await click(firstNote, button: 3);
+            await key('escape');
+            final row = widgets<BusyMarkSidebarRecordRow<String>>().firstWhere(
+              (r) => r.key == ValueKey('nextcloud-note-$b'),
+            );
+            row.focusNode!.requestFocus();
+            await until(() => row.focusNode!.hasPrimaryFocus, 'Focus note B');
+            await key('shift+F10');
           }
-          if (triggerFor(b).focusNode?.hasPrimaryFocus != true) {
-            throw StateError('Tab did not focus B overflow');
-          }
-          await key('enter');
-          await capture('note-b-keyboard-overflow');
+
+          await openSecondNoteMenu();
+          await capture('note-b-keyboard-menu');
           await key('home');
           await key('enter');
           await until(
@@ -911,24 +890,7 @@ Gdk.pixbuf_get_from_window(root,0,0,root.get_width(),root.get_height()).savev(sy
           if (repository.noteById(a)!.favorite != favoriteA) {
             throw StateError('B menu changed A');
           }
-          await click(triggerFor(a));
-          await key('escape');
-          widgets<BusyMarkSidebarRecordRow>()
-              .firstWhere((r) => r.key == ValueKey('nextcloud-note-$b'))
-              .focusNode!
-              .requestFocus();
-          await settle();
-          for (
-            var i = 0;
-            i < 40 && triggerFor(b).focusNode?.hasPrimaryFocus != true;
-            i++
-          ) {
-            await key('tab');
-          }
-          if (triggerFor(b).focusNode?.hasPrimaryFocus != true) {
-            throw StateError('Tab did not return to B overflow');
-          }
-          await key('enter');
+          await openSecondNoteMenu();
           await key('home');
           await key('down');
           await key('down');
@@ -999,7 +961,10 @@ Gdk.pixbuf_get_from_window(root,0,0,root.get_width(),root.get_height()).savev(sy
           }
           await capture('outline-keyboard-reveal-activation');
           await File('${widget.output.path}/result.txt').writeAsString(
-            'PASS: native category Left/Right, note Down/PageDown/PageUp/End/Home, Shift+F10, overflow and pointer menus; pointer A then Tab/Enter on B targets Favorite and Properties only on B; Tab into Outline row, Up/Down selection, scrolling reveal and Enter activation.\n',
+            'PASS — Native category and note navigation, pointer menus, '
+            'Menu key and Shift+F10. Favorite and Properties target note B '
+            'after opening a pointer menu on A. Outline keyboard navigation '
+            'reveals and activates the selected heading.\n',
           );
           return;
         }

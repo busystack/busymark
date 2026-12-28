@@ -564,6 +564,9 @@ class AppLocalizationsId extends AppLocalizations {
       'Ruang kerja untuk dokumen Markdown, Nextcloud Notes, dan proyek Writerside.';
 
   @override
+  String get aboutAppInformation => 'Informasi aplikasi';
+
+  @override
   String get aboutLicenseLabel => 'Lisensi';
 
   @override
@@ -2353,6 +2356,13 @@ class AppLocalizationsId extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      'Data pemulihan tidak dapat disimpan. Perubahan terbaru mungkin hilang jika BusyMark tertutup secara tiba-tiba.';
+
+  @override
+  String get workspaceRecoveryRetry => 'Coba lagi';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4676,6 +4686,14 @@ class AppLocalizationsId extends AppLocalizations {
   String get localHistoryRestoreChange => 'Kembalikan Perubahan';
 
   @override
+  String get markdownMoveFailed =>
+      'Berkas tidak dapat dipindahkan. Periksa sumber dan tujuan, lalu coba lagi.';
+
+  @override
+  String get localHistoryComparisonFailed =>
+      'Versi ini tidak dapat dibandingkan.';
+
+  @override
   String get localHistoryRestoreUnavailable =>
       'Perubahan ini tidak dapat dikembalikan karena perbandingan tidak lagi berlaku.';
 
@@ -5704,6 +5722,10 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'Pulihkan pintasan bawaan semua tindakan? Penetapan khusus akan dihapus.';
+
+  @override
+  String get settingsSaveFailed =>
+      'Pengaturan tidak dapat disimpan. Coba lagi agar perubahan tetap ada setelah aplikasi dimulai ulang.';
 
   @override
   String get shortcutSaveFailed =>

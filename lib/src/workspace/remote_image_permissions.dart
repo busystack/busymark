@@ -6,11 +6,11 @@ import 'package:path/path.dart' as p;
 import '../app/app_settings.dart';
 import '../core/source_span.dart';
 import '../core/uri_utils.dart';
-import '../editor/wysiwyg/writerside_editing_adapter.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/writerside_editing_adapter.dart';
+import '../markup/busymark_document.dart';
 import '../markdown/markdown_parser.dart';
-import 'document_buffer.dart';
-import 'workspace_model.dart';
+import '../document/document_buffer.dart';
+import '../document/workspace_model.dart';
 
 String? remoteImageWorkspaceId(Workspace? workspace) =>
     switch (workspace?.kind) {

@@ -1,6 +1,6 @@
 import '../markdown/markdown_fence.dart';
 import 'source_language.dart';
-import 'source/source_line_index.dart';
+import '../text/source_line_index.dart';
 
 enum SourceFoldKind { section, list, blockquote, code, xml }
 

@@ -105,6 +105,31 @@ void main() {
     },
   );
 
+  test('new Markdown topics keep heading markup literal', () async {
+    final root = await tempModule();
+    const title =
+        'C# {demo} %product% ~~strike~~ '
+        r'Using <code>$x$</code> {id="fake"}';
+    final topic = await creator.create(
+      WritersideTopicCreateTarget(
+        rootPath: root.path,
+        treePath: p.join(root.path, 'ug.tree'),
+        topicsRootDir: 'topics',
+        existingTopicIds: const {'intro'},
+      ),
+      const WritersideTopicCreateRequest(title: title, fileName: 'literal'),
+    );
+    final module = await const WritersideModuleService().load(root.path);
+    expect(
+      module.topics.singleWhere((t) => t.filePath == topic.topicPath).title,
+      title,
+    );
+    expect(
+      module.diagnostics.map((d) => d.code),
+      isNot(contains('writerside.variable.unresolved')),
+    );
+  });
+
   test('creates Unicode Markdown and XML topic filenames', () async {
     final root = await tempModule();
     final target = WritersideTopicCreateTarget(

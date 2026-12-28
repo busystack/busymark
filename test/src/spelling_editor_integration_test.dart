@@ -1,26 +1,26 @@
+import '../support/workspace_providers.dart';
 import '../support/document_history_harness.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/core/diagnostic.dart';
 import 'package:busymark/src/editor/source/source_editor.dart';
-import 'package:busymark/src/editor/source/source_search.dart';
+import 'package:busymark/src/text/source_search.dart';
 import 'package:busymark/src/editor/source_language.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_block_widgets.dart';
-import 'package:busymark/src/editor/wysiwyg/wysiwyg_session_state.dart';
-import 'package:busymark/src/markdown/busymark_document.dart';
-import 'package:busymark/src/markdown/markdown_model.dart';
+import 'package:busymark/src/document/wysiwyg_session_state.dart';
+import 'package:busymark/src/markup/busymark_document.dart';
+import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/spellcheck/markdown_spelling_projection.dart';
 import 'package:busymark/src/spellcheck/spelling_coordinator.dart';
 import 'package:busymark/src/spellcheck/spelling_projection.dart';
 import 'package:busymark/src/spellcheck/spelling_replacement.dart';
 import 'package:busymark/src/spellcheck/wysiwyg_spelling_projection.dart';
-import 'package:busymark/src/workspace/presentation/workspace_screen.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/shell/workspace/workspace_screen.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const _sourceSnapshot = SpellingSnapshotIdentity(
   bufferId: 'source-buffer',
@@ -408,7 +408,7 @@ void main() {
       );
       addTearDown(fixtureHistory1.dispose);
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           child: _testApp(
             BusyMarkWysiwygEditor(
               readEditBase: fixtureHistory1.readBase,
@@ -719,7 +719,7 @@ void main() {
           onSpellingSourceChanged: (_, text, _, _) => changes.add(text),
         );
     await tester.pumpWidget(
-      ProviderScope(child: _testApp(editor(document, 5))),
+      workspaceTestScope(child: _testApp(editor(document, 5))),
     );
     await tester.pump();
     final field = key.currentState!.spellingFieldSnapshot(occurrence)!;
@@ -735,7 +735,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      ProviderScope(child: _testApp(editor(parse(newerSource), 6))),
+      workspaceTestScope(child: _testApp(editor(parse(newerSource), 6))),
     );
     await tester.pump();
     expect(

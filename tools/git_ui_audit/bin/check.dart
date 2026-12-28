@@ -8,7 +8,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/error/error.dart';
 
-import '../../../../busystack_git_flutter/tool/check_native_presentation.dart'
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/tool/check_native_presentation.dart'
     as shared;
 
 // Only this mixed authoring/workspace file needs scope selection. Entire Git
@@ -433,7 +433,7 @@ Future<void> main(List<String> args) async {
   final mark = Directory.fromUri(Platform.script.resolve('../../../'));
   if (args.contains('--self-test')) return selfTest(mark);
   final file = File(
-    '${mark.path}/lib/src/workspace/presentation/workspace_screen.dart',
+    '${mark.path}/lib/src/shell/workspace/workspace_screen.dart',
   );
   final violations = await audit(file, production: true);
   final adapter = File(

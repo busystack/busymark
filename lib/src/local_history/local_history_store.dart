@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,8 +6,11 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/path_utils.dart' show remapMovedPath;
+import '../core/keyed_task_queue.dart';
+import '../core/state_file_lock.dart';
 import 'local_history_models.dart';
-import '../workspace/text_format_metadata.dart';
+import '../document/text_format_metadata.dart';
 
 /// Identifies exhausted acquisition contention without confusing EACCES from
 /// a contended Linux lock with a permission failure elsewhere in storage.
@@ -74,29 +76,7 @@ abstract interface class LocalHistoryStore {
     Iterable<LocalHistoryPathTarget>? preparedTargets,
     required Future<T> Function(List<LocalHistoryPathTarget> targets) operation,
     required bool Function(T result) didCommit,
-  }) async {
-    final targets = List<LocalHistoryPathTarget>.unmodifiable(
-      preparedTargets ??
-          await resolvePathTargets(sourcePath, recursive: recursive),
-    );
-    final result = await operation(targets);
-    if (!didCommit(result)) return result;
-    await reconcilePath(switch (kind) {
-      LocalHistoryPathReconciliationKind.remap =>
-        LocalHistoryPathReconciliation.remap(
-          sourcePath: sourcePath,
-          destinationPath: destinationPath!,
-          targets: targets,
-        ),
-      LocalHistoryPathReconciliationKind.deletion =>
-        LocalHistoryPathReconciliation.deletion(
-          sourcePath: sourcePath,
-          recursive: recursive,
-          targets: targets,
-        ),
-    });
-    return result;
-  }
+  });
 
   /// Applies a path mutation only to the stable document identities captured
   /// when the corresponding filesystem operation committed.
@@ -135,7 +115,7 @@ class FileLocalHistoryStore
        _createId = createId ?? const Uuid().v4,
        _lockBudget = const Duration(seconds: 30),
        _lockDelay = const Duration(milliseconds: 10),
-       _acquireLock = _lockExclusive;
+       _acquireLock = null;
 
   /// Test seam for short deadlines and acquisition fault/progress injection.
   /// The transaction and handle lifecycle always use the production path.
@@ -150,16 +130,16 @@ class FileLocalHistoryStore
        _createId = createId ?? const Uuid().v4,
        _lockBudget = lockBudget,
        _lockDelay = lockDelay,
-       _acquireLock = acquireLock ?? _lockExclusive;
+       _acquireLock = acquireLock;
 
   static const formatVersion = 1;
   final Future<Directory> Function() _rootDirectory;
   final String Function() _createId;
   final Duration _lockBudget;
   final Duration _lockDelay;
-  final Future<void> Function(RandomAccessFile) _acquireLock;
+  final Future<void> Function(RandomAccessFile)? _acquireLock;
   Future<void> _queue = Future<void>.value();
-  static final Map<String, Future<void>> _rootQueues = {};
+  static final _rootQueues = KeyedTaskQueue<String>();
 
   static Future<Directory> _defaultRootDirectory() async {
     final support = await getApplicationSupportDirectory();
@@ -234,7 +214,7 @@ class FileLocalHistoryStore
                 existing.checksum != checksum ||
                 revision == null ||
                 revision.source != request.source ||
-                !_sameTextFormat(revision.format, request.format)) {
+                !revision.format.matchesExactly(request.format)) {
               throw const LocalHistoryStorageException(
                 'Local History capture identity collision.',
               );
@@ -324,64 +304,21 @@ class FileLocalHistoryStore
             );
           }
         }
-        if (request.expectedTarget case final target?) {
-          final expected = index.documents
-              .where((document) => document.id == target.documentId)
-              .firstOrNull;
-          if (expected == null ||
-              expected.deleted ||
-              expected.currentPath == null ||
-              !p.equals(expected.currentPath!, target.expectedPath) ||
-              _documentVersionToken(expected, index.revisions) !=
-                  target.versionToken) {
-            throw const LocalHistoryReconciliationConflict();
-          }
-        }
-        var document = _resolveDocument(index.documents, request);
-        document ??= LocalHistoryDocument(
-          id: request.remoteDocumentId ?? _safeNewId(),
-          displayName: request.displayName,
-          currentPath: request.createDetachedLineage ? null : request.path,
-          historicalPaths: request.path == null ? const [] : [request.path!],
-          updatedAt: request.capturedAt.toUtc(),
-          untitled: request.untitled,
-          remoteNote: request.remoteNote,
-        );
-        final identity = _captureIdentity(document, request);
-        document = _updatedDocument(
-          document,
+        final (:document, :historicalPath, :candidates) = _prepareCapture(
           request,
-          path: identity.path,
-          preserveIdentityMetadata: identity.pathMismatchWasRejected,
+          checksum,
+          documents: index.documents,
+          revisions: index.revisions,
+          newDocumentId: _safeNewId,
         );
-        final adjacent = index.revisions
-            .where((revision) => revision.documentId == document!.id)
-            .fold<LocalHistoryRevisionSummary?>(
-              null,
-              (latest, revision) =>
-                  latest == null ||
-                      !revision.capturedAt.isBefore(latest.capturedAt)
-                  ? revision
-                  : latest,
-            );
-        // Reuse validates the complete record while holding the store lock.
-        // Traversal also renews retention eligibility before releasing its
-        // retained owner; original timeline timestamps remain unchanged.
-        final candidates =
-            request.reason == LocalHistoryCaptureReason.beforeHistoryTraversal
-            ? index.revisions.where(
-                (r) => r.documentId == document!.id && r.checksum == checksum,
-              )
-            : [if (adjacent?.checksum == checksum) adjacent!];
-        for (final candidate
-            in request.force ? <LocalHistoryRevisionSummary>[] : candidates) {
+        for (final candidate in candidates) {
           final existing = await _readRevisionFile(
             _revisionFile(root, document.id, candidate.id),
             expected: candidate,
           );
           if (existing != null &&
               existing.source == request.source &&
-              _sameTextFormat(existing.format, request.format)) {
+              existing.format.matchesExactly(request.format)) {
             _requireCaptureStillAccepted(request);
             if (request.reason ==
                 LocalHistoryCaptureReason.beforeHistoryTraversal) {
@@ -416,9 +353,7 @@ class FileLocalHistoryStore
           checksum: checksum,
           storageBytes: 0,
           sourceLength: request.source.length,
-          historicalPath: request.createDetachedLineage
-              ? request.path
-              : identity.path,
+          historicalPath: historicalPath,
         );
         final encoded = _revisionJson(document, summary, request);
         final storageBytes = utf8.encode(encoded).length;
@@ -616,85 +551,33 @@ class FileLocalHistoryStore
       final document = index.documents
           .where((candidate) => candidate.id == documentId)
           .firstOrNull;
-      if (document == null) return null;
-      final destination = p.normalize(destinationPath);
-      if (document.currentPath != null) {
-        return p.equals(document.currentPath!, destination) ||
-                !document.untitled &&
-                    document.historicalPaths.any(
-                      (path) => p.equals(path, destination),
-                    )
-            ? document
-            : null;
-      }
-      if (!document.untitled) return null;
-      final destinationOwner = index.documents
-          .where(
-            (candidate) =>
-                candidate.id != document.id &&
-                _ownsActivePath(candidate, destination),
-          )
-          .firstOrNull;
-      if (destinationOwner != null) {
-        if (!_canRetirePromotionOwner(
-          document,
-          destinationOwner,
-          staleDestinationOwner,
-        )) {
-          return null;
-        }
-        index = index.withDocument(destinationOwner.copyWith(deleted: true));
-      }
-      final promoted = document.copyWith(
+      final plan = _planPromotion(
+        document,
+        index.documents,
+        destinationPath: destinationPath,
         displayName: displayName,
-        currentPath: destination,
-        historicalPaths: _uniquePaths([
-          ...document.historicalPaths,
-          destination,
-        ]),
-        updatedAt: updatedAt.toUtc(),
-        deleted: false,
-        untitled: false,
+        updatedAt: updatedAt,
+        staleDestinationOwner: staleDestinationOwner,
       );
-      await _publishIndex(root, index.withDocument(promoted));
-      return promoted;
+      if (plan == null) return null;
+      if (identical(plan.document, document)) return document;
+      if (plan.retired case final retired?) index = index.withDocument(retired);
+      await _publishIndex(root, index.withDocument(plan.document));
+      return plan.document;
     });
   });
 
   @override
   Future<void> remapPath(String sourcePath, String destinationPath) =>
-      _mutateDocuments((document) {
-        if (document.deleted) return document;
-        final current = document.currentPath;
-        if (current == null) return document;
-        final mapped = _remap(current, sourcePath, destinationPath);
-        if (mapped == null) return document;
-        return document.copyWith(
-          currentPath: mapped,
-          displayName: p.basename(mapped),
-          historicalPaths: _uniquePaths([
-            ...document.historicalPaths,
-            current,
-            mapped,
-          ]),
-          updatedAt: DateTime.now().toUtc(),
-        );
-      });
+      _mutateDocuments(
+        (document) => _reconcileRemap(document, sourcePath, destinationPath),
+      );
 
   @override
   Future<void> markDeleted(String path, {required bool recursive}) =>
-      _mutateDocuments((document) {
-        final current = document.currentPath;
-        if (current == null ||
-            !(p.equals(current, path) ||
-                (recursive && p.isWithin(path, current)))) {
-          return document;
-        }
-        return document.copyWith(
-          deleted: true,
-          updatedAt: DateTime.now().toUtc(),
-        );
-      });
+      _mutateDocuments(
+        (document) => _reconcileDeletion(document, path, recursive),
+      );
 
   @override
   Future<List<LocalHistoryPathTarget>> resolvePathTargets(
@@ -719,49 +602,20 @@ class FileLocalHistoryStore
   }) => _serialized(
     (root) => _withFileLock(root, () async {
       final index = await _loadIndexUnlocked(root, repair: true);
-      final targets = List<LocalHistoryPathTarget>.unmodifiable(
-        preparedTargets ??
-            _resolvePathTargets(index, sourcePath, recursive: recursive),
+      final reconciliation = _prepareReconciliation(
+        index,
+        kind: kind,
+        sourcePath: sourcePath,
+        destinationPath: destinationPath,
+        recursive: recursive,
+        preparedTargets: preparedTargets,
       );
-      if (preparedTargets != null) {
-        final currentTargets = _resolvePathTargets(
-          index,
-          sourcePath,
-          recursive: recursive,
-        );
-        final preparedById = {
-          for (final target in targets) target.documentId: target,
-        };
-        if (targets.isNotEmpty &&
-            currentTargets.any((current) {
-              final prepared = preparedById[current.documentId];
-              return prepared == null ||
-                  !p.equals(prepared.expectedPath, current.expectedPath) ||
-                  prepared.versionToken != current.versionToken;
-            })) {
-          throw const LocalHistoryReconciliationConflict();
-        }
-      }
-      final reconciliation = switch (kind) {
-        LocalHistoryPathReconciliationKind.remap =>
-          LocalHistoryPathReconciliation.remap(
-            sourcePath: sourcePath,
-            destinationPath: destinationPath!,
-            targets: targets,
-          ),
-        LocalHistoryPathReconciliationKind.deletion =>
-          LocalHistoryPathReconciliation.deletion(
-            sourcePath: sourcePath,
-            recursive: recursive,
-            targets: targets,
-          ),
-      };
       // Validate frozen identities while the lock is held. The shared
       // reconciliation helper also recognizes this exact operation when
       // another process already applied it, without accepting a replacement
       // owner at the source or destination.
       final documents = _reconcileDocuments(index, reconciliation);
-      final result = await operation(targets);
+      final result = await operation(reconciliation.targets);
       if (!didCommit(result)) return result;
       await _publishIndex(root, index.copyWith(documents: documents));
       return result;
@@ -783,9 +637,14 @@ class FileLocalHistoryStore
   ) => _serialized(
     (root) => _withFileLock(root, () async {
       final index = await _loadIndexUnlocked(root, repair: true);
-      final documents = [
-        for (final document in index.documents) mutate(document),
-      ];
+      final documents = index.documents
+          .map((document) {
+            final next = mutate(document);
+            return identical(next, document)
+                ? document
+                : next.copyWith(updatedAt: DateTime.now().toUtc());
+          })
+          .toList(growable: false);
       await _publishIndex(root, index.copyWith(documents: documents));
     }),
   );
@@ -824,96 +683,33 @@ class FileLocalHistoryStore
   );
 
   Future<T> _serialized<T>(Future<T> Function(Directory root) operation) {
-    final completer = Completer<T>();
-
-    _queue = _queue.then<void>((_) async {
-      try {
-        final root = await _rootDirectory();
-        await root.create(recursive: true);
-
-        completer.complete(
-          await _serializedForRoot(root, () => operation(root)),
-        );
-      } on Object catch (error, stackTrace) {
-        completer.completeError(error, stackTrace);
-      }
+    // Resolve each instance's directory in admission order, then serialize
+    // all instances that point at the same store.
+    final result = _queue.then((_) async {
+      final root = await _rootDirectory();
+      await root.create(recursive: true);
+      return _rootQueues.enqueue(
+        p.normalize(root.absolute.path),
+        () => operation(root),
+      );
     });
-    return completer.future;
+    _queue = result.then<void>((_) {}, onError: (_, _) {});
+    return result;
   }
 
-  static Future<T> _serializedForRoot<T>(
-    Directory root,
-    Future<T> Function() operation,
-  ) {
-    final key = p.normalize(root.absolute.path);
-    final prior = _rootQueues[key] ?? Future<void>.value();
-    final completer = Completer<T>();
-    late final Future<void> tail;
-    tail = prior
-        .then<void>((_) async {
-          try {
-            completer.complete(await operation());
-          } on Object catch (error, stackTrace) {
-            completer.completeError(error, stackTrace);
-          }
-        })
-        .whenComplete(() {
-          if (identical(_rootQueues[key], tail)) _rootQueues.remove(key);
-        });
-    _rootQueues[key] = tail;
-    return completer.future;
-  }
-
-  Future<T> _withFileLock<T>(Directory root, Future<T> Function() body) async {
-    final file = File(p.join(root.path, '.store.lock'));
-    final lock = await file.open(mode: FileMode.append);
-    var acquired = false;
-    Object? primaryError;
-    try {
-      final deadline = Stopwatch()..start();
-      while (true) {
-        try {
-          await _acquireLock(lock);
-          acquired = true;
-          break;
-        } on FileSystemException catch (error) {
-          if (!_isLockContention(error)) rethrow;
-
-          final remaining = _lockBudget - deadline.elapsed;
-          if (remaining <= Duration.zero) throw LocalHistoryLockTimeout(error);
-          await Future<void>.delayed(
-            remaining < _lockDelay ? remaining : _lockDelay,
-          );
-          if (deadline.elapsed >= _lockBudget) {
-            throw LocalHistoryLockTimeout(error);
-          }
-        }
-      }
-      await _recoverClearIntentUnlocked(root);
-      return await body();
-    } on Object catch (error) {
-      primaryError = error;
-      rethrow;
-    } finally {
-      Object? cleanupError;
-      StackTrace? cleanupStack;
-      try {
-        if (acquired) await lock.unlock();
-      } on Object catch (error, stack) {
-        cleanupError = error;
-        cleanupStack = stack;
-      }
-      try {
-        await lock.close();
-      } on Object catch (error, stack) {
-        cleanupError ??= error;
-        cleanupStack ??= stack;
-      }
-      if (primaryError == null && cleanupError != null) {
-        Error.throwWithStackTrace(cleanupError, cleanupStack!);
-      }
-    }
-  }
+  Future<T> _withFileLock<T>(Directory root, Future<T> Function() body) =>
+      withExclusiveFileLock(
+        File(p.join(root.path, '.store.lock')),
+        () async {
+          await _recoverClearIntentUnlocked(root);
+          return body();
+        },
+        budget: _lockBudget,
+        retryDelay: _lockDelay,
+        retryAtDeadline: false,
+        acquire: _acquireLock,
+        onTimeout: LocalHistoryLockTimeout.new,
+      );
 
   Future<String> _readClearEpoch(Directory root) async {
     final file = File(p.join(root.path, '.clear-epoch'));
@@ -1105,19 +901,6 @@ class FileLocalHistoryStore
     // stopped before retiring its journal. The marker makes that replay a
     await _writeClearCompletion(root, effectiveIntent);
     await _deleteFileBestEffort(_clearIntentFile(root));
-  }
-
-  static Future<void> _lockExclusive(RandomAccessFile file) =>
-      file.lock(FileLock.exclusive);
-
-  static bool _isLockContention(FileSystemException error) {
-    // Dart uses fcntl(F_SETLK) on Linux (EAGAIN/EACCES), and
-    // LockFileEx(LOCKFILE_FAIL_IMMEDIATELY) on Windows (ERROR_LOCK_VIOLATION).
-    // These codes are recognized only at acquisition, never in the body.
-    final code = error.osError?.errorCode;
-    if (Platform.isLinux) return code == 11 || code == 13;
-    if (Platform.isWindows) return code == 33;
-    return false;
   }
 
   Future<LocalHistorySnapshot> _loadUnlocked(Directory root) async {
@@ -1693,6 +1476,76 @@ class _Index {
   };
 }
 
+/// Shared capture policy. The backend still checks the full source and format
+/// before reusing a candidate and owns cancellation and durable publication.
+({
+  LocalHistoryDocument document,
+  String? historicalPath,
+  Iterable<LocalHistoryRevisionSummary> candidates,
+})
+_prepareCapture(
+  LocalHistoryCaptureRequest request,
+  String checksum, {
+  required List<LocalHistoryDocument> documents,
+  required Iterable<LocalHistoryRevisionSummary> revisions,
+  required String Function() newDocumentId,
+}) {
+  if (request.expectedTarget case final target?) {
+    final expected = documents
+        .where((document) => document.id == target.documentId)
+        .firstOrNull;
+    if (expected == null ||
+        expected.deleted ||
+        expected.currentPath == null ||
+        !p.equals(expected.currentPath!, target.expectedPath) ||
+        localHistoryDocumentVersionToken(expected, revisions) !=
+            target.versionToken) {
+      throw const LocalHistoryReconciliationConflict();
+    }
+  }
+  final original =
+      _resolveDocument(documents, request) ??
+      LocalHistoryDocument(
+        id: request.remoteDocumentId ?? newDocumentId(),
+        displayName: request.displayName,
+        currentPath: request.createDetachedLineage ? null : request.path,
+        historicalPaths: request.path == null ? const [] : [request.path!],
+        updatedAt: request.capturedAt.toUtc(),
+        untitled: request.untitled,
+        remoteNote: request.remoteNote,
+      );
+  final identity = _captureIdentity(original, request);
+  final document = _updatedDocument(
+    original,
+    request,
+    path: identity.path,
+    preserveIdentityMetadata: identity.pathMismatchWasRejected,
+  );
+  final history = revisions.where((item) => item.documentId == document.id);
+  Iterable<LocalHistoryRevisionSummary> candidates() {
+    if (request.force) return const [];
+    if (request.reason == LocalHistoryCaptureReason.beforeHistoryTraversal) {
+      return history.where((item) => item.checksum == checksum);
+    }
+    final adjacent = history.fold<LocalHistoryRevisionSummary?>(
+      null,
+      (latest, item) =>
+          latest == null || !item.capturedAt.isBefore(latest.capturedAt)
+          ? item
+          : latest,
+    );
+    return [if (adjacent?.checksum == checksum) adjacent!];
+  }
+
+  return (
+    document: document,
+    historicalPath: request.createDetachedLineage
+        ? request.path
+        : identity.path,
+    candidates: candidates(),
+  );
+}
+
 LocalHistoryDocument? _resolveDocument(
   List<LocalHistoryDocument> documents,
   LocalHistoryCaptureRequest request,
@@ -1722,9 +1575,58 @@ LocalHistoryDocument? _resolveDocument(
   return pathOwner;
 }
 
-// The controller verifies the successfully saved bytes before requesting this
-// repair. Recheck the exact owner under the store lock: a later capture or a
-// different owner must not be retired by an old session's promotion retry.
+/// Replaying a first save may only retire the exact destination owner
+/// observed by the controller. A later capture must survive an old retry.
+({LocalHistoryDocument document, LocalHistoryDocument? retired})?
+_planPromotion(
+  LocalHistoryDocument? document,
+  Iterable<LocalHistoryDocument> documents, {
+  required String destinationPath,
+  required String displayName,
+  required DateTime updatedAt,
+  required LocalHistoryDocument? staleDestinationOwner,
+}) {
+  if (document == null) return null;
+  final destination = p.normalize(destinationPath);
+  if (document.currentPath != null) {
+    return p.equals(document.currentPath!, destination) ||
+            !document.untitled &&
+                document.historicalPaths.any(
+                  (path) => p.equals(path, destination),
+                )
+        ? (document: document, retired: null)
+        : null;
+  }
+  if (!document.untitled) return null;
+  final destinationOwner = documents
+      .where(
+        (candidate) =>
+            candidate.id != document.id &&
+            _ownsActivePath(candidate, destination),
+      )
+      .firstOrNull;
+  if (destinationOwner != null &&
+      !_canRetirePromotionOwner(
+        document,
+        destinationOwner,
+        staleDestinationOwner,
+      )) {
+    return null;
+  }
+  final promoted = document.copyWith(
+    displayName: displayName,
+    currentPath: destination,
+    historicalPaths: _uniquePaths([...document.historicalPaths, destination]),
+    updatedAt: updatedAt.toUtc(),
+    deleted: false,
+    untitled: false,
+  );
+  return (
+    document: promoted,
+    retired: destinationOwner?.copyWith(deleted: true),
+  );
+}
+
 bool _canRetirePromotionOwner(
   LocalHistoryDocument document,
   LocalHistoryDocument owner,
@@ -1739,14 +1641,6 @@ bool _ownsActivePath(LocalHistoryDocument document, String path) =>
     !document.deleted &&
     document.currentPath != null &&
     p.equals(document.currentPath!, path);
-
-bool _sameTextFormat(TextFormatMetadata left, TextFormatMetadata right) =>
-    left.hasUtf8Bom == right.hasUtf8Bom &&
-    left.lineEnding == right.lineEnding &&
-    left.hasFinalNewline == right.hasFinalNewline &&
-    left.lfCount == right.lfCount &&
-    left.crlfCount == right.crlfCount &&
-    left.crCount == right.crCount;
 
 LocalHistoryRevisionSummary _renewedTraversalProtection(
   LocalHistoryRevisionSummary previous,
@@ -1812,19 +1706,13 @@ bool _sameOptionalPath(String? first, String? second) {
   return p.equals(first, second);
 }
 
-String? _remap(String current, String source, String destination) {
-  if (p.equals(current, source)) return p.normalize(destination);
-  if (!p.isWithin(source, current)) return null;
-  return p.normalize(p.join(destination, p.relative(current, from: source)));
-}
-
 LocalHistoryDocument _reconcileRemap(
   LocalHistoryDocument document,
   String source,
   String destination,
 ) {
   if (document.deleted || document.currentPath == null) return document;
-  final mapped = _remap(document.currentPath!, source, destination);
+  final mapped = remapMovedPath(document.currentPath!, source, destination);
   if (mapped == null) return document;
   return document.copyWith(
     currentPath: mapped,
@@ -1865,15 +1753,60 @@ List<LocalHistoryPathTarget> _resolvePathTargets(
         LocalHistoryPathTarget(
           documentId: document.id,
           expectedPath: document.currentPath!,
-          versionToken: _documentVersionToken(document, index.revisions),
+          versionToken: localHistoryDocumentVersionToken(
+            document,
+            index.revisions,
+          ),
         ),
   ]);
 }
 
-String _documentVersionToken(
-  LocalHistoryDocument document,
-  Iterable<LocalHistoryRevisionSummary> revisions,
-) => localHistoryDocumentVersionToken(document, revisions);
+LocalHistoryPathReconciliation _prepareReconciliation(
+  _Index index, {
+  required LocalHistoryPathReconciliationKind kind,
+  required String sourcePath,
+  required String? destinationPath,
+  required bool recursive,
+  required Iterable<LocalHistoryPathTarget>? preparedTargets,
+}) {
+  final targets = List<LocalHistoryPathTarget>.unmodifiable(
+    preparedTargets ??
+        _resolvePathTargets(index, sourcePath, recursive: recursive),
+  );
+  if (preparedTargets != null) {
+    final currentTargets = _resolvePathTargets(
+      index,
+      sourcePath,
+      recursive: recursive,
+    );
+    final preparedById = {
+      for (final target in targets) target.documentId: target,
+    };
+    if (targets.isNotEmpty &&
+        currentTargets.any((current) {
+          final prepared = preparedById[current.documentId];
+          return prepared == null ||
+              !p.equals(prepared.expectedPath, current.expectedPath) ||
+              prepared.versionToken != current.versionToken;
+        })) {
+      throw const LocalHistoryReconciliationConflict();
+    }
+  }
+  return switch (kind) {
+    LocalHistoryPathReconciliationKind.remap =>
+      LocalHistoryPathReconciliation.remap(
+        sourcePath: sourcePath,
+        destinationPath: destinationPath!,
+        targets: targets,
+      ),
+    LocalHistoryPathReconciliationKind.deletion =>
+      LocalHistoryPathReconciliation.deletion(
+        sourcePath: sourcePath,
+        recursive: recursive,
+        targets: targets,
+      ),
+  };
+}
 
 List<LocalHistoryDocument> _reconcileDocuments(
   _Index index,
@@ -1901,7 +1834,7 @@ List<LocalHistoryDocument> _reconcileDocuments(
     if (document.deleted ||
         document.currentPath == null ||
         !p.equals(document.currentPath!, target.expectedPath) ||
-        _documentVersionToken(document, index.revisions) !=
+        localHistoryDocumentVersionToken(document, index.revisions) !=
             target.versionToken) {
       throw const LocalHistoryReconciliationConflict();
     }
@@ -1914,7 +1847,7 @@ List<LocalHistoryDocument> _reconcileDocuments(
           document.currentPath == null) {
         continue;
       }
-      final mapped = _remap(
+      final mapped = remapMovedPath(
         document.currentPath!,
         reconciliation.sourcePath,
         reconciliation.destinationPath!,
@@ -1943,7 +1876,7 @@ List<LocalHistoryDocument> _reconcileDocuments(
           LocalHistoryPathReconciliationKind.remap => _reconcileRemap(
             document,
             targets[document.id]!.expectedPath,
-            _remap(
+            remapMovedPath(
                   targets[document.id]!.expectedPath,
                   reconciliation.sourcePath,
                   reconciliation.destinationPath!,
@@ -1964,7 +1897,7 @@ bool _remapTargetWasApplied(
   LocalHistoryPathTarget target,
   LocalHistoryPathReconciliation reconciliation,
 ) {
-  final destination = _remap(
+  final destination = remapMovedPath(
     target.expectedPath,
     reconciliation.sourcePath,
     reconciliation.destinationPath!,
@@ -2015,10 +1948,6 @@ Future<void> _deleteDirectoryBestEffort(Directory directory) async {
   } on FileSystemException {
     // A tombstone prevents a later repair from restoring these entries.
   }
-}
-
-extension<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }
 
 void _requireCaptureStillAccepted(LocalHistoryCaptureRequest request) {
@@ -2087,7 +2016,7 @@ class MemoryLocalHistoryStore implements LocalHistoryStore {
         if (document == null ||
             existing.summary.checksum != checksum ||
             existing.source != request.source ||
-            !_sameTextFormat(existing.format, request.format)) {
+            !existing.format.matchesExactly(request.format)) {
           throw const LocalHistoryStorageException(
             'Local History capture identity collision.',
           );
@@ -2117,64 +2046,20 @@ class MemoryLocalHistoryStore implements LocalHistoryStore {
         );
       }
     }
-    if (request.expectedTarget case final target?) {
-      final expected = _documents[target.documentId];
-      final snapshot = await load();
-      if (expected == null ||
-          expected.deleted ||
-          expected.currentPath == null ||
-          !p.equals(expected.currentPath!, target.expectedPath) ||
-          localHistoryDocumentVersionToken(
-                expected,
-                snapshot.revisionsFor(expected.id),
-              ) !=
-              target.versionToken) {
-        throw const LocalHistoryReconciliationConflict();
-      }
-    }
-    var document = _resolveDocument(_documents.values.toList(), request);
-    document ??= LocalHistoryDocument(
-      id: request.remoteDocumentId ?? _id('document_'),
-      displayName: request.displayName,
-      currentPath: request.createDetachedLineage ? null : request.path,
-      historicalPaths: request.path == null ? const [] : [request.path!],
-      updatedAt: request.capturedAt.toUtc(),
-      untitled: request.untitled,
-      remoteNote: request.remoteNote,
-    );
-    final identity = _captureIdentity(document, request);
-    document = _updatedDocument(
-      document,
+    final (:document, :historicalPath, :candidates) = _prepareCapture(
       request,
-      path: identity.path,
-      preserveIdentityMetadata: identity.pathMismatchWasRejected,
+      checksum,
+      documents: _documents.values.toList(growable: false),
+      revisions: _revisions.values.map((revision) => revision.summary),
+      newDocumentId: () => _id('document_'),
     );
     _requireCaptureStillAccepted(request);
     _documents[document.id] = document;
-    final adjacent = _revisions.values
-        .where((revision) => revision.summary.documentId == document!.id)
-        .map((revision) => revision.summary)
-        .fold<LocalHistoryRevisionSummary?>(
-          null,
-          (latest, revision) =>
-              latest == null || !revision.capturedAt.isBefore(latest.capturedAt)
-              ? revision
-              : latest,
-        );
-    final candidates =
-        request.reason == LocalHistoryCaptureReason.beforeHistoryTraversal
-        ? _revisions.values
-              .map((r) => r.summary)
-              .where(
-                (r) => r.documentId == document!.id && r.checksum == checksum,
-              )
-        : [if (adjacent?.checksum == checksum) adjacent!];
-    for (final candidate
-        in request.force ? <LocalHistoryRevisionSummary>[] : candidates) {
+    for (final candidate in candidates) {
       final existing = _revisions[candidate.id];
       if (existing != null &&
           existing.source == request.source &&
-          _sameTextFormat(existing.format, request.format)) {
+          existing.format.matchesExactly(request.format)) {
         if (request.reason ==
             LocalHistoryCaptureReason.beforeHistoryTraversal) {
           return _reuseTraversalProtection(
@@ -2205,9 +2090,7 @@ class MemoryLocalHistoryStore implements LocalHistoryStore {
       checksum: checksum,
       storageBytes: bytes,
       sourceLength: request.source.length,
-      historicalPath: request.createDetachedLineage
-          ? request.path
-          : identity.path,
+      historicalPath: historicalPath,
     );
     _revisions[summary.id] = LocalHistoryRevision(
       summary: summary,
@@ -2288,95 +2171,44 @@ class MemoryLocalHistoryStore implements LocalHistoryStore {
     LocalHistoryDocument? staleDestinationOwner,
   }) async {
     final document = _documents[documentId];
-    if (document == null) return null;
-    final destination = p.normalize(destinationPath);
-    if (document.currentPath != null) {
-      return p.equals(document.currentPath!, destination) ||
-              !document.untitled &&
-                  document.historicalPaths.any(
-                    (path) => p.equals(path, destination),
-                  )
-          ? document
-          : null;
-    }
-    if (!document.untitled) return null;
-    final destinationOwner = _documents.values
-        .where(
-          (candidate) =>
-              candidate.id != document.id &&
-              _ownsActivePath(candidate, destination),
-        )
-        .firstOrNull;
-    if (destinationOwner != null) {
-      if (!_canRetirePromotionOwner(
-        document,
-        destinationOwner,
-        staleDestinationOwner,
-      )) {
-        return null;
-      }
-      _documents[destinationOwner.id] = destinationOwner.copyWith(
-        deleted: true,
-      );
-    }
-    final promoted = document.copyWith(
+    final plan = _planPromotion(
+      document,
+      _documents.values,
+      destinationPath: destinationPath,
       displayName: displayName,
-      currentPath: destination,
-      historicalPaths: _uniquePaths([...document.historicalPaths, destination]),
-      updatedAt: updatedAt.toUtc(),
-      deleted: false,
-      untitled: false,
+      updatedAt: updatedAt,
+      staleDestinationOwner: staleDestinationOwner,
     );
-    _documents[documentId] = promoted;
-    return promoted;
+    if (plan == null) return null;
+    if (plan.retired case final retired?) _documents[retired.id] = retired;
+    _documents[documentId] = plan.document;
+    return plan.document;
   }
 
   @override
   Future<void> remapPath(String sourcePath, String destinationPath) async {
-    for (final entry in _documents.entries.toList()) {
-      if (entry.value.deleted) continue;
-      final current = entry.value.currentPath;
-      final mapped = current == null
-          ? null
-          : _remap(current, sourcePath, destinationPath);
-      if (mapped != null) {
-        _documents[entry.key] = entry.value.copyWith(
-          currentPath: mapped,
-          displayName: p.basename(mapped),
-          historicalPaths: _uniquePaths([
-            ...entry.value.historicalPaths,
-            current!,
-            mapped,
-          ]),
-        );
-      }
-    }
+    _documents.updateAll(
+      (_, document) => _reconcileRemap(document, sourcePath, destinationPath),
+    );
   }
 
   @override
   Future<void> markDeleted(String path, {required bool recursive}) async {
-    for (final entry in _documents.entries.toList()) {
-      final current = entry.value.currentPath;
-      if (current != null &&
-          (p.equals(current, path) ||
-              (recursive && p.isWithin(path, current)))) {
-        _documents[entry.key] = entry.value.copyWith(deleted: true);
-      }
-    }
+    _documents.updateAll(
+      (_, document) => _reconcileDeletion(document, path, recursive),
+    );
   }
+
+  _Index get _index => _Index(
+    documents: _documents.values.toList(growable: false),
+    revisions: [for (final revision in _revisions.values) revision.summary],
+  );
 
   @override
   Future<List<LocalHistoryPathTarget>> resolvePathTargets(
     String path, {
     required bool recursive,
-  }) async => _resolvePathTargets(
-    _Index(
-      documents: _documents.values.toList(growable: false),
-      revisions: [for (final revision in _revisions.values) revision.summary],
-    ),
-    path,
-    recursive: recursive,
-  );
+  }) async => _resolvePathTargets(_index, path, recursive: recursive);
 
   @override
   Future<T> runPathReconciliation<T>({
@@ -2388,50 +2220,19 @@ class MemoryLocalHistoryStore implements LocalHistoryStore {
     required Future<T> Function(List<LocalHistoryPathTarget> targets) operation,
     required bool Function(T result) didCommit,
   }) async {
-    final targets = List<LocalHistoryPathTarget>.unmodifiable(
-      preparedTargets ??
-          _resolvePathTargets(
-            _Index(
-              documents: _documents.values.toList(growable: false),
-              revisions: [
-                for (final revision in _revisions.values) revision.summary,
-              ],
-            ),
-            sourcePath,
-            recursive: recursive,
-          ),
+    final index = _index;
+    final reconciliation = _prepareReconciliation(
+      index,
+      kind: kind,
+      sourcePath: sourcePath,
+      destinationPath: destinationPath,
+      recursive: recursive,
+      preparedTargets: preparedTargets,
     );
-    final reconciliation = switch (kind) {
-      LocalHistoryPathReconciliationKind.remap =>
-        LocalHistoryPathReconciliation.remap(
-          sourcePath: sourcePath,
-          destinationPath: destinationPath!,
-          targets: targets,
-        ),
-      LocalHistoryPathReconciliationKind.deletion =>
-        LocalHistoryPathReconciliation.deletion(
-          sourcePath: sourcePath,
-          recursive: recursive,
-          targets: targets,
-        ),
-    };
-    if (preparedTargets != null) {
-      final index = _Index(
-        documents: _documents.values.toList(growable: false),
-        revisions: [for (final revision in _revisions.values) revision.summary],
-      );
-      final preparedIds = targets.map((target) => target.documentId).toSet();
-      if (targets.isNotEmpty &&
-          _resolvePathTargets(
-            index,
-            sourcePath,
-            recursive: recursive,
-          ).any((target) => !preparedIds.contains(target.documentId))) {
-        throw const LocalHistoryReconciliationConflict();
-      }
-      _reconcileDocuments(index, reconciliation);
-    }
-    final result = await operation(targets);
+    // A memory store has no file lock. Validate before the operation and
+    // reconcile against the live index again after it commits.
+    _reconcileDocuments(index, reconciliation);
+    final result = await operation(reconciliation.targets);
     if (!didCommit(result)) return result;
     await reconcilePath(reconciliation);
     return result;
@@ -2441,13 +2242,7 @@ class MemoryLocalHistoryStore implements LocalHistoryStore {
   Future<void> reconcilePath(
     LocalHistoryPathReconciliation reconciliation,
   ) async {
-    final reconciled = _reconcileDocuments(
-      _Index(
-        documents: _documents.values.toList(growable: false),
-        revisions: [for (final revision in _revisions.values) revision.summary],
-      ),
-      reconciliation,
-    );
+    final reconciled = _reconcileDocuments(_index, reconciliation);
     for (final document in reconciled) {
       _documents[document.id] = document;
     }

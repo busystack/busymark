@@ -1,9 +1,10 @@
+import '../support/workspace_providers.dart';
 import '../support/widget_async.dart';
 import '../support/native_menu_probe.dart';
 import 'dart:async';
 import 'package:busymark/src/search/search_session.dart';
-import 'package:busymark/src/search/search_sidebar.dart';
-import 'package:busymark/src/search/welcome_notes_action.dart';
+import 'package:busymark/src/shell/search/search_sidebar.dart';
+import 'package:busymark/src/shell/search/welcome_notes_action.dart';
 import 'package:busymark/src/app/command_registry.dart';
 import 'dart:io';
 import 'dart:convert';
@@ -18,13 +19,13 @@ import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/editor/source/source_editor.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/nextcloud_notes/domain/notes_conflict.dart';
-import 'package:busymark/src/app/app_router.dart';
-import 'package:busymark/src/app/busymark_app.dart';
+import 'package:busymark/src/bootstrap/app_router.dart';
+import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/system_accent.dart';
 import 'package:busymark/src/app/window_control_service.dart';
 import 'package:busymark/src/nextcloud_notes/application/notes_settings_controller.dart';
 import 'package:window_manager/window_manager.dart';
-import 'package:busymark/src/local_history/local_history_comparison_view.dart';
+import 'package:busymark/src/shell/history/local_history_comparison_view.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_models.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
@@ -33,17 +34,17 @@ import 'package:busymark/src/nextcloud_notes/application/notes_navigation.dart';
 import 'package:busymark/src/nextcloud_notes/application/notes_repository.dart';
 import 'package:busymark/src/nextcloud_notes/data/notes_store.dart';
 import 'package:busymark/src/nextcloud_notes/domain/notes_models.dart';
-import 'package:busymark/src/nextcloud_notes/presentation/notes_sidebar.dart';
-import 'package:busymark/src/nextcloud_notes/presentation/notes_workspace_ui.dart';
-import 'package:busymark/src/workspace/presentation/settings_screen.dart';
-import 'package:busymark/src/workspace/document_buffer.dart';
-import 'package:busymark/src/workspace/presentation/document_status_bar.dart';
+import 'package:busymark/src/shell/notes/notes_sidebar.dart';
+import 'package:busymark/src/shell/notes/notes_workspace_ui.dart';
+import 'package:busymark/src/shell/workspace/settings_screen.dart';
+import 'package:busymark/src/document/document_buffer.dart';
+import 'package:busymark/src/shell/workspace/document_status_bar.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
 import 'package:busymark/src/workspace/session_persistence.dart';
-import 'package:busymark/src/workspace/text_format_metadata.dart';
+import 'package:busymark/src/document/text_format_metadata.dart';
 import 'package:busymark/src/workspace/workspace_controller.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
-import 'package:busymark/src/workspace/workspace_message.dart';
+import 'package:busymark/src/document/workspace_model.dart';
+import 'package:busymark/src/document/workspace_message.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -357,7 +358,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (ref) async => repository,
@@ -417,7 +418,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         if (persistenceDelay != null)
           documentPersistenceDelayProvider.overrideWithValue(persistenceDelay),
@@ -1846,7 +1847,7 @@ void main() {
   testWidgets(
     'correction: Recovery search activation opens preview and keeps the current document',
     (tester) async {
-      final container = ProviderContainer(
+      final container = workspaceTestContainer(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (ref) async => repository,
@@ -1954,7 +1955,7 @@ void main() {
             (call) async => call.method == 'state' ? <String, Object?>{} : null,
           );
     }
-    final container = ProviderContainer(
+    final container = workspaceTestContainer(
       overrides: [
         nextcloudNotesRepositoryProvider.overrideWith(
           (ref) async => repository,
@@ -2020,7 +2021,7 @@ void main() {
     testWidgets(
       'remote tab $action closing keeps notes and disables Copy path',
       (tester) async {
-        final container = ProviderContainer(
+        final container = workspaceTestContainer(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -2372,7 +2373,7 @@ void main() {
         final fixture = repository as _CachedNotesRepository;
         fixture.serverNotes[8] = fixture.noteById(id)!.remote!;
         await tester.pumpWidget(
-          ProviderScope(
+          workspaceTestScope(
             overrides: [
               nextcloudNotesRepositoryProvider.overrideWith(
                 (_) async => repository,
@@ -2548,7 +2549,7 @@ void main() {
       (tester) async {
         const id = '723e4567-e89b-42d3-a456-426614174000';
         await tester.pumpWidget(
-          ProviderScope(
+          workspaceTestScope(
             overrides: [
               nextcloudNotesRepositoryProvider.overrideWith(
                 (_) async => repository,
@@ -2679,7 +2680,7 @@ void main() {
       '323e4567-e89b-42d3-a456-426614174000',
     ];
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (_) async => repository,
@@ -2726,7 +2727,7 @@ void main() {
     ];
     final reviewed = [for (final id in ids) repository.metadataSnapshot(id)];
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (_) async => repository,
@@ -2969,7 +2970,7 @@ void main() {
     'uncertain attachment controls remain available with fetched remote state',
     (tester) async {
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -3100,7 +3101,7 @@ void main() {
         syncState: NoteSyncState.deletedRemotely,
       );
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -3157,7 +3158,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (ref) async => repository,
@@ -3233,7 +3234,7 @@ void main() {
           addTearDown(tester.view.resetPhysicalSize);
           addTearDown(tester.view.resetDevicePixelRatio);
           await tester.pumpWidget(
-            ProviderScope(
+            workspaceTestScope(
               overrides: [
                 nextcloudNotesRepositoryProvider.overrideWith(
                   (ref) async => repository,
@@ -3370,7 +3371,7 @@ void main() {
         content: note.content,
       );
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -3425,7 +3426,7 @@ void main() {
         await repository.initialize();
       });
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -3454,7 +3455,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (ref) async => repository,
@@ -3490,7 +3491,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(
+      workspaceTestScope(
         overrides: [
           nextcloudNotesRepositoryProvider.overrideWith(
             (ref) async => repository,
@@ -3547,7 +3548,7 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        ProviderScope(
+        workspaceTestScope(
           overrides: [
             nextcloudNotesRepositoryProvider.overrideWith(
               (ref) async => repository,
@@ -3635,7 +3636,7 @@ void main() {
       '${state.name} pending changes offer recovery without overwrite',
       (tester) async {
         await tester.pumpWidget(
-          ProviderScope(
+          workspaceTestScope(
             overrides: [
               nextcloudNotesRepositoryProvider.overrideWith(
                 (ref) async => repository,

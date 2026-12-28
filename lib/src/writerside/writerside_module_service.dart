@@ -8,8 +8,8 @@ import '../core/anchored_path_guard.dart';
 import '../core/input_observer.dart';
 import 'writerside_execution.dart';
 import 'writerside_input_snapshot.dart';
-import 'writerside_document.dart';
-import '../markdown/busymark_document.dart';
+import '../markup/writerside_document.dart';
+import '../markup/busymark_document.dart';
 import '../core/diagnostic.dart';
 import '../core/local_image_resolver.dart';
 import '../core/path_utils.dart';
@@ -18,10 +18,10 @@ import '../core/uri_utils.dart';
 import 'writerside_model.dart';
 import 'writerside_document_resolver.dart';
 import 'writerside_source_loader.dart';
-import 'writerside_reference_data.dart';
+import 'writerside_reference_loader.dart';
 import 'writerside_parsers.dart';
 import 'writerside_tree_resolver.dart';
-import 'writerside_video.dart';
+import '../markup/writerside_video.dart';
 
 class WritersideModuleService {
   const WritersideModuleService({
@@ -70,11 +70,13 @@ class WritersideModuleService {
     String rootPath, {
     WorkspaceScanOptions? options,
     Map<String, String> sourceOverrides = const {},
+    LocalMediaIndex? mediaIndex,
   }) async {
     final input = _ModuleLoadInput(
       normalizePath(rootPath),
       options ?? scanOptions,
       Map<String, String>.unmodifiable(sourceOverrides),
+      mediaIndex,
     );
     if (_hasInjectedStages || !execution.useWorker) {
       return _loadObserved(input, includePlatformSources: true);
@@ -108,6 +110,7 @@ class WritersideModuleService {
       () => _loadHere(
         input.rootPath,
         options: input.options,
+        mediaIndex: input.mediaIndex,
         sourceOverrides: input.sourceOverrides,
         includePlatformSources: includePlatformSources,
       ),
@@ -126,6 +129,7 @@ class WritersideModuleService {
 
   Future<WritersideModule> _loadHere(
     String rootPath, {
+    LocalMediaIndex? mediaIndex,
     WorkspaceScanOptions? options,
     Map<String, String> sourceOverrides = const {},
     bool includePlatformSources = true,
@@ -588,9 +592,10 @@ class WritersideModuleService {
       sourceOverrides: normalizedOverrides,
     );
     diagnostics.addAll(
-      _resolve(
+      await _resolve(
         module,
         validatedImageDirs,
+        mediaIndex ?? LocalMediaIndex(),
         unparsedTopics: unparsedTopics,
         validateCategories: validateCategories,
       ),
@@ -601,7 +606,7 @@ class WritersideModuleService {
         module,
         parseApis: includePlatformSources,
       ),
-      referenceData: await WritersideReferenceData.load(module),
+      referenceData: await WritersideReferenceLoader.load(module),
     );
     if (!includePlatformSources && _needsPlatformSources(loaded)) return loaded;
     return loaded.copyWith(
@@ -642,29 +647,9 @@ class WritersideModuleService {
     List<Diagnostic> diagnostics, {
     Map<String, String> sourceOverrides = const {},
   }) {
-    final emptyConfig = WritersideConfig(
-      filePath: configPath,
-      version: null,
-      moduleName: null,
-      topicRoots: const [WritersideTopicRoot(dir: 'topics', explicit: false)],
-      imageRoots: const [WritersideImageRoot(dir: 'images', explicit: false)],
-      apiSpecificationsDir: 'specifications',
-      apiSpecificationsExplicit: false,
-      buildConfigDir: 'cfg',
-      buildConfigExplicit: false,
-      snippetsDir: null,
-      resourcesFile: null,
-      resourcesDir: null,
-      varsFile: null,
-      categoriesFile: null,
-      instanceGroupsFile: null,
-      instances: const [],
-      settings: const WritersideSettingsConfig(),
-      diagnostics: const [],
-    );
     return WritersideModule(
       rootPath: root,
-      config: emptyConfig,
+      config: WritersideConfig.empty(configPath),
       instances: const [],
       topics: const [],
       variables: const [],
@@ -980,12 +965,13 @@ class WritersideModuleService {
     );
   }
 
-  List<Diagnostic> _resolve(
+  Future<List<Diagnostic>> _resolve(
     WritersideModule module,
-    List<String> validatedImageDirs, {
+    List<String> validatedImageDirs,
+    LocalMediaIndex mediaIndex, {
     required _UnparsedTopicIndex unparsedTopics,
     required bool validateCategories,
-  }) {
+  }) async {
     final diagnostics = <Diagnostic>[];
     final categoryIds = module.categories.map((item) => item.id).toSet();
     final topicIds = <String, WritersideTopic>{};
@@ -1162,6 +1148,22 @@ class WritersideModuleService {
         }
         duplicateIds[id.id] = id.span;
       }
+      final checked = <String, bool>{};
+      Future<bool> exists(String destination) async {
+        if (checked[destination] case final found?) return found;
+        for (final imagesDir in validatedImageDirs) {
+          final path = await mediaIndex.resolve(
+            activeFilePath: topic.filePath,
+            destination: destination,
+            workspaceRoot: topic.topicRoot,
+            writersideRoot: module.rootPath,
+            imagesDir: imagesDir,
+          );
+          if (path != null) return checked[destination] = true;
+        }
+        return checked[destination] = false;
+      }
+
       for (final image in topic.images) {
         if (image.alt.trim().isEmpty) {
           diagnostics.add(
@@ -1177,12 +1179,7 @@ class WritersideModuleService {
         if (hasUriScheme(image.destination)) {
           continue;
         }
-        if (!_localImageExistsInAnyRoot(
-          module,
-          topic,
-          image.destination,
-          validatedImageDirs,
-        )) {
+        if (!await exists(image.destination)) {
           diagnostics.add(
             Diagnostic(
               code: 'markdown.image.missing-file',
@@ -1217,12 +1214,7 @@ class WritersideModuleService {
         if (!busyMarkWritersideVideoExtensions.contains(
               p.extension(source).toLowerCase(),
             ) ||
-            !_localImageExistsInAnyRoot(
-              module,
-              topic,
-              source,
-              validatedImageDirs,
-            )) {
+            !await exists(source)) {
           diagnostics.add(
             Diagnostic(
               code: 'writerside.video.missing-file',
@@ -1238,13 +1230,7 @@ class WritersideModuleService {
           source,
           video.previewSource,
         );
-        if (preview.isEmpty ||
-            !_localImageExistsInAnyRoot(
-              module,
-              topic,
-              preview,
-              validatedImageDirs,
-            )) {
+        if (preview.isEmpty || !await exists(preview)) {
           diagnostics.add(
             Diagnostic(
               code: 'writerside.video.missing-preview',
@@ -1310,26 +1296,6 @@ class WritersideModuleService {
     );
   }
 
-  bool _localImageExistsInAnyRoot(
-    WritersideModule module,
-    WritersideTopic topic,
-    String destination,
-    List<String> validatedImageDirs,
-  ) {
-    for (final imagesDir in validatedImageDirs) {
-      if (localImageExists(
-        activeFilePath: topic.filePath,
-        destination: destination,
-        workspaceRoot: topic.topicRoot,
-        writersideRoot: module.rootPath,
-        imagesDir: imagesDir,
-      )) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   SourceSpan _stringSpan(String filePath, String source, String value) {
     final index = source.indexOf(value);
     return SourceSpan.fromOffsets(
@@ -1381,7 +1347,13 @@ class _UnparsedTopicIndex {
 }
 
 class _ModuleLoadInput {
-  const _ModuleLoadInput(this.rootPath, this.options, this.sourceOverrides);
+  const _ModuleLoadInput(
+    this.rootPath,
+    this.options,
+    this.sourceOverrides,
+    this.mediaIndex,
+  );
+  final LocalMediaIndex? mediaIndex;
   final String rootPath;
   final WorkspaceScanOptions options;
   final Map<String, String> sourceOverrides;

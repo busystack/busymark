@@ -2,7 +2,7 @@ import 'package:busystack_git/busystack_git.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../workspace/workspace_controller.dart';
-import '../../workspace/workspace_model.dart';
+import '../../document/workspace_model.dart';
 
 Object? gitWorkspaceIdentity(Workspace? workspace) => workspace == null
     ? null

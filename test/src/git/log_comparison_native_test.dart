@@ -5,7 +5,7 @@ import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/system_accent.dart';
 import 'package:busymark/src/git/application/shared_git_integration.dart';
-import 'package:busymark/src/workspace/workspace_model.dart';
+import 'package:busymark/src/document/workspace_model.dart';
 import 'package:busystack_git_flutter/busystack_git_flutter.dart' as git;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaru/yaru.dart';
-import '../../../../busystack_git_flutter/test/support/presentation_fixture.dart'
+import '../../../.dart_tool/resolved_git/busystack_git_flutter/test/support/presentation_fixture.dart'
     show FixtureClient, repo;
 
 class _ReviewClient extends FixtureClient implements git.GitWorkflowClient {

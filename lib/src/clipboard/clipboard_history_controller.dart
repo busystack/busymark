@@ -9,7 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../app/app_settings.dart';
 import '../assets/asset_input_service.dart';
-import '../platform/rich_clipboard_service.dart';
+import 'rich_clipboard_service.dart';
 import 'clipboard_insertion.dart';
 import 'clipboard_models.dart';
 
@@ -284,8 +284,4 @@ class ClipboardHistoryController extends Notifier<ClipboardHistoryState> {
       return null;
     }
   }
-}
-
-extension<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }

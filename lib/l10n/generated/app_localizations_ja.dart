@@ -541,6 +541,9 @@ class AppLocalizationsJa extends AppLocalizations {
       'Markdown ドキュメント、Nextcloud Notes、Writerside プロジェクトを扱うワークスペース。';
 
   @override
+  String get aboutAppInformation => 'アプリ情報';
+
+  @override
   String get aboutLicenseLabel => 'ライセンス';
 
   @override
@@ -2274,6 +2277,13 @@ class AppLocalizationsJa extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get workspaceRecoveryWriteFailed =>
+      '復元用データを保存できませんでした。BusyMark が予期せず終了すると、最近の変更が失われる可能性があります。';
+
+  @override
+  String get workspaceRecoveryRetry => '再試行';
 
   @override
   String workspaceRecoveryDamaged(int count) {
@@ -4535,6 +4545,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get localHistoryRestoreChange => '変更を復元';
 
   @override
+  String get markdownMoveFailed => 'ファイルを移動できませんでした。移動元と移動先を確認して、もう一度お試しください。';
+
+  @override
+  String get localHistoryComparisonFailed => 'これらのバージョンを比較できませんでした。';
+
+  @override
   String get localHistoryRestoreUnavailable => 'この変更は復元できません。比較が最新ではありません。';
 
   @override
@@ -5547,6 +5563,9 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get shortcutRestoreAllQuestion =>
       'すべてのアクションのショートカットを既定に戻しますか？独自の割り当ては削除されます。';
+
+  @override
+  String get settingsSaveFailed => '設定を保存できませんでした。再起動後も変更を保持するには、もう一度お試しください。';
 
   @override
   String get shortcutSaveFailed =>

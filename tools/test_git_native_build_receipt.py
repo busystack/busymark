@@ -1,7 +1,37 @@
+import json
+import subprocess
 import tempfile
 from pathlib import Path
 import unittest
 from tools.git_native_build_receipt import engine_artifact, payloads, sha, sources, verify
+
+
+def create_resolved_git_inputs(workspace, host='busymark'):
+    app = workspace / host
+    config = app / '.dart_tool/package_config.json'
+    config.parent.mkdir(parents=True, exist_ok=True)
+    lock = ['packages:']
+    packages = []
+    roots = {}
+    for name in ['busystack_git', 'busystack_git_flutter']:
+        root = workspace / 'private cache' / name
+        (root / 'lib').mkdir(parents=True)
+        (root / 'lib/source.dart').write_text('original source')
+        for args in [['init', '-q'], ['add', '.'],
+                     ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                      '-c', 'commit.gpgSign=false', 'commit', '-qm', 'Package fixture']]:
+            subprocess.run(['git', '-C', str(root), *args], check=True)
+        revision = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'],
+                                           text=True).strip()
+        lock.extend([f'  {name}:', '    description:', '      path: "."',
+                     f'      resolved-ref: "{revision}"',
+                     f'      url: "https://github.com/busystack/{name}.git"',
+                     '    source: git', '    version: "1.0.0"'])
+        packages.append({'name': name, 'rootUri': root.as_uri()})
+        roots[name] = root
+    (app / 'pubspec.lock').write_text('\n'.join(lock) + '\n')
+    config.write_text(json.dumps({'packages': packages}))
+    return roots
 
 
 class NativeBuildReceiptTest(unittest.TestCase):
@@ -38,9 +68,9 @@ class NativeBuildReceiptTest(unittest.TestCase):
     def test_packaged_daemon_outside_ui_bundle_must_still_match(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for name in ['busymark', 'busystack_git_flutter', 'busystack_git']:
-                (root/name/'lib').mkdir(parents=True)
-                (root/name/'lib/source.dart').write_text('original source')
+            create_resolved_git_inputs(root)
+            (root/'busymark/lib').mkdir(parents=True)
+            (root/'busymark/lib/source.dart').write_text('original source')
             binary = root/'usr/lib/busyfiles/busyfiles'
             binary.parent.mkdir(parents=True)
             binary.write_bytes(b'owned UI payload')
@@ -58,9 +88,9 @@ class NativeBuildReceiptTest(unittest.TestCase):
     def test_seal_rejects_changed_compiled_source_or_binary(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for name in ['busymark', 'busystack_git_flutter', 'busystack_git']:
-                (root / name / 'lib').mkdir(parents=True)
-                (root / name / 'lib/source.dart').write_text('original source')
+            packages = create_resolved_git_inputs(root)
+            (root/'busymark/lib').mkdir(parents=True)
+            (root/'busymark/lib/source.dart').write_text('original source')
             binary = root / 'bundle/busymark'
             binary.parent.mkdir()
             binary.write_bytes(b'owned test payload')
@@ -75,9 +105,9 @@ class NativeBuildReceiptTest(unittest.TestCase):
                     verify(receipt, binary, root)
                 extra.write_bytes(b'original native or font payload')
             verify(receipt, binary, root)
-            source = root / 'busystack_git_flutter/lib/source.dart'
+            source = packages['busystack_git_flutter'] / 'lib/source.dart'
             source.write_text('changed presentation')
-            with self.assertRaisesRegex(RuntimeError, 'source changed'):
+            with self.assertRaisesRegex(ValueError, 'resolved checkout has local changes'):
                 verify(receipt, binary, root)
             source.write_text('original source')
             binary.write_bytes(b'changed owned test payload')
@@ -90,29 +120,31 @@ class NativeBuildReceiptTest(unittest.TestCase):
     def test_workspace_inside_build_still_binds_all_production_sources(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / 'build' / 'isolated-workspace'
-            for name in ['busymark', 'busystack_git_flutter', 'busystack_git']:
-                (root/name/'lib').mkdir(parents=True)
-                (root/name/'lib/source.dart').write_text('original source')
-                (root/name/'pubspec.yaml').write_text('name: '+name)
+            create_resolved_git_inputs(root)
+            (root/'busymark/lib').mkdir(parents=True)
+            (root/'busymark/lib/source.dart').write_text('original source')
+            (root/'busymark/pubspec.yaml').write_text('name: busymark')
             binary = root/'bundle/busymark'
             binary.parent.mkdir()
             binary.write_bytes(b'owned test payload')
             receipt = {'sealed': True, 'sources': sources(root), 'payloads': payloads(binary)}
-            for name in ['busymark', 'busystack_git_flutter', 'busystack_git']:
-                source = root/name/'lib/source.dart'
-                source.write_text('changed production source')
-                with self.assertRaisesRegex(RuntimeError, 'source changed'):
-                    verify(receipt, binary, root)
-                source.write_text('original source')
+            source = root/'busymark/lib/source.dart'
+            source.write_text('changed production source')
+            with self.assertRaisesRegex(RuntimeError, 'source changed'):
+                verify(receipt, binary, root)
+            source.write_text('original source')
+            config = root/'busymark/.dart_tool/package_config.json'
+            values = json.loads(config.read_text())
+            values['packages'].reverse()
+            config.write_text(json.dumps(values))
             verify(receipt, binary, root)
 
     def test_receipt_rejects_changed_missing_and_added_bin_launchers(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for name in ['busymark', 'busystack_git_flutter', 'busystack_git']:
-                library = root / name / 'lib'
-                library.mkdir(parents=True)
-                (library / 'source.dart').write_text('original source')
+            create_resolved_git_inputs(root)
+            (root/'busymark/lib').mkdir(parents=True)
+            (root/'busymark/lib/source.dart').write_text('original source')
             binary = root / 'bundle' / 'busymark'
             launcher = binary.parent / 'bin' / 'busymark-piper-python'
             launcher.parent.mkdir(parents=True)
@@ -141,14 +173,16 @@ class NativeBuildReceiptTest(unittest.TestCase):
             root = Path(temporary)
             (root/'busymark').mkdir()
             (root/'busymark/pubspec.yaml').write_text('name: busymark')
+            create_resolved_git_inputs(root)
             with self.assertRaisesRegex(RuntimeError, 'No production source'):
                 sources(root)
 
     def test_busyfiles_receipt_binds_ui_daemon_and_ipc_source(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
+            create_resolved_git_inputs(root, host='busyfiles')
             for folder in ['busyfiles/apps/busyfiles_ui/lib', 'busyfiles/apps/busyfilesd/bin',
-                           'busyfiles/packages/busyfiles_ipc/lib', 'busystack_git_flutter/lib', 'busystack_git/lib']:
+                           'busyfiles/packages/busyfiles_ipc/lib']:
                 path = root / folder
                 path.mkdir(parents=True)
                 (path / 'source.dart').write_text('original production source')

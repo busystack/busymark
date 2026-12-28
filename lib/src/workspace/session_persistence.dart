@@ -1,14 +1,11 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import '../core/linux_private_permissions.dart';
-
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-
+import '../core/private_state_file.dart';
+import '../core/state_file_lock.dart';
 import '../local_history/local_history_models.dart';
-import 'document_buffer.dart';
+import '../document/document_buffer.dart';
+import 'document_state_file.dart';
 
 class DocumentSessionEntry {
   const DocumentSessionEntry({
@@ -140,6 +137,33 @@ class WorkspaceSessionSnapshot {
   final List<LocalHistoryRetainedCapture> retainedLocalHistoryCaptures;
   final List<String> workspaceLocalHistoryReconciliationIds;
   final String? nextcloudAccountId;
+
+  bool get hasJournal =>
+      _sessionHasPendingLocalHistoryWork(this) ||
+      retiredLocalHistoryReconciliationIds.isNotEmpty ||
+      retiredLocalHistoryWorkOwnerIds.isNotEmpty;
+
+  WorkspaceSessionSnapshot withWorkspace({
+    required String? workspacePath,
+    required List<DocumentSessionEntry> tabs,
+    required String? activeBufferId,
+    String? nextcloudAccountId,
+    List<String> workspaceLocalHistoryReconciliationIds = const [],
+  }) => WorkspaceSessionSnapshot(
+    workspacePath: workspacePath,
+    nextcloudAccountId: nextcloudAccountId,
+    tabs: tabs,
+    activeBufferId: activeBufferId,
+    pendingLocalHistoryAssociations: pendingLocalHistoryAssociations,
+    pendingLocalHistoryReconciliations: pendingLocalHistoryReconciliations,
+    retiredLocalHistoryReconciliationIds: retiredLocalHistoryReconciliationIds,
+    retiredLocalHistoryWorkOwnerIds: retiredLocalHistoryWorkOwnerIds,
+    pendingLocalHistoryClears: pendingLocalHistoryClears,
+    retainedLocalHistoryCaptures: retainedLocalHistoryCaptures,
+    pendingLocalHistorySaveAs: pendingLocalHistorySaveAs,
+    workspaceLocalHistoryReconciliationIds:
+        workspaceLocalHistoryReconciliationIds,
+  );
 
   Map<String, Object?> toJson() => {
     'version': 2,
@@ -292,19 +316,7 @@ class MemoryDocumentSessionStore implements DocumentSessionStore {
 
   @override
   Future<void> clear() async {
-    final existing = value;
-    if (existing == null) return;
-    final retained = _journalOnlySnapshot(existing);
-    value =
-        retained.pendingLocalHistoryReconciliations.isEmpty &&
-            retained.retiredLocalHistoryReconciliationIds.isEmpty &&
-            retained.pendingLocalHistoryAssociations.isEmpty &&
-            retained.retainedLocalHistoryCaptures.isEmpty &&
-            retained.pendingLocalHistoryClears.isEmpty &&
-            retained.pendingLocalHistorySaveAs.isEmpty &&
-            retained.retiredLocalHistoryWorkOwnerIds.isEmpty
-        ? null
-        : retained;
+    value = _journalOnlySnapshot(value);
   }
 
   @override
@@ -328,152 +340,102 @@ class MemoryDocumentSessionStore implements DocumentSessionStore {
   }
 }
 
+// Session data is local to this Linux installation. No in-memory writer
+// survives a kernel boot. Missing or malformed evidence must retain every ID.
+Future<String?> _linuxBootId() async {
+  if (!Platform.isLinux) return null;
+  try {
+    return (await File(
+      '/proc/sys/kernel/random/boot_id',
+    ).readAsString()).trim();
+  } on FileSystemException {
+    return null;
+  }
+}
+
+bool _validBootId(Object? id) =>
+    id is String &&
+    RegExp(r'^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$').hasMatch(id);
+
 class JsonDocumentSessionStore implements DocumentSessionStore {
   JsonDocumentSessionStore({
     this.filePathOverride,
+    Future<String?> Function() bootId = _linuxBootId,
     Duration lockBudget = const Duration(seconds: 30),
     Duration lockRetryDelay = const Duration(milliseconds: 25),
-  }) : _lockBudget = lockBudget,
-       _lockRetryDelay = lockRetryDelay,
-       _fallbackDirectory = Directory(
-         p.join(
-           Directory.systemTemp.path,
-           'busymark-test-$pid-${DateTime.now().microsecondsSinceEpoch}',
-         ),
-       );
+  }) : _readBootId = bootId,
+       _lockBudget = lockBudget,
+       _lockRetryDelay = lockRetryDelay;
 
   final String? filePathOverride;
+  final Future<String?> Function() _readBootId;
+  late final Future<String?> _bootId = _readBootId();
   final Duration _lockBudget;
   final Duration _lockRetryDelay;
-  final Directory _fallbackDirectory;
-  Future<void> _queue = Future<void>.value();
-
-  @override
-  Future<WorkspaceSessionSnapshot?> load() async {
-    final file = await _file();
-    return _serialized(
-      () => _withSessionLock(
-        file,
-        () => _readSession(file),
-        budget: _lockBudget,
-        retryDelay: _lockRetryDelay,
-      ),
-    );
-  }
-
-  @override
-  Future<void> save(WorkspaceSessionSnapshot snapshot) async {
-    final file = await _file();
-    await _serialized(
-      () => _withSessionLock(
-        file,
-        () async {
-          final merged = _mergeLocalHistoryReconciliationJournal(
-            await _readSession(file),
-            snapshot,
-          );
-          await _writeAtomic(file, merged.toJson());
-        },
-        budget: _lockBudget,
-        retryDelay: _lockRetryDelay,
-      ),
-    );
-  }
-
-  @override
-  Future<void> clear() async {
-    final file = await _file();
-    await _serialized(
-      () => _withSessionLock(
-        file,
-        () async {
-          final existing = await _readSession(file);
-          if (existing == null) return;
-          final retained = _journalOnlySnapshot(existing);
-          if (retained.pendingLocalHistoryReconciliations.isNotEmpty ||
-              retained.retiredLocalHistoryReconciliationIds.isNotEmpty ||
-              retained.pendingLocalHistoryAssociations.isNotEmpty ||
-              retained.retainedLocalHistoryCaptures.isNotEmpty ||
-              retained.pendingLocalHistoryClears.isNotEmpty ||
-              retained.pendingLocalHistorySaveAs.isNotEmpty ||
-              retained.retiredLocalHistoryWorkOwnerIds.isNotEmpty) {
-            await _writeAtomic(file, retained.toJson());
-          } else if (await file.exists()) {
-            await file.delete();
-          }
-        },
-        budget: _lockBudget,
-        retryDelay: _lockRetryDelay,
-      ),
-    );
-  }
-
-  @override
-  Future<bool> markPendingLocalHistorySaveAsCommitted(
-    String operationId,
+  Future<T> _locked<T>(
+    Future<T> Function(File file, WorkspaceSessionSnapshot? current) action,
   ) async {
     final file = await _file();
-    return _serialized(
-      () => _withSessionLock(
-        file,
-        () async {
-          final current = await _readSession(file);
-          if (current == null) return false;
-          final updated = _markSaveAsCommitted(current, operationId);
-          if (updated.$2) await _writeAtomic(file, updated.$1.toJson());
-          return updated.$2;
-        },
-        budget: _lockBudget,
-        retryDelay: _lockRetryDelay,
-      ),
+    return withStateFileLock(
+      file,
+      () async => action(file, await _readSession(file, await _bootId)),
+      budget: _lockBudget,
+      retryDelay: _lockRetryDelay,
+      privateDirectory: true,
     );
   }
+
+  Future<void> _publish(File file, WorkspaceSessionSnapshot snapshot) async {
+    final boot = await _bootId;
+    await writeAtomicJson(file, {
+      ...snapshot.toJson(),
+      if (_validBootId(boot) && snapshot.hasJournal) 'journalBootId': boot,
+    });
+  }
+
+  @override
+  Future<WorkspaceSessionSnapshot?> load() =>
+      _locked((_, current) async => current);
+
+  @override
+  Future<void> save(WorkspaceSessionSnapshot snapshot) => _locked((
+    file,
+    current,
+  ) async {
+    final merged = _mergeLocalHistoryReconciliationJournal(current, snapshot);
+    await _publish(file, merged);
+  });
+
+  @override
+  Future<void> clear() => _locked((file, current) async {
+    if (current == null) return;
+    final retained = _journalOnlySnapshot(current);
+    if (retained != null) {
+      await _publish(file, retained);
+    } else if (await file.exists()) {
+      await file.delete();
+    }
+  });
+
+  @override
+  Future<bool> markPendingLocalHistorySaveAsCommitted(String operationId) =>
+      _locked((file, current) async {
+        if (current == null) return false;
+        final (updated, changed) = _markSaveAsCommitted(current, operationId);
+        if (changed) await _publish(file, updated);
+        return changed;
+      });
 
   @override
   Future<bool> runIfNoPendingLocalHistoryWork(
     Future<void> Function() operation,
-  ) async {
-    final file = await _file();
-    return _serialized(
-      () => _withSessionLock(
-        file,
-        () async {
-          if (_sessionHasPendingLocalHistoryWork(await _readSession(file))) {
-            return false;
-          }
-          await operation();
-          return true;
-        },
-        budget: _lockBudget,
-        retryDelay: _lockRetryDelay,
-      ),
-    );
-  }
+  ) => _locked((_, current) async {
+    if (_sessionHasPendingLocalHistoryWork(current)) return false;
+    await operation();
+    return true;
+  });
 
-  Future<T> _serialized<T>(Future<T> Function() operation) {
-    final completer = Completer<T>();
-    _queue = _queue.then((_) async {
-      try {
-        completer.complete(await operation());
-      } on Object catch (error, stackTrace) {
-        completer.completeError(error, stackTrace);
-      }
-    });
-    return completer.future;
-  }
-
-  Future<File> _file() async {
-    if (filePathOverride case final path?) {
-      return File(path);
-    }
-    late final Directory directory;
-    try {
-      directory = await getApplicationSupportDirectory();
-    } on Object {
-      directory = _fallbackDirectory;
-    }
-    return File(p.join(directory.path, 'session.json'));
-  }
+  Future<File> _file() => documentStateFile('session.json', filePathOverride);
 }
 
 (WorkspaceSessionSnapshot, bool) _markSaveAsCommitted(
@@ -629,159 +591,42 @@ bool _sessionHasPendingLocalHistoryWork(WorkspaceSessionSnapshot? session) =>
         session.pendingLocalHistorySaveAs.isNotEmpty ||
         session.retainedLocalHistoryCaptures.isNotEmpty);
 
-WorkspaceSessionSnapshot _journalOnlySnapshot(
-  WorkspaceSessionSnapshot existing,
-) => WorkspaceSessionSnapshot(
-  workspacePath: null,
-  tabs: const [],
-  activeBufferId: null,
-  pendingLocalHistoryAssociations: existing.pendingLocalHistoryAssociations,
-  pendingLocalHistoryReconciliations:
-      existing.pendingLocalHistoryReconciliations,
-  retiredLocalHistoryReconciliationIds:
-      existing.retiredLocalHistoryReconciliationIds,
-  retiredLocalHistoryWorkOwnerIds: existing.retiredLocalHistoryWorkOwnerIds,
-  pendingLocalHistoryClears: existing.pendingLocalHistoryClears,
-  retainedLocalHistoryCaptures: existing.retainedLocalHistoryCaptures,
-  pendingLocalHistorySaveAs: existing.pendingLocalHistorySaveAs,
-  workspaceLocalHistoryReconciliationIds: const [],
-);
-
-Future<WorkspaceSessionSnapshot?> _readSession(File file) async {
-  if (!await file.exists()) return null;
-  final source = await file.readAsString();
-  if (source.trim().isEmpty) return null;
-  return WorkspaceSessionSnapshot.fromJson(
-    (jsonDecode(source) as Map).cast<String, Object?>(),
+WorkspaceSessionSnapshot? _journalOnlySnapshot(
+  WorkspaceSessionSnapshot? existing,
+) {
+  if (existing == null || !existing.hasJournal) return null;
+  return existing.withWorkspace(
+    workspacePath: null,
+    tabs: const [],
+    activeBufferId: null,
   );
 }
 
-Future<T> _withSessionLock<T>(
-  File session,
-  Future<T> Function() body, {
-  required Duration budget,
-  required Duration retryDelay,
-}) async {
-  await session.parent.create(recursive: true);
-  await _setPrivatePermissions(session.parent, directory: true);
-  final lockFile = File('${session.path}.lock');
-  final handle = await lockFile.open(mode: FileMode.append);
-  var acquired = false;
-  Object? primaryError;
-  try {
-    await _setPrivatePermissions(lockFile, directory: false);
-    final elapsed = Stopwatch()..start();
-    while (true) {
-      try {
-        await handle.lock(FileLock.exclusive);
-        acquired = true;
-        break;
-      } on FileSystemException catch (error) {
-        if (!_isSessionLockContention(error)) rethrow;
-
-        final remaining = budget - elapsed.elapsed;
-        if (remaining <= Duration.zero) {
-          throw FileSystemException(
-            'Timed out waiting for the BusyMark session lock.',
-            lockFile.path,
-            error.osError,
-          );
-        }
-        await Future<void>.delayed(
-          remaining < retryDelay ? remaining : retryDelay,
-        );
-      }
-    }
-    return await body();
-  } on Object catch (error) {
-    primaryError = error;
-    rethrow;
-  } finally {
-    Object? cleanupError;
-    StackTrace? cleanupStack;
-    try {
-      if (acquired) await handle.unlock();
-    } on Object catch (error, stack) {
-      cleanupError = error;
-      cleanupStack = stack;
-    }
-    try {
-      await handle.close();
-    } on Object catch (error, stack) {
-      cleanupError ??= error;
-      cleanupStack ??= stack;
-    }
-    if (primaryError == null && cleanupError != null) {
-      Error.throwWithStackTrace(cleanupError, cleanupStack!);
-    }
-  }
-}
-
-bool _isSessionLockContention(FileSystemException error) {
-  final code = error.osError?.errorCode;
-  if (Platform.isLinux) return code == 11 || code == 13;
-  if (Platform.isWindows) return code == 33;
-  return false;
-}
-
-Future<void> writeAtomicJson(File target, Map<String, Object?> json) {
-  return _writeAtomic(target, json);
-}
-
-Future<void> _writeAtomic(File target, Map<String, Object?> json) async {
-  await target.parent.create(recursive: true);
-  await _setPrivatePermissions(target.parent, directory: true);
-  final staging = await target.parent.createTemp('.busymark-state-');
-  final staged = File(p.join(staging.path, p.basename(target.path)));
-  try {
-    await _setPrivatePermissions(staging, directory: true);
-    await staged.writeAsString(
-      const JsonEncoder.withIndent('  ').convert(json),
-      flush: true,
-    );
-    await _setPrivatePermissions(staged, directory: false);
-    await staged.rename(target.path);
-    // Rename publishes the already-private inode, preserving its permissions.
-  } finally {
-    try {
-      if (await staged.exists()) {
-        await staged.delete();
-      }
-    } on Object {
-      // Cleanup must not hide the persistence result.
-    }
-    try {
-      if (await staging.exists()) {
-        await staging.delete(recursive: true);
-      }
-    } on Object {
-      // Cleanup must not hide the persistence result.
-    }
-  }
-}
-
-Future<void> _setPrivatePermissions(
-  FileSystemEntity entity, {
-  required bool directory,
-}) async {
-  if (Platform.isWindows) {
-    return;
-  }
-  if (Platform.isLinux) {
-    await LinuxPrivatePermissions.instance.restrict(
-      entity.path,
-      directory: directory,
-    );
-    return;
-  }
-  final result = await Process.run('chmod', [
-    directory ? '700' : '600',
-    entity.path,
-  ]);
-  if (result.exitCode != 0) {
-    throw FileSystemException(
-      'Could not restrict application state permissions: ${result.stderr}',
-      entity.path,
+Future<WorkspaceSessionSnapshot?> _readSession(
+  File file,
+  String? bootId,
+) async {
+  if (!await file.exists()) return null;
+  final source = await file.readAsString();
+  if (source.trim().isEmpty) return null;
+  final json = (jsonDecode(source) as Map).cast<String, Object?>();
+  final previous = json['journalBootId'];
+  final snapshot = WorkspaceSessionSnapshot.fromJson(json);
+  // Retire tombstones only between boots, under the session lock, and only
+  // after the journal has drained. In particular, a clear in another window
+  // during the same boot cannot cause a stale operation to be replayed.
+  if (_validBootId(bootId) &&
+      _validBootId(previous) &&
+      bootId != previous &&
+      !_sessionHasPendingLocalHistoryWork(snapshot)) {
+    return WorkspaceSessionSnapshot(
+      workspacePath: snapshot.workspacePath,
+      nextcloudAccountId: snapshot.nextcloudAccountId,
+      tabs: snapshot.tabs,
+      activeBufferId: snapshot.activeBufferId,
+      workspaceLocalHistoryReconciliationIds:
+          snapshot.workspaceLocalHistoryReconciliationIds,
     );
   }
+  return snapshot;
 }

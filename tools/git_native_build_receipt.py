@@ -10,6 +10,15 @@ from pathlib import Path
 import subprocess
 import sys
 
+if __package__:
+    from .git_package_inputs import locked_packages, verify_resolved_packages
+else:
+    from git_package_inputs import locked_packages, verify_resolved_packages
+
+
+HASH_VERSION = 3
+GIT_PACKAGES = ('busystack_git', 'busystack_git_flutter')
+
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -19,9 +28,11 @@ def sources(workspace=None, host="busymark"):
     if host not in {'busymark', 'busyfiles'}:
         raise ValueError('Unsupported native acceptance host')
     workspace = Path(workspace) if workspace is not None else Path(__file__).resolve().parents[2]
+    app = workspace / host
+    locked = locked_packages(app / 'pubspec.lock', GIT_PACKAGES)
+    dependencies = verify_resolved_packages(app, locked)
     result = {}
-    for name in [host, 'busystack_git_flutter', 'busystack_git']:
-        root = workspace / name
+    for name, root in {host: app, **dependencies}.items():
         digest = hashlib.sha256()
         files = set()
         production_files = set()
@@ -39,24 +50,28 @@ def sources(workspace=None, host="busymark"):
         files.update(production_files)
         for path in sorted(files):
             digest.update(str(path.relative_to(root)).encode() + b'\0' + path.read_bytes())
-        identity = {'sha256': digest.hexdigest(), 'hashVersion': 2, 'productionFileCount': len(production_files), 'revision': 'materialized source archive', 'state': ''}
-        if (root / '.git').exists():
-            revision = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'], capture_output=True, text=True)
-            state = subprocess.run(['git', '-C', str(root), 'status', '--short'], capture_output=True, text=True)
-            if revision.returncode != 0 or state.returncode != 0:
-                raise RuntimeError('Cannot observe owned repository identity: ' + name)
-            identity.update(revision=revision.stdout.strip(), state=state.stdout)
-        else:
-            for consumer in ['busymark', 'busyfiles', 'busystack_git_flutter']:
-                manifest = workspace / consumer / 'tool/shared_dependencies.json'
-                if manifest.exists():
-                    for dependency in json.loads(manifest.read_text()).get('dependencies', []):
-                        if dependency['name'] == name:
-                            identity['pinnedRevision'] = dependency['revision']
-                            identity['archiveSHA256'] = dependency['sha256']
-                            identity['archiveTreeSHA256'] = dependency['tree_sha256']
+        identity = {'sha256': digest.hexdigest(), 'hashVersion': HASH_VERSION,
+                    'productionFileCount': len(production_files), 'revision': '', 'state': ''}
+        if name in locked:
+            identity.update(locked[name])
+        elif (root / '.git').exists():
+            command = ['git', '--no-optional-locks', '-C', str(root)]
+            revision = subprocess.check_output([*command, 'rev-parse', 'HEAD'], text=True)
+            state = subprocess.check_output([*command, 'status', '--short'], text=True)
+            identity.update(revision=revision.strip(), state=state)
         result[name] = identity
     return result
+
+
+def verify_sources(expected, current):
+    if set(expected) != set(current):
+        raise RuntimeError('Source binding is incomplete')
+    for name, source in expected.items():
+        if source.get('hashVersion') != HASH_VERSION:
+            raise RuntimeError('Obsolete source hash format; capture and build again: ' + name)
+        keys = ['sha256', 'revision'] if name in GIT_PACKAGES else ['sha256']
+        if any(source.get(key) != current[name][key] for key in keys):
+            raise RuntimeError(f'{name} source changed since the recorded build')
 
 
 def payloads(binary):
@@ -86,11 +101,7 @@ def verify(receipt, binary, workspace=None):
         if not path.is_absolute() or not path.is_file() or sha(path) != expected:
             raise RuntimeError('External package payload differs: ' + name)
     current = sources(workspace or receipt.get('workspace'), receipt.get("host", "busymark"))
-    for name, source in receipt['sources'].items():
-        if source.get('hashVersion') != 2:
-            raise RuntimeError('Obsolete source hash format; capture and build again: ' + name)
-        if source['sha256'] != current[name]['sha256']:
-            raise RuntimeError(f'{name} source changed since the recorded build')
+    verify_sources(receipt['sources'], current)
 
 
 def main():
@@ -103,8 +114,7 @@ def main():
     elif command == 'seal':
         receipt = json.loads(target.read_text())
         current = sources(receipt.get('workspace'), host=receipt.get('host', 'busymark'))
-        if any(source['sha256'] != current[name]['sha256'] for name, source in receipt['sources'].items()):
-            raise RuntimeError('Source changed while Flutter was building')
+        verify_sources(receipt['sources'], current)
         receipt.update(sealed=True, payloads=payloads(Path(sys.argv[3]).resolve()))
         target.write_text(json.dumps(receipt, indent=2))
     else:

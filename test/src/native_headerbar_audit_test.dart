@@ -30,7 +30,7 @@ void main() {
       'settings_screen',
     ]) {
       final source = File(
-        'lib/src/workspace/presentation/$page.dart',
+        'lib/src/shell/workspace/$page.dart',
       ).readAsStringSync();
       expect(source, contains('LinuxPageFrame('), reason: page);
       expect(source, contains('sidebarBody:'), reason: page);
@@ -44,6 +44,8 @@ void main() {
     () {
       final native = File('linux/runner/my_application.cc').readAsStringSync();
       for (final registration in [
+        'busymark_native_menu_channel_new',
+        'busymark_asset_input_channel_new',
         'busymark_rich_clipboard_channel_new',
         'busymark_writerside_dialog_channel_new',
         'busymark_video_player_host_register_channel',
@@ -51,7 +53,15 @@ void main() {
       ]) {
         expect(native, contains(registration));
       }
-      expect(native, contains('gtk_menu_popup_at_rect('));
+      final assets = File(
+        'linux/runner/asset_input_host.cc',
+      ).readAsStringSync();
+      expect(assets, contains('assetFilesDropped'));
+      expect(assets, contains('readClipboardImagePng'));
+      expect(assets, contains('readClipboardAudio'));
+      expect(assets, contains('g_signal_connect_object('));
+      expect(native, contains('g_clear_object(&self->asset_input_channel)'));
+      expect(native, contains('g_clear_object(&self->native_menu_channel)'));
     },
   );
   test('GTK prefers reachable X11 with image surfaces before GTK starts', () {
@@ -389,7 +399,9 @@ void main() {
   });
 
   test('Flutter content menus use native GTK popup menu semantics', () {
-    final native = File('linux/runner/my_application.cc').readAsStringSync();
+    final nativeMenu = File(
+      'linux/runner/native_menu_host.cc',
+    ).readAsStringSync();
     final service = File(
       'lib/src/platform/native_menu_service.dart',
     ).readAsStringSync();
@@ -398,19 +410,8 @@ void main() {
     final toolbar = File(
       'lib/src/editor/wysiwyg/wysiwyg_toolbar.dart',
     ).readAsStringSync();
-    final nativeMenuStart = native.indexOf(
-      'constexpr char kNativeMenuActionNamespace',
-    );
-    final nativeMenuEnd = native.indexOf(
-      'static void my_application_activate',
-      native.indexOf('struct NativeMenuSession', nativeMenuStart),
-    );
-    expect(nativeMenuStart, isNonNegative);
-    expect(nativeMenuEnd, greaterThan(nativeMenuStart));
-    final nativeMenu = native.substring(nativeMenuStart, nativeMenuEnd);
-
-    expect(native, contains('kNativeMenuChannel'));
-    expect(native, contains('"busymark/native_menus"'));
+    expect(nativeMenu, contains('kNativeMenuChannel'));
+    expect(nativeMenu, contains('"busymark/native_menus"'));
     expect(nativeMenu, isNot(contains('struct NativeMenuHostWidgets')));
     expect(nativeMenu, isNot(contains('gtk_event_box_set_above_child(')));
     expect(nativeMenu, isNot(contains('input_layer')));
@@ -443,10 +444,13 @@ void main() {
     expect(nativeMenu, isNot(contains('gtk_toggle_button_new()')));
     expect(nativeMenu, isNot(contains('"radio-checked-symbolic"')));
     expect(nativeMenu, isNot(contains('"radio-symbolic"')));
-    expect(native, isNot(contains('kNativeMenuSelectedIndicatorStyleClass')));
+    expect(
+      nativeMenu,
+      isNot(contains('kNativeMenuSelectedIndicatorStyleClass')),
+    );
     expect(nativeMenu, isNot(contains('create_native_content_menu_item(')));
     expect(nativeMenu, isNot(contains('gtk_render_option(')));
-    expect(native, isNot(contains('kNativeContentMenuPopoverStyleClass')));
+    expect(nativeMenu, isNot(contains('kNativeContentMenuPopoverStyleClass')));
     expect(nativeMenu, contains('g_menu_append_section('));
     expect(nativeMenu, contains('set_menu_item_accelerator('));
     expect(nativeMenu, contains('g_menu_item_set_icon(item, icon)'));
@@ -528,7 +532,7 @@ void main() {
   });
 
   test('native content menus clean up direct GTK popup sessions', () {
-    final native = File('linux/runner/my_application.cc').readAsStringSync();
+    final native = File('linux/runner/native_menu_host.cc').readAsStringSync();
 
     final dispose = RegExp(
       r'static void native_menu_session_dispose[\s\S]*?'

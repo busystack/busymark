@@ -7,17 +7,17 @@ import 'package:intl/intl.dart' show Bidi;
 import 'package:path/path.dart' as p;
 
 import '../../core/uri_utils.dart';
-import '../../markdown/busymark_document.dart';
+import '../../markup/busymark_document.dart';
 import '../../markdown/busymark_markdown_serializer.dart';
-import '../../markdown/markdown_model.dart';
+import '../../markup/markdown_model.dart';
 import '../../markdown/raw_html_adapter.dart';
-import '../../markdown/raw_html_policy.dart';
-import '../../platform/rich_clipboard_service.dart';
-import '../../writerside/writerside_html_reference_scanner.dart';
-import '../../writerside/writerside_video.dart';
+import '../../markup/raw_html_policy.dart';
+import '../../clipboard/rich_clipboard_service.dart';
+import '../../markdown/writerside_html_reference_scanner.dart';
+import '../../markup/writerside_video.dart';
 import '../inline_semantics.dart';
 import '../audio_authoring.dart';
-import '../../markdown/audio_media.dart';
+import '../../markup/audio_media.dart';
 import 'wysiwyg_document_controller.dart';
 import 'wysiwyg_inline_controller.dart';
 
