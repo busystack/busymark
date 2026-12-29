@@ -2048,7 +2048,19 @@ pix.savev(sys.argv[1], 'png', [], [])
           1000,
       'wide Welcome Recent presentation',
     );
+    // Run Recent against the saved presentation fixture, before the keymap
+    // journey starts editing a standalone file in the output directory.
     final router = ref.read(appRouterProvider);
+    await wait(() => !search.active, 'presentation search closed');
+    await workspace.saveActive();
+    router.go('/');
+    await wait(
+      () =>
+          router.routeInformationProvider.value.uri.path == '/' &&
+          widgets<BusyMarkSourceEditor>().isEmpty,
+      'Home before opening the two Recent fixtures',
+    );
+    await WidgetsBinding.instance.endOfFrame;
     final files = <File>[];
     for (final parent in [
       'short',
@@ -2057,8 +2069,19 @@ pix.savev(sys.argv[1], 'png', [], [])
       final file = File('${widget.output.path}/recent/$parent/Same.md');
       await file.parent.create(recursive: true);
       await file.writeAsString('Recent exact resource: $parent\n');
-      await workspace.openPath(file.path);
       files.add(file);
+    }
+    for (final file in files) {
+      await workspace.openPath(file.path);
+      check(
+        ref.read(workspaceControllerProvider).activeBuffer?.filePath ==
+                file.path &&
+            ref
+                .read(appSettingsControllerProvider)
+                .recentWorkspaces
+                .any((item) => item.path == file.path),
+        'Recent fixture opened and recorded: ${file.parent.path}',
+      );
     }
     // Keep a genuine project-qualified topic in the mixed chronological list.
     await workspace.openPath('${widget.output.path}/writerside');
@@ -2584,14 +2607,30 @@ pix.savev(sys.argv[1], 'png', [], [])
       // Welcome uses BusyMark action rows, so invoke the registered command.
       await ref.read(busyMarkCommandRegistryProvider).execute('notes.browse');
       await wait(
-        () => ref.read(workspaceControllerProvider).workspace?.isRemote == true,
-        'Browse Notes',
+        () =>
+            ref.read(workspaceControllerProvider).workspace?.isRemote == true &&
+            !ref.read(workspaceControllerProvider).isLoading &&
+            !ref.read(welcomeNotesActionProvider.notifier).busy &&
+            ref
+                    .read(appRouterProvider)
+                    .routeInformationProvider
+                    .value
+                    .uri
+                    .path ==
+                '/workspace',
+        'Browse Notes completed navigation',
       );
       check(
         browse == null || browse.onTap != null,
         'Notes navigation available',
       );
-      await workspace.openNextcloudNote('223e4567-e89b-42d3-a456-426614174000');
+      check(
+        await workspace.openNextcloudNote(
+          '223e4567-e89b-42d3-a456-426614174000',
+        ),
+        'Cached note opened for document search',
+      );
+      await WidgetsBinding.instance.endOfFrame;
       await key('ctrl+f');
       await query('cached needle');
       check(
@@ -2908,8 +2947,8 @@ pix.savev(sys.argv[1], 'png', [], [])
       setState(() => _textScale = 1);
       await WidgetsBinding.instance.endOfFrame;
       await key('escape');
-      await keymapJourney();
       await recentPresentationJourney();
+      await keymapJourney();
       measurements['rssBeforeThirtyOpenCloseCycles'] = ProcessInfo.currentRss;
       measurements['fileDescriptorsBeforeCycles'] = await Directory(
         '/proc/self/fd',

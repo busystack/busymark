@@ -41,6 +41,12 @@ Writerside project or a note for those records. Untitled Markdown files have
 no asset folder yet. Nextcloud actions offer account setup if needed.
 Cancelling setup cancels the requested action.
 
+For Writerside XML topics, BusyMark inserts text as paragraphs and escapes
+XML characters. An image record becomes an image reference. If a rich-text
+record contains embedded media, choose a Markdown topic to keep the media
+and formatting together. BusyMark reports this combination as unsupported
+for XML and leaves the topic unchanged.
+
 ### Paste in the editor
 
 Open **Clipboard History** from the sidebar, Actions search, or an editor

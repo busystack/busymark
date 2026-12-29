@@ -70,7 +70,7 @@ def choose(desktop, index, rtl, expected, title=None):
     title_bounds = (desktop.width-220, 110, desktop.width-10, 174) if rtl else (10, 110, 220, 174)
     previous_title = before.crop(title_bounds).tobytes()
     desktop.send('click', x=desktop.sidebar_menu_x(rtl), y=82)
-    menu=wait_state(desktop, lambda rows: len([n for n in rows if n['role']=='check menu item'])==8,
+    menu=wait_state(desktop, lambda rows: len([n for n in rows if n['role']=='check menu item'])==9,
                '_view-menu-open')
     checked=[n['name'] for n in menu if n['role']=='check menu item' and n['checked']]
     if checked != [getattr(desktop, 'last_view', expected)]:
@@ -105,7 +105,7 @@ def run(binary, output, root, theme, locale, scale, narrow, baseline):
     desktop = DesktopRun(binary, output, root, scale)
     rtl = locale == 'ar'
     catalog=json.loads(Path(f'lib/l10n/app_{locale}.arb').read_text())
-    labels=[catalog[k] for k in ['files','toc','outline','gitCommit','gitHostGitLog','localHistory','clipboardHistory','references']]
+    labels=[catalog[k] for k in ['files','toc','outline','gitCommit','gitHostGitLog','localHistory','clipboardHistory','references','recent']]
     titles=labels.copy();titles[3]=catalog['gitUiCommit'];titles[4]=catalog['gitUiGitLog']
     try:
         # Normal product navigation opens a real source buffer.
@@ -127,11 +127,16 @@ def run(binary, output, root, theme, locale, scale, narrow, baseline):
         desktop.key('Control_L', 's')
         desktop.send('wait', seconds=1)
         selector = None
-        for index, name in enumerate(['files', 'toc', 'outline', 'commit', 'git-log', 'local-history', 'clipboard', 'references']):
+        for index, name in enumerate(['files', 'toc', 'outline', 'commit', 'git-log', 'local-history', 'clipboard', 'references', 'recent']):
             choose(desktop, index, rtl, labels[index], titles[index])
             if name == 'commit':
                 wait_state(desktop, lambda rows: any(n['role']=='panel' and n['name'].split('\n')[:2]==[titles[index], 'main'] for n in rows), '_branch-context-ready')
             if name == 'git-log':
+                # A fresh profile has no selected commit. Use the shared
+                # history dialog before verifying the fixture subject.
+                desktop.activate_message('gitUiSelectAnotherCommit')
+                desktop.wait_history()
+                desktop.activate_message('gitUiSelectThisCommit')
                 wait_state(desktop, lambda rows: any(n['role']=='panel' and n['name'].startswith(titles[index]+'\nConfirm native sidebar reference navigation') for n in rows), '_commit-context-ready')
             if name == 'references':
                 wait_state(desktop, lambda rows: all(any(n['name'].startswith(catalog[key]+' (') for n in rows)

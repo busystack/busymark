@@ -323,6 +323,8 @@ XML conversions before publishing the edit.
 The Linux Notes interface probe accepts `--home-clipboard` with a fresh private
 output directory. It drives the native sidebar and record menus on X11 and
 checks creation, insertion and undo against its offline fixture account.
+See the [Home Clipboard History verification record](home-clipboard-verification.md)
+for the desktop observations and test inputs.
 
 ## Clipboard retention
 
@@ -333,9 +335,10 @@ and byte accounting. The default policy is 100 entries, 64 MiB total payload,
 and 8 MiB of decoded thumbnails. Deduplication compares every meaningful
 representation.
 
-For editor pastes, the adapter that completes the paste owns retention. Candidate helpers return capture data but never retain it, the history
-panel never performs a second write, and the insertion registry only restores
-focus. Image-path captures use the immutable bytes returned by ingestion rather
+For editor pastes, the adapter that completes the paste owns retention.
+Candidate helpers return capture data. The history panel never performs a
+second write, and the insertion registry only restores focus. Image-path
+captures use the immutable bytes returned by ingestion rather
 than reopening the original file. Plain-text paste may retain the original
 external snapshot after success but never probes richer fields for insertion or
 acquires image bytes to enrich it.
