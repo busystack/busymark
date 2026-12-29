@@ -25,10 +25,28 @@ from gi.repository import Gio, GLib
 
 def wait_for(predicate, timeout=45):
     end = time.monotonic() + timeout
-    while not predicate():
+    while not (result := predicate()):
         if time.monotonic() >= end:
             raise RuntimeError("Native prerequisite timed out")
         time.sleep(0.05)
+    return result
+
+
+def x11_iconic(desktop, window):
+    """Read the ICCCM WM_STATE of an owned X11 window, even under XWayland."""
+    wm_state = desktop.atom("WM_STATE")
+    actual_type, fmt, count, remaining = C.c_ulong(), C.c_int(), C.c_ulong(), C.c_ulong()
+    data = C.POINTER(C.c_ubyte)()
+    try:
+        status = desktop.x.XGetWindowProperty(
+            desktop.display, window.get_xid(), wm_state, 0, 1, False, wm_state,
+            C.byref(actual_type), C.byref(fmt), C.byref(count), C.byref(remaining), C.byref(data))
+        return (status == 0 and actual_type.value == wm_state and fmt.value == 32
+                and count.value == 1 and bool(data)
+                and C.cast(data, C.POINTER(C.c_ulong))[0] == 3)  # IconicState
+    finally:
+        if data:
+            desktop.x.XFree(data)
 
 
 def companion():
@@ -215,9 +233,10 @@ def run(binary, output, backend, mode, transitions="full", document_format="mark
         wait_for(lambda: (probe / "ready").exists() or (probe / "done").exists() or app.poll() is not None)
         if not (probe / "ready").exists():
             raise RuntimeError("Application did not reach focus acceptance; see application.log/probe/error.txt")
-        def lifecycle(expected):
-            state = probe / "lifecycle"
-            wait_for(lambda: state.exists() and state.read_text() == expected)
+        state = probe / "lifecycle"
+
+        def lifecycle(*expected):
+            wait_for(lambda: state.exists() and state.read_text() in expected)
 
         lifecycle("resumed")
         for interval in [0.7, 0.7, 15, 0.7]:
@@ -240,20 +259,40 @@ def run(binary, output, backend, mode, transitions="full", document_format="mark
                 try:
                     desktop.Gdk.init([])
                     window = desktop.window(app.pid, require_mapped=True, require_normal=True)
-                    if window is not None:
+                    if window is not None and not x11_iconic(desktop, window):
                         # Some disposable desktops have no Super-H binding.
                         # Send the native WM iconify request to this owned XID.
                         window.iconify()
                         desktop.Gdk.Display.get_default().flush()
                         actions.append({"time": time.monotonic(), "native-iconify": True})
-                    # Observe real native unmapping, not merely focus loss.
-                    wait_for(lambda: desktop.window(app.pid, require_mapped=False, require_normal=True) is not None
-                             and desktop.window(app.pid, require_mapped=True, require_normal=True) is None)
-                    actions.append({"time": time.monotonic(), "minimized-unmapped": True})
+                    # Mutter can leave a minimized XWayland surface mapped.
+                    # Require native minimization evidence and verify that
+                    # Flutter also observed hiding before asking it to restore.
+                    def minimized():
+                        owned = desktop.window(app.pid, require_mapped=False, require_normal=True)
+                        if owned is None:
+                            return False
+                        if desktop.window(app.pid, require_mapped=True, require_normal=True) is None:
+                            return "unmapped"
+                        return "iconic" if x11_iconic(desktop, owned) else False
+
+                    evidence = wait_for(minimized)
+                    lifecycle("hidden")
+                    actions.append({"time": time.monotonic(), f"minimized-{evidence}": True})
                 finally:
                     desktop.dispose()
+            else:
+                lifecycle("inactive", "hidden")
             (probe / "restore-window").touch()
             wait_for(lambda: (probe / "window-restored").exists() or (probe / "done").exists())
+            if not (probe / "window-restored").exists():
+                raise RuntimeError("Focus probe exited before restoring its window")
+            # As at startup, Mutter may decline programmatic activation.
+            # Use the desktop switcher without clicking or focusing the editor.
+            time.sleep(1)
+            if state.read_text() in ("inactive", "hidden"):
+                chord(56, 15)
+                actions.append({"time": time.monotonic(), "switcher-reactivation": True})
             lifecycle("resumed")
         if transitions == "full" and backend == "x11":
             # Switch away again, then reactivate only by clicking native chrome.
@@ -278,7 +317,9 @@ def run(binary, output, backend, mode, transitions="full", document_format="mark
                 desktop.dispose()
         elif transitions == "full":
             chord(56, 15)
+            lifecycle("inactive")
             chord(56, 15)
+            lifecycle("resumed")
         time.sleep(1)
         (probe / "returned").touch()
         wait_for(lambda: (probe / "type-ready").exists() or (probe / "done").exists())

@@ -76,6 +76,18 @@ The `BUSYMARK_DEBUG_LOGGING=true` Dart define enables selector dispatch traces.
 Use the native probe to qualify real GTK shortcut delivery, and retain
 the widget regressions for Num Lock and unrelated held keys.
 
+For focus restoration, build `tools/focus_restoration_smoke.dart` as the
+alternate Linux entry point and follow the
+[native probe instructions](../../tools/focus_restoration_native.py). Use a
+short, fresh output path for each private GNOME desktop. Run `full` for
+`editor`, `source`, `split` (Dual) and `table` on X11 and Wayland.
+The probe checks that native typing returns to the original selection after
+switching windows. On X11 it requires a hidden Flutter window and either an
+unmapped window or the window manager's iconic state. If the compositor
+leaves the restored window inactive, `actions.json` records reactivation
+through the desktop switcher. The separate `minimize` scenario requires
+evidence of a hidden lifecycle frame, which some Wayland compositors omit.
+
 ## Installed payload and confinement
 
 `--snap-instance busymark_close` tests an owned parallel instance in a disposable
