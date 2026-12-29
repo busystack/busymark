@@ -351,6 +351,26 @@ class _HarnessState extends ConsumerState<_Harness> {
     if (!result) throw StateError(name);
   }
 
+  Future<void> selectContentView(DocumentViewModePreference mode) async {
+    final workspace = ref.read(workspaceControllerProvider.notifier);
+    final settings = ref.read(appSettingsControllerProvider.notifier);
+    if (!workspace.selectDocumentView(mode)) {
+      throw StateError('Content view rejected: ${mode.name}');
+    }
+    final saved = await settings.flushPersistence();
+    check(
+      saved == SettingsSaveResult.saved &&
+          ref
+                  .read(workspaceControllerProvider)
+                  .activeBuffer
+                  ?.editorState
+                  .mode ==
+              mode &&
+          ref.read(appSettingsControllerProvider).documentViewMode == mode,
+      'explicitContentView${mode.name}',
+    );
+  }
+
   Future<void> wait(
     bool Function() test,
     String name, {
@@ -809,10 +829,7 @@ class _HarnessState extends ConsumerState<_Harness> {
         'processRestartRetainedHistory',
       );
       for (final mode in DocumentViewModePreference.values) {
-        workspace.updateActiveEditorMode(mode);
-        await ref
-            .read(appSettingsControllerProvider.notifier)
-            .setDocumentViewMode(mode);
+        await selectContentView(mode);
         if (mode != DocumentViewModePreference.source) {
           await wait(
             () => widgets<Image>().any((i) => i.image is FileImage),
@@ -996,6 +1013,7 @@ class _HarnessState extends ConsumerState<_Harness> {
           draft.localId,
       'workspaceQuickOpenStableIdentity',
     );
+    await selectContentView(DocumentViewModePreference.editor);
     final search = openSidebarSearch(
       SearchCategory.workspace,
       query: '"alpha beta" category:Workspace',
@@ -1024,9 +1042,21 @@ class _HarnessState extends ConsumerState<_Harness> {
     );
     (result.trailing! as IconButton).onPressed!();
     await search;
-    check(
-      ref.read(appSettingsControllerProvider).documentViewMode ==
+    await wait(
+      () =>
+          ref
+              .read(workspaceControllerProvider)
+              .activeBuffer
+              ?.editorState
+              .mode ==
           DocumentViewModePreference.source,
+      'Show in Source opens the matching note in Source',
+    );
+    check(
+      ref.read(workspaceControllerProvider).activeBuffer?.remoteNote?.localId ==
+              draft.localId &&
+          ref.read(appSettingsControllerProvider).documentViewMode ==
+              DocumentViewModePreference.editor,
       'workspaceExplicitSourceLocation',
     );
     final seed = await repository.create(
@@ -1087,10 +1117,7 @@ class _HarnessState extends ConsumerState<_Harness> {
     await status;
     widget.transport.offline = true;
     for (final mode in DocumentViewModePreference.values) {
-      workspace.updateActiveEditorMode(mode);
-      await ref
-          .read(appSettingsControllerProvider.notifier)
-          .setDocumentViewMode(mode);
+      await selectContentView(mode);
       await workspace.openNextcloudNote(draft.localId);
       if (mode != DocumentViewModePreference.source) {
         await wait(
@@ -1253,10 +1280,7 @@ class _HarnessState extends ConsumerState<_Harness> {
     if (widget.resumeReferences) {
       await workspace.openFolder(root.path);
       await workspace.openActiveFile('${root.path}/source.md');
-      workspace.updateActiveEditorMode(DocumentViewModePreference.preview);
-      await ref
-          .read(appSettingsControllerProvider.notifier)
-          .setDocumentViewMode(DocumentViewModePreference.preview);
+      await selectContentView(DocumentViewModePreference.preview);
       await tapAuthoredLink('Selected link');
       await wait(
         () =>
@@ -1288,10 +1312,7 @@ class _HarnessState extends ConsumerState<_Harness> {
     ).writeAsString('# Local source\n\nSelected link\n');
     await workspace.openFolder(root.path);
     await workspace.openActiveFile('${root.path}/source.md');
-    workspace.updateActiveEditorMode(DocumentViewModePreference.source);
-    await ref
-        .read(appSettingsControllerProvider.notifier)
-        .setDocumentViewMode(DocumentViewModePreference.source);
+    await selectContentView(DocumentViewModePreference.source);
     await chooseAuthoredLink('Actual heading', 'old/target.md#actual-heading');
     await workspace.saveActive();
     await ref
@@ -1376,10 +1397,7 @@ class _HarnessState extends ConsumerState<_Harness> {
       'referencesOrdinaryRenameMoveIncomingOutgoingMedia',
     );
     for (final mode in DocumentViewModePreference.values) {
-      workspace.updateActiveEditorMode(mode);
-      await ref
-          .read(appSettingsControllerProvider.notifier)
-          .setDocumentViewMode(mode);
+      await selectContentView(mode);
       await capture('references-local-${mode.name}');
     }
     await workspace.openFolder(root.path);
@@ -1404,10 +1422,7 @@ class _HarnessState extends ConsumerState<_Harness> {
     if (copied.exitCode != 0) throw StateError('Fixture copy failed');
     await workspace.openFolder(root.path);
     await workspace.openActiveFile('${root.path}/topics/target.topic');
-    workspace.updateActiveEditorMode(DocumentViewModePreference.source);
-    await ref
-        .read(appSettingsControllerProvider.notifier)
-        .setDocumentViewMode(DocumentViewModePreference.source);
+    await selectContentView(DocumentViewModePreference.source);
     await chooseAuthoredLink(
       'Explicit heading',
       'source.md#explicit-heading',
@@ -1526,10 +1541,7 @@ class _HarnessState extends ConsumerState<_Harness> {
     final targetPath = '${root.path}/shared/topics/target.topic';
     await workspace.openFolder(root.path);
     await workspace.openActiveFile(sourcePath);
-    workspace.updateActiveEditorMode(DocumentViewModePreference.source);
-    await ref
-        .read(appSettingsControllerProvider.notifier)
-        .setDocumentViewMode(DocumentViewModePreference.source);
+    await selectContentView(DocumentViewModePreference.source);
     await sidebarView('T');
     await wait(
       () => widgets<BusyMarkMenuButton<String>>().any(
@@ -1736,10 +1748,7 @@ class _HarnessState extends ConsumerState<_Harness> {
           '${source.content}\n[Browser returned]($browserUrl)\n',
         );
       }
-      workspace.updateActiveEditorMode(DocumentViewModePreference.preview);
-      await ref
-          .read(appSettingsControllerProvider.notifier)
-          .setDocumentViewMode(DocumentViewModePreference.preview);
+      await selectContentView(DocumentViewModePreference.preview);
       await tapAuthoredLink(
         browserUrl is String ? 'Browser returned' : 'Selected link',
       );
@@ -1793,10 +1802,7 @@ class _HarnessState extends ConsumerState<_Harness> {
       pretty: pretty,
     ).toString();
     await workspace.openNextcloudNote(source.localId);
-    workspace.updateActiveEditorMode(DocumentViewModePreference.source);
-    await ref
-        .read(appSettingsControllerProvider.notifier)
-        .setDocumentViewMode(DocumentViewModePreference.source);
+    await selectContentView(DocumentViewModePreference.source);
     await chooseAuthoredLink('References portable target', href);
     await wait(
       () => ref
@@ -1814,10 +1820,7 @@ class _HarnessState extends ConsumerState<_Harness> {
       stored.content.contains('[Selected link]($href)'),
       'referencesProductionChooserStoredPortableLink',
     );
-    workspace.updateActiveEditorMode(DocumentViewModePreference.editor);
-    await ref
-        .read(appSettingsControllerProvider.notifier)
-        .setDocumentViewMode(DocumentViewModePreference.editor);
+    await selectContentView(DocumentViewModePreference.editor);
     await wait(
       () =>
           widgets<BusyMarkWysiwygEditor>().isNotEmpty &&
@@ -1874,10 +1877,7 @@ class _HarnessState extends ConsumerState<_Harness> {
       'production References outgoing panel',
     );
     await capture('references-references-outgoing');
-    workspace.updateActiveEditorMode(DocumentViewModePreference.preview);
-    await ref
-        .read(appSettingsControllerProvider.notifier)
-        .setDocumentViewMode(DocumentViewModePreference.preview);
+    await selectContentView(DocumentViewModePreference.preview);
     await tapAuthoredLink('Selected link');
     await wait(
       () =>
@@ -1937,10 +1937,7 @@ class _HarnessState extends ConsumerState<_Harness> {
     workspace.updateActiveText('${stored.content}\n[Browser pasted]($href)\n');
     await workspace.saveActive();
     await repository.synchronize(widget.account.id);
-    workspace.updateActiveEditorMode(DocumentViewModePreference.preview);
-    await ref
-        .read(appSettingsControllerProvider.notifier)
-        .setDocumentViewMode(DocumentViewModePreference.preview);
+    await selectContentView(DocumentViewModePreference.preview);
     await tapAuthoredLink('Browser pasted');
     await wait(
       () =>
@@ -1976,10 +1973,7 @@ class _HarnessState extends ConsumerState<_Harness> {
     if (!ref.read(workspaceControllerProvider).activeBuffer!.isDirty) {
       throw StateError('Missing-target fixture must start with a dirty source');
     }
-    workspace.updateActiveEditorMode(DocumentViewModePreference.preview);
-    await ref
-        .read(appSettingsControllerProvider.notifier)
-        .setDocumentViewMode(DocumentViewModePreference.preview);
+    await selectContentView(DocumentViewModePreference.preview);
     await tapAuthoredLink('Missing target');
     await wait(
       () => ref.read(workspaceControllerProvider).message?.error != null,
@@ -2426,20 +2420,7 @@ class _HarnessState extends ConsumerState<_Harness> {
     );
     check(repairedMedia != null, 'correctionRepairedMediaAfterProcessRestart');
     for (final mode in DocumentViewModePreference.values) {
-      workspace.updateActiveEditorMode(mode);
-      await ref
-          .read(appSettingsControllerProvider.notifier)
-          .setDocumentViewMode(mode);
-      await wait(
-        () =>
-            ref
-                .read(workspaceControllerProvider)
-                .activeBuffer
-                ?.editorState
-                .mode ==
-            mode,
-        'repaired media active view ${mode.name}',
-      );
+      await selectContentView(mode);
       if (mode != DocumentViewModePreference.source) {
         await wait(
           () => widgets<Image>().any(
@@ -3410,10 +3391,7 @@ class _HarnessState extends ConsumerState<_Harness> {
           destination,
         );
         for (final mode in DocumentViewModePreference.values) {
-          workspace.updateActiveEditorMode(mode);
-          await ref
-              .read(appSettingsControllerProvider.notifier)
-              .setDocumentViewMode(mode);
+          await selectContentView(mode);
           workspace.updateActiveText(
             '${note.content}\nView flow: ${mode.name}\n',
           );
@@ -3479,10 +3457,7 @@ class _HarnessState extends ConsumerState<_Harness> {
         );
         check(true, 'alreadyOpenPreviewUsesReplacement');
         await capture('media-split-after');
-        workspace.updateActiveEditorMode(DocumentViewModePreference.editor);
-        await ref
-            .read(appSettingsControllerProvider.notifier)
-            .setDocumentViewMode(DocumentViewModePreference.editor);
+        await selectContentView(DocumentViewModePreference.editor);
         await wait(
           () => widgets<Image>().any(
             (i) =>
