@@ -118,6 +118,6 @@ snap run --shell busymark -c '
 ' busymark "$path"
 ```
 
-See [Snap confinement](../user/snap-confinement.md) for user-visible access
+See [Snap confinement](../user/getting-started/snap-confinement.md) for user-visible access
 limits and [application smoke tests](application-smoke-tests.md) for installed
 payload, backend, confinement and native shutdown gates.

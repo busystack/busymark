@@ -2,8 +2,7 @@
 
 This is the maintained verification procedure for BusyMark's PDF and HTML
 export paths. User-facing settings and limitations are documented in
-[PDF export](../user/pdf-export.md), [HTML export](../user/html-export.md), and
-[Writerside PDF export](../user/writerside-pdf-export.md).
+[PDF export](../user/export/pdf.md) and [HTML export](../user/export/html.md).
 
 ## Publication contracts
 

@@ -1,6 +1,6 @@
 # Audio markup and playback
 
-See [Audio in Markdown](../user/audio.md) for authored syntax and controls.
+See [Audio in Markdown](../user/editing/audio.md) for authored syntax and controls.
 
 | Contract | Implementation |
 | --- | --- |

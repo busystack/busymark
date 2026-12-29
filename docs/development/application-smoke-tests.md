@@ -227,7 +227,7 @@ official mapped engine, installed payload and natural exit. Inspect real
 captures and restrict accessibility observation to the owned app. Testing the
 companion signed, network and credential scenarios requires isolated test
 identities and normal policy. Preserve each platform's results independently.
-See the [SSH-agent access limits](../user/snap-confinement.md#git-credentials-and-signing).
+See the [SSH-agent access limits](../user/getting-started/snap-confinement.md#git-credentials-and-signing).
 Verify system-keyring persistence across restart when qualifying credential
 helpers. A successful helper exit alone cannot establish persistence.
 

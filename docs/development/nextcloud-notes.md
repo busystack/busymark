@@ -2,7 +2,7 @@
 
 BusyMark integrates the Notes API for a single connected account. See the
 [API matrix](nextcloud-notes-api-coverage.md) for endpoints and compatibility
-and the [user guide](../user/nextcloud-notes.md) for workflows.
+and the [user guide](../user/nextcloud-notes/README.md) for workflows.
 
 ## Authentication and ownership
 

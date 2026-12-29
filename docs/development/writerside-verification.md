@@ -1,6 +1,6 @@
 # Writerside verification
 
-The user-facing [Writerside support](../user/writerside-support.md) page describes the
+The user-facing [Writerside support](../user/writerside/supported-content.md) page describes the
 supported semantic surface and known limitations. This note contains the
 maintainer checks behind those claims.
 
@@ -64,7 +64,7 @@ flutter test --no-pub test/src/writerside*_test.dart \
 
 The TOC action/workspace/editor, topic-creation/removal, template and title/TOC
 regression suites cover these publication constraints and the documented
-[authoring limitations](../user/writerside-instances.md#toc-authoring-and-limitations).
+[authoring limitations](../user/writerside/table-of-contents.md).
 Widget menu fallbacks do not establish native GTK behavior.
 
 ## Linux TOC acceptance harness

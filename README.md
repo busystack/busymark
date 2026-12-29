@@ -10,7 +10,7 @@ source, with a reading view alongside it when you need one.
 
 - Edit Markdown with Source, Editor, Reading, and Dual views, configurable
   shortcuts, document navigation, and reviewed search and replace.
-- Organize [bookmarks](docs/user/search-and-replace.md#bookmarks) across
+- Organize [bookmarks](docs/user/workspace/home.md#bookmarks) across
   workspaces and jump to a document, note, heading or saved position.
 - Create and maintain Writerside Markdown and XML topics, instances, and
   tables of contents.
@@ -29,15 +29,10 @@ source, with a reading view alongside it when you need one.
 
 ## Install on Linux
 
-Install the amd64 package from the [Snap Store](https://snapcraft.io/busymark):
-
-```sh
-sudo snap install busymark --beta
-```
-
-See [Snap confinement](docs/user/snap-confinement.md) for file access and desktop
-integration. Ubuntu 26.04 LTS amd64 is the build and verification baseline and
-the target for standalone Linux bundles.
+See [Install BusyMark](docs/user/getting-started/installation.md) for the
+Linux amd64 package and launch instructions. See
+[Snap confinement](docs/user/getting-started/snap-confinement.md) for file
+access and desktop integration.
 
 ## Build from source
 

@@ -1,7 +1,7 @@
 # AI integration
 
 This note describes the engineering boundaries behind BusyMark's user-facing
-[AI editing workflow](../user/local-ai.md). Keep provider setup and editing
+[AI editing workflow](../user/tools/ai-editing.md). Keep provider setup and editing
 instructions in the user guide; keep transport, policy, and release checks here.
 
 ## Components and invariants

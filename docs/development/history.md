@@ -1,6 +1,6 @@
 # History and recovery contracts
 
-[History workflows](../user/history.md) describe what users can recover and
+[History workflows](../user/history/local-history.md) describe what users can recover and
 how to manage retention.
 
 ## Bookmark persistence and navigation

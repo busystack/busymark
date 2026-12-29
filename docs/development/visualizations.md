@@ -1,6 +1,6 @@
 # Visualization implementation and verification
 
-This note covers the engineering behind [offline visualizations](../user/visualizations.md).
+This note covers the engineering behind [offline visualizations](../user/editing/visualizations.md).
 User syntax, behavior, and limitations belong in that guide.
 
 ## Architecture
