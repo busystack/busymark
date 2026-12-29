@@ -28,6 +28,17 @@ class ClipboardHistoryState {
   final bool clipboardAvailable;
   final ClipboardRetentionResult? lastRetentionResult;
 
+  List<BusyMarkClipboardPayload> get visible => [
+    if (currentClipboard case final current?) current,
+    for (final entry in entries)
+      if (currentClipboard?.equivalentTo(entry) != true) entry,
+  ];
+
+  bool containsSelection(List<BusyMarkClipboardPayload> selection) {
+    final live = visible;
+    return selection.isNotEmpty && selection.every(live.contains);
+  }
+
   int get retainedBytes =>
       entries.fold(0, (total, entry) => total + entry.accountedBytes);
 
@@ -85,7 +96,17 @@ class ClipboardHistoryOpenRequestController extends Notifier<int> {
   @override
   int build() => 0;
 
-  void request() => state++;
+  String? _revealId;
+  void request({String? revealId}) {
+    _revealId = revealId;
+    state++;
+  }
+
+  String? takeRevealId() {
+    final id = _revealId;
+    _revealId = null;
+    return id;
+  }
 }
 
 class ClipboardHistoryController extends Notifier<ClipboardHistoryState> {
@@ -156,6 +177,19 @@ class ClipboardHistoryController extends Notifier<ClipboardHistoryState> {
     );
   }
 
+  void removeSelection(List<BusyMarkClipboardPayload> selection) {
+    if (!state.containsSelection(selection) ||
+        selection.contains(state.currentClipboard)) {
+      return;
+    }
+    state = state.copyWith(
+      entries: List.unmodifiable(
+        state.entries.where((entry) => !selection.contains(entry)),
+      ),
+      lastRetentionResult: null,
+    );
+  }
+
   void clear() {
     _clipboard.discardObsoleteOwnership();
     state = state.copyWith(entries: const [], lastRetentionResult: null);
@@ -205,8 +239,12 @@ class ClipboardHistoryController extends Notifier<ClipboardHistoryState> {
         );
       }
     }
+    final next = capture == null ? null : _payload(capture);
     state = state.copyWith(
-      currentClipboard: capture == null ? null : _payload(capture),
+      currentClipboard:
+          next != null && state.currentClipboard?.equivalentTo(next) == true
+          ? state.currentClipboard
+          : next,
       refreshing: false,
       clipboardAvailable: capture != null,
     );

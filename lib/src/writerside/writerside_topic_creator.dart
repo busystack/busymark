@@ -305,8 +305,10 @@ class WritersideTopicCreateRequest {
     this.referenceTopic,
     this.referenceTocPath,
     this.referenceTocIdentity,
+    this.initialBody,
   });
 
+  final String? initialBody;
   final String title;
   final String fileName;
   final WritersideTopicFormat format;
@@ -436,7 +438,8 @@ class WritersideTopicCreator {
       throw const BusyMarkException('writerside.topic.title-required');
     }
     final topicSource =
-        initialSource ?? _topicSource(request.format, topicId, title);
+        initialSource ??
+        _topicSource(request.format, topicId, title, request.initialBody);
     if (request.format == WritersideTopicFormat.xml) {
       _validateXmlTopicSource(topicSource, expectedId: topicId);
     }
@@ -595,16 +598,21 @@ class WritersideTopicCreator {
     );
   }
 
-  String _topicSource(WritersideTopicFormat format, String id, String title) {
+  String _topicSource(
+    WritersideTopicFormat format,
+    String id,
+    String title,
+    String? body,
+  ) {
     return switch (format) {
       WritersideTopicFormat.markdown =>
-        '${writersideMarkdownHeading(title)}\n\n',
+        '${writersideMarkdownHeading(title)}\n\n${body ?? ''}',
       WritersideTopicFormat.xml =>
         '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<topic xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd" '
             'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
             'title="${escapeWritersideXmlAttribute(title)}" id="${escapeWritersideXmlAttribute(id)}">\n'
-            '  <p>Start writing here.</p>\n'
+            "  ${body ?? '<p>Start writing here.</p>'}\n"
             '</topic>\n',
     };
   }

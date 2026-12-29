@@ -633,9 +633,34 @@ class NotesRepository {
     int? activityMicros,
     int? modified,
     required Map<String, ({String filename, Uint8List bytes})> media,
+  }) => _createWithMedia(
+    accountId: accountId,
+    sourceKey: sourceKey,
+    title: title,
+    category: category,
+    content: content,
+    favorite: favorite,
+    activityMicros: activityMicros,
+    modified: modified,
+    media: media,
+  );
+
+  Future<NextcloudNote> _createWithMedia({
+    required String accountId,
+    String? sourceKey,
+    bool Function()? canPublish,
+    required String title,
+    required String category,
+    required String content,
+    bool favorite = false,
+    int? activityMicros,
+    int? modified,
+    required Map<String, ({String filename, Uint8List bytes})> media,
   }) => _mutate(() async {
     _assertMutableAccount(accountId);
-    final existing = await store.importedNote(accountId, sourceKey);
+    final existing = sourceKey == null
+        ? null
+        : await store.importedNote(accountId, sourceKey);
     if (existing != null) return _require(existing);
     final localId = _uuid.v4();
     final attachments = <({NotesAttachment attachment, Uint8List bytes})>[];
@@ -656,6 +681,9 @@ class NotesRepository {
       await scanNotesAttachmentReferences(content),
       replacements,
     );
+    if (sourceKey == null && replacements.keys.any(rewritten.contains)) {
+      throw const FormatException('An attachment could not be referenced');
+    }
     final note = NextcloudNote(
       localId: localId,
       accountId: accountId,
@@ -667,6 +695,9 @@ class NotesRepository {
       localActivityMicros: activityMicros ?? clock().microsecondsSinceEpoch,
       modified: modified ?? 0,
     );
+    if (canPublish?.call() == false) {
+      throw StateError('Note creation cancelled');
+    }
     await store.createWithAttachments(note, attachments, importKey: sourceKey);
     _notes[localId] = note;
     _notify();
@@ -1259,6 +1290,8 @@ class NotesRepository {
     String title = 'New note',
     String category = '',
     String content = '',
+    Map<String, ({String filename, Uint8List bytes})> media = const {},
+    bool Function()? canPublish,
   }) async {
     await initialize();
     if (!_accounts.containsKey(accountId) || _removing.containsKey(accountId)) {
@@ -1267,8 +1300,21 @@ class NotesRepository {
         'Connect a Nextcloud account first.',
       );
     }
+    if (media.isNotEmpty) {
+      return _createWithMedia(
+        accountId: accountId,
+        title: title,
+        category: category,
+        content: content,
+        media: media,
+        canPublish: canPublish,
+      );
+    }
     return _mutate(() async {
       _assertMutableAccount(accountId);
+      if (canPublish?.call() == false) {
+        throw StateError('Note creation cancelled');
+      }
       final note = NextcloudNote(
         creationNeverSent: true,
         localId: _uuid.v4(),

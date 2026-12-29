@@ -11,6 +11,45 @@ class AppLocalizationsVi extends AppLocalizations {
   AppLocalizationsVi([String locale = 'vi']) : super(locale);
 
   @override
+  String get clipboardView => 'Xem';
+
+  @override
+  String get clipboardAddExisting => 'Thêm vào mục hiện có';
+
+  @override
+  String get clipboardMarkdownFile => 'Tệp Markdown';
+
+  @override
+  String get clipboardNote => 'Ghi chú Nextcloud';
+
+  @override
+  String get clipboardTopic => 'Chủ đề Writerside';
+
+  @override
+  String get clipboardProject => 'Dự án Writerside';
+
+  @override
+  String get clipboardCopy => 'Sao chép vào bảng nhớ tạm';
+
+  @override
+  String get clipboardRemove => 'Xóa khỏi lịch sử';
+
+  @override
+  String get clipboardPosition => 'Vị trí chèn';
+
+  @override
+  String get clipboardBeginning => 'Đầu';
+
+  @override
+  String get clipboardEnd => 'Cuối';
+
+  @override
+  String get clipboardBrowse => 'Duyệt…';
+
+  @override
+  String get searchClipboard => 'Tìm trong lịch sử bảng nhớ tạm';
+
+  @override
   String get saveAsEllipsis => 'Lưu thành…';
 
   @override

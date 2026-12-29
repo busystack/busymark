@@ -136,6 +136,84 @@ abstract class AppLocalizations {
     Locale('zh', 'CN'),
   ];
 
+  /// No description provided for @clipboardView.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get clipboardView;
+
+  /// No description provided for @clipboardAddExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to Existing'**
+  String get clipboardAddExisting;
+
+  /// No description provided for @clipboardMarkdownFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Markdown File'**
+  String get clipboardMarkdownFile;
+
+  /// No description provided for @clipboardNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Nextcloud Note'**
+  String get clipboardNote;
+
+  /// No description provided for @clipboardTopic.
+  ///
+  /// In en, this message translates to:
+  /// **'Writerside Topic'**
+  String get clipboardTopic;
+
+  /// No description provided for @clipboardProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Writerside Project'**
+  String get clipboardProject;
+
+  /// No description provided for @clipboardCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy to Clipboard'**
+  String get clipboardCopy;
+
+  /// No description provided for @clipboardRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from History'**
+  String get clipboardRemove;
+
+  /// No description provided for @clipboardPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Insertion position'**
+  String get clipboardPosition;
+
+  /// No description provided for @clipboardBeginning.
+  ///
+  /// In en, this message translates to:
+  /// **'Beginning'**
+  String get clipboardBeginning;
+
+  /// No description provided for @clipboardEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get clipboardEnd;
+
+  /// No description provided for @clipboardBrowse.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse…'**
+  String get clipboardBrowse;
+
+  /// No description provided for @searchClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Clipboard History'**
+  String get searchClipboard;
+
   /// No description provided for @saveAsEllipsis.
   ///
   /// In en, this message translates to:

@@ -11,6 +11,45 @@ class AppLocalizationsHi extends AppLocalizations {
   AppLocalizationsHi([String locale = 'hi']) : super(locale);
 
   @override
+  String get clipboardView => 'देखें';
+
+  @override
+  String get clipboardAddExisting => 'मौजूदा में जोड़ें';
+
+  @override
+  String get clipboardMarkdownFile => 'Markdown फ़ाइल';
+
+  @override
+  String get clipboardNote => 'Nextcloud नोट';
+
+  @override
+  String get clipboardTopic => 'Writerside विषय';
+
+  @override
+  String get clipboardProject => 'Writerside प्रोजेक्ट';
+
+  @override
+  String get clipboardCopy => 'क्लिपबोर्ड पर कॉपी करें';
+
+  @override
+  String get clipboardRemove => 'इतिहास से हटाएँ';
+
+  @override
+  String get clipboardPosition => 'सम्मिलन स्थान';
+
+  @override
+  String get clipboardBeginning => 'शुरुआत';
+
+  @override
+  String get clipboardEnd => 'अंत';
+
+  @override
+  String get clipboardBrowse => 'ब्राउज़ करें…';
+
+  @override
+  String get searchClipboard => 'क्लिपबोर्ड इतिहास खोजें';
+
+  @override
   String get saveAsEllipsis => 'इस रूप में सहेजें…';
 
   @override

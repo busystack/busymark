@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../app/app_routes.dart';
+import '../writerside/writerside_project_creator.dart';
 import '../app/app_settings.dart';
 import '../app/busymark_design.dart';
 import '../app/busymark_dialogs.dart';
@@ -30,10 +31,15 @@ enum WorkspaceResourceAction {
 
 Future<void> performWorkspaceResourceAction(
   WidgetRef ref,
-  WorkspaceResourceAction action,
-) {
+  WorkspaceResourceAction action, {
+  String initialText = '',
+  WritersideStarterBody? starterBody,
+  bool Function()? valid,
+  void Function()? onCreated,
+}) {
   final navigation = ref.read(workspaceNavigationProvider);
-  return navigation.run(action, (origin, currentRequest) async {
+  return navigation.run(action, (origin, current) async {
+    bool currentRequest() => current() && valid?.call() != false;
     final context = navigation.dialogContext;
     if (context == null) return;
     final container = navigation.container;
@@ -76,10 +82,12 @@ Future<void> performWorkspaceResourceAction(
         }
         final created = replacesWorkspace
             ? await controller.createMarkdownWorkspace(
+                initialText: initialText,
                 acceptNavigation: currentRequest,
               )
             : await controller.createMarkdownFile();
         if (created && currentRequest()) {
+          onCreated?.call();
           navigation.reveal(focusNewDocument: true);
         }
       case WorkspaceResourceAction.newNote:
@@ -109,6 +117,7 @@ Future<void> performWorkspaceResourceAction(
           maxWidth: BusyMarkSizes.dialogWide,
           builder: (context) => BusyMarkCreateWritersideProjectDialog(
             parentDirectoryPath: parentPath,
+            starterBody: starterBody,
             onCreate: (request, onError, onPublished) =>
                 controller.createWritersideProject(
                   request,
@@ -126,6 +135,7 @@ Future<void> performWorkspaceResourceAction(
             currentRequest() &&
             container.read(workspaceControllerProvider).activeBufferId ==
                 bufferId) {
+          onCreated?.call();
           navigation.reveal(focusNewDocument: true);
         }
       case WorkspaceResourceAction.openMarkdown:

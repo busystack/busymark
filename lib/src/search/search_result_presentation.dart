@@ -78,6 +78,11 @@ SearchResultPresentation presentSearchResult(
         ].where((s) => s.isNotEmpty).toSet().join(' · '),
         details: relativePath,
       ),
+    ClipboardSearchResult(:final preview, :final origin) =>
+      SearchResultPresentation(
+        preview,
+        origin ?? context.l10n.clipboardHistory,
+      ),
     RecentSearchResult(:final resource) => SearchResultPresentation(
       recentResourceTitle(context, resource),
       recentResourceLocation(

@@ -11,6 +11,45 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
+  String get clipboardView => 'عرض';
+
+  @override
+  String get clipboardAddExisting => 'إضافة إلى موجود';
+
+  @override
+  String get clipboardMarkdownFile => 'ملف Markdown';
+
+  @override
+  String get clipboardNote => 'ملاحظة Nextcloud';
+
+  @override
+  String get clipboardTopic => 'موضوع Writerside';
+
+  @override
+  String get clipboardProject => 'مشروع Writerside';
+
+  @override
+  String get clipboardCopy => 'نسخ إلى الحافظة';
+
+  @override
+  String get clipboardRemove => 'إزالة من السجل';
+
+  @override
+  String get clipboardPosition => 'موضع الإدراج';
+
+  @override
+  String get clipboardBeginning => 'البداية';
+
+  @override
+  String get clipboardEnd => 'النهاية';
+
+  @override
+  String get clipboardBrowse => 'تصفّح…';
+
+  @override
+  String get searchClipboard => 'البحث في سجل الحافظة';
+
+  @override
   String get saveAsEllipsis => 'حفظ باسم…';
 
   @override

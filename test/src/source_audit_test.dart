@@ -255,10 +255,15 @@ void main() {
     final workspace = File(
       'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
-    final createTopicDialog = RegExp(
-      r'class _CreateWritersideTopicDialogState[\s\S]*?'
-      r'  String\? _titleError',
-    ).firstMatch(workspace)!.group(0)!;
+    final createTopicDialog = File(
+      'lib/src/shell/workspace/create_writerside_topic_dialog.dart',
+    ).readAsStringSync();
+    expect(workspace, contains('CreateWritersideTopicDialog('));
+    expect(workspace, isNot(contains('chooseOnly: true')));
+    expect(
+      File('lib/src/shell/home_clipboard_actions.dart').readAsStringSync(),
+      contains('chooseOnly: true'),
+    );
 
     expect(_topicReviewSource(), contains('BusyMarkPushButton.standardIcon('));
     expect(workspace, isNot(contains('FilledButton.icon(')));
@@ -272,9 +277,18 @@ void main() {
       2,
     );
     expect(workspace, isNot(contains('.showCreateTopic(')));
+    final homeOptions = RegExp(
+      r'if \(widget.chooseOnly\) \.\.\.\[[\s\S]*?BusyMarkGroupedTextEntry\(',
+    ).firstMatch(createTopicDialog)!.group(0)!;
+    expect(homeOptions, contains('BusyMarkComboRow<WritersideTopicFormat>'));
     expect(
-      RegExp(r'BusyMarkComboRow<').allMatches(createTopicDialog).length,
-      0,
+      homeOptions,
+      contains('BusyMarkComboRow<WritersideTopicCreatePlacement>'),
+    );
+    expect(homeOptions, contains('BusyMarkComboRow<TocNode>'));
+    expect(
+      createTopicDialog.replaceFirst(homeOptions, ''),
+      isNot(contains('BusyMarkComboRow<')),
     );
     expect(createTopicDialog, contains('context.l10n.newTopic'));
     expect(createTopicDialog, isNot(contains('SegmentedButton<')));
@@ -1585,7 +1599,7 @@ void main() {
     );
     expect(workspace, contains('file.absolutePath'));
     final tocHeader = RegExp(
-      r'class _TocHeader[\s\S]*?class _CreateWritersideTopicDialog',
+      r'class _TocHeader[\s\S]*?class _SourceTextRange',
     ).firstMatch(workspace)!.group(0)!;
     expect(
       tocHeader,

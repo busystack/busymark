@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:busymark/src/editor/clipboard_document_content.dart';
 import 'dart:typed_data';
 
 import 'package:busymark/src/assets/asset_ingestion_service.dart';
@@ -13,6 +16,45 @@ import 'package:busymark/src/markup/markdown_mode.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'Home media staging rolls back earlier images on unsupported selection',
+    () async {
+      final root = await Directory.systemTemp.createTemp('clipboard-assets-');
+      addTearDown(() => root.delete(recursive: true));
+      final image = BusyMarkClipboardPayload(
+        id: '1',
+        acquiredAt: DateTime.now(),
+        kind: BusyMarkClipboardContentKind.image,
+        imageBytes: base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        ),
+      );
+      final draft = ClipboardDocumentContent(
+        request: AssetIngestionRequest(
+          documentFilePath: '${root.path}/saved.md',
+        ),
+        imageLabel: 'Image',
+        isCurrent: () => true,
+      );
+      await expectLater(
+        draft.prepare([
+          image,
+          BusyMarkClipboardPayload(
+            id: '2',
+            acquiredAt: DateTime.now(),
+            kind: BusyMarkClipboardContentKind.richText,
+            mediaComplete: false,
+          ),
+        ]),
+        throwsFormatException,
+      );
+      final path = draft.assets.single.absolutePath;
+      expect(File(path).existsSync(), true);
+      await draft.rollback();
+      expect(File(path).existsSync(), false);
+    },
+  );
+
   late _Assets service;
   late bool current;
   late List<String> events;

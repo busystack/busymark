@@ -1,4 +1,6 @@
 import '../support/workspace_providers.dart';
+import 'package:busymark/src/clipboard/clipboard_history_controller.dart';
+import 'package:busymark/src/clipboard/clipboard_models.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/l10n/generated/app_localizations_en.dart';
 import 'package:busymark/src/navigation/quick_open.dart';
@@ -104,6 +106,7 @@ void main() {
         SearchCategory.documents,
         SearchCategory.topics,
         SearchCategory.recent,
+        SearchCategory.clipboard,
         SearchCategory.localHistory,
       ]) {
         files.reads = topics.reads = headings.reads = 0;
@@ -444,6 +447,7 @@ void main() {
           'Documents',
           'Topics',
           'Recent',
+          'Clipboard History',
           'Local History',
           'Actions',
         ],
@@ -1011,10 +1015,46 @@ void main() {
     },
   );
 
+  test(
+    'Clipboard searches beyond previews and drops cleared records',
+    () async {
+      final container = containerFor(_state());
+      final history = container.read(
+        clipboardHistoryControllerProvider.notifier,
+      );
+      history.retain(
+        BusyMarkClipboardCapture(
+          kind: BusyMarkClipboardContentKind.text,
+          text: 'A' * 6000 + ' Needle',
+        ),
+      );
+      final session = container.read(searchSessionProvider.notifier);
+      session.open(category: SearchCategory.clipboard);
+      await Future<void>.delayed(Duration.zero);
+      session.query('needle');
+      await session.submit();
+      final result =
+          container.read(searchSessionProvider).results.single
+              as ClipboardSearchResult;
+      expect(
+        result.id,
+        container.read(clipboardHistoryControllerProvider).entries.single.id,
+      );
+      expect(result.preview, contains('Needle'));
+      history.clear();
+      await session.submit();
+      expect(container.read(searchSessionProvider).results, isEmpty);
+    },
+  );
+
   test('Welcome omits hidden document categories and command targets', () {
     final container = containerFor(_state());
     final session = container.read(searchSessionProvider.notifier);
-    expect(session.categories, [SearchCategory.recent, SearchCategory.actions]);
+    expect(session.categories, [
+      SearchCategory.recent,
+      SearchCategory.clipboard,
+      SearchCategory.actions,
+    ]);
     session.open();
     expect(
       container.read(searchSessionProvider).category,
@@ -1043,6 +1083,7 @@ void main() {
         SearchCategory.workspace,
         SearchCategory.documents,
         SearchCategory.recent,
+        SearchCategory.clipboard,
         SearchCategory.localHistory,
         SearchCategory.actions,
       ]);
@@ -1089,6 +1130,7 @@ void main() {
         SearchCategory.documents,
         SearchCategory.topics,
         SearchCategory.recent,
+        SearchCategory.clipboard,
         SearchCategory.localHistory,
         SearchCategory.actions,
       ]);
@@ -1176,6 +1218,7 @@ void main() {
         SearchCategory.outline,
         SearchCategory.documents,
         SearchCategory.recent,
+        SearchCategory.clipboard,
         SearchCategory.localHistory,
         SearchCategory.actions,
       ]);

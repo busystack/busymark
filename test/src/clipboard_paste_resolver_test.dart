@@ -1,4 +1,8 @@
 import 'dart:io';
+import 'package:busymark/src/editor/clipboard_document_content.dart';
+import 'package:busymark/src/app/app_settings.dart';
+import 'package:busymark/src/assets/asset_ingestion_service.dart';
+import 'package:xml/xml.dart';
 import 'dart:typed_data';
 
 import 'package:busymark/src/clipboard/clipboard_insertion.dart';
@@ -13,6 +17,75 @@ import 'package:busymark/src/markup/markdown_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'Home converts ordered HTML and literal text while preserving metadata',
+    () async {
+      final items = [
+        BusyMarkClipboardPayload(
+          id: 'new',
+          acquiredAt: DateTime.now(),
+          kind: BusyMarkClipboardContentKind.richText,
+          external: true,
+          html: '<p><strong>one</strong></p>',
+          text: 'one',
+        ),
+        BusyMarkClipboardPayload(
+          id: 'old',
+          acquiredAt: DateTime.now(),
+          kind: BusyMarkClipboardContentKind.text,
+          text: '<two> & "quotes"',
+        ),
+      ];
+      ClipboardDocumentContent draft(bool xml) => ClipboardDocumentContent(
+        request: const AssetIngestionRequest(documentFilePath: '/doc.md'),
+        isCurrent: () => true,
+        xml: xml,
+        imageLabel: 'Image',
+      );
+      final text = await draft(false).prepare(items);
+      expect(text, contains('**one**'));
+      expect(text, endsWith('\n\n<two> & "quotes"'));
+      const yaml = '---\ntitle: Test\n---\n';
+      final md = insertClipboardContent(
+        '$yaml# Title\n\nOld',
+        text,
+        ClipboardInsertionPosition.beginning,
+        writerside: true,
+      );
+      expect(md.text, startsWith('$yaml# Title\n\n**one**'));
+      expect(md.text, endsWith('Old'));
+      final xml = await draft(true).prepare(items);
+      for (final position in ClipboardInsertionPosition.values) {
+        final result = insertClipboardContent(
+          '<?xml version="1.0"?><topic id="a"><title>A</title><!-- </topic> --><p>Old</p><seealso/></topic>',
+          xml,
+          position,
+          xml: true,
+        );
+        final root = XmlDocument.parse(result.text).rootElement;
+        expect(root.childElements.first.name.local, 'title');
+        expect(root.childElements.last.name.local, 'seealso');
+        expect(
+          root.findElements('p').map((e) => e.innerText),
+          position == ClipboardInsertionPosition.beginning
+              ? ['one', '<two> & "quotes"', 'Old']
+              : ['Old', 'one', '<two> & "quotes"'],
+        );
+        expect(root.findAllElements('two'), isEmpty);
+        expect(result.text, contains('<!-- </topic> -->'));
+      }
+      expect(
+        () => insertClipboardContent(
+          '<not-topic/>',
+          xml,
+          ClipboardInsertionPosition.end,
+          xml: true,
+        ),
+        throwsFormatException,
+      );
+    },
+  );
+
   const resolver = BusyMarkClipboardPasteResolver();
 
   WysiwygClipboardFragment fragment({

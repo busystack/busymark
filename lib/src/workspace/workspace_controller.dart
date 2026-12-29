@@ -821,6 +821,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     String title = 'New note',
     String? category,
     String content = '',
+    Map<String, ({String filename, Uint8List bytes})> media = const {},
     bool Function()? acceptNavigation,
     bool focusEditor = false,
   }) async {
@@ -835,16 +836,19 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           state.workspace?.nextcloudAccountId != accountId) {
         return false;
       }
+      final targetCategory =
+          category ??
+          (ref.read(notesNavigationProvider(accountId)).destination ==
+                  NotesDestination.category
+              ? ref.read(notesNavigationProvider(accountId)).category
+              : '');
       final note = await repository.create(
         accountId,
         title: title,
-        category:
-            category ??
-            (ref.read(notesNavigationProvider(accountId)).destination ==
-                    NotesDestination.category
-                ? ref.read(notesNavigationProvider(accountId)).category
-                : ''),
+        category: targetCategory,
         content: content,
+        media: media,
+        canPublish: acceptNavigation,
       );
       final opened = await _openNextcloudNote(
         note.localId,
@@ -2825,12 +2829,17 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   /// Starts a document from Welcome, replacing the previous workspace only
   /// after its buffers have been resolved and their history has been flushed.
   Future<bool> createMarkdownWorkspace({
+    String initialText = '',
     bool focusSource = false,
     bool Function()? acceptNavigation,
   }) async {
     final request = focusSource ? BusyMarkDeferredEditorFocus() : null;
     try {
-      return await _createMarkdownWorkspace(request, acceptNavigation);
+      return await _createMarkdownWorkspace(
+        request,
+        acceptNavigation,
+        initialText,
+      );
     } finally {
       if (_creationFocus?.request != request) request?.cancel();
     }
@@ -2838,8 +2847,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
 
   Future<bool> _createMarkdownWorkspace(
     BusyMarkDeferredEditorFocus? request,
-    bool Function()? acceptNavigation,
-  ) async {
+    bool Function()? acceptNavigation, [
+    String initialText = '',
+  ]) async {
     if (acceptNavigation?.call() == false || !propertyEdits.flush()) {
       return false;
     }
@@ -2860,7 +2870,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _removalOperationRevision++;
     // Publish the new local workspace directly. The old remote workspace
     // must never contain a local document, even during the transition.
-    final creation = _createMarkdownFile(request, replaceWorkspace: true);
+    final creation = _createMarkdownFile(
+      request,
+      replaceWorkspace: true,
+      initialText: initialText,
+    );
     for (final buffer in previous.documentBuffers) {
       await _localHistory.handleBufferClosed(
         buffer.id,
@@ -2884,6 +2898,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<bool> _createMarkdownFile(
     BusyMarkDeferredEditorFocus? request, {
     bool replaceWorkspace = false,
+    String initialText = '',
   }) async {
     if (!propertyEdits.flush() || state.isLoading) return false;
     _updates.cancelPending();
@@ -2917,6 +2932,15 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     unawaited(_localHistory.observeOpened(buffer));
     _updates.recordPreview(state);
     _schedulePersistence();
+    if (initialText.isNotEmpty) {
+      updateActiveSourceText(
+        initialText,
+        sourceBufferId: buffer.id,
+        expectedRevision: buffer.revision,
+        previousSelection: buffer.editorState.selection,
+        selection: TextSelection.collapsed(offset: initialText.length),
+      );
+    }
     await viewModeChange;
     if (!ref.mounted) return false;
     final reparsed = await _preparation.prepare(
@@ -3335,6 +3359,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     WritersideTopicCreateRequest request, {
     String? instanceTreePath,
     String? initialSource,
+    bool Function()? canPublish,
+    VoidCallback? onPublished,
   }) => _runWorkspaceFileOperation((workspace) async {
     final paths = instanceTreePath == null
         ? workspace.writersideModule!.instances
@@ -3347,9 +3373,14 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       request,
       instanceTreePath: instanceTreePath,
       initialSource: initialSource,
-      validateBeforePublish: () async =>
-          _requireCleanAffectedFiles(workspace, paths),
+      validateBeforePublish: () async {
+        if (canPublish?.call() == false) {
+          throw StateError('Topic creation cancelled');
+        }
+        _requireCleanAffectedFiles(workspace, paths);
+      },
     );
+    onPublished?.call();
     return created.topicPath;
   }, openForEditing: true);
 

@@ -65,6 +65,40 @@ void main() {
   }
 
   test(
+    'seed content preserves Markdown heading and XML topic identity',
+    () async {
+      final root = await tempModule();
+      final target = WritersideTopicCreateTarget(
+        rootPath: root.path,
+        treePath: p.join(root.path, 'ug.tree'),
+        topicsRootDir: 'topics',
+        existingTopicIds: {'intro'},
+      );
+      for (final format in WritersideTopicFormat.values) {
+        final xml = format == WritersideTopicFormat.xml;
+        final body = xml ? '<p>A &amp; &lt;B&gt;</p>' : 'A & <B>';
+        final result = await creator.create(
+          target,
+          WritersideTopicCreateRequest(
+            title: 'New',
+            fileName: format.name,
+            format: format,
+            initialBody: body,
+          ),
+        );
+        final source = File(result.topicPath).readAsStringSync();
+        if (xml) {
+          final topic = XmlDocument.parse(source).rootElement;
+          expect(topic.getAttribute('id'), format.name);
+          expect(topic.findElements('p').single.innerText, 'A & <B>');
+        } else {
+          expect(source, '# New\n\n$body');
+        }
+      }
+    },
+  );
+
+  test(
     'creates XML child topic and registers it under parent TOC node',
     () async {
       final root = await tempModule();

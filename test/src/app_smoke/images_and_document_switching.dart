@@ -638,9 +638,13 @@ void _registerImagesAndDocumentSwitching(AppLocalizationsEn l10n) {
       () => menus.isOpen,
       operation: 'reveal Welcome sidebar on keydown',
     );
-    expect(menus.entries.single['label'], l10n.recent);
-    expect(menus.entries.single['selected'], isTrue);
-    expect(menus.entries.single['mnemonic'], 'E');
+    expect(menus.entries.map((row) => row['label']), [
+      l10n.recent,
+      l10n.clipboardHistory,
+    ]);
+    expect(menus.entries.first['selected'], isTrue);
+    expect(menus.entries.last['selected'], isNot(true));
+    expect(menus.entries.map((row) => row['mnemonic']), ['E', 'B']);
     expect(find.text(l10n.home), findsOneWidget);
     expect(find.byTooltip('${l10n.sidebarViewMenu} (F6)'), findsOneWidget);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.f6);

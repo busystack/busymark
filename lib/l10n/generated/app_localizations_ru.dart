@@ -11,6 +11,45 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get clipboardView => 'Просмотреть';
+
+  @override
+  String get clipboardAddExisting => 'Добавить в существующий документ';
+
+  @override
+  String get clipboardMarkdownFile => 'Файл Markdown';
+
+  @override
+  String get clipboardNote => 'Заметка Nextcloud';
+
+  @override
+  String get clipboardTopic => 'Тема Writerside';
+
+  @override
+  String get clipboardProject => 'Проект Writerside';
+
+  @override
+  String get clipboardCopy => 'Копировать в буфер обмена';
+
+  @override
+  String get clipboardRemove => 'Удалить из истории';
+
+  @override
+  String get clipboardPosition => 'Место вставки';
+
+  @override
+  String get clipboardBeginning => 'Начало';
+
+  @override
+  String get clipboardEnd => 'Конец';
+
+  @override
+  String get clipboardBrowse => 'Обзор…';
+
+  @override
+  String get searchClipboard => 'Поиск в истории буфера обмена';
+
+  @override
   String get saveAsEllipsis => 'Сохранить как…';
 
   @override

@@ -493,6 +493,7 @@ abstract final class BusyMarkCommandIds {
   static const searchWorkspace = 'search.workspace';
   static const searchHeadings = 'search.headings';
   static const searchTopics = 'search.topics';
+  static const searchClipboard = 'search.clipboard';
   static const searchRecent = 'search.recent';
   static const newNote = 'notes.create';
   static const browseNotes = 'notes.browse';
@@ -743,6 +744,12 @@ abstract final class BusyMarkCommandCatalog {
           ),
           gtkAccelerator: '<Primary><Shift>t',
         ),
+      ),
+      command(
+        id: BusyMarkCommandIds.searchClipboard,
+        label: (context) => context.l10n.searchClipboard,
+        category: (c) => c.l10n.search,
+        scope: BusyMarkCommandScope.application,
       ),
       command(
         id: BusyMarkCommandIds.searchRecent,

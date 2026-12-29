@@ -738,6 +738,8 @@ class _MutableWorkspaceController extends WorkspaceController {
     WritersideTopicCreateRequest request, {
     String? instanceTreePath,
     String? initialSource,
+    bool Function()? canPublish,
+    VoidCallback? onPublished,
   }) async {
     createTopicCount++;
     createdTopicRequest = request;

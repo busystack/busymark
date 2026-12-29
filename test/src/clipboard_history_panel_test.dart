@@ -1,6 +1,7 @@
 import '../support/native_menu_probe.dart';
 import 'package:flutter/gestures.dart';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/l10n/generated/app_localizations_en.dart';
@@ -23,6 +24,111 @@ late NativeMenuProbe _menus;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'Home native menus freeze ordered Ctrl, Shift and select-all selections',
+    (tester) async {
+      final container = _container();
+      final history = container.read(
+        clipboardHistoryControllerProvider.notifier,
+      );
+      for (final label in ['last', 'middle', 'first']) {
+        history.retain(
+          BusyMarkClipboardCapture(
+            kind: BusyMarkClipboardContentKind.text,
+            text: label,
+          ),
+        );
+      }
+      final calls = <List<String?>>[];
+      await _pumpPanel(
+        tester,
+        container,
+        home: (action, items) async {
+          expect(action, ClipboardDocumentAction.newMarkdown);
+          calls.add(items.map((item) => item.text).toList());
+        },
+      );
+      Future<void> use(int index, bool multi) async {
+        await _openEntryActions(tester, index: index);
+        expect(_menus.enabled('View'), !multi);
+        expect(_menus.enabled('Copy to Clipboard'), !multi);
+        expect(_menus.enabled('Remove from History'), true);
+        expect(_menus.contains('Paste'), false);
+        expect(_menus.contains('Add to Existing'), true);
+        await _menus.activate('Create');
+        expect(_menus.contains('Writerside Topic…'), true);
+        await _menus.choose('Markdown File');
+      }
+
+      await tester.tap(find.text('last'));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.tap(find.text('first'));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await use(2, true);
+      expect(calls.last, ['first', 'last']);
+      await use(1, false);
+      expect(calls.last, ['middle']);
+      await tester.tap(find.text('last'));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tap(find.text('first'));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await use(1, true);
+      expect(calls.last, ['first', 'middle', 'last']);
+      await tester.tap(find.text('first'));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await _openEntryActions(tester);
+      expect(_menus.enabled('View'), false);
+      await _menus.choose('Remove from History');
+      expect(
+        container.read(clipboardHistoryControllerProvider).entries,
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'Home View includes the complete selectable record, Escape and image preview',
+    (tester) async {
+      final container = _container();
+      final history = container.read(
+        clipboardHistoryControllerProvider.notifier,
+      );
+      final source = 'long line\n' * 4000 + 'last marker';
+      history.retain(
+        BusyMarkClipboardCapture(
+          kind: BusyMarkClipboardContentKind.text,
+          text: source,
+        ),
+      );
+      await _pumpPanel(tester, container, home: (_, _) async {});
+      await _openEntryActions(tester);
+      await _menus.choose('View');
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        source,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectableText), findsNothing);
+      history.retain(
+        BusyMarkClipboardCapture(
+          kind: BusyMarkClipboardContentKind.image,
+          imageBytes: base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          ),
+          imageMimeType: 'image/png',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _openEntryActions(tester);
+      await _menus.choose('View');
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'records balance a two-line source preview with visible metadata',
@@ -93,7 +199,12 @@ void main() {
       find.byWidgetPredicate((widget) => widget is BusyMarkSidebarRecordRow),
     );
     expect(row.tooltip, isNull);
-    expect(tester.widget<Text>(find.text(largeSource)).maxLines, 2);
+    final preview = tester.widget<Text>(
+      find.textContaining('A long clipboard payload'),
+    );
+    expect(preview.maxLines, 2);
+    expect(preview.data!.length, lessThan(largeSource.length));
+    expect(largeSource, startsWith(preview.data!));
     expect(find.textContaining('Text ·'), findsOneWidget);
   });
 
@@ -679,6 +790,11 @@ Future<void> _pumpPanel(
   WidgetTester tester,
   ProviderContainer container, {
   Locale? locale,
+  Future<void> Function(
+    ClipboardDocumentAction,
+    List<BusyMarkClipboardPayload>,
+  )?
+  home,
 }) async {
   _menus = NativeMenuProbe(tester);
   tester.view.physicalSize = const Size(600, 600);
@@ -697,7 +813,7 @@ Future<void> _pumpPanel(
           brightness: Brightness.light,
           accentColor: Colors.blue,
         ),
-        home: const Scaffold(body: ClipboardHistoryPanel()),
+        home: Scaffold(body: ClipboardHistoryPanel(onDocumentAction: home)),
       ),
     ),
   );

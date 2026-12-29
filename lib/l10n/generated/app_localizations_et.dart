@@ -11,6 +11,45 @@ class AppLocalizationsEt extends AppLocalizations {
   AppLocalizationsEt([String locale = 'et']) : super(locale);
 
   @override
+  String get clipboardView => 'Vaata';
+
+  @override
+  String get clipboardAddExisting => 'Lisa olemasolevale';
+
+  @override
+  String get clipboardMarkdownFile => 'Markdown-fail';
+
+  @override
+  String get clipboardNote => 'Nextcloudi märge';
+
+  @override
+  String get clipboardTopic => 'Writerside’i teema';
+
+  @override
+  String get clipboardProject => 'Writerside’i projekt';
+
+  @override
+  String get clipboardCopy => 'Kopeeri lõikelauale';
+
+  @override
+  String get clipboardRemove => 'Eemalda ajaloost';
+
+  @override
+  String get clipboardPosition => 'Lisamise asukoht';
+
+  @override
+  String get clipboardBeginning => 'Algus';
+
+  @override
+  String get clipboardEnd => 'Lõpp';
+
+  @override
+  String get clipboardBrowse => 'Sirvi…';
+
+  @override
+  String get searchClipboard => 'Otsi lõikelaua ajaloost';
+
+  @override
   String get saveAsEllipsis => 'Salvesta nimega…';
 
   @override

@@ -11,6 +11,45 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get clipboardView => '보기';
+
+  @override
+  String get clipboardAddExisting => '기존 항목에 추가';
+
+  @override
+  String get clipboardMarkdownFile => 'Markdown 파일';
+
+  @override
+  String get clipboardNote => 'Nextcloud 노트';
+
+  @override
+  String get clipboardTopic => 'Writerside 주제';
+
+  @override
+  String get clipboardProject => 'Writerside 프로젝트';
+
+  @override
+  String get clipboardCopy => '클립보드에 복사';
+
+  @override
+  String get clipboardRemove => '기록에서 삭제';
+
+  @override
+  String get clipboardPosition => '삽입 위치';
+
+  @override
+  String get clipboardBeginning => '처음';
+
+  @override
+  String get clipboardEnd => '끝';
+
+  @override
+  String get clipboardBrowse => '찾아보기…';
+
+  @override
+  String get searchClipboard => '클립보드 기록 검색';
+
+  @override
   String get saveAsEllipsis => '다른 이름으로 저장…';
 
   @override

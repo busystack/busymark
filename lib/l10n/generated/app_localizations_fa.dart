@@ -11,6 +11,45 @@ class AppLocalizationsFa extends AppLocalizations {
   AppLocalizationsFa([String locale = 'fa']) : super(locale);
 
   @override
+  String get clipboardView => 'مشاهده';
+
+  @override
+  String get clipboardAddExisting => 'افزودن به مورد موجود';
+
+  @override
+  String get clipboardMarkdownFile => 'پروندهٔ Markdown';
+
+  @override
+  String get clipboardNote => 'یادداشت Nextcloud';
+
+  @override
+  String get clipboardTopic => 'موضوع Writerside';
+
+  @override
+  String get clipboardProject => 'پروژهٔ Writerside';
+
+  @override
+  String get clipboardCopy => 'کپی در کلیپ‌بورد';
+
+  @override
+  String get clipboardRemove => 'حذف از تاریخچه';
+
+  @override
+  String get clipboardPosition => 'محل درج';
+
+  @override
+  String get clipboardBeginning => 'ابتدا';
+
+  @override
+  String get clipboardEnd => 'انتها';
+
+  @override
+  String get clipboardBrowse => 'مرور…';
+
+  @override
+  String get searchClipboard => 'جستجو در تاریخچهٔ کلیپ‌بورد';
+
+  @override
   String get saveAsEllipsis => 'ذخیره با نام…';
 
   @override

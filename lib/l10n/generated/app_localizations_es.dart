@@ -11,6 +11,45 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get clipboardView => 'Ver';
+
+  @override
+  String get clipboardAddExisting => 'Añadir a existente';
+
+  @override
+  String get clipboardMarkdownFile => 'Archivo Markdown';
+
+  @override
+  String get clipboardNote => 'Nota de Nextcloud';
+
+  @override
+  String get clipboardTopic => 'Tema de Writerside';
+
+  @override
+  String get clipboardProject => 'Proyecto de Writerside';
+
+  @override
+  String get clipboardCopy => 'Copiar al portapapeles';
+
+  @override
+  String get clipboardRemove => 'Quitar del historial';
+
+  @override
+  String get clipboardPosition => 'Posición de inserción';
+
+  @override
+  String get clipboardBeginning => 'Principio';
+
+  @override
+  String get clipboardEnd => 'Final';
+
+  @override
+  String get clipboardBrowse => 'Explorar…';
+
+  @override
+  String get searchClipboard => 'Buscar en el historial del portapapeles';
+
+  @override
   String get saveAsEllipsis => 'Guardar como…';
 
   @override

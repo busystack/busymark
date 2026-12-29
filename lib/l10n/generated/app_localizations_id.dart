@@ -11,6 +11,45 @@ class AppLocalizationsId extends AppLocalizations {
   AppLocalizationsId([String locale = 'id']) : super(locale);
 
   @override
+  String get clipboardView => 'Lihat';
+
+  @override
+  String get clipboardAddExisting => 'Tambahkan ke yang ada';
+
+  @override
+  String get clipboardMarkdownFile => 'Berkas Markdown';
+
+  @override
+  String get clipboardNote => 'Catatan Nextcloud';
+
+  @override
+  String get clipboardTopic => 'Topik Writerside';
+
+  @override
+  String get clipboardProject => 'Proyek Writerside';
+
+  @override
+  String get clipboardCopy => 'Salin ke papan klip';
+
+  @override
+  String get clipboardRemove => 'Hapus dari riwayat';
+
+  @override
+  String get clipboardPosition => 'Posisi penyisipan';
+
+  @override
+  String get clipboardBeginning => 'Awal';
+
+  @override
+  String get clipboardEnd => 'Akhir';
+
+  @override
+  String get clipboardBrowse => 'Telusuri…';
+
+  @override
+  String get searchClipboard => 'Cari riwayat papan klip';
+
+  @override
   String get saveAsEllipsis => 'Simpan sebagai…';
 
   @override

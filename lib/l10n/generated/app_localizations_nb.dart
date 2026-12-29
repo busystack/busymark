@@ -11,6 +11,45 @@ class AppLocalizationsNb extends AppLocalizations {
   AppLocalizationsNb([String locale = 'nb']) : super(locale);
 
   @override
+  String get clipboardView => 'Vis';
+
+  @override
+  String get clipboardAddExisting => 'Legg til i eksisterende';
+
+  @override
+  String get clipboardMarkdownFile => 'Markdown-fil';
+
+  @override
+  String get clipboardNote => 'Nextcloud-notat';
+
+  @override
+  String get clipboardTopic => 'Writerside-emne';
+
+  @override
+  String get clipboardProject => 'Writerside-prosjekt';
+
+  @override
+  String get clipboardCopy => 'Kopier til utklippstavlen';
+
+  @override
+  String get clipboardRemove => 'Fjern fra historikken';
+
+  @override
+  String get clipboardPosition => 'Innsettingsposisjon';
+
+  @override
+  String get clipboardBeginning => 'Begynnelsen';
+
+  @override
+  String get clipboardEnd => 'Slutten';
+
+  @override
+  String get clipboardBrowse => 'Bla gjennom…';
+
+  @override
+  String get searchClipboard => 'Søk i utklippstavlehistorikken';
+
+  @override
   String get saveAsEllipsis => 'Lagre som…';
 
   @override

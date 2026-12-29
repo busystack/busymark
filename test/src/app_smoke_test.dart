@@ -94,6 +94,7 @@ import 'package:busymark/src/spellcheck/spelling_session_controller.dart';
 import 'package:busymark/src/speech/speech_pcm.dart';
 import 'package:busymark/src/speech/speech_preferences.dart';
 import 'package:busymark/src/speech/speech_provider.dart';
+import 'package:xml/xml.dart' as xml;
 import 'package:busymark/src/writerside/writerside_model.dart';
 import 'package:busymark/src/writerside/writerside_project.dart';
 import 'package:busymark/src/writerside/writerside_toc_editor.dart';

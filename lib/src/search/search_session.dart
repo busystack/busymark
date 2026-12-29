@@ -10,6 +10,7 @@ import '../app/busymark_design.dart';
 import '../app/command_presentation.dart';
 import '../app/command_registry.dart';
 import '../app/window_routes.dart';
+import '../clipboard/clipboard_history_controller.dart';
 import '../core/source_digest.dart';
 import '../document/document_buffer.dart';
 import '../document/workspace_model.dart';
@@ -36,6 +37,7 @@ enum SearchCategory {
   documents,
   topics,
   recent,
+  clipboard,
   localHistory,
   actions,
 }
@@ -47,6 +49,7 @@ const searchCommandDestinations = <String, SearchCategory>{
   BusyMarkCommandIds.quickOpen: SearchCategory.documents,
   BusyMarkCommandIds.searchTopics: SearchCategory.topics,
   BusyMarkCommandIds.searchRecent: SearchCategory.recent,
+  BusyMarkCommandIds.searchClipboard: SearchCategory.clipboard,
   BusyMarkCommandIds.findLocalHistory: SearchCategory.localHistory,
   BusyMarkCommandIds.commandPalette: SearchCategory.actions,
 };
@@ -120,6 +123,14 @@ final class TopicSearchResult extends SidebarSearchResult {
   final String workspaceId, path, title, topicId, module, relativePath;
   @override
   String get identity => '$workspaceId:$path';
+}
+
+final class ClipboardSearchResult extends SidebarSearchResult {
+  const ClipboardSearchResult(this.id, this.preview, this.origin);
+  final String id, preview;
+  final String? origin;
+  @override
+  String get identity => 'clipboard:$id';
 }
 
 final class RecentSearchResult extends SidebarSearchResult {
@@ -398,6 +409,7 @@ class SearchSessionController extends Notifier<SearchSessionState> {
           workspace?.writersideModule != null)
         SearchCategory.topics,
       SearchCategory.recent,
+      SearchCategory.clipboard,
       if (workspace != null) SearchCategory.localHistory,
       SearchCategory.actions,
     ];
@@ -482,6 +494,14 @@ class SearchSessionController extends Notifier<SearchSessionState> {
         } else {
           _schedule();
         }
+      }
+    });
+    ref.listen(clipboardHistoryControllerProvider, (before, after) {
+      if (state.active &&
+          state.category == SearchCategory.clipboard &&
+          (before?.entries != after.entries ||
+              before?.currentClipboard != after.currentClipboard)) {
+        _schedule();
       }
     });
     ref.listen(appSettingsControllerProvider, (before, after) {
@@ -628,6 +648,13 @@ class SearchSessionController extends Notifier<SearchSessionState> {
             : SearchCategory.recent);
     if (!available.contains(requested)) return;
 
+    if (requested == SearchCategory.clipboard) {
+      unawaited(
+        ref
+            .read(clipboardHistoryControllerProvider.notifier)
+            .refreshCurrentClipboard(),
+      );
+    }
     captureOrigin();
     _resetSourceNavigation();
     _remember();
@@ -1128,6 +1155,34 @@ class SearchSessionController extends Notifier<SearchSessionState> {
             topics.take(_limit).toList(),
             truncated: topics.length > _limit,
           );
+        case SearchCategory.clipboard:
+          final query = snapshot.query.trim().toLowerCase();
+          final results = <ClipboardSearchResult>[];
+          for (final item
+              in ref.read(clipboardHistoryControllerProvider).visible) {
+            for (final field in [
+              item.sourceText,
+              item.text,
+              item.imageDisplayName,
+              item.html,
+            ]) {
+              if (field == null) continue;
+              final index = field.toLowerCase().indexOf(query);
+              if (index < 0) continue;
+              final start = (index - 36).clamp(0, field.length);
+              final end = (index + 144).clamp(start, field.length);
+              final snippet = field.substring(start, end).trim();
+              results.add(
+                ClipboardSearchResult(
+                  item.id,
+                  snippet,
+                  item.origin?.documentName,
+                ),
+              );
+              break;
+            }
+          }
+          publish(results);
         case SearchCategory.recent:
           final query = normalizeNotesSearch(snapshot.query.trim());
           final history = ref
@@ -1477,6 +1532,7 @@ bool _searchInputsChanged(
             after.workspace?.writersideModule,
           );
     case SearchCategory.recent:
+    case SearchCategory.clipboard:
     case SearchCategory.localHistory:
     case SearchCategory.actions:
       return false;

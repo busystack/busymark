@@ -1,4 +1,8 @@
 import 'settings_write_warning.dart';
+import '../../clipboard/clipboard_history_controller.dart';
+import '../../clipboard/clipboard_history_panel.dart';
+import '../home_clipboard_actions.dart';
+import '../../editor/clipboard_document_content.dart';
 import '../busymark_resource_menu.dart';
 import '../workspace_resource_actions.dart';
 import '../../app/command_registry.dart';
@@ -38,8 +42,19 @@ class WelcomeScreen extends ConsumerStatefulWidget {
 }
 
 class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
+  bool _clipboard = false;
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(clipboardHistoryOpenRequestProvider, (_, _) {
+      ref.read(searchSessionProvider.notifier).close(restoreFocus: false);
+      unawaited(
+        ref
+            .read(appSettingsControllerProvider.notifier)
+            .setSidebarVisible(true),
+      );
+      setState(() => _clipboard = true);
+    });
     final state = ref.watch(workspaceControllerProvider);
     final settings = ref.watch(appSettingsControllerProvider);
     final colors = BusyMarkSurfaceColors.of(context);
@@ -58,6 +73,30 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
         if (mounted &&
             ref.read(welcomeNotesActionProvider) == pending &&
             ref.read(windowRoutesProvider).value.path == '/') {
+          final ids = ref
+              .read(welcomeNotesActionProvider.notifier)
+              .clipboardIds;
+          if (ids != null) {
+            ref.read(welcomeNotesActionProvider.notifier).clear();
+            final visible = ref
+                .read(clipboardHistoryControllerProvider)
+                .visible;
+            final selection = visible
+                .where((item) => ids.contains(item.id))
+                .toList();
+            if (selection.length == ids.length) {
+              unawaited(
+                performHomeClipboardAction(
+                  ref,
+                  pending == WelcomeNotesAction.create
+                      ? ClipboardDocumentAction.newNote
+                      : ClipboardDocumentAction.addNote,
+                  selection,
+                ),
+              );
+            }
+            return;
+          }
           unawaited(
             performWorkspaceResourceAction(
               ref,
@@ -120,12 +159,28 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
           mnemonic: 'E',
           shortcut: 'E',
           gtkAccelerator: 'e',
-          checked: true,
+          checked: !_clipboard,
+          trailingCheck: true,
+        ),
+        BusyMarkPopupMenuItem(
+          value: false,
+          label: context.l10n.clipboardHistory,
+          icon: BusyMarkGlyphs.copy,
+          mnemonic: 'B',
+          shortcut: 'B',
+          gtkAccelerator: 'b',
+          checked: _clipboard,
           trailingCheck: true,
         ),
       ],
-      onSelected: (_) {},
-      content: const RecentSidebarPanel(),
+      onSelected: (recent) => setState(() => _clipboard = !recent),
+      content: _clipboard
+          ? ClipboardHistoryPanel(
+              richPreview: clipboardRecordPreview,
+              onDocumentAction: (action, selection) =>
+                  performHomeClipboardAction(ref, action, selection),
+            )
+          : const RecentSidebarPanel(),
     );
     final welcomeContent = ColoredBox(
       color: welcomeMainColor,

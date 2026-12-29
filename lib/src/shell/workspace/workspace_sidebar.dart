@@ -9,6 +9,7 @@ import '../../app/busymark_glyphs.dart';
 import '../../app/command_registry.dart';
 import '../../app/localization.dart';
 import '../../core/debug_log.dart';
+import '../../clipboard/clipboard_history_controller.dart';
 import '../../search/search_session.dart';
 import '../search/search_sidebar.dart';
 import '../recent_navigation.dart';
@@ -42,6 +43,9 @@ bool watchSidebarSelectorReveal(
   required String? workspaceId,
 }) {
   final sidebarContext = (workspaceId: workspaceId);
+  ref.listen(clipboardHistoryOpenRequestProvider, (_, _) {
+    ref.read(_sidebarRevealProvider.notifier).reveal(sidebarContext);
+  });
   ref.listen(workspaceNavigationCommandProvider, (_, request) {
     if (request?.$1 != BusyMarkCommandIds.sidebarViewSelector) return;
     busyMarkViewSelectorTrace('workspace-received', {'command': request!.$1});

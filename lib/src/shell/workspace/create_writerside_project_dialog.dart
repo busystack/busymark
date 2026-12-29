@@ -12,9 +12,11 @@ class BusyMarkCreateWritersideProjectDialog extends StatefulWidget {
     super.key,
     required this.parentDirectoryPath,
     required this.onCreate,
+    this.starterBody,
   });
 
   final String parentDirectoryPath;
+  final WritersideStarterBody? starterBody;
   final Future<bool> Function(
     WritersideProjectCreateRequest request,
     void Function(WorkspaceMessage) onError,
@@ -304,6 +306,7 @@ class _BusyMarkCreateWritersideProjectDialogState
             : _instanceNameController.text.trim(),
         instanceId: _instanceIdController.text.trim(),
         topicTitle: _topicTitleController.text.trim(),
+        starterBody: widget.starterBody,
       ),
       (message) => error = message,
       (bufferId) {

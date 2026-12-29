@@ -362,7 +362,12 @@ class _WritersideTocTextDialogState extends State<WritersideTocTextDialog> {
 }
 
 class WritersideExistingTopicPicker extends StatefulWidget {
-  const WritersideExistingTopicPicker({super.key, required this.topics});
+  const WritersideExistingTopicPicker({
+    super.key,
+    this.title,
+    required this.topics,
+  });
+  final String? title;
   final List<WritersideTopic> topics;
   @override
   State<WritersideExistingTopicPicker> createState() =>
@@ -389,7 +394,7 @@ class _WritersideExistingTopicPickerState
         )
         .toList();
     return BusyMarkDialogShell(
-      title: context.l10n.tocSelectExistingTopic,
+      title: widget.title ?? context.l10n.tocSelectExistingTopic,
       maxWidth: BusyMarkSizes.dialog,
       children: [
         BusyMarkSearchField(

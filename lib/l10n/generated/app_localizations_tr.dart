@@ -11,6 +11,45 @@ class AppLocalizationsTr extends AppLocalizations {
   AppLocalizationsTr([String locale = 'tr']) : super(locale);
 
   @override
+  String get clipboardView => 'Görüntüle';
+
+  @override
+  String get clipboardAddExisting => 'Mevcut olana ekle';
+
+  @override
+  String get clipboardMarkdownFile => 'Markdown dosyası';
+
+  @override
+  String get clipboardNote => 'Nextcloud notu';
+
+  @override
+  String get clipboardTopic => 'Writerside konusu';
+
+  @override
+  String get clipboardProject => 'Writerside projesi';
+
+  @override
+  String get clipboardCopy => 'Panoya kopyala';
+
+  @override
+  String get clipboardRemove => 'Geçmişten kaldır';
+
+  @override
+  String get clipboardPosition => 'Ekleme konumu';
+
+  @override
+  String get clipboardBeginning => 'Başlangıç';
+
+  @override
+  String get clipboardEnd => 'Son';
+
+  @override
+  String get clipboardBrowse => 'Göz at…';
+
+  @override
+  String get searchClipboard => 'Pano geçmişinde ara';
+
+  @override
   String get saveAsEllipsis => 'Farklı Kaydet…';
 
   @override

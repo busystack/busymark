@@ -304,9 +304,10 @@ final _busyMarkDefaultCommandRegistryProvider =
           BusyMarkCommandIds.export: () =>
               ref.read(searchSessionProvider.notifier).workspaceVisible &&
               canExportWorkspace(ref.read(workspaceControllerProvider)),
-          BusyMarkCommandIds.clipboardHistory: () =>
-              ref.read(searchSessionProvider.notifier).workspaceVisible &&
-              ref.read(workspaceControllerProvider).workspace != null,
+          BusyMarkCommandIds.clipboardHistory: () => ref
+              .read(searchSessionProvider.notifier)
+              .categories
+              .contains(SearchCategory.clipboard),
           BusyMarkCommandIds.localHistory: () =>
               ref.read(searchSessionProvider.notifier).workspaceVisible &&
               ref.read(workspaceControllerProvider).workspace != null,

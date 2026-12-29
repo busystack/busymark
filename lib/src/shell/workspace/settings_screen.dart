@@ -348,6 +348,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onChanged: controller.setClipboardHistoryEnabled,
                 leading: const Icon(BusyMarkGlyphs.copy),
               ),
+              BusyMarkComboRow<ClipboardInsertionPosition>(
+                title: l10n.clipboardPosition,
+                values: ClipboardInsertionPosition.values,
+                selected: settings.clipboardInsertionPosition,
+                labelFor: (position) =>
+                    position == ClipboardInsertionPosition.beginning
+                    ? l10n.clipboardBeginning
+                    : l10n.clipboardEnd,
+                leading: const Icon(BusyMarkGlyphs.paste),
+                onSelected: controller.setClipboardInsertionPosition,
+              ),
               BusyMarkSwitchRow(
                 title: l10n.settingsLocalHistoryTitle,
                 subtitle: l10n.settingsLocalHistoryDescription,

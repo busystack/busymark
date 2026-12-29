@@ -11,6 +11,45 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get clipboardView => '查看';
+
+  @override
+  String get clipboardAddExisting => '添加到现有文档';
+
+  @override
+  String get clipboardMarkdownFile => 'Markdown 文件';
+
+  @override
+  String get clipboardNote => 'Nextcloud 笔记';
+
+  @override
+  String get clipboardTopic => 'Writerside 主题';
+
+  @override
+  String get clipboardProject => 'Writerside 项目';
+
+  @override
+  String get clipboardCopy => '复制到剪贴板';
+
+  @override
+  String get clipboardRemove => '从历史记录中删除';
+
+  @override
+  String get clipboardPosition => '插入位置';
+
+  @override
+  String get clipboardBeginning => '开头';
+
+  @override
+  String get clipboardEnd => '末尾';
+
+  @override
+  String get clipboardBrowse => '浏览…';
+
+  @override
+  String get searchClipboard => '搜索剪贴板历史记录';
+
+  @override
   String get saveAsEllipsis => '另存为…';
 
   @override
@@ -9117,6 +9156,45 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in China (`zh_CN`).
 class AppLocalizationsZhCn extends AppLocalizationsZh {
   AppLocalizationsZhCn() : super('zh_CN');
+
+  @override
+  String get clipboardView => '查看';
+
+  @override
+  String get clipboardAddExisting => '添加到现有文档';
+
+  @override
+  String get clipboardMarkdownFile => 'Markdown 文件';
+
+  @override
+  String get clipboardNote => 'Nextcloud 笔记';
+
+  @override
+  String get clipboardTopic => 'Writerside 主题';
+
+  @override
+  String get clipboardProject => 'Writerside 项目';
+
+  @override
+  String get clipboardCopy => '复制到剪贴板';
+
+  @override
+  String get clipboardRemove => '从历史记录中删除';
+
+  @override
+  String get clipboardPosition => '插入位置';
+
+  @override
+  String get clipboardBeginning => '开头';
+
+  @override
+  String get clipboardEnd => '末尾';
+
+  @override
+  String get clipboardBrowse => '浏览…';
+
+  @override
+  String get searchClipboard => '搜索剪贴板历史记录';
 
   @override
   String get saveAsEllipsis => '另存为…';

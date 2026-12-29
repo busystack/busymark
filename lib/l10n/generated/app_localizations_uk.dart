@@ -11,6 +11,45 @@ class AppLocalizationsUk extends AppLocalizations {
   AppLocalizationsUk([String locale = 'uk']) : super(locale);
 
   @override
+  String get clipboardView => 'Переглянути';
+
+  @override
+  String get clipboardAddExisting => 'Додати до наявного документа';
+
+  @override
+  String get clipboardMarkdownFile => 'Файл Markdown';
+
+  @override
+  String get clipboardNote => 'Нотатка Nextcloud';
+
+  @override
+  String get clipboardTopic => 'Тема Writerside';
+
+  @override
+  String get clipboardProject => 'Проєкт Writerside';
+
+  @override
+  String get clipboardCopy => 'Копіювати до буфера обміну';
+
+  @override
+  String get clipboardRemove => 'Вилучити з історії';
+
+  @override
+  String get clipboardPosition => 'Місце вставлення';
+
+  @override
+  String get clipboardBeginning => 'Початок';
+
+  @override
+  String get clipboardEnd => 'Кінець';
+
+  @override
+  String get clipboardBrowse => 'Огляд…';
+
+  @override
+  String get searchClipboard => 'Пошук в історії буфера обміну';
+
+  @override
   String get saveAsEllipsis => 'Зберегти як…';
 
   @override

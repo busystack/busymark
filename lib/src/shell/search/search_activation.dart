@@ -8,6 +8,7 @@ import '../../app/app_settings.dart';
 import '../../app/busymark_toast.dart';
 import '../../app/command_registry.dart';
 import '../../app/localization.dart';
+import '../../clipboard/clipboard_history_controller.dart';
 import '../../core/source_digest.dart';
 import '../../local_history/local_history_controller.dart';
 import '../../local_history/local_history_models.dart';
@@ -127,6 +128,18 @@ Future<void> activateSearchResult(
             ref.read(searchSessionProvider).category == snapshot.category) {
           session.close();
         }
+      case ClipboardSearchResult(:final id):
+        if (!ref
+            .read(clipboardHistoryControllerProvider)
+            .visible
+            .any((item) => item.id == id)) {
+          unavailable();
+          return;
+        }
+        session.close(restoreFocus: false);
+        ref
+            .read(clipboardHistoryOpenRequestProvider.notifier)
+            .request(revealId: id);
       case RecentSearchResult(:final resource):
         await openRecentResource(ref, resource);
       case DocumentSearchResult(

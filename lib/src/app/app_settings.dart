@@ -16,6 +16,8 @@ import '../preferences/spelling_language.dart';
 import 'app_locale.dart';
 import 'shortcut_binding.dart';
 
+enum ClipboardInsertionPosition { beginning, end }
+
 enum BusyMarkThemeModePreference { system, light, dark }
 
 enum DocumentViewModePreference { editor, source, preview, split }
@@ -130,6 +132,7 @@ class AppSettings {
     required this.automaticSpelling,
     required this.defaultSpellingLanguage,
     required this.clipboardHistoryEnabled,
+    this.clipboardInsertionPosition = ClipboardInsertionPosition.end,
     required this.localHistoryRecordingEnabled,
     required this.localHistoryCheckpointSeconds,
     required this.localHistoryRetentionDays,
@@ -250,6 +253,10 @@ class AppSettings {
       defaultSpellingLanguage: normalizeSpellingLanguageId(
         json['defaultSpellingLanguage'],
       ),
+      clipboardInsertionPosition:
+          json['clipboardInsertionPosition'] == 'beginning'
+          ? ClipboardInsertionPosition.beginning
+          : ClipboardInsertionPosition.end,
       clipboardHistoryEnabled:
           json['clipboardHistoryEnabled'] as bool? ??
           defaults.clipboardHistoryEnabled,
@@ -355,6 +362,7 @@ class AppSettings {
   final bool validateOnEdit;
   final bool automaticSpelling;
   final String? defaultSpellingLanguage;
+  final ClipboardInsertionPosition clipboardInsertionPosition;
   final bool clipboardHistoryEnabled;
   final bool localHistoryRecordingEnabled;
   final int localHistoryCheckpointSeconds;
@@ -406,6 +414,7 @@ class AppSettings {
     'validateOnEdit': validateOnEdit,
     'automaticSpelling': automaticSpelling,
     'defaultSpellingLanguage': defaultSpellingLanguage,
+    'clipboardInsertionPosition': clipboardInsertionPosition.name,
     'clipboardHistoryEnabled': clipboardHistoryEnabled,
     'localHistoryRecordingEnabled': localHistoryRecordingEnabled,
     'localHistoryCheckpointSeconds': localHistoryCheckpointSeconds,
@@ -493,6 +502,7 @@ class AppSettings {
     bool? validateOnEdit,
     bool? automaticSpelling,
     Object? defaultSpellingLanguage = _unset,
+    ClipboardInsertionPosition? clipboardInsertionPosition,
     bool? clipboardHistoryEnabled,
     bool? localHistoryRecordingEnabled,
     int? localHistoryCheckpointSeconds,
@@ -547,6 +557,8 @@ class AppSettings {
           : normalizeSpellingLanguageId(defaultSpellingLanguage),
       clipboardHistoryEnabled:
           clipboardHistoryEnabled ?? this.clipboardHistoryEnabled,
+      clipboardInsertionPosition:
+          clipboardInsertionPosition ?? this.clipboardInsertionPosition,
       localHistoryRecordingEnabled:
           localHistoryRecordingEnabled ?? this.localHistoryRecordingEnabled,
       localHistoryCheckpointSeconds:
@@ -959,6 +971,12 @@ class AppSettingsController extends Notifier<AppSettings> {
       ),
     );
   }
+
+  Future<void> setClipboardInsertionPosition(
+    ClipboardInsertionPosition position,
+  ) => _mutate(
+    (settings) => settings.copyWith(clipboardInsertionPosition: position),
+  );
 
   Future<void> setClipboardHistoryEnabled(bool enabled) {
     return _mutate(

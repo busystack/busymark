@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/anchored_path_guard.dart';
@@ -9,6 +10,9 @@ import '../core/linux_file_identity.dart';
 import '../core/path_utils.dart';
 import '../core/save_destination.dart';
 import 'writerside_text.dart';
+
+typedef WritersideStarterBody =
+    Future<String> Function(String projectRoot, String topicPath);
 
 class WritersideProjectCreateRequest {
   const WritersideProjectCreateRequest({
@@ -20,6 +24,7 @@ class WritersideProjectCreateRequest {
     this.moduleName,
     this.instanceId = 'user-guide',
     this.topicFileName,
+    this.starterBody,
   });
 
   final String parentDirectoryPath;
@@ -30,6 +35,7 @@ class WritersideProjectCreateRequest {
   final String instanceId;
   final String topicTitle;
   final String? topicFileName;
+  final WritersideStarterBody? starterBody;
 }
 
 class WritersideProjectCreateResult {
@@ -158,6 +164,8 @@ class WritersideProjectCreator {
     final stagingId = _identity(staging.path);
     final moved = <String>[];
     final entries = <String, String>{};
+    final assets = <String, Digest>{};
+    final assetDirectories = <String>[];
     final tree = '${validated.instanceId}.tree';
     final topic = p.join('topics', validated.topicFileName);
     final files = {
@@ -194,6 +202,30 @@ class WritersideProjectCreator {
         await _createProjectDirectory(stage, name);
         entries[name] = _identity(p.join(stage.rootPath, name));
       }
+      if (request.starterBody case final prepare?) {
+        final body = await prepare(
+          stage.rootPath,
+          p.join(stage.rootPath, topic),
+        );
+        files[topic] = '${files[topic]}\n$body';
+        // Include provisional media and ingestion metadata in the same
+        // ownership checks as generated topics. Never follow a link.
+        final images = Directory(p.join(stage.rootPath, 'images'));
+        await for (final entry in images.list(
+          recursive: true,
+          followLinks: false,
+        )) {
+          final path = p.relative(entry.path, from: stage.rootPath);
+          entries[path] = _identity(entry.path);
+          if (entry is File) {
+            assets[path] = await sha256.bind(entry.openRead()).single;
+          } else if (entry is Directory) {
+            assetDirectories.add(path);
+          } else {
+            throw FileSystemException('Unexpected project asset', entry.path);
+          }
+        }
+      }
       for (final entry in files.entries) {
         await _writeNewFile(
           stage,
@@ -223,7 +255,7 @@ class WritersideProjectCreator {
       } else {
         _publish(stage.rootPath, root.path, directory: true);
         publishedRootId = stageId;
-        moved.addAll(entries.keys);
+        moved.addAll([...directories, 'writerside.cfg', tree]);
       }
       final rootId = publishedRootId;
       bool isCurrent() {
@@ -261,16 +293,22 @@ class WritersideProjectCreator {
         // Delete only generated entries we actually moved. Checking the
         // directory and file identities protects replacements, and removing
         // directories without recursion preserves any concurrent additions.
-        for (final path in files.keys) {
-          final top = p.split(path).first;
-          if (!moved.contains(top)) continue;
-          if (top != path && !_owns(p.join(root.path, top), entries[top]!)) {
-            continue;
+        bool ownsParents(String path) {
+          if (!moved.contains(p.split(path).first)) return false;
+          for (var dir = p.dirname(path); dir != '.'; dir = p.dirname(dir)) {
+            if (!_owns(p.join(root.path, dir), entries[dir]!)) return false;
           }
+          return true;
+        }
+
+        for (final path in [...files.keys, ...assets.keys]) {
+          if (!ownsParents(path)) continue;
           final file = File(p.join(root.path, path));
           try {
             if (_owns(file.path, entries[path]!) &&
-                file.readAsStringSync() == files[path] &&
+                (assets.containsKey(path)
+                    ? sha256.convert(file.readAsBytesSync()) == assets[path]
+                    : file.readAsStringSync() == files[path]) &&
                 _owns(file.path, entries[path]!)) {
               file.deleteSync();
             }
@@ -278,6 +316,11 @@ class WritersideProjectCreator {
             // A concurrent writer can make a generated entry unsafe to remove.
           } on FormatException {
             // A generated file with changed bytes now belongs to the writer.
+          }
+        }
+        for (final path in assetDirectories.reversed) {
+          if (ownsParents(path)) {
+            _removeOwnedDirectory(p.join(root.path, path), entries[path]!);
           }
         }
         for (final path in moved.where((path) => !files.containsKey(path))) {

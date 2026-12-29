@@ -14,11 +14,12 @@ side of the document.
 | Documents | Names, paths or Notes titles/categories in the active workspace | Ctrl+Shift+D |
 | Topics | Topics across the current Writerside project, including outside the selected TOC | Ctrl+Shift+T |
 | Recent | Chronological document and workspace history | Ctrl+Shift+R |
+| Clipboard History | Current clipboard and retained text, rich content and image names | Unassigned |
 | Local History | Retained document names, historical paths and revision contents | Ctrl+Shift+L |
 | Actions | Application commands, including commands without shortcuts | Ctrl+Shift+P |
 
-Categories appear in that order; unavailable categories are omitted. Welcome
-provides Recent and Actions. Retained documents behind Welcome are not search
+Categories appear in that order when available. Home provides Recent,
+Clipboard History and Actions. Retained documents behind Welcome are not search
 or action targets. There is no combined category or search-results dialog.
 **Settings → Keyboard Shortcuts** configures bindings. Its Actions command is
 unassigned by default and opens the same Settings page, preserving the return
@@ -42,6 +43,15 @@ captured before the query received focus and reject a changed target.
 Save, Export and workspace actions also validate their original resource.
 Existing Notes synchronization, folder/file import and export workflows are
 available through Actions when their Notes workspace is active.
+
+## Clipboard search
+
+Choose **Clipboard History** or run **Search Clipboard History** from Actions.
+Search matches the full text of records even when the sidebar shows only the
+first lines. Press Enter to select the matching record in Clipboard History.
+This leaves the document unchanged. On Home, open **View** to read the entire
+record or use its menu to create or update a document. Searching the system
+clipboard does not add it to the retained history.
 
 ## Document and workspace search
 

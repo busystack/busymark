@@ -1,6 +1,243 @@
 part of '../app_smoke_test.dart';
 
 void _registerFilesAndClipboard(AppLocalizationsEn l10n) {
+  for (final destination in [
+    'markdown',
+    'existing',
+    'project',
+    'topic',
+    'xml topic',
+    'existing topic',
+    'cancel',
+  ]) {
+    testWidgets('Home clipboard $destination uses real resource navigation', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 950);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const rich = MethodChannel('com.busymark.app/rich_clipboard');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        rich,
+        (_) async => <String, Object?>{'generation': 1},
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          rich,
+          null,
+        ),
+      );
+      final root = Directory.systemTemp.createTempSync('home-clipboard-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final file = File(p.join(root.path, 'original.md'))
+        ..writeAsStringSync('---\ntitle: Original\n---\nOriginal');
+      if (destination.contains('topic')) {
+        File(p.join(root.path, 'writerside.cfg')).writeAsStringSync(
+          '<ihp version="2.0"><topics dir="topics"/><instance src="guide.tree"/></ihp>',
+        );
+        File(p.join(root.path, 'guide.tree')).writeAsStringSync(
+          '<instance-profile id="guide" name="Guide" start-page="intro.md"><toc-element topic="intro.md"/></instance-profile>',
+        );
+        Directory(p.join(root.path, 'topics')).createSync();
+        File(
+          p.join(root.path, 'topics', 'intro.md'),
+        ).writeAsStringSync('# Intro\n\nOriginal');
+      }
+      final menus = NativeMenuProbe(tester);
+      const channel = MethodChannel('plugins.flutter.io/file_selector');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (_) async => destination == 'cancel'
+            ? null
+            : destination == 'existing'
+            ? [file.path]
+            : root.path,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      final settings = _MemorySettingsStore()
+        ..value = AppSettings.defaults()
+            .copyWith(
+              autoSave: false,
+              documentViewMode: DocumentViewModePreference.source,
+            )
+            .toJson();
+      final container = workspaceTestContainer(
+        overrides: [
+          ..._smokeAccentOverrides,
+          startupPathProvider.overrideWithValue(null),
+          localSettingsStoreProvider.overrideWithValue(settings),
+          localHistoryStoreProvider.overrideWithValue(
+            MemoryLocalHistoryStore(),
+          ),
+          documentSessionStoreProvider.overrideWithValue(
+            MemoryDocumentSessionStore(),
+          ),
+          documentRecoveryStoreProvider.overrideWithValue(
+            MemoryDocumentRecoveryStore(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container
+          .read(clipboardHistoryControllerProvider.notifier)
+          .retain(
+            const BusyMarkClipboardCapture(
+              kind: BusyMarkClipboardContentKind.text,
+              text: 'Home needle & <safe>',
+            ),
+          );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const BusyMarkApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final selector = find.byKey(
+        const ValueKey('workspace-sidebar-view-menu'),
+      );
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      expect(menus.contains(l10n.recent), true);
+      await menus.choose(l10n.clipboardHistory);
+      expect(find.text(l10n.createMarkdownFile), findsOneWidget);
+      if (destination == 'markdown') {
+        await tester.tap(selector);
+        await tester.pumpAndSettle();
+        await menus.choose(l10n.recent);
+        expect(find.byType(ClipboardHistoryPanel), findsNothing);
+        final search = container.read(searchSessionProvider.notifier);
+        search.open(category: SearchCategory.clipboard);
+        await tester.pumpAndSettle();
+        search.query('needle');
+        await search.submit();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Home needle & <safe>').first);
+        await tester.pumpAndSettle();
+        expect(container.read(searchSessionProvider).active, false);
+        expect(find.byType(ClipboardHistoryPanel), findsOneWidget);
+      }
+      await tester.tap(
+        find.text('Home needle & <safe>').first,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      await menus.activate(
+        destination.startsWith('existing')
+            ? l10n.clipboardAddExisting
+            : l10n.create,
+      );
+      await menus.choose(switch (destination) {
+        'markdown' => l10n.clipboardMarkdownFile,
+        'existing' => '${l10n.clipboardMarkdownFile}…',
+        'project' || 'cancel' => '${l10n.clipboardProject}…',
+        _ => '${l10n.clipboardTopic}…',
+      }, settle: false);
+      WorkspaceState state() => container.read(workspaceControllerProvider);
+      if (destination == 'cancel') {
+        await tester.pumpAndSettle();
+        expect(state().workspace, isNull);
+        expect(root.listSync(), hasLength(1));
+        return;
+      }
+      if (destination == 'project' ||
+          destination == 'topic' ||
+          destination == 'xml topic') {
+        final dialog = find.byType(BusyMarkModalEditorScaffold);
+        await _pumpUntilFound(tester, dialog);
+        await tester.pumpAndSettle();
+        if (destination == 'xml topic') {
+          tester
+              .widget<BusyMarkComboRow<WritersideTopicFormat>>(
+                find.byType(BusyMarkComboRow<WritersideTopicFormat>),
+              )
+              .onSelected(WritersideTopicFormat.xml);
+          await tester.pumpAndSettle();
+          tester
+              .widget<BusyMarkComboRow<WritersideTopicCreatePlacement>>(
+                find.byType(BusyMarkComboRow<WritersideTopicCreatePlacement>),
+              )
+              .onSelected(WritersideTopicCreatePlacement.child);
+          await tester.pumpAndSettle();
+        }
+        await tester.enterText(
+          find
+              .descendant(of: dialog, matching: find.byType(EditableText))
+              .first,
+          'Fresh',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: dialog,
+            matching: find.text(
+              destination == 'project' ? l10n.create : l10n.tocOk,
+            ),
+          ),
+        );
+      }
+      if (destination == 'existing topic') {
+        await _pumpUntilFound(tester, find.text('intro.md'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('intro.md').first);
+      }
+      await _pumpUntilCondition(
+        tester,
+        () => state().activeBuffer?.text.contains('Home needle') == true,
+        timeout: const Duration(seconds: 20),
+        diagnostics: () => '${state().message?.error} ${state().activeText}',
+      );
+      await tester.pumpAndSettle();
+      if (destination == 'xml topic') {
+        expect(state().activeBuffer!.filePath, endsWith('.topic'));
+        final topic = xml.XmlDocument.parse(state().activeText).rootElement;
+        expect(topic.childElements.single.name.local, 'p');
+        expect(topic.childElements.single.innerText, 'Home needle & <safe>');
+        expect(topic.findAllElements('safe'), isEmpty);
+        final tree = xml.XmlDocument.parse(
+          File(p.join(root.path, 'guide.tree')).readAsStringSync(),
+        );
+        final intro = tree.rootElement.childElements.single;
+        expect(intro.getAttribute('topic'), 'intro.md');
+        expect(
+          intro.childElements.single.getAttribute('topic'),
+          p.basename(state().activeBuffer!.filePath!),
+        );
+      } else {
+        expect(state().activeText, endsWith('Home needle & <safe>'));
+      }
+      expect(find.byType(WelcomeScreen), findsNothing);
+      if (destination == 'existing' ||
+          destination == 'existing topic' ||
+          destination == 'markdown') {
+        expect(state().activeBuffer!.dirty, true);
+        expect(
+          container
+              .read(workspaceControllerProvider.notifier)
+              .undoActiveBuffer(),
+          true,
+        );
+        expect(
+          state().activeText,
+          destination == 'markdown' ? isEmpty : endsWith('Original'),
+        );
+        expect(file.readAsStringSync(), endsWith('Original'));
+      } else {
+        expect(
+          File(state().activeBuffer!.filePath!).readAsStringSync(),
+          state().activeText,
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('Files view shows hidden, empty, and unsupported entries', (
     tester,
   ) async {

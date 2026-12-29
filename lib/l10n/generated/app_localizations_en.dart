@@ -11,6 +11,45 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get clipboardView => 'View';
+
+  @override
+  String get clipboardAddExisting => 'Add to Existing';
+
+  @override
+  String get clipboardMarkdownFile => 'Markdown File';
+
+  @override
+  String get clipboardNote => 'Nextcloud Note';
+
+  @override
+  String get clipboardTopic => 'Writerside Topic';
+
+  @override
+  String get clipboardProject => 'Writerside Project';
+
+  @override
+  String get clipboardCopy => 'Copy to Clipboard';
+
+  @override
+  String get clipboardRemove => 'Remove from History';
+
+  @override
+  String get clipboardPosition => 'Insertion position';
+
+  @override
+  String get clipboardBeginning => 'Beginning';
+
+  @override
+  String get clipboardEnd => 'End';
+
+  @override
+  String get clipboardBrowse => 'Browse…';
+
+  @override
+  String get searchClipboard => 'Search Clipboard History';
+
+  @override
   String get saveAsEllipsis => 'Save As…';
 
   @override

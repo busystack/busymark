@@ -36,6 +36,42 @@ void main() {
   }
 
   test(
+    'refresh preserves current identity and removal rejects stale or current groups',
+    () async {
+      final scope = container(
+        current: const RichClipboardData(text: 'current'),
+      );
+      final history = scope.read(clipboardHistoryControllerProvider.notifier);
+      history.retain(text('one'));
+      history.retain(text('two'));
+      await history.refreshCurrentClipboard();
+      final selection = scope.read(clipboardHistoryControllerProvider).visible;
+      await history.refreshCurrentClipboard();
+      expect(
+        scope.read(clipboardHistoryControllerProvider).visible.first,
+        same(selection.first),
+      );
+      history.removeSelection(selection);
+      expect(
+        scope.read(clipboardHistoryControllerProvider).entries,
+        hasLength(2),
+      );
+      history.remove(selection.last.id);
+      history.removeSelection(selection.skip(1).toList());
+      expect(
+        scope.read(clipboardHistoryControllerProvider).entries.single.text,
+        'two',
+      );
+      history.removeSelection([selection[1]]);
+      expect(scope.read(clipboardHistoryControllerProvider).entries, isEmpty);
+      expect(
+        scope.read(clipboardHistoryControllerProvider).currentClipboard,
+        isNotNull,
+      );
+    },
+  );
+
+  test(
     'retains newest first, deduplicates, removes, clears, and evicts by count',
     () async {
       final scope = container(

@@ -103,7 +103,13 @@ def run(binary, output, theme, remapped):
             desktop.send('resize', width=560, height=700)
             desktop.key('F9')
             desktop.key(*sidebar_key)
-            menu('_welcome-sidebar', ['Recent'])
+            menu('_welcome-sidebar', ['Recent', 'Clipboard History'])
+            desktop.key('b')
+            closed()
+            visible('Home', 'Clipboard History', 'New Markdown File', 'Search')
+            desktop.capture('narrow-welcome-clipboard')
+            desktop.key(*sidebar_key)
+            menu('_return-to-recent', ['Recent', 'Clipboard History'])
             desktop.key('e')
             closed()
             visible('Home', 'Recent')
@@ -113,7 +119,7 @@ def run(binary, output, theme, remapped):
 
             # Reopen the fixture through Recent, then put the caret in Source.
             desktop.key(*sidebar_key)
-            menu('_welcome-sidebar', ['Recent'])
+            menu('_welcome-sidebar', ['Recent', 'Clipboard History'])
             desktop.key('Escape')
             closed()
             def is_recent_fixture(row):

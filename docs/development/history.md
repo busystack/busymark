@@ -295,6 +295,35 @@ transactions and invalidate continuous-typing groups; active IME composition is
 checked at entry and again immediately before mutation. Newly published assets
 are removed after cancellation or invalidation, while reused assets are kept.
 
+## Home clipboard actions
+
+Home and the editor mount the same `ClipboardHistoryPanel`. The Home callback
+receives the visible selection in display order. The menu captures those
+payloads for the lifetime of the native menu. Navigation checks that they still
+belong to the controller, including after destination dialogs. A pending
+Nextcloud connection carries only record IDs. The Clipboard History search
+category reads the same list and reveals a matching ID through the existing
+sidebar request. Neither search nor viewing retains a record.
+
+`ClipboardDocumentContent` resolves each record with the editor paste
+resolver. It stages media with the destination ingestion service and uses
+structured paste for fragments and HTML. On failure it rolls back provisional
+assets. New project assets are prepared inside the creator's private staging
+tree. New Notes media and content enter the existing attachment and outbox
+transaction together. A successful operation retains the transient external
+record once, subject to the existing collection settings and limits.
+
+For existing documents, check the buffer opening, text, revision, editability
+and active workspace before applying one source edit. Use source offsets for
+Markdown front matter and Writerside titles. Parse XML to locate the topic
+body, escape plain text as paragraphs, keep trailing `seealso` elements and
+validate the resulting document. Reject unsupported embedded media in rich
+XML conversions before publishing the edit.
+
+The Linux Notes interface probe accepts `--home-clipboard` with a fresh private
+output directory. It drives the native sidebar and record menus on X11 and
+checks creation, insertion and undo against its offline fixture account.
+
 ## Clipboard retention
 
 `ClipboardHistoryController` retains successful BusyMark copy/cut payloads and
@@ -304,8 +333,7 @@ and byte accounting. The default policy is 100 entries, 64 MiB total payload,
 and 8 MiB of decoded thumbnails. Deduplication compares every meaningful
 representation.
 
-The editor adapter that completes a successful paste is the sole retention
-owner. Candidate helpers return capture data but never retain it, the history
+For editor pastes, the adapter that completes the paste owns retention. Candidate helpers return capture data but never retain it, the history
 panel never performs a second write, and the insertion registry only restores
 focus. Image-path captures use the immutable bytes returned by ingestion rather
 than reopening the original file. Plain-text paste may retain the original

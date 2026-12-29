@@ -26,6 +26,61 @@ void main() {
   }
 
   test(
+    'starter content is staged with the project and failure never publishes',
+    () async {
+      final parent = await tempParent();
+      WritersideProjectCreateRequest request(WritersideStarterBody body) =>
+          WritersideProjectCreateRequest(
+            parentDirectoryPath: parent.path,
+            projectName: 'Docs',
+            directoryName: 'docs',
+            instanceName: 'Guide',
+            topicTitle: 'Hello',
+            starterBody: body,
+          );
+      await expectLater(
+        creator.create(
+          request((root, topic) async => throw const FormatException()),
+        ),
+        throwsFormatException,
+      );
+      expect(parent.listSync(), isEmpty);
+      await creator.createTransaction<bool>(
+        request((root, topic) async {
+          final images = Directory(p.join(root, 'images'));
+          await File(
+            p.join(images.path, 'clipboard.png'),
+          ).writeAsBytes([255, 0]);
+          final metadata = await Directory(
+            p.join(images.path, '.metadata'),
+          ).create();
+          await File(p.join(metadata.path, 'lock')).create();
+          return '![Image](clipboard.png)';
+        }),
+        authorize: () async => true,
+        canPublish: () => true,
+        accept: (project, _) async {
+          expect(
+            File(
+              p.join(project.rootPath, 'images', 'clipboard.png'),
+            ).existsSync(),
+            isTrue,
+          );
+          return null;
+        },
+      );
+      expect(parent.listSync(), isEmpty);
+      final created = await creator.create(
+        request((root, topic) async => 'First\n\nSecond'),
+      );
+      expect(
+        File(created.startTopicPath).readAsStringSync(),
+        '# Hello\n\nFirst\n\nSecond',
+      );
+    },
+  );
+
+  test(
     'creates starter project scaffold and loads without diagnostics',
     () async {
       final parent = await tempParent();

@@ -6,6 +6,8 @@ import 'dart:ui' as ui;
 import 'dart:typed_data';
 
 import 'package:busymark/src/bootstrap/app_router.dart';
+import 'package:busymark/src/clipboard/clipboard_history_controller.dart';
+import 'package:busymark/src/clipboard/clipboard_models.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/l10n/generated/app_localizations.dart';
@@ -149,6 +151,7 @@ Future<void> main(List<String> args) async {
         states: args.contains('--states'),
         keyboardOnly: args.contains('--keyboard'),
         importOnly: args.contains('--import'),
+        homeClipboard: args.contains('--home-clipboard'),
       ),
     ),
   );
@@ -223,11 +226,12 @@ class _Driver extends ConsumerStatefulWidget {
     required this.states,
     this.keyboardOnly = false,
     this.importOnly = false,
+    this.homeClipboard = false,
   });
   final Directory output;
   final bool before;
   final bool empty, states;
-  final bool keyboardOnly, importOnly;
+  final bool keyboardOnly, importOnly, homeClipboard;
   @override
   ConsumerState<_Driver> createState() => _DriverState();
 }
@@ -700,9 +704,83 @@ Gdk.pixbuf_get_from_window(root,0,0,root.get_width(),root.get_height()).savev(sy
     await settle();
   }
 
+  Future<void> checkHomeClipboard() async {
+    final repository = await ref.read(nextcloudNotesRepositoryProvider.future);
+    final before = repository.notes.length;
+    const seed = 'Home clipboard fixture';
+    const target = 'Note 0001 · نص 中文';
+    final original = repository.notes
+        .singleWhere((n) => n.title == target)
+        .content;
+    ref
+        .read(clipboardHistoryControllerProvider.notifier)
+        .retain(
+          const BusyMarkClipboardCapture(
+            kind: BusyMarkClipboardContentKind.text,
+            text: seed,
+          ),
+        );
+    final router = ref.read(appRouterProvider);
+    for (final create in [true, false]) {
+      router.go('/');
+      await settle();
+      await sidebarView('b');
+      await until(
+        () => widgets<Text>().any((w) => w.data == seed),
+        'Missing Home record',
+      );
+      await click(widgets<Text>().firstWhere((w) => w.data == seed), button: 3);
+      await key('home');
+      await key('down');
+      if (!create) await key('down');
+      await key('right');
+      await key('down');
+      await key('enter');
+      if (!create) {
+        await until(
+          () => widgets<BusyMarkActionRow>().any((row) => row.title == target),
+          'Missing note picker',
+        );
+        await capture('clipboard-note-picker');
+        final row = widgets<BusyMarkActionRow>().firstWhere(
+          (row) => row.title == target,
+        );
+        await reveal(row);
+        await click(row);
+      }
+      // Note 0001 ends in a newline. Preserve its final-line convention.
+      final expected = create ? seed : '$original\n$seed\n';
+      await until(
+        () =>
+            router.routeInformationProvider.value.uri.path == '/workspace' &&
+            ref.read(workspaceControllerProvider).activeText == expected,
+        'Unexpected destination or note content',
+      );
+      final buffer = ref.read(workspaceControllerProvider).activeBuffer!;
+      if (buffer.remoteNote?.accountId != _account ||
+          repository.notes.length != before + 1 ||
+          (!create && buffer.remoteNote?.localId != _noteId(1))) {
+        throw StateError('Wrong note or unexpected extra creation');
+      }
+      await capture(create ? 'clipboard-new-note' : 'clipboard-existing-note');
+    }
+    if (!ref.read(workspaceControllerProvider.notifier).undoActiveBuffer() ||
+        ref.read(workspaceControllerProvider).activeText != original) {
+      throw StateError('Undo did not restore the fixture note');
+    }
+    await File('${widget.output.path}/result.txt').writeAsString(
+      'PASS Home Clipboard History, native Create and Add to Existing menus, offline Notes and Undo.\n',
+    );
+  }
+
   Future<void> run() async {
     await windowManager.focus();
     try {
+      if (widget.homeClipboard) {
+        await settle();
+        await checkHomeClipboard();
+        return;
+      }
       final workspace = ref.read(workspaceControllerProvider.notifier);
       await workspace.openNextcloudWorkspace(_account);
       ref.read(appRouterProvider).go('/workspace');

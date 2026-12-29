@@ -11,6 +11,45 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get clipboardView => '表示';
+
+  @override
+  String get clipboardAddExisting => '既存の項目に追加';
+
+  @override
+  String get clipboardMarkdownFile => 'Markdown ファイル';
+
+  @override
+  String get clipboardNote => 'Nextcloud ノート';
+
+  @override
+  String get clipboardTopic => 'Writerside トピック';
+
+  @override
+  String get clipboardProject => 'Writerside プロジェクト';
+
+  @override
+  String get clipboardCopy => 'クリップボードにコピー';
+
+  @override
+  String get clipboardRemove => '履歴から削除';
+
+  @override
+  String get clipboardPosition => '挿入位置';
+
+  @override
+  String get clipboardBeginning => '先頭';
+
+  @override
+  String get clipboardEnd => '末尾';
+
+  @override
+  String get clipboardBrowse => '参照…';
+
+  @override
+  String get searchClipboard => 'クリップボード履歴を検索';
+
+  @override
   String get saveAsEllipsis => '名前を付けて保存…';
 
   @override

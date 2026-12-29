@@ -11,6 +11,45 @@ class AppLocalizationsPl extends AppLocalizations {
   AppLocalizationsPl([String locale = 'pl']) : super(locale);
 
   @override
+  String get clipboardView => 'Wyświetl';
+
+  @override
+  String get clipboardAddExisting => 'Dodaj do istniejącego';
+
+  @override
+  String get clipboardMarkdownFile => 'Plik Markdown';
+
+  @override
+  String get clipboardNote => 'Notatka Nextcloud';
+
+  @override
+  String get clipboardTopic => 'Temat Writerside';
+
+  @override
+  String get clipboardProject => 'Projekt Writerside';
+
+  @override
+  String get clipboardCopy => 'Kopiuj do schowka';
+
+  @override
+  String get clipboardRemove => 'Usuń z historii';
+
+  @override
+  String get clipboardPosition => 'Miejsce wstawienia';
+
+  @override
+  String get clipboardBeginning => 'Początek';
+
+  @override
+  String get clipboardEnd => 'Koniec';
+
+  @override
+  String get clipboardBrowse => 'Przeglądaj…';
+
+  @override
+  String get searchClipboard => 'Przeszukaj historię schowka';
+
+  @override
   String get saveAsEllipsis => 'Zapisz jako…';
 
   @override

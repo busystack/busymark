@@ -11,6 +11,46 @@ class AppLocalizationsPt extends AppLocalizations {
   AppLocalizationsPt([String locale = 'pt']) : super(locale);
 
   @override
+  String get clipboardView => 'Ver';
+
+  @override
+  String get clipboardAddExisting => 'Adicionar a existente';
+
+  @override
+  String get clipboardMarkdownFile => 'Ficheiro Markdown';
+
+  @override
+  String get clipboardNote => 'Nota do Nextcloud';
+
+  @override
+  String get clipboardTopic => 'Tópico do Writerside';
+
+  @override
+  String get clipboardProject => 'Projeto do Writerside';
+
+  @override
+  String get clipboardCopy => 'Copiar para a área de transferência';
+
+  @override
+  String get clipboardRemove => 'Remover do histórico';
+
+  @override
+  String get clipboardPosition => 'Posição de inserção';
+
+  @override
+  String get clipboardBeginning => 'Início';
+
+  @override
+  String get clipboardEnd => 'Fim';
+
+  @override
+  String get clipboardBrowse => 'Procurar…';
+
+  @override
+  String get searchClipboard =>
+      'Pesquisar no histórico da área de transferência';
+
+  @override
   String get saveAsEllipsis => 'Guardar como…';
 
   @override
@@ -9625,6 +9665,46 @@ class AppLocalizationsPt extends AppLocalizations {
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
 class AppLocalizationsPtBr extends AppLocalizationsPt {
   AppLocalizationsPtBr() : super('pt_BR');
+
+  @override
+  String get clipboardView => 'Ver';
+
+  @override
+  String get clipboardAddExisting => 'Adicionar a existente';
+
+  @override
+  String get clipboardMarkdownFile => 'Arquivo Markdown';
+
+  @override
+  String get clipboardNote => 'Nota do Nextcloud';
+
+  @override
+  String get clipboardTopic => 'Tópico do Writerside';
+
+  @override
+  String get clipboardProject => 'Projeto do Writerside';
+
+  @override
+  String get clipboardCopy => 'Copiar para a área de transferência';
+
+  @override
+  String get clipboardRemove => 'Remover do histórico';
+
+  @override
+  String get clipboardPosition => 'Posição de inserção';
+
+  @override
+  String get clipboardBeginning => 'Início';
+
+  @override
+  String get clipboardEnd => 'Fim';
+
+  @override
+  String get clipboardBrowse => 'Procurar…';
+
+  @override
+  String get searchClipboard =>
+      'Pesquisar no histórico da área de transferência';
 
   @override
   String get saveAsEllipsis => 'Salvar como…';

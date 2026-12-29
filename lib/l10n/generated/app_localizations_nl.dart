@@ -11,6 +11,45 @@ class AppLocalizationsNl extends AppLocalizations {
   AppLocalizationsNl([String locale = 'nl']) : super(locale);
 
   @override
+  String get clipboardView => 'Bekijken';
+
+  @override
+  String get clipboardAddExisting => 'Toevoegen aan bestaand item';
+
+  @override
+  String get clipboardMarkdownFile => 'Markdown-bestand';
+
+  @override
+  String get clipboardNote => 'Nextcloud-notitie';
+
+  @override
+  String get clipboardTopic => 'Writerside-onderwerp';
+
+  @override
+  String get clipboardProject => 'Writerside-project';
+
+  @override
+  String get clipboardCopy => 'Naar klembord kopiëren';
+
+  @override
+  String get clipboardRemove => 'Uit geschiedenis verwijderen';
+
+  @override
+  String get clipboardPosition => 'Invoegpositie';
+
+  @override
+  String get clipboardBeginning => 'Begin';
+
+  @override
+  String get clipboardEnd => 'Einde';
+
+  @override
+  String get clipboardBrowse => 'Bladeren…';
+
+  @override
+  String get searchClipboard => 'Klembordgeschiedenis doorzoeken';
+
+  @override
   String get saveAsEllipsis => 'Opslaan als…';
 
   @override

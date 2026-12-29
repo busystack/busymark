@@ -30,6 +30,7 @@ String searchCategoryLabel(BuildContext context, SearchCategory category) =>
       SearchCategory.outline => context.l10n.searchHeadingsCategory,
       SearchCategory.documents => context.l10n.searchDocumentsCategory,
       SearchCategory.topics => context.l10n.searchTopicsCategory,
+      SearchCategory.clipboard => context.l10n.clipboardHistory,
       SearchCategory.recent => context.l10n.recent,
       SearchCategory.localHistory => context.l10n.localHistory,
       SearchCategory.actions => context.l10n.actions,
@@ -102,6 +103,7 @@ class _SearchHeaderFieldState extends ConsumerState<SearchHeaderField> {
           SearchCategory.outline => context.l10n.searchOutlineHint,
           SearchCategory.documents => context.l10n.searchDocumentsHint,
           SearchCategory.topics => context.l10n.searchTopicsHint,
+          SearchCategory.clipboard => context.l10n.searchClipboard,
           SearchCategory.recent => context.l10n.searchRecentHint,
           SearchCategory.localHistory => context.l10n.searchHistoryHint,
           SearchCategory.actions => context.l10n.searchActionsHint,
@@ -586,6 +588,8 @@ class _SearchResultListState extends ConsumerState<SearchResultList> {
             geometryKey: _keys.putIfAbsent(index, GlobalKey.new),
             icon: result is RecentSearchResult
                 ? WorkspaceGlyphs.forRecent(result.resource)
+                : result is ClipboardSearchResult
+                ? BusyMarkGlyphs.paste
                 : result is ActionSearchResult
                 ? BusyMarkGlyphs.keyboard
                 : result is OutlineSearchResult

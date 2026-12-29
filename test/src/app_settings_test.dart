@@ -1687,6 +1687,38 @@ with open(path + '.lock', 'a') as lock:
     expect(settings.toJson()['autoSave'], isTrue);
   });
 
+  test(
+    'clipboard position defaults to End and persists both options',
+    () async {
+      expect(
+        AppSettings.fromJson({
+          'clipboardInsertionPosition': 'unknown',
+        }).clipboardInsertionPosition,
+        ClipboardInsertionPosition.end,
+      );
+      final store = _MemorySettingsStore();
+      final container = ProviderContainer(
+        overrides: [localSettingsStoreProvider.overrideWithValue(store)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(appSettingsControllerProvider.notifier);
+      expect(
+        container
+            .read(appSettingsControllerProvider)
+            .clipboardInsertionPosition,
+        ClipboardInsertionPosition.end,
+      );
+      for (final value in ClipboardInsertionPosition.values) {
+        await controller.setClipboardInsertionPosition(value);
+        await controller.flushPersistence();
+        expect(
+          AppSettings.fromJson(await store.load()).clipboardInsertionPosition,
+          value,
+        );
+      }
+    },
+  );
+
   test('history settings have bounded privacy-preserving defaults', () {
     final settings = AppSettings.defaults();
 

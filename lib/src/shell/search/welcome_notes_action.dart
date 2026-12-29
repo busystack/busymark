@@ -19,6 +19,7 @@ final welcomeNotesActionProvider =
 
 class WelcomeNotesActionController extends Notifier<WelcomeNotesAction?> {
   bool busy = false;
+  List<String>? clipboardIds;
 
   @override
   WelcomeNotesAction? build() {
@@ -39,6 +40,7 @@ class WelcomeNotesActionController extends Notifier<WelcomeNotesAction?> {
 
   void request(WelcomeNotesAction action) => state = action;
   void clear() {
+    clipboardIds = null;
     if (ref.mounted && state != null) state = null;
   }
 }
@@ -47,8 +49,10 @@ Future<void> performWelcomeNotesAction(
   WorkspaceNavigation navigation,
   Uri origin,
   bool Function() currentNavigation,
-  WelcomeNotesAction action,
-) async {
+  WelcomeNotesAction action, {
+  List<String>? clipboardIds,
+  Future<void> Function(String accountId, bool Function() current)? onConnected,
+}) async {
   final container = navigation.container;
   final pending = container.read(welcomeNotesActionProvider.notifier);
   if (pending.busy) return;
@@ -87,6 +91,7 @@ Future<void> performWelcomeNotesAction(
         pending.clear();
         return;
       }
+      pending.clipboardIds = clipboardIds;
       pending.request(action);
       navigation.router.go(
         '${settingsLocation(SettingsReturnTarget.welcome)}&page=nextcloudNotes',
@@ -106,6 +111,10 @@ Future<void> performWelcomeNotesAction(
                           ?.nextcloudAccountId ==
                       account.id &&
                   repository?.accountById(account.id) != null);
+    if (onConnected != null) {
+      if (currentRequest()) await onConnected(account.id, currentRequest);
+      return;
+    }
     final controller = container.read(workspaceControllerProvider.notifier);
     if (container
             .read(workspaceControllerProvider)

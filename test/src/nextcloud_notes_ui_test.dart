@@ -1,4 +1,6 @@
 import '../support/workspace_providers.dart';
+import 'package:busymark/src/clipboard/clipboard_history_controller.dart';
+import 'package:busymark/src/clipboard/clipboard_models.dart';
 import '../support/widget_async.dart';
 import '../support/native_menu_probe.dart';
 import 'dart:async';
@@ -1511,6 +1513,123 @@ void main() {
     );
   }
 
+  for (final scenario in ['create', 'add', 'connect', 'cancel', 'image']) {
+    testWidgets('Home clipboard $scenario with Nextcloud Notes', (
+      tester,
+    ) async {
+      final create = scenario != 'add';
+      final connecting = scenario == 'connect' || scenario == 'cancel';
+      final menus = NativeMenuProbe(tester);
+      final container = await pumpWelcome(
+        tester,
+        connection: connecting
+            ? _ConnectingWelcomeAccount(repository.accounts.first)
+            : null,
+      );
+      const rich = MethodChannel('com.busymark.app/rich_clipboard');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        rich,
+        (_) async => <String, Object?>{'generation': 1},
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          rich,
+          null,
+        ),
+      );
+      final before = repository.notes.length;
+      container
+          .read(clipboardHistoryControllerProvider.notifier)
+          .retain(
+            scenario == 'image'
+                ? BusyMarkClipboardCapture(
+                    kind: BusyMarkClipboardContentKind.image,
+                    imageDisplayName: 'clipboard.png',
+                    imageMimeType: 'image/png',
+                    imageBytes: base64Decode(
+                      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+                    ),
+                  )
+                : const BusyMarkClipboardCapture(
+                    kind: BusyMarkClipboardContentKind.text,
+                    text: 'clipboard seed',
+                  ),
+          );
+      container.read(clipboardHistoryOpenRequestProvider.notifier).request();
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(scenario == 'image' ? 'clipboard.png' : 'clipboard seed'),
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      await menus.activate(create ? 'Create' : 'Add to Existing');
+      await menus.choose(
+        create ? 'Nextcloud Note' : 'Nextcloud Note…',
+        settle: false,
+      );
+      if (connecting) {
+        await settleStorage(
+          tester,
+          until: () => find.text('Connect').evaluate().isNotEmpty,
+        );
+        expect(repository.notes.length, before);
+        if (scenario == 'cancel') {
+          container.read(appRouterProvider).go('/');
+          await settleStorage(tester);
+          expect(container.read(welcomeNotesActionProvider), isNull);
+          expect(repository.notes.length, before);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await closeFixture(tester);
+          return;
+        }
+        await tester.tap(find.text('Connect'));
+      }
+      if (!create) {
+        await settleStorage(
+          tester,
+          until: () => find.text('Personal note').evaluate().isNotEmpty,
+        );
+        await tester.tap(find.text('Personal note').first);
+      }
+      await settleStorage(
+        tester,
+        until: () => container
+            .read(workspaceControllerProvider)
+            .activeText
+            .contains(
+              scenario == 'image' ? 'busymark-attachment:' : 'clipboard seed',
+            ),
+      );
+      final state = container.read(workspaceControllerProvider);
+      if (scenario == 'image') {
+        final id = state.activeBuffer!.remoteNote!.localId;
+        final stored = await tester.runAsync(
+          () => repository.store.attachments(id),
+        );
+        expect(state.activeText, contains(stored!.single.reference));
+        expect(stored.single.filename, 'clipboard.png');
+      } else {
+        expect(
+          state.activeText,
+          create ? 'clipboard seed' : 'private search text\n\nclipboard seed',
+        );
+      }
+      expect(repository.notes.length, before + (create ? 1 : 0));
+      expect(state.activeBuffer!.remoteNote!.accountId, accountId);
+      expect(
+        container
+            .read(appRouterProvider)
+            .routeInformationProvider
+            .value
+            .uri
+            .path,
+        '/workspace',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await closeFixture(tester);
+    });
+  }
+
   testWidgets(
     'Welcome New Note without an account cancels on returning from settings',
     (tester) async {
@@ -1695,6 +1814,7 @@ void main() {
       await settleStorage(tester);
       expect(container.read(searchSessionProvider.notifier).categories, [
         SearchCategory.recent,
+        SearchCategory.clipboard,
         SearchCategory.actions,
       ]);
       expect(

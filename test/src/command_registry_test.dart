@@ -78,7 +78,7 @@ void main() {
   );
 
   testWidgets(
-    'all eight search commands occur once in Search with only their new defaults',
+    'all nine search commands occur once in Search with only their new defaults',
     (tester) async {
       late BuildContext context;
       await tester.pumpWidget(
@@ -109,8 +109,9 @@ void main() {
             .where((c) => c.category(context) == 'Search')
             .map((c) => c.id)
             .toSet(),
-        expected.keys.toSet(),
+        {...expected.keys, 'search.clipboard'},
       );
+      expect(registry['search.clipboard']!.shortcut, isNull);
       for (final entry in expected.entries) {
         expect(registry.commands.where((c) => c.id == entry.key), hasLength(1));
         expect(registry[entry.key]!.shortcut!.label, entry.value.$1);
@@ -403,6 +404,7 @@ void main() {
         'workspace.quickOpen': SearchCategory.documents,
         'search.topics': SearchCategory.topics,
         'search.recent': SearchCategory.recent,
+        'search.clipboard': SearchCategory.clipboard,
         'history.findLocal': SearchCategory.localHistory,
         'view.commandPalette': SearchCategory.actions,
       });
