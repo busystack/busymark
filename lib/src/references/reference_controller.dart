@@ -268,15 +268,6 @@ class ReferenceController extends Notifier<AsyncValue<ReferenceIndex>> {
   }
 }
 
-final referencePanelRequestProvider =
-    NotifierProvider<ReferencePanelRequest, int>(ReferencePanelRequest.new);
-
-class ReferencePanelRequest extends Notifier<int> {
-  @override
-  int build() => 0;
-  void request() => state++;
-}
-
 final referenceSectionExpansionProvider =
     NotifierProvider<ReferenceSectionExpansion, Map<bool, bool>>(
       ReferenceSectionExpansion.new,

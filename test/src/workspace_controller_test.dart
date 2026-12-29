@@ -1784,6 +1784,82 @@ code
   );
 
   test(
+    'renaming to a source-only file preserves the default and other tabs',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'busymark-rename-mode-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final a = File(p.join(root.path, 'a.md'))..writeAsStringSync('alpha');
+      final b = File(p.join(root.path, 'b.md'))..writeAsStringSync('beta');
+      final h = await _createControllerHarness(
+        fileMonitor: _ControlledFileMonitor(),
+      );
+      final controller = h.controller._notifier;
+      await h.settingsController.setDocumentViewMode(
+        DocumentViewModePreference.split,
+      );
+      await controller.openPath(root.path);
+      expect(await controller.openActiveFile(a.path), isTrue);
+      expect(await controller.openActiveFile(b.path), isTrue);
+      expect(await controller.renameWorkspaceEntity(a.path, 'a.cfg'), isTrue);
+      final renamed = p.join(root.path, 'a.cfg');
+      expect(
+        h.controller.state.bufferForPath(renamed)!.editorState.mode,
+        DocumentViewModePreference.source,
+      );
+      expect(
+        h.controller.state.activeBuffer!.editorState.mode,
+        DocumentViewModePreference.split,
+      );
+      expect(await controller.openActiveFile(renamed), isTrue);
+      expect(
+        h.controller.state.activeBuffer!.editorState.mode,
+        DocumentViewModePreference.source,
+      );
+      expect(
+        h.settingsController.state.documentViewMode,
+        DocumentViewModePreference.split,
+      );
+      await controller.flushPersistence();
+    },
+  );
+
+  test(
+    'relocation to a source-only destination keeps the visual preference',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'busymark-relocate-mode-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final original = File(p.join(root.path, 'details.md'))
+        ..writeAsStringSync('details');
+      final h = await _createControllerHarness(
+        fileMonitor: _ControlledFileMonitor(),
+      );
+      final controller = h.controller._notifier;
+      await h.settingsController.setDocumentViewMode(
+        DocumentViewModePreference.preview,
+      );
+      await controller.openPath(root.path);
+      expect(await controller.openActiveFile(original.path), isTrue);
+      final opening = h.controller.state.activeBuffer!.opening;
+      expect(
+        await controller.saveActiveAs(p.join(root.path, 'details.cfg')),
+        isTrue,
+      );
+      final active = h.controller.state.activeBuffer!;
+      expect(active.opening, same(opening));
+      expect(active.editorState.mode, DocumentViewModePreference.source);
+      expect(
+        h.settingsController.state.documentViewMode,
+        DocumentViewModePreference.preview,
+      );
+      await controller.flushPersistence();
+    },
+  );
+
+  test(
     'source-only tabs override the opening mode and cannot change it',
     () async {
       final h = await _createControllerHarness();

@@ -626,7 +626,10 @@ class _MutableWorkspaceController extends WorkspaceController {
   }
 
   @override
-  WorkspaceState build() => initialState;
+  WorkspaceState build() {
+    super.build();
+    return initialState;
+  }
 
   @override
   Future<SaveAllResult> saveAll({

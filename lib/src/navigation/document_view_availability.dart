@@ -16,7 +16,8 @@ bool busyMarkDocumentViewAvailable(
           buffer,
         ).kind.supportsVisualEditing);
 
-/// Old sessions may contain a visual mode for a source-only file.
+/// A restored session or a path change can leave a visual mode on a
+/// source-only document. Preserve the rest of the tab state when correcting it.
 DocumentBuffer withAvailableDocumentView(
   Workspace workspace,
   DocumentBuffer buffer,

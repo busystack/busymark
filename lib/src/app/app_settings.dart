@@ -1013,21 +1013,27 @@ class AppSettingsController extends Notifier<AppSettings> {
     return _mutate((settings) => settings.copyWith(autoSave: enabled));
   }
 
+  // Another window may have changed the preference since this one loaded.
+  // Recheck explicit choices under the file lock, even for a reselection.
   Future<void> setDocumentViewMode(DocumentViewModePreference mode) => _mutate(
-    (settings) => settings.copyWith(documentViewMode: mode),
-    reusePersisted: true,
+    (settings) => settings.documentViewMode == mode
+        ? settings
+        : settings.copyWith(documentViewMode: mode),
+    reusePersisted: _store is! JsonFileLocalSettingsStore,
   );
 
   Future<void> setSidebarView(SidebarContext context, SidebarView view) {
     if (!context.views.contains(view)) return Future.value();
     return _mutate(
-      (settings) => settings.copyWith(
-        sidebarViews: Map.unmodifiable({
-          ...settings.sidebarViews,
-          context: view,
-        }),
-      ),
-      reusePersisted: true,
+      (settings) => settings.sidebarViews[context] == view
+          ? settings
+          : settings.copyWith(
+              sidebarViews: Map.unmodifiable({
+                ...settings.sidebarViews,
+                context: view,
+              }),
+            ),
+      reusePersisted: _store is! JsonFileLocalSettingsStore,
     );
   }
 

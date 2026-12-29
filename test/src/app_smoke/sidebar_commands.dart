@@ -101,6 +101,64 @@ void _registerSidebarCommands(AppLocalizationsEn l10n) {
     },
   );
 
+  testWidgets(
+    'narrow workspace reveals panels selected by command or shortcut',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(650, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const root = '/tmp/narrow-sidebar';
+      final store = _MemorySettingsStore()
+        ..value = AppSettings.defaults()
+            .copyWith(
+              sidebarVisible: false,
+              shortcutOverrides: const {
+                BusyMarkCommandIds.references: BusyMarkKeyBinding(
+                  LogicalKeyboardKey.f8,
+                ),
+              },
+            )
+            .toJson();
+      final container = workspaceTestContainer(
+        overrides: [
+          ..._smokeAccentOverrides,
+          localSettingsStoreProvider.overrideWithValue(store),
+          workspaceServiceProvider.overrideWithValue(
+            _SwitchingTabbedWorkspaceService(root),
+          ),
+          startupPathProvider.overrideWithValue(root),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const BusyMarkApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final selector = find
+          .byKey(const ValueKey('workspace-sidebar-view-menu'))
+          .hitTestable();
+      expect(selector, findsNothing);
+      final commands = container.read(busyMarkCommandRegistryProvider);
+      expect(await commands.execute(BusyMarkCommandIds.sidebarOutline), isTrue);
+      await tester.pumpAndSettle();
+      expect(selector, findsOneWidget);
+      expect(store.value['sidebarViews'], {'markdownFolder': 'outline'});
+      await tester.sendKeyEvent(LogicalKeyboardKey.f9);
+      await tester.pumpAndSettle();
+      expect(selector, findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f8);
+      await pumpUntil(
+        tester,
+        () => selector.evaluate().isNotEmpty,
+        operation: 'show References over the narrow editor',
+      );
+      expect(find.text(l10n.references), findsOneWidget);
+      expect(store.value['sidebarViews'], {'markdownFolder': 'references'});
+    },
+  );
+
   testWidgets('remounted sidebar allocates the displayed view at scaled text', (
     tester,
   ) async {

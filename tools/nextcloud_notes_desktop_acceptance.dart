@@ -2526,7 +2526,9 @@ class _HarnessState extends ConsumerState<_Harness> {
         await quickSample(i == 0 ? 'references-quick-open-baseline' : null),
       );
     }
-    ref.read(referencePanelRequestProvider.notifier).request();
+    await ref
+        .read(busyMarkCommandRegistryProvider)
+        .execute(BusyMarkCommandIds.references);
     await WidgetsBinding.instance.endOfFrame;
     final indexingQuick = <int>[];
     for (var i = 0; i < 5; i++) {

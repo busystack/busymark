@@ -126,6 +126,29 @@ void main() {
     );
 
     test(
+      'explicit reselection checks the latest choices from other windows',
+      () async {
+        final first = controller();
+        await first.waitUntilLoaded();
+        await first.setSidebarView(SidebarContext.home, SidebarView.clipboard);
+        await first.setDocumentViewMode(DocumentViewModePreference.split);
+        final second = controller();
+        await second.waitUntilLoaded();
+        await second.setSidebarView(SidebarContext.home, SidebarView.recent);
+        await second.setSidebarView(SidebarContext.writerside, SidebarView.toc);
+        await second.setDocumentViewMode(DocumentViewModePreference.preview);
+        await first.setSidebarView(SidebarContext.home, SidebarView.clipboard);
+        await first.setDocumentViewMode(DocumentViewModePreference.split);
+        final saved = AppSettings.fromJson(await store.load());
+        expect(saved.documentViewMode, DocumentViewModePreference.split);
+        expect(saved.sidebarViews, {
+          SidebarContext.home: SidebarView.clipboard,
+          SidebarContext.writerside: SidebarView.toc,
+        });
+      },
+    );
+
+    test(
       'failed sidebar selection stays pending and retries against the latest settings',
       () async {
         var blocked = true;

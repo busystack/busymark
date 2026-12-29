@@ -731,9 +731,28 @@ void _registerSearchAndHistory(AppLocalizationsEn l10n) {
         same(before),
       );
       expect(find.byType(LocalHistoryComparisonView), findsOneWidget);
-      await container
-          .read(busyMarkCommandRegistryProvider)
-          .execute(BusyMarkCommandIds.localHistory);
+      final commands = container.read(busyMarkCommandRegistryProvider);
+      final preferred = container
+          .read(appSettingsControllerProvider)
+          .documentViewMode;
+      for (final id in [
+        BusyMarkCommandIds.contentViewSelector,
+        BusyMarkCommandIds.viewEditor,
+        BusyMarkCommandIds.viewReading,
+        BusyMarkCommandIds.viewSource,
+        BusyMarkCommandIds.viewSplit,
+      ]) {
+        expect(await commands.execute(id), isFalse, reason: id);
+      }
+      expect(
+        container.read(workspaceControllerProvider).activeBuffer,
+        same(before),
+      );
+      expect(
+        container.read(appSettingsControllerProvider).documentViewMode,
+        preferred,
+      );
+      await commands.execute(BusyMarkCommandIds.localHistory);
       await tester.pump();
       expect(container.read(searchSessionProvider).active, isFalse);
       expect(find.byType(LocalHistoryPanel), findsOneWidget);

@@ -24,7 +24,7 @@ import '../../references/markdown_move_ui.dart';
 import '../search/match_navigation.dart';
 import '../../nextcloud_notes/data/server_uri.dart';
 import '../references/reference_ui.dart';
-import '../../references/reference_controller.dart';
+import '../../app/command_shortcuts.dart';
 import '../../core/source_digest.dart';
 import '../../assets/provider_asset_ingestion_service.dart';
 import '../../assets/document_media_context.dart';
@@ -236,12 +236,6 @@ class _SourceNavigationTarget {
   final bool xmlChildren;
 }
 
-class _SelectSidebarTabIntent extends Intent {
-  const _SelectSidebarTabIntent(this.tab);
-
-  final SidebarView tab;
-}
-
 Future<void> _publishWritersideTitleDialog(
   BuildContext context,
   WidgetRef ref,
@@ -351,7 +345,7 @@ class _WorkspaceScreenContentsState
       // A first save can replace the workspace while tab actions are pending.
       // Only the sidebar and its temporary reveals belong to the old opening.
       _sidebarKey = GlobalKey<_SidebarState>();
-      temporarySidebarView = null;
+      resetSidebar();
     }
   }
 
@@ -428,30 +422,18 @@ class _WorkspaceScreenContentsState
     final actionWorkspace = ref.read(workspaceControllerProvider).workspace!;
     switch (action) {
       case _WorkspaceTabAction.localHistory:
-        final requestedBuffer = ref
-            .read(workspaceControllerProvider)
-            .documentBuffers
-            .where((candidate) => candidate.id == entry.bufferId)
-            .firstOrNull;
-        if (requestedBuffer == null) return;
+        if (buffer == null) return;
         final controller = ref.read(workspaceControllerProvider.notifier);
-        final historyController = ref.read(
-          localHistoryControllerProvider.notifier,
-        );
-        if (!await controller.activateDocumentBuffer(requestedBuffer.id) ||
+        if (!await controller.activateDocumentBuffer(buffer.id) ||
             !context.mounted ||
             !isWorkspaceTabCurrent(ref, actionWorkspace, entry)) {
           return;
         }
-        final currentRequestedBuffer = ref
-            .read(workspaceControllerProvider)
-            .documentBuffers
-            .where((candidate) => candidate.id == requestedBuffer.id)
-            .firstOrNull;
-        if (currentRequestedBuffer == null) return;
-        await historyController.selectDocumentForBuffer(currentRequestedBuffer);
-        if (!context.mounted || !ref.context.mounted) return;
-        _selectTab(SidebarView.localHistory, temporary: true);
+        final active = ref.read(workspaceControllerProvider).activeBuffer;
+        if (active == null || !identical(active.opening, buffer.opening)) {
+          return;
+        }
+        await _showDocumentHistory(ref, active);
       case _WorkspaceTabAction.close:
         await closeWorkspaceTab(
           context,
@@ -495,11 +477,6 @@ class _WorkspaceScreenContentsState
     }
     final searchActive = ref.watch(
       searchSessionProvider.select((value) => value.active),
-    );
-    final sidebarRevealed = watchSidebarSelectorReveal(
-      context,
-      ref,
-      workspaceId: workspace.id,
     );
     final documentViewMode =
         state.activeBuffer?.editorState.mode ??
@@ -633,11 +610,7 @@ class _WorkspaceScreenContentsState
       final tab = sidebarCommands[request.$1];
       if (tab != null) _selectTab(sidebarCommandView(scope, tab), reveal: true);
     });
-    listenForClipboard(scope);
-    ref.listen(
-      referencePanelRequestProvider,
-      (_, _) => _selectTab(SidebarView.references, reveal: true),
-    );
+    listenForSidebarCommands(scope);
     ref.listen(localHistoryOpenRequestProvider, (_, next) {
       _selectTab(
         SidebarView.localHistory,
@@ -667,219 +640,192 @@ class _WorkspaceScreenContentsState
         BusyMarkCommandRegistryScope.maybeOf(context) ??
         BusyMarkCommandCatalog.metadata;
 
-    return Shortcuts(
-      shortcuts: {
-        for (final entry in const <String, SidebarView>{
-          ...sidebarCommands,
-          BusyMarkCommandIds.localHistory: SidebarView.localHistory,
-          BusyMarkCommandIds.clipboardHistory: SidebarView.clipboard,
-        }.entries)
-          ...commandRegistry.bindingIntents(
-            entry.key,
-            _SelectSidebarTabIntent(entry.value),
-          ),
-      },
-      child: Actions(
-        actions: {
-          _SelectSidebarTabIntent: CallbackAction<_SelectSidebarTabIntent>(
-            onInvoke: (intent) {
-              _selectTab(sidebarCommandView(scope, intent.tab), reveal: true);
-              return null;
-            },
-          ),
-        },
-        child: FocusScope(
-          autofocus: true,
-          child: Scaffold(
-            backgroundColor: colors.window,
-            body: LayoutBuilder(
-              builder: (context, constraints) {
-                final narrow =
-                    constraints.maxWidth <
-                    BusyMarkSizes.workspaceSidebarBreakpoint;
-                final sidebarAvailable = !narrow || sidebarRevealed;
-                return LinuxPageFrame(
-                  key: const ValueKey('workspace-page-frame'),
-                  sidebarWidth: sidebarWidth,
-                  sidebarHeader: const BusyMarkLinuxBrandHeader(),
-                  sidebarBody: sidebar,
-                  sidebarAvailable:
-                      sidebarAvailable || gitVisible || searchActive,
-                  sidebarOverlay: narrow && (searchActive || sidebarRevealed),
-                  sidebarExpanded: sidebarVisible,
-                  sidebarTransitionGeneration: ref.watch(
-                    sidebarTransitionGenerationProvider,
-                  ),
-                  header: BusyMarkLinuxHeaderLayout(
-                    centerAllocation: searchActive
-                        ? BusyMarkLinuxHeaderCenterAllocation
-                              .fillBetweenControls
-                        : BusyMarkLinuxHeaderCenterAllocation
-                              .centeredBetweenControls,
-                    leading: BusyMarkLinuxHeaderControlGroup(
-                      children: [
-                        BusyMarkLinuxHeaderIconButton(
-                          tooltip: sidebarAvailable && settings.sidebarVisible
-                              ? context.l10n.hideSidebar
-                              : context.l10n.showSidebar,
-                          icon: BusyMarkGlyphs.sidebar,
-                          nativeIcon: BusyMarkLinuxHeaderIcon.sidebar,
-                          selected: sidebarAvailable && settings.sidebarVisible,
-                          shortcut:
-                              commandRegistry[BusyMarkCommandIds.toggleSidebar]
-                                  ?.shortcut
-                                  ?.label,
-                          onPressed: !sidebarAvailable
-                              ? null
-                              : () {
-                                  final visible = !settings.sidebarVisible;
-                                  unawaited(
-                                    settingsController.setSidebarVisible(
-                                      visible,
-                                    ),
-                                  );
-                                },
-                        ),
-                        BusyMarkHeaderIconButton(
-                          key: const ValueKey('workspace-home'),
-                          tooltip: context.l10n.home,
-                          icon: BusyMarkGlyphs.home,
-                          nativeIcon: BusyMarkLinuxHeaderIcon.home,
-                          applyHeaderStateColors: true,
-                          focusBorderRadius: BusyMarkRadius.pill,
-                          shortcut: commandRegistry[BusyMarkCommandIds.home]
-                              ?.shortcut
-                              ?.label,
-                          onPressed: () =>
-                              commandRegistry.execute(BusyMarkCommandIds.home),
-                        ),
-                      ],
-                    ),
-                    title: BusyMarkRetainedCrossfade(
-                      index: searchActive ? 1 : 0,
-                      duration: BusyMarkMotion.search,
-                      children: [
-                        BusyMarkLinuxHeaderTitle(title),
-                        const SearchHeaderField(),
-                      ],
-                    ),
-                    trailing: BusyMarkLinuxHeaderControlGroup(
-                      children: [
-                        if (!searchActive && comparison == null) ...[
-                          if (state.activeBuffer != null && !historyTab.loaded)
-                            BusyMarkHeaderPopupMenuButton<
-                              DocumentViewModePreference
-                            >(
-                              key: const ValueKey(
-                                'workspace-content-view-menu',
-                              ),
-                              controller: ref.watch(
-                                _contentViewMenuControllerProvider,
-                              ),
-                              tooltip: context.l10n.contentViewMenu,
-                              shortcut:
-                                  commandRegistry[BusyMarkCommandIds
-                                          .contentViewSelector]
-                                      ?.shortcut
-                                      ?.label,
-                              icon: BusyMarkGlyphs.sidebarViews,
-                              itemBuilder: (context) => [
-                                for (final mode
-                                    in DocumentViewModePreference.values)
-                                  BusyMarkPopupMenuItem(
-                                    value: mode,
-                                    label: _documentViewModeLabel(
-                                      context,
-                                      mode,
-                                    ),
-                                    mnemonic: _documentViewMnemonic(mode),
-                                    enabled: busyMarkDocumentViewAvailable(
-                                      workspace,
-                                      state.activeBuffer,
-                                      mode,
-                                    ),
-                                    icon: _documentViewModeIcon(mode),
-                                    shortcut: _documentViewMnemonic(mode),
-                                    gtkAccelerator: _documentViewMnemonic(
-                                      mode,
-                                    ).toLowerCase(),
-                                    checked: mode == documentViewMode,
-                                    trailingCheck: true,
-                                  ),
-                              ],
-                              onSelected: (mode) {
-                                final controller = ref.read(
-                                  workspaceControllerProvider.notifier,
-                                );
-                                if (identical(
-                                  ref
-                                      .read(workspaceControllerProvider)
-                                      .activeBuffer
-                                      ?.opening,
-                                  state.activeBuffer?.opening,
-                                )) {
-                                  controller.selectDocumentView(mode);
-                                }
-                              },
-                            ),
-                          BusyMarkHeaderIconButton(
-                            tooltip: context.l10n.validate,
-                            icon: BusyMarkGlyphs.diagnostics,
-                            onPressed: () => unawaited(
-                              _validateActiveAndShowProblems(context, ref),
-                            ),
-                          ),
-                        ],
-                        BusyMarkHeaderIconButton(
-                          tooltip: context.l10n.search,
-                          icon: BusyMarkGlyphs.search,
-                          selected: searchActive,
-                          onPressed: () => _toggleSearch(ref),
-                        ),
-                        ...BusyMarkResourceMenuButton.buttons,
-                        BusyMarkMainMenuButton(
-                          canExport: canExportPdf || canExportHtml,
-                          onSelected: (action) =>
-                              _handleMainMenuAction(context, ref, action),
-                        ),
-                      ],
-                    ),
-                  ),
-                  body: Column(
+    return BusyMarkCommandShortcuts(
+      shortcuts: commandRegistry.shortcutIntents(
+        scopes: const {BusyMarkCommandScope.sidebar},
+        intentFor: BusyMarkCommandIntent.new,
+      ),
+      child: FocusScope(
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: colors.window,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow =
+                  constraints.maxWidth <
+                  BusyMarkSizes.workspaceSidebarBreakpoint;
+              final sidebarAvailable = !narrow || sidebarRevealed || gitVisible;
+              return LinuxPageFrame(
+                key: const ValueKey('workspace-page-frame'),
+                sidebarWidth: sidebarWidth,
+                sidebarHeader: const BusyMarkLinuxBrandHeader(),
+                sidebarBody: sidebar,
+                sidebarAvailable: sidebarAvailable || searchActive,
+                sidebarOverlay: narrow && (searchActive || sidebarAvailable),
+                sidebarExpanded: sidebarVisible,
+                sidebarTransitionGeneration: ref.watch(
+                  sidebarTransitionGenerationProvider,
+                ),
+                header: BusyMarkLinuxHeaderLayout(
+                  centerAllocation: searchActive
+                      ? BusyMarkLinuxHeaderCenterAllocation.fillBetweenControls
+                      : BusyMarkLinuxHeaderCenterAllocation
+                            .centeredBetweenControls,
+                  leading: BusyMarkLinuxHeaderControlGroup(
                     children: [
-                      const SettingsWriteWarning(),
-                      if (state.recoveryWriteFailed)
-                        const RecoveryWriteWarning(),
-                      if (state.message != null &&
-                          !(state.message!.code ==
-                                  WorkspaceMessageCode.recoveryRestored &&
-                              state.activeBuffer?.recovered == true))
-                        BusyMarkStatusBox(
-                          message: localizeWorkspaceMessage(
-                            context,
-                            state.message!,
-                          ),
-                          kind: busyMarkWorkspaceMessageStatusKind(
-                            state.message!.code,
-                          ),
-                        ),
-                      if (ref
-                              .read(localHistoryControllerProvider.notifier)
-                              .warningForBuffer(state.activeBuffer?.id)
-                          case final historyWarning?)
-                        BusyMarkStatusBox(
-                          message: localizeLocalHistoryWarning(
-                            context,
-                            historyWarning,
-                          ),
-                          kind: BusyMarkStatusKind.warning,
-                        ),
-                      Expanded(child: workspaceContent),
+                      BusyMarkLinuxHeaderIconButton(
+                        tooltip: sidebarAvailable && settings.sidebarVisible
+                            ? context.l10n.hideSidebar
+                            : context.l10n.showSidebar,
+                        icon: BusyMarkGlyphs.sidebar,
+                        nativeIcon: BusyMarkLinuxHeaderIcon.sidebar,
+                        selected: sidebarAvailable && settings.sidebarVisible,
+                        shortcut:
+                            commandRegistry[BusyMarkCommandIds.toggleSidebar]
+                                ?.shortcut
+                                ?.label,
+                        onPressed: !sidebarAvailable
+                            ? null
+                            : () {
+                                final visible = !settings.sidebarVisible;
+                                unawaited(
+                                  settingsController.setSidebarVisible(visible),
+                                );
+                              },
+                      ),
+                      BusyMarkHeaderIconButton(
+                        key: const ValueKey('workspace-home'),
+                        tooltip: context.l10n.home,
+                        icon: BusyMarkGlyphs.home,
+                        nativeIcon: BusyMarkLinuxHeaderIcon.home,
+                        applyHeaderStateColors: true,
+                        focusBorderRadius: BusyMarkRadius.pill,
+                        shortcut: commandRegistry[BusyMarkCommandIds.home]
+                            ?.shortcut
+                            ?.label,
+                        onPressed: () =>
+                            commandRegistry.execute(BusyMarkCommandIds.home),
+                      ),
                     ],
                   ),
-                );
-              },
-            ),
+                  title: BusyMarkRetainedCrossfade(
+                    index: searchActive ? 1 : 0,
+                    duration: BusyMarkMotion.search,
+                    children: [
+                      BusyMarkLinuxHeaderTitle(title),
+                      const SearchHeaderField(),
+                    ],
+                  ),
+                  trailing: BusyMarkLinuxHeaderControlGroup(
+                    children: [
+                      if (!searchActive && comparison == null) ...[
+                        if (state.activeBuffer != null && !historyTab.loaded)
+                          BusyMarkHeaderPopupMenuButton<
+                            DocumentViewModePreference
+                          >(
+                            key: const ValueKey('workspace-content-view-menu'),
+                            controller: ref.watch(
+                              _contentViewMenuControllerProvider,
+                            ),
+                            tooltip: context.l10n.contentViewMenu,
+                            shortcut:
+                                commandRegistry[BusyMarkCommandIds
+                                        .contentViewSelector]
+                                    ?.shortcut
+                                    ?.label,
+                            icon: BusyMarkGlyphs.sidebarViews,
+                            itemBuilder: (context) => [
+                              for (final mode
+                                  in DocumentViewModePreference.values)
+                                BusyMarkPopupMenuItem(
+                                  value: mode,
+                                  label: _documentViewModeLabel(context, mode),
+                                  mnemonic: _documentViewMnemonic(mode),
+                                  enabled: busyMarkDocumentViewAvailable(
+                                    workspace,
+                                    state.activeBuffer,
+                                    mode,
+                                  ),
+                                  icon: _documentViewModeIcon(mode),
+                                  shortcut: _documentViewMnemonic(mode),
+                                  gtkAccelerator: _documentViewMnemonic(
+                                    mode,
+                                  ).toLowerCase(),
+                                  checked: mode == documentViewMode,
+                                  trailingCheck: true,
+                                ),
+                            ],
+                            onSelected: (mode) {
+                              final controller = ref.read(
+                                workspaceControllerProvider.notifier,
+                              );
+                              if (identical(
+                                ref
+                                    .read(workspaceControllerProvider)
+                                    .activeBuffer
+                                    ?.opening,
+                                state.activeBuffer?.opening,
+                              )) {
+                                controller.selectDocumentView(mode);
+                              }
+                            },
+                          ),
+                        BusyMarkHeaderIconButton(
+                          tooltip: context.l10n.validate,
+                          icon: BusyMarkGlyphs.diagnostics,
+                          onPressed: () => unawaited(
+                            _validateActiveAndShowProblems(context, ref),
+                          ),
+                        ),
+                      ],
+                      BusyMarkHeaderIconButton(
+                        tooltip: context.l10n.search,
+                        icon: BusyMarkGlyphs.search,
+                        selected: searchActive,
+                        onPressed: () => _toggleSearch(ref),
+                      ),
+                      ...BusyMarkResourceMenuButton.buttons,
+                      BusyMarkMainMenuButton(
+                        canExport: canExportPdf || canExportHtml,
+                        onSelected: (action) =>
+                            _handleMainMenuAction(context, ref, action),
+                      ),
+                    ],
+                  ),
+                ),
+                body: Column(
+                  children: [
+                    const SettingsWriteWarning(),
+                    if (state.recoveryWriteFailed) const RecoveryWriteWarning(),
+                    if (state.message != null &&
+                        !(state.message!.code ==
+                                WorkspaceMessageCode.recoveryRestored &&
+                            state.activeBuffer?.recovered == true))
+                      BusyMarkStatusBox(
+                        message: localizeWorkspaceMessage(
+                          context,
+                          state.message!,
+                        ),
+                        kind: busyMarkWorkspaceMessageStatusKind(
+                          state.message!.code,
+                        ),
+                      ),
+                    if (ref
+                            .read(localHistoryControllerProvider.notifier)
+                            .warningForBuffer(state.activeBuffer?.id)
+                        case final historyWarning?)
+                      BusyMarkStatusBox(
+                        message: localizeLocalHistoryWarning(
+                          context,
+                          historyWarning,
+                        ),
+                        kind: BusyMarkStatusKind.warning,
+                      ),
+                    Expanded(child: workspaceContent),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -1174,6 +1120,15 @@ Future<_PathMenuAction?> _showSidebarPathMenu(
   );
 }
 
+Future<void> _showDocumentHistory(WidgetRef ref, DocumentBuffer buffer) {
+  // Reveal immediately so a slower history load cannot replace a subsequent
+  // explicit panel choice.
+  ref.read(localHistoryOpenRequestProvider.notifier).request(temporary: true);
+  return ref
+      .read(localHistoryControllerProvider.notifier)
+      .selectDocumentForBuffer(buffer);
+}
+
 class _Sidebar extends ConsumerStatefulWidget {
   const _Sidebar({
     super.key,
@@ -1247,8 +1202,10 @@ class _SidebarState extends ConsumerState<_Sidebar> {
       }
     });
     final selectedTab = widget.selectedTab;
-    final showOutline =
-        !widget.searchActive && selectedTab == SidebarView.outline;
+    final outlineSelected = selectedTab == SidebarView.outline;
+    final gitSelected =
+        selectedTab == SidebarView.git || selectedTab == SidebarView.gitLog;
+    final showGit = gitSelected && !widget.searchActive;
     final renameReview = selectedTab == SidebarView.recent
         ? null
         : _topicRenameReview;
@@ -1264,10 +1221,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
         key: const ValueKey('workspace-sidebar-primary-label'),
         icon: WorkspaceGlyphs.forKind(workspace.kind),
         text: _workspaceDisplayName(context, workspace),
-        tooltip:
-            selectedTab == SidebarView.git || selectedTab == SidebarView.gitLog
-            ? busyMarkLtrIsolateFor(context, path)
-            : null,
+        tooltip: gitSelected ? busyMarkLtrIsolateFor(context, path) : null,
         style: Theme.of(
           context,
         ).textTheme.bodyMedium?.copyWith(color: colors.foreground),
@@ -1300,7 +1254,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
         children: [
           _OutlineTab(
             key: _outlineKey,
-            active: showOutline,
+            active: outlineSelected && !widget.searchActive,
             workspace: widget.workspace,
             bufferId: ref.watch(
               workspaceControllerProvider.select((s) => s.activeBufferId),
@@ -1308,15 +1262,9 @@ class _SidebarState extends ConsumerState<_Sidebar> {
             headings: widget.outline,
           ),
           Offstage(
-            offstage:
-                widget.searchActive ||
-                (selectedTab != SidebarView.git &&
-                    selectedTab != SidebarView.gitLog),
+            offstage: !showGit,
             child: ExcludeFocus(
-              excluding:
-                  widget.searchActive ||
-                  (selectedTab != SidebarView.git &&
-                      selectedTab != SidebarView.gitLog),
+              excluding: !showGit,
               child: BusyMarkSharedGitSidebar(
                 key: ValueKey(gitWorkspaceIdentity(widget.workspace)),
                 onSelectView: (view) => widget.onSelected(
@@ -1326,23 +1274,14 @@ class _SidebarState extends ConsumerState<_Sidebar> {
                 ),
                 workspace: widget.workspace,
                 log: selectedTab == SidebarView.gitLog,
-                active:
-                    !widget.searchActive &&
-                    (selectedTab == SidebarView.git ||
-                        selectedTab == SidebarView.gitLog),
+                active: showGit,
               ),
             ),
           ),
           Offstage(
-            offstage:
-                (selectedTab == SidebarView.outline ||
-                selectedTab == SidebarView.git ||
-                selectedTab == SidebarView.gitLog),
+            offstage: outlineSelected || gitSelected,
             child: ExcludeFocus(
-              excluding:
-                  (selectedTab == SidebarView.outline ||
-                  selectedTab == SidebarView.git ||
-                  selectedTab == SidebarView.gitLog),
+              excluding: outlineSelected || gitSelected,
               child: BusyMarkKeyedCrossfade(
                 transitionKey: renameReview != null
                     ? 'rename'
@@ -2750,22 +2689,13 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
             .read(workspaceControllerProvider.notifier)
             .openActiveFile(path);
         if (!opened || !mounted) return;
-        final requestedBuffer = ref
-            .read(workspaceControllerProvider)
-            .documentBuffers
-            .where(
-              (buffer) =>
-                  buffer.filePath != null && p.equals(buffer.filePath!, path),
-            )
-            .firstOrNull;
-        if (requestedBuffer == null) return;
-        await ref
-            .read(localHistoryControllerProvider.notifier)
-            .selectDocumentForBuffer(requestedBuffer);
-        if (!mounted) return;
-        ref
-            .read(localHistoryOpenRequestProvider.notifier)
-            .request(temporary: true);
+        final active = ref.read(workspaceControllerProvider).activeBuffer;
+        if (active == null ||
+            active.filePath == null ||
+            !p.equals(active.filePath!, path)) {
+          return;
+        }
+        await _showDocumentHistory(ref, active);
     }
   }
 

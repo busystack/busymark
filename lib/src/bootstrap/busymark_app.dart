@@ -6,7 +6,6 @@ import '../nextcloud_notes/application/nextcloud_connection.dart';
 import '../nextcloud_notes/application/notes_navigation.dart';
 import '../shell/notes/notes_workspace_ui.dart';
 import '../shell/settings/nextcloud_settings.dart';
-import '../references/reference_controller.dart';
 import '../editor/document_audio_view.dart';
 import '../assistance/speech_dialog.dart';
 import 'dart:async';
@@ -59,22 +58,33 @@ import '../app/linux/linux_window_host.dart';
 
 final _busyMarkDefaultCommandRegistryProvider =
     Provider<BusyMarkCommandRegistry>((ref) {
-      bool saveCommandAvailable({required bool saveAs}) {
+      WorkspaceState? visibleDocument() {
         if (!ref.read(searchSessionProvider.notifier).workspaceVisible) {
-          return false;
+          return null;
         }
         final state = ref.read(workspaceControllerProvider);
         final workspace = state.workspace;
-        final buffer = state.activeBuffer;
         if (workspace == null ||
-            buffer == null ||
+            state.activeBuffer == null ||
             ref.read(localHistoryControllerProvider).selectedRevision != null ||
             ref.read(sharedGitReviewProvider)[workspace.id]?.activeId != null) {
-          return false;
+          return null;
         }
+        return state;
+      }
+
+      bool saveCommandAvailable({required bool saveAs}) {
+        final buffer = visibleDocument()?.activeBuffer;
+        if (buffer == null) return false;
         return saveAs ? canSaveMarkdownAs(buffer) : !buffer.readonly;
       }
 
+      const contentViews = {
+        BusyMarkCommandIds.viewEditor: DocumentViewModePreference.editor,
+        BusyMarkCommandIds.viewSource: DocumentViewModePreference.source,
+        BusyMarkCommandIds.viewReading: DocumentViewModePreference.preview,
+        BusyMarkCommandIds.viewSplit: DocumentViewModePreference.split,
+      };
       final commandIntents = <String, Intent>{
         for (final id in BusyMarkCommandCatalog.notesWorkspaceCommandIds)
           id: _NotesWorkspaceActionIntent(id),
@@ -97,18 +107,6 @@ final _busyMarkDefaultCommandRegistryProvider =
         BusyMarkCommandIds.clipboardHistory:
             const _OpenClipboardHistoryIntent(),
         BusyMarkCommandIds.localHistory: const _OpenLocalHistoryIntent(),
-        BusyMarkCommandIds.viewEditor: const _DocumentViewModeIntent(
-          DocumentViewModePreference.editor,
-        ),
-        BusyMarkCommandIds.viewSource: const _DocumentViewModeIntent(
-          DocumentViewModePreference.source,
-        ),
-        BusyMarkCommandIds.viewReading: const _DocumentViewModeIntent(
-          DocumentViewModePreference.preview,
-        ),
-        BusyMarkCommandIds.viewSplit: const _DocumentViewModeIntent(
-          DocumentViewModePreference.split,
-        ),
       };
       final defaults = BusyMarkCommandCatalog.create(
         executions: {
@@ -169,8 +167,12 @@ final _busyMarkDefaultCommandRegistryProvider =
               .read(workspaceControllerProvider.notifier)
               .toggleElementProperties
               ?.call(),
-          BusyMarkCommandIds.references: () =>
-              ref.read(referencePanelRequestProvider.notifier).request(),
+          for (final entry in contentViews.entries)
+            entry.key: () {
+              ref
+                  .read(workspaceControllerProvider.notifier)
+                  .selectDocumentView(entry.value);
+            },
           for (final entry in commandIntents.entries)
             entry.key: () {
               final target = rootNavigatorKey.currentContext;
@@ -196,25 +198,14 @@ final _busyMarkDefaultCommandRegistryProvider =
                   .uri
                   .path ==
               settingsRoutePath,
-          for (final (id, mode) in [
-            (BusyMarkCommandIds.viewEditor, DocumentViewModePreference.editor),
-            (BusyMarkCommandIds.viewSource, DocumentViewModePreference.source),
-            (
-              BusyMarkCommandIds.viewReading,
-              DocumentViewModePreference.preview,
-            ),
-            (BusyMarkCommandIds.viewSplit, DocumentViewModePreference.split),
-          ])
-            id: () {
-              final state = ref.read(workspaceControllerProvider);
-              return ref
-                      .read(searchSessionProvider.notifier)
-                      .workspaceVisible &&
-                  busyMarkDocumentViewAvailable(
-                    state.workspace,
-                    state.activeBuffer,
-                    mode,
-                  );
+          for (final entry in contentViews.entries)
+            entry.key: () {
+              final state = visibleDocument();
+              return busyMarkDocumentViewAvailable(
+                state?.workspace,
+                state?.activeBuffer,
+                entry.value,
+              );
             },
           for (final id in BusyMarkCommandCatalog.notesWorkspaceCommandIds)
             id: () =>
@@ -231,17 +222,7 @@ final _busyMarkDefaultCommandRegistryProvider =
             _ => false,
           },
           BusyMarkCommandIds.contentViewSelector: () =>
-              ref.read(searchSessionProvider.notifier).workspaceVisible &&
-              ref.read(workspaceControllerProvider).activeBuffer != null &&
-              ref.read(localHistoryControllerProvider).selectedRevision ==
-                  null &&
-              ref
-                      .read(sharedGitReviewProvider)[ref
-                          .read(workspaceControllerProvider)
-                          .workspace
-                          ?.id]
-                      ?.activeId ==
-                  null,
+              visibleDocument() != null,
           for (final entry in sidebarCommands.entries)
             entry.key: () {
               final state = ref.read(workspaceControllerProvider);
@@ -257,7 +238,6 @@ final _busyMarkDefaultCommandRegistryProvider =
             },
           for (final id in [
             BusyMarkCommandIds.elementProperties,
-            BusyMarkCommandIds.references,
             BusyMarkCommandIds.nextTab,
             BusyMarkCommandIds.previousTab,
             BusyMarkCommandIds.closeTab,
@@ -278,16 +258,8 @@ final _busyMarkDefaultCommandRegistryProvider =
             BusyMarkCommandIds.readAloud,
           ])
             id: () {
-              final state = ref.read(workspaceControllerProvider);
-              return ref
-                      .read(searchSessionProvider.notifier)
-                      .workspaceVisible &&
-                  ref.read(localHistoryControllerProvider).selectedRevision ==
-                      null &&
-                  ref
-                          .read(sharedGitReviewProvider)[state.workspace?.id]
-                          ?.activeId ==
-                      null &&
+              final state = visibleDocument();
+              return state != null &&
                   busyMarkCanUseDocumentSpeech(
                     state,
                     inserting: id == BusyMarkCommandIds.insertAudio,
@@ -591,15 +563,6 @@ class BusyMarkApp extends ConsumerWidget {
                     return null;
                   },
                 ),
-                _DocumentViewModeIntent:
-                    CallbackAction<_DocumentViewModeIntent>(
-                      onInvoke: (intent) {
-                        ref
-                            .read(workspaceControllerProvider.notifier)
-                            .selectDocumentView(intent.mode);
-                        return null;
-                      },
-                    ),
               },
               child: _BusyMarkSearchShortcutHandler(
                 child: ColoredBox(
@@ -1253,12 +1216,6 @@ class _OpenLocalHistoryIntent extends Intent {
 
 class _ToggleSidebarIntent extends Intent {
   const _ToggleSidebarIntent();
-}
-
-class _DocumentViewModeIntent extends Intent {
-  const _DocumentViewModeIntent(this.mode);
-
-  final DocumentViewModePreference mode;
 }
 
 class _NotesActionIntent extends Intent {

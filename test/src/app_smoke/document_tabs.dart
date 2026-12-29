@@ -765,6 +765,17 @@ void _registerDocumentTabs(AppLocalizationsEn l10n) {
       'native document menu serializes entries and dispatches index $selected',
       (tester) async {
         final h = await _tabWorkspace(tester);
+        if (selected == 6) {
+          final settings = h.container.read(
+            appSettingsControllerProvider.notifier,
+          );
+          await settings.setSidebarView(
+            SidebarContext.markdownFolder,
+            SidebarView.outline,
+          );
+          await settings.setSidebarVisible(false);
+          await tester.pumpAndSettle();
+        }
         final before = h.container.read(workspaceControllerProvider);
         final target = before.documentBuffers.first;
         Map? shown;
@@ -854,6 +865,12 @@ void _registerDocumentTabs(AppLocalizationsEn l10n) {
           expect(after.activeBufferId, before.activeBufferId);
         }
         if (selected == 6) {
+          final settings = h.container.read(appSettingsControllerProvider);
+          expect(settings.sidebarVisible, isTrue);
+          expect(
+            settings.sidebarViews[SidebarContext.markdownFolder],
+            SidebarView.outline,
+          );
           expect(after.activeBufferId, target.id);
           expect(
             h.container

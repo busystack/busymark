@@ -5299,11 +5299,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       state.activeBuffer,
       DocumentViewModePreference.editor,
     )) {
-      unawaited(
-        ref
-            .read(appSettingsControllerProvider.notifier)
-            .setDocumentViewMode(mode),
-      );
+      unawaited(_settingsController.setDocumentViewMode(mode));
     }
     return true;
   }
@@ -6502,17 +6498,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       final currentWorkspace = state.workspace!;
       final hasNewerEdits = !plan.unchanged(currentBuffer);
-      final savedBuffer = plan.apply(
-        currentBuffer,
-        savedSnapshot,
-        dirty: hasNewerEdits,
+      final workspaceBase = openedWorkspace ?? currentWorkspace;
+      final savedBuffer = withAvailableDocumentView(
+        workspaceBase,
+        plan.apply(currentBuffer, savedSnapshot, dirty: hasNewerEdits),
       );
       final buffers = _replaceBuffer(state.documentBuffers, savedBuffer);
       final activeBufferId = state.activeBufferId;
       final activeBuffer = buffers
           .where((buffer) => buffer.id == activeBufferId)
           .firstOrNull;
-      final workspaceBase = openedWorkspace ?? currentWorkspace;
       final savedWorkspace = workspaceBase.copyWith(
         activeFilePath: activeBuffer?.filePath,
         openFilePaths: documentPaths(buffers),
@@ -7809,7 +7804,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         for (final buffer in state.documentBuffers)
           if (remapMovedPath(buffer.filePath, sourcePath, targetPath)
               case final remapped?)
-            buffer.copyWith(filePath: remapped)
+            withAvailableDocumentView(
+              current,
+              buffer.copyWith(filePath: remapped),
+            )
           else
             buffer,
       ],

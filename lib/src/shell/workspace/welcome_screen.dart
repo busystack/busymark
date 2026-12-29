@@ -46,7 +46,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
   @override
   Widget build(BuildContext context) {
     const scope = SidebarContext.home;
-    listenForClipboard(scope);
+    listenForSidebarCommands(scope);
     final state = ref.watch(workspaceControllerProvider);
     final settings = ref.watch(appSettingsControllerProvider);
     final colors = BusyMarkSurfaceColors.of(context);
@@ -123,11 +123,6 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
     }
 
     final welcomeMainColor = colors.view;
-    final sidebarRevealed = watchSidebarSelectorReveal(
-      context,
-      ref,
-      workspaceId: null,
-    );
     final selected = selectedSidebarView(scope, settings, hasDocument: false);
     final welcomeSidebar = WorkspaceSidebar<SidebarView>(
       contextLabel: Row(

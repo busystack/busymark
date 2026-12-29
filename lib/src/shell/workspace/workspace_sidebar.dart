@@ -31,6 +31,7 @@ const sidebarCommands = {
   BusyMarkCommandIds.sidebarToc: SidebarView.toc,
   BusyMarkCommandIds.sidebarOutline: SidebarView.outline,
   BusyMarkCommandIds.sidebarGit: SidebarView.git,
+  BusyMarkCommandIds.references: SidebarView.references,
 };
 
 SidebarView sidebarCommandView(SidebarContext scope, SidebarView view) =>
@@ -41,14 +42,32 @@ SidebarView sidebarCommandView(SidebarContext scope, SidebarView view) =>
 /// Only operational reveals live on the page. The saved choice drives both
 /// the panel and its allocation, including while settings are loading.
 mixin SidebarSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
-  SidebarView? temporarySidebarView;
+  SidebarView? _temporarySidebarView;
+  bool _sidebarRevealed = false;
+  bool get sidebarRevealed => _sidebarRevealed;
+
+  void resetSidebar() {
+    _temporarySidebarView = null;
+    _sidebarRevealed = false;
+  }
+
+  void _revealSidebar({bool animate = true}) {
+    if (!_sidebarRevealed) setState(() => _sidebarRevealed = true);
+    if (!ref.read(appSettingsControllerProvider).sidebarVisible) {
+      unawaited(
+        ref
+            .read(appSettingsControllerProvider.notifier)
+            .setSidebarVisible(true, animate: animate),
+      );
+    }
+  }
 
   SidebarView selectedSidebarView(
     SidebarContext scope,
     AppSettings settings, {
     required bool hasDocument,
   }) => scope.resolve(
-    temporarySidebarView ?? settings.sidebarViews[scope],
+    _temporarySidebarView ?? settings.sidebarViews[scope],
     hasDocument: hasDocument,
   );
 
@@ -65,18 +84,33 @@ mixin SidebarSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       return false;
     }
     ref.read(searchSessionProvider.notifier).close(restoreFocus: false);
-    final settings = ref.read(appSettingsControllerProvider.notifier);
-    if (reveal && !ref.read(appSettingsControllerProvider).sidebarVisible) {
-      unawaited(settings.setSidebarVisible(true));
+    if (reveal) _revealSidebar();
+    if (temporary || _temporarySidebarView != null) {
+      setState(() => _temporarySidebarView = temporary ? view : null);
     }
-    if (temporary || temporarySidebarView != null) {
-      setState(() => temporarySidebarView = temporary ? view : null);
+    if (!temporary) {
+      unawaited(
+        ref
+            .read(appSettingsControllerProvider.notifier)
+            .setSidebarView(scope, view),
+      );
     }
-    if (!temporary) unawaited(settings.setSidebarView(scope, view));
     return true;
   }
 
-  void listenForClipboard(SidebarContext scope) {
+  void listenForSidebarCommands(SidebarContext scope) {
+    ref.listen(workspaceNavigationCommandProvider, (_, request) {
+      if (request?.$1 != BusyMarkCommandIds.sidebarViewSelector) return;
+      busyMarkViewSelectorTrace('workspace-received', {'command': request!.$1});
+      final menu = ref.read(_sidebarViewMenuControllerProvider);
+      ref.read(searchSessionProvider.notifier).close(restoreFocus: false);
+      _revealSidebar(animate: false);
+      // Lay out the expanded sidebar before reading the menu anchor.
+      unawaited(() async {
+        await WidgetsBinding.instance.endOfFrame;
+        if (mounted) menu.open();
+      }());
+    });
     ref.listen(clipboardHistoryOpenRequestProvider, (_, _) {
       selectSidebarView(
         scope,
@@ -105,51 +139,6 @@ final _sidebarViewMenuControllerProvider =
       ref.onDispose(controller.dispose);
       return controller;
     });
-
-typedef _SidebarContext = ({String? workspaceId});
-
-final _sidebarRevealProvider =
-    NotifierProvider<_SidebarReveal, _SidebarContext?>(_SidebarReveal.new);
-
-class _SidebarReveal extends Notifier<_SidebarContext?> {
-  @override
-  _SidebarContext? build() => null;
-
-  void reveal(_SidebarContext context) => state = context;
-}
-
-/// Both pages own a sidebar, including when there is no workspace on Welcome.
-bool watchSidebarSelectorReveal(
-  BuildContext context,
-  WidgetRef ref, {
-  required String? workspaceId,
-}) {
-  final sidebarContext = (workspaceId: workspaceId);
-  ref.listen(clipboardHistoryOpenRequestProvider, (_, _) {
-    ref.read(_sidebarRevealProvider.notifier).reveal(sidebarContext);
-  });
-  ref.listen(workspaceNavigationCommandProvider, (_, request) {
-    if (request?.$1 != BusyMarkCommandIds.sidebarViewSelector) return;
-    busyMarkViewSelectorTrace('workspace-received', {'command': request!.$1});
-    final menu = ref.read(_sidebarViewMenuControllerProvider);
-    ref.read(_sidebarRevealProvider.notifier).reveal(sidebarContext);
-    ref.read(searchSessionProvider.notifier).close(restoreFocus: false);
-    final settings = ref.read(appSettingsControllerProvider);
-    if (!settings.sidebarVisible) {
-      unawaited(
-        ref
-            .read(appSettingsControllerProvider.notifier)
-            .setSidebarVisible(true, animate: false),
-      );
-    }
-    // The overlay/expanded sidebar must be laid out before reading its anchor.
-    unawaited(() async {
-      await WidgetsBinding.instance.endOfFrame;
-      if (context.mounted) menu.open();
-    }());
-  });
-  return ref.watch(_sidebarRevealProvider) == sidebarContext;
-}
 
 class WorkspaceSidebar<T> extends ConsumerWidget {
   const WorkspaceSidebar({

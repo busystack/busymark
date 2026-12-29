@@ -601,6 +601,20 @@ void _registerGitWorkspace(AppLocalizationsEn l10n) {
           .text;
       expect(comparisonTitle, contains('README.md'));
       expect(comparisonTitle, contains('Index'));
+      final commands = container.read(busyMarkCommandRegistryProvider);
+      expect(await commands.execute(BusyMarkCommandIds.viewReading), isFalse);
+      expect(
+        container
+            .read(workspaceControllerProvider)
+            .activeBuffer!
+            .editorState
+            .mode,
+        DocumentViewModePreference.source,
+      );
+      expect(
+        container.read(appSettingsControllerProvider).documentViewMode,
+        DocumentViewModePreference.source,
+      );
       await tester.tap(rows.last);
       await tester.pump(const Duration(milliseconds: 350));
       await pumpUntil(
