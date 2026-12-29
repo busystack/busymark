@@ -14,6 +14,88 @@ import '../../search/search_session.dart';
 import '../search/search_sidebar.dart';
 import '../recent_navigation.dart';
 import '../../workspace/workspace_controller.dart';
+import '../../document/workspace_model.dart';
+
+extension WorkspaceSidebarContext on WorkspaceKind {
+  SidebarContext get sidebarContext => switch (this) {
+    WorkspaceKind.singleMarkdown ||
+    WorkspaceKind.untitledMarkdown => SidebarContext.standalone,
+    WorkspaceKind.markdownFolder => SidebarContext.markdownFolder,
+    WorkspaceKind.writersideModule => SidebarContext.writerside,
+    WorkspaceKind.nextcloudNotes => SidebarContext.nextcloudNotes,
+  };
+}
+
+const sidebarCommands = {
+  BusyMarkCommandIds.sidebarFiles: SidebarView.files,
+  BusyMarkCommandIds.sidebarToc: SidebarView.toc,
+  BusyMarkCommandIds.sidebarOutline: SidebarView.outline,
+  BusyMarkCommandIds.sidebarGit: SidebarView.git,
+};
+
+SidebarView sidebarCommandView(SidebarContext scope, SidebarView view) =>
+    scope == SidebarContext.nextcloudNotes && view == SidebarView.files
+    ? SidebarView.notes
+    : view;
+
+/// Only operational reveals live on the page. The saved choice drives both
+/// the panel and its allocation, including while settings are loading.
+mixin SidebarSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
+  SidebarView? temporarySidebarView;
+
+  SidebarView selectedSidebarView(
+    SidebarContext scope,
+    AppSettings settings, {
+    required bool hasDocument,
+  }) => scope.resolve(
+    temporarySidebarView ?? settings.sidebarViews[scope],
+    hasDocument: hasDocument,
+  );
+
+  bool selectSidebarView(
+    SidebarContext scope,
+    SidebarView view, {
+    bool temporary = false,
+    bool reveal = false,
+  }) {
+    if (!scope.available(
+      view,
+      hasDocument: ref.read(workspaceControllerProvider).activeBuffer != null,
+    )) {
+      return false;
+    }
+    ref.read(searchSessionProvider.notifier).close(restoreFocus: false);
+    final settings = ref.read(appSettingsControllerProvider.notifier);
+    if (reveal && !ref.read(appSettingsControllerProvider).sidebarVisible) {
+      unawaited(settings.setSidebarVisible(true));
+    }
+    if (temporary || temporarySidebarView != null) {
+      setState(() => temporarySidebarView = temporary ? view : null);
+    }
+    if (!temporary) unawaited(settings.setSidebarView(scope, view));
+    return true;
+  }
+
+  void listenForClipboard(SidebarContext scope) {
+    ref.listen(clipboardHistoryOpenRequestProvider, (_, _) {
+      selectSidebarView(
+        scope,
+        SidebarView.clipboard,
+        reveal: true,
+        temporary: ref
+            .read(clipboardHistoryOpenRequestProvider.notifier)
+            .revealingItem,
+      );
+      if (scope != SidebarContext.home) {
+        unawaited(
+          ref
+              .read(clipboardHistoryControllerProvider.notifier)
+              .refreshCurrentClipboard(),
+        );
+      }
+    });
+  }
+}
 
 final _sidebarViewMenuControllerProvider =
     Provider<BusyMarkHeaderMenuController>((ref) {

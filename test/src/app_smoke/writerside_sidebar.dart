@@ -104,10 +104,7 @@ void _registerWritersideSidebar(AppLocalizationsEn l10n) {
     Future<void> setDocumentViewMode(
       DocumentViewModePreference expectedMode,
     ) async {
-      controller.updateActiveEditorMode(expectedMode);
-      await container
-          .read(appSettingsControllerProvider.notifier)
-          .setDocumentViewMode(expectedMode);
+      expect(controller.selectDocumentView(expectedMode), isTrue);
       await tester.pumpAndSettle();
       expect(
         container.read(appSettingsControllerProvider).documentViewMode,
@@ -365,6 +362,8 @@ void _registerWritersideSidebar(AppLocalizationsEn l10n) {
         tester,
         () => container.read(referenceIndexProvider).hasValue,
         operation: 'index the actual active document for References',
+        frameStep: const Duration(milliseconds: 50),
+        diagnostics: () => container.read(referenceIndexProvider).toString(),
       );
       await tester.pumpAndSettle();
       verifyIdentityHeader(l10n.references);

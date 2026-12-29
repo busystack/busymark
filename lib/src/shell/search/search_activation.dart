@@ -242,7 +242,9 @@ Future<void> activateSearchResult(
           // Metadata matches show the unfiltered retained timeline. They never
           // open a live path, bind a buffer or create a replacement document.
           session.close(restoreFocus: false);
-          ref.read(localHistoryOpenRequestProvider.notifier).request();
+          ref
+              .read(localHistoryOpenRequestProvider.notifier)
+              .request(temporary: true);
         }
       case TextSearchResult(:final workspaceId, :final match):
         if (!session.workspaceVisible || workspace?.id != workspaceId) {
@@ -339,12 +341,11 @@ Future<void> activateSearchResult(
           unavailable();
           return;
         }
-        if (source) {
-          controller.updateActiveEditorMode(DocumentViewModePreference.source);
-          await ref
-              .read(appSettingsControllerProvider.notifier)
-              .setDocumentViewMode(DocumentViewModePreference.source);
-          if (!context.mounted || !currentRequest()) return;
+        if (source &&
+            !controller.updateActiveEditorMode(
+              DocumentViewModePreference.source,
+            )) {
+          return;
         }
         ref.read(revealOpenedDocumentProvider)();
         if (hit.start != null && hit.end != null) {

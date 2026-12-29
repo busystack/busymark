@@ -333,8 +333,12 @@ void _registerGitWorkspace(AppLocalizationsEn l10n) {
         } else {
           fixture.sharedClient.discoveryGate!.complete();
         }
-        await tester.pumpAndSettle();
-        await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+        // Commit stays selected and the fixture still reports the old root.
+        await pumpUntil(
+          tester,
+          () => find.text(l10n.gitWorkspaceRootRequired).evaluate().isNotEmpty,
+          operation: 'reject the previous root in the new workspace',
+        );
         await tester.pumpAndSettle();
         expect(
           container.read(workspaceControllerProvider).workspace!.rootPath,

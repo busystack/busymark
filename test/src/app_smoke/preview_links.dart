@@ -1,6 +1,65 @@
 part of '../app_smoke_test.dart';
 
 void _registerPreviewLinks(AppLocalizationsEn l10n) {
+  testWidgets(
+    'visualization source navigation inspects the tab and leaves the default alone',
+    (tester) async {
+      final settings = _MemorySettingsStore()
+        ..value = AppSettings.defaults()
+            .copyWith(documentViewMode: DocumentViewModePreference.preview)
+            .toJson();
+      final container = workspaceTestContainer(
+        overrides: [
+          ..._smokeAccentOverrides,
+          localSettingsStoreProvider.overrideWithValue(settings),
+          workspaceServiceProvider.overrideWithValue(
+            const _SearchWorkspaceService(
+              '# Diagram\n\n```mermaid\ngraph TD\nA --> B\n```\n',
+            ),
+          ),
+          startupPathProvider.overrideWithValue('/tmp/diagram.md'),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const BusyMarkApp(),
+        ),
+      );
+      await pumpUntil(
+        tester,
+        () => find.byType(BusyMarkVisualizationCard).evaluate().isNotEmpty,
+        operation: 'show diagram in Reading',
+      );
+      await container
+          .read(appSettingsControllerProvider.notifier)
+          .setDocumentViewMode(DocumentViewModePreference.source);
+      tester
+          .widget<BusyMarkVisualizationCard>(
+            find.byType(BusyMarkVisualizationCard),
+          )
+          .onEditSource!();
+      await tester.pump();
+      expect(
+        container
+            .read(workspaceControllerProvider)
+            .activeBuffer!
+            .editorState
+            .mode,
+        DocumentViewModePreference.split,
+      );
+      expect(
+        container.read(appSettingsControllerProvider).documentViewMode,
+        DocumentViewModePreference.source,
+      );
+      expect(find.byType(BusyMarkSourceEditor), findsOneWidget);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('preview tolerates duplicate heading anchors', (tester) async {
     const startupPath = '/tmp/duplicate-headings.md';
     const source = '''
@@ -401,41 +460,55 @@ Before [![Inline logo](${imageOrigin}inline-logo.png)](inline-guide.md) after.
     });
   }
 
-  testWidgets('new empty document leaves remembered preview mode for editor', (
-    tester,
-  ) async {
-    final settingsStore = _MemorySettingsStore()
-      ..value = AppSettings.defaults()
-          .copyWith(documentViewMode: DocumentViewModePreference.preview)
-          .toJson();
-    final container = workspaceTestContainer(
-      overrides: [
-        ..._smokeAccentOverrides,
-        localSettingsStoreProvider.overrideWithValue(settingsStore),
-        workspaceServiceProvider.overrideWithValue(_StartupWorkspaceService()),
-      ],
-    );
-    addTearDown(container.dispose);
+  testWidgets(
+    'new empty document opens Editor and keeps Reading as the default',
+    (tester) async {
+      final settingsStore = _MemorySettingsStore()
+        ..value = AppSettings.defaults()
+            .copyWith(documentViewMode: DocumentViewModePreference.preview)
+            .toJson();
+      final container = workspaceTestContainer(
+        overrides: [
+          ..._smokeAccentOverrides,
+          localSettingsStoreProvider.overrideWithValue(settingsStore),
+          workspaceServiceProvider.overrideWithValue(
+            _StartupWorkspaceService(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
 
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const BusyMarkApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const BusyMarkApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text(l10n.createMarkdownFile));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.createMarkdownFile));
+      await tester.pumpAndSettle();
 
-    expect(
-      container.read(appSettingsControllerProvider).documentViewMode,
-      DocumentViewModePreference.editor,
-    );
-    expect(
-      find.byKey(const ValueKey('wysiwyg-document-scroll')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('preview-document-scroll')), findsNothing);
-  });
+      expect(
+        container.read(appSettingsControllerProvider).documentViewMode,
+        DocumentViewModePreference.preview,
+      );
+      expect(
+        container
+            .read(workspaceControllerProvider)
+            .activeBuffer!
+            .editorState
+            .mode,
+        DocumentViewModePreference.editor,
+      );
+      expect(
+        find.byKey(const ValueKey('wysiwyg-document-scroll')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('preview-document-scroll')),
+        findsNothing,
+      );
+    },
+  );
 }

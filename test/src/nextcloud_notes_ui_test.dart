@@ -1191,11 +1191,11 @@ void main() {
       }
 
       await returnToNote();
-      await showRecent('Nextcloud Notes');
+      await showRecent('Recent');
       await openWriterside();
-      await showRecent('Files');
+      await showRecent('Recent');
       await returnToNote();
-      await showRecent('Nextcloud Notes');
+      await showRecent('Recent');
       controller.updateActiveText('Save this note before leaving');
       await tester.pump();
       await openWriterside(choice: 'Save');

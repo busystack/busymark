@@ -65,8 +65,9 @@ class NavigableFixtureWorkspace extends FixtureWorkspace {
   final ReferenceIndex index;
   DocumentViewModePreference? navigatedMode;
   @override
-  void updateActiveEditorMode(DocumentViewModePreference mode) {
+  bool updateActiveEditorMode(DocumentViewModePreference mode) {
     navigatedMode = mode;
+    return true;
   }
 
   @override

@@ -296,6 +296,11 @@ void main() {
     'recovery accepts one activation and creates exactly one fresh note',
     (tester) async {
       await launch(tester);
+      await tester.runAsync(
+        () => container
+            .read(appSettingsControllerProvider.notifier)
+            .setDocumentViewMode(DocumentViewModePreference.preview),
+      );
       repository.recoverGate = Completer<void>();
       final button = tester.widget<BusyMarkDialogButton>(
         find.byWidgetPredicate(
@@ -330,6 +335,18 @@ void main() {
           (n) => n.localId != 'retained' && n.localId != 'live',
         ),
         hasLength(1),
+      );
+      expect(
+        container
+            .read(workspaceControllerProvider)
+            .activeBuffer!
+            .editorState
+            .mode,
+        DocumentViewModePreference.editor,
+      );
+      expect(
+        container.read(appSettingsControllerProvider).documentViewMode,
+        DocumentViewModePreference.preview,
       );
       expect(find.byType(NotesRecoveryDialog), findsNothing);
       expect(tester.takeException(), isNull);

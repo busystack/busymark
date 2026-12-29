@@ -4,6 +4,7 @@ import '../support/document_history_harness.dart';
 import 'package:busymark/src/core/save_destination.dart';
 import 'package:busymark/src/app/linux/linux_page_frame.dart';
 import 'package:busymark/src/shell/workspace/workspace_screen.dart';
+import 'package:busymark/src/preview/visualization_card.dart';
 import 'package:busymark/src/references/reference_controller.dart';
 import 'package:busymark/src/git/application/shared_git_presentation.dart';
 import '../support/native_menu_probe.dart';

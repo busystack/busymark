@@ -72,6 +72,10 @@ void main() {
         harness.state.activeBuffer!.editorState.mode,
         DocumentViewModePreference.source,
       );
+      expect(
+        harness.container.read(appSettingsControllerProvider).documentViewMode,
+        mode,
+      );
       expect(find.byType(BusyMarkSourceEditor), findsOneWidget);
       final editable = tester.widget<EditableText>(
         find

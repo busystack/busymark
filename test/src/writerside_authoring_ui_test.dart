@@ -518,6 +518,31 @@ void main() {
     return host;
   }
 
+  testWidgets('Show in Source changes only the inspected tab', (tester) async {
+    final host = (await mount(
+      tester,
+      BusyMarkWysiwygEditor(
+        document: _document(true),
+        onSourceChanged: (_, _) {},
+      ),
+    ))!;
+    final container = host.container;
+    final before = container.read(workspaceControllerProvider).activeBuffer!;
+    expect(before.editorState.mode, DocumentViewModePreference.editor);
+    final source = find.text('Show in Source');
+    await tester.ensureVisible(source);
+    await tester.tap(source);
+    await tester.pumpAndSettle();
+    final after = container.read(workspaceControllerProvider).activeBuffer!;
+    expect(after.opening, same(before.opening));
+    expect(after.editorState.mode, DocumentViewModePreference.source);
+    expect(after.text, before.text);
+    expect(
+      container.read(appSettingsControllerProvider).documentViewMode,
+      DocumentViewModePreference.editor,
+    );
+  });
+
   testWidgets(
     'selection leaves the inspector closed and hosted language opens the workspace target',
     (tester) async {

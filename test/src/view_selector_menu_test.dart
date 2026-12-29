@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:busymark/src/app/app_settings.dart';
+import 'package:busymark/src/document/workspace_model.dart';
+import 'package:busymark/src/shell/workspace/workspace_sidebar.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/busymark_glyphs.dart';
@@ -44,6 +47,73 @@ Widget _harness({
 );
 
 void main() {
+  test(
+    'sidebar choices and defaults follow workspace type, including untitled',
+    () {
+      const common = [
+        SidebarView.localHistory,
+        SidebarView.clipboard,
+        SidebarView.references,
+        SidebarView.recent,
+      ];
+      const project = [
+        SidebarView.outline,
+        SidebarView.git,
+        SidebarView.gitLog,
+        ...common,
+      ];
+      expect(
+        WorkspaceKind.untitledMarkdown.sidebarContext,
+        SidebarContext.standalone,
+      );
+      expect(
+        WorkspaceKind.singleMarkdown.sidebarContext,
+        SidebarContext.standalone,
+      );
+      expect(
+        WorkspaceKind.markdownFolder.sidebarContext,
+        SidebarContext.markdownFolder,
+      );
+      expect(
+        WorkspaceKind.writersideModule.sidebarContext,
+        SidebarContext.writerside,
+      );
+      expect(
+        WorkspaceKind.nextcloudNotes.sidebarContext,
+        SidebarContext.nextcloudNotes,
+      );
+      const expected = {
+        SidebarContext.home: [SidebarView.recent, SidebarView.clipboard],
+        SidebarContext.standalone: [SidebarView.outline, ...common],
+        SidebarContext.markdownFolder: [SidebarView.files, ...project],
+        SidebarContext.writerside: [
+          SidebarView.files,
+          SidebarView.toc,
+          ...project,
+        ],
+        SidebarContext.nextcloudNotes: [
+          SidebarView.notes,
+          SidebarView.outline,
+          ...common,
+        ],
+      };
+      for (final scope in SidebarContext.values) {
+        expect(scope.views, expected[scope]);
+        expect(scope.resolve(null, hasDocument: true), expected[scope]!.first);
+        expect(
+          scope.available(SidebarView.outline, hasDocument: false),
+          isFalse,
+        );
+        expect(
+          scope.resolve(SidebarView.outline, hasDocument: false),
+          scope == SidebarContext.standalone
+              ? SidebarView.recent
+              : expected[scope]!.first,
+        );
+      }
+    },
+  );
+
   test('selectors own exact combinations and retire every numeric default', () {
     final commands = BusyMarkCommandCatalog.metadata;
     for (final id in [

@@ -34,6 +34,73 @@ import 'nextcloud_notes/notes_api_test.dart' show serverNote;
 const _accountId = 'ba6d02cd-42fe-4e14-a577-3e2c13822459';
 
 void main() {
+  for (final mode in DocumentViewModePreference.values) {
+    test(
+      'Notes uses ${mode.name} across opening, creation with or without focus, and activation',
+      () async {
+        final h = await _Harness.create();
+        addTearDown(h.dispose);
+        final settings = h.container.read(
+          appSettingsControllerProvider.notifier,
+        );
+        await settings.setDocumentViewMode(mode);
+        final controller = h.controller;
+        expect(await controller.openNextcloudWorkspace(_accountId), isTrue);
+        final original = h.state.activeBuffer!;
+        expect(original.editorState.mode, mode);
+        final otherMode = mode == DocumentViewModePreference.source
+            ? DocumentViewModePreference.editor
+            : DocumentViewModePreference.source;
+        controller.updateActiveEditorMode(otherMode);
+        for (final focus in [false, true]) {
+          expect(
+            await controller.createNextcloudNote(
+              title: 'note $focus',
+              focusEditor: focus,
+              content: 'clipboard',
+            ),
+            isTrue,
+          );
+          expect(
+            h.state.activeBuffer!.editorState.mode,
+            mode == DocumentViewModePreference.preview
+                ? DocumentViewModePreference.editor
+                : mode,
+          );
+          expect(
+            await controller.openNextcloudNote(original.remoteNote!.localId),
+            isTrue,
+          );
+          expect(h.state.activeBuffer!.editorState.mode, otherMode);
+          expect(
+            h.container.read(appSettingsControllerProvider).documentViewMode,
+            mode,
+          );
+        }
+        final other = await h.repository.create(
+          _accountId,
+          title: 'Existing',
+          content: 'Existing',
+        );
+        expect(await controller.openNextcloudNote(other.localId), isTrue);
+        expect(h.state.activeBuffer!.editorState.mode, mode);
+        expect(controller.selectDocumentView(otherMode), isTrue);
+        expect(
+          h.container.read(appSettingsControllerProvider).documentViewMode,
+          otherMode,
+        );
+        expect(
+          await controller.openNextcloudWorkspace(
+            _accountId,
+            noteLocalId: other.localId,
+          ),
+          isTrue,
+        );
+        expect(h.state.activeBuffer!.editorState.mode, otherMode);
+      },
+    );
+  }
+
   test(
     'follow-up remote restore rejects a read-only transition during protection',
     () async {
@@ -1226,6 +1293,9 @@ void main() {
         recovery: recovery,
       );
       await first.controller.openNextcloudWorkspace(_accountId);
+      first.controller.updateActiveEditorMode(
+        DocumentViewModePreference.preview,
+      );
       first.controller.updateActiveText('Durable pending content');
       await first.controller.saveActive();
       await first.controller.markCleanShutdown();
@@ -1239,6 +1309,14 @@ void main() {
       addTearDown(second.dispose);
       expect(await second.controller.restorePreviousSession(), isTrue);
       expect(second.state.activeText, 'Durable pending content');
+      expect(
+        second.state.activeBuffer!.editorState.mode,
+        DocumentViewModePreference.preview,
+      );
+      expect(
+        second.container.read(appSettingsControllerProvider).documentViewMode,
+        DocumentViewModePreference.editor,
+      );
       expect(second.state.activeBuffer!.identity, identity);
       expect(second.state.activeBuffer!.isUntitled, isFalse);
       expect(second.state.isDirty, isFalse);

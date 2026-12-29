@@ -468,13 +468,14 @@ void _registerSearchAndHistory(AppLocalizationsEn l10n) {
     expectChronologicalRows();
   });
 
-  for (final mode in [
-    DocumentViewModePreference.editor,
-    DocumentViewModePreference.preview,
+  for (final (mode, existing) in [
+    (DocumentViewModePreference.editor, false),
+    (DocumentViewModePreference.preview, false),
+    (DocumentViewModePreference.preview, true),
   ]) {
     for (final change in ['initialization', 'edit', 'navigation']) {
       testWidgets(
-        'deleted History recovery in ${mode.name} tolerates only initialization: $change',
+        'deleted History recovery in ${mode.name} (existing: $existing) tolerates only initialization: $change',
         (tester) async {
           final root = Directory.systemTemp.createTempSync(
             'busymark-history-initialization-',
@@ -553,11 +554,12 @@ void _registerSearchAndHistory(AppLocalizationsEn l10n) {
             () => history.selectRevision(revision.summary.id),
           );
           await tester.pump();
+          if (existing) missing.writeAsBytesSync(format.encode(''));
           final restoring = controller.restoreMissingLocalHistoryRevision(
             document: document,
             revision: revision,
             destinationPath: missing.path,
-            overwriteExisting: false,
+            overwriteExisting: existing,
           );
           bool? restored;
           unawaited(restoring.then((value) => restored = value));
@@ -577,7 +579,12 @@ void _registerSearchAndHistory(AppLocalizationsEn l10n) {
               .activeBuffer!;
           expect(before.filePath, missing.path);
           expect(before.text, destinationSource);
-          expect(before.editorState.mode, mode);
+          final expected = existing ? mode : DocumentViewModePreference.editor;
+          expect(before.editorState.mode, expected);
+          expect(
+            container.read(appSettingsControllerProvider).documentViewMode,
+            mode,
+          );
           // Mount the actual destination editor while the protective capture is
           // suspended. Its session report must not masquerade as a source edit.
           await tester.pumpAndSettle();
@@ -586,7 +593,7 @@ void _registerSearchAndHistory(AppLocalizationsEn l10n) {
               .activeBuffer!;
           expect(initialized.text, before.text);
           expect(initialized.revision, before.revision);
-          if (mode == DocumentViewModePreference.editor) {
+          if (expected == DocumentViewModePreference.editor) {
             expect(find.byType(BusyMarkWysiwygEditor), findsOneWidget);
             expect(
               identical(initialized.editorState, before.editorState),

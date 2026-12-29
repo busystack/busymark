@@ -21,6 +21,22 @@ focus. Letters belong to the open menu and never enter the document.
 | R | References |
 
 On Home, the selector offers Recent (E) and Clipboard History (B).
+BusyMark remembers the last sidebar choice separately for each row below,
+even when **Reopen previous workspace on startup** is off.
+
+| Context | Default sidebar |
+| --- | --- |
+| Home | Recent |
+| Standalone Markdown files and untitled documents | Outline |
+| Markdown folders | Files |
+| Writerside workspaces | Files |
+| Nextcloud Notes | Notes |
+
+Each choice applies across all folders, projects or accounts of that type.
+Switching tabs and hiding the sidebar keep the selection. Sidebar visibility
+applies across all contexts. Search and temporary panels such as a history
+result leave the choice intact. When a view is unavailable, BusyMark shows
+an available panel until the selected view can be displayed again.
 
 | Content letter | View |
 | --- | --- |
@@ -29,15 +45,23 @@ On Home, the selector offers Recent (E) and Clipboard History (B).
 | R | Reading |
 | D | Dual |
 
-Dual shows Source and Reading side by side.
+Dual shows Source and Reading side by side. Each open document has its own
+Content view. Choosing a view also sets the default for the next document
+you open, even if you select the current view again. Closing and reopening
+a document uses that default. Restoring a session brings back each tab's
+saved view.
+
+New documents and notes use the same default, except that Reading opens
+a new document in Editor so you can type immediately. Opening a source-only
+file or using **Show in Source** leaves the default unchanged.
 
 ![Editor view with formatting controls and the document outline](../screenshots/busymark-editor-view.png)
 
-Table of Contents requires a Writerside workspace. Commit and Git Log require
-an attached repository. Letters
-stay fixed when entries are missing or disabled and across UI languages.
-Content choices also follow the document type: configuration files offer Source
-only, with E/R/D displayed but disabled.
+Table of Contents requires a Writerside workspace. Commit and Git Log are
+available in Markdown folders and Writerside workspaces, where BusyMark
+checks for a repository. Letters stay fixed when entries are missing or
+disabled and across UI languages. Configuration files offer Source only,
+with E/R/D displayed but disabled.
 
 The buttons' tooltips show the effective shortcuts. Use Ctrl+Shift+P to open
 the Command Palette, including while a Git control has focus. Use Shift+F10

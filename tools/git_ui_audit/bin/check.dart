@@ -26,7 +26,7 @@ class _GitConstant extends RecursiveAstVisitor<void> {
   void visitSimpleIdentifier(SimpleIdentifier node) {
     final element = node.element;
     final owner = element?.enclosingElement?.name;
-    if (owner == '_SidebarTab' &&
+    if (owner == 'SidebarView' &&
             const {'git', 'gitLog'}.contains(element?.name) ||
         owner == 'WorkspaceTabKind' && element?.name == 'gitDiff') {
       found = true;
@@ -266,7 +266,7 @@ class BusyMarkCompactIconButton { const BusyMarkCompactIconButton(); }
         false,
       ),
       (
-        "import 'package:material_ui/material_ui.dart' as m; enum _SidebarTab {git, files} Object mixed(_SidebarTab t) => t == _SidebarTab.git ? m.Checkbox(value:false,onChanged:(_){}) : m.Text('legacy');",
+        "import 'package:material_ui/material_ui.dart' as m; enum SidebarView {git, files} Object mixed(SidebarView t) => t == SidebarView.git ? m.Checkbox(value:false,onChanged:(_){}) : m.Text('legacy');",
         false,
       ),
       (
@@ -286,7 +286,7 @@ class BusyMarkCompactIconButton { const BusyMarkCompactIconButton(); }
         true,
       ),
       (
-        "import 'package:material_ui/material_ui.dart' as m; enum _SidebarTab {git, files} Object mixed(_SidebarTab t) => t == _SidebarTab.git ? m.Text('native text') : m.TextField();",
+        "import 'package:material_ui/material_ui.dart' as m; enum SidebarView {git, files} Object mixed(SidebarView t) => t == SidebarView.git ? m.Text('native text') : m.TextField();",
         true,
       ),
     ];

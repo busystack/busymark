@@ -15,3 +15,22 @@ bool busyMarkDocumentViewAvailable(
           workspace,
           buffer,
         ).kind.supportsVisualEditing);
+
+/// Old sessions may contain a visual mode for a source-only file.
+DocumentBuffer withAvailableDocumentView(
+  Workspace workspace,
+  DocumentBuffer buffer,
+) {
+  if (busyMarkDocumentViewAvailable(
+    workspace,
+    buffer,
+    buffer.editorState.mode,
+  )) {
+    return buffer;
+  }
+  return buffer.copyWith(
+    editorState: buffer.editorState.copyWith(
+      mode: DocumentViewModePreference.source,
+    ),
+  );
+}

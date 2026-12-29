@@ -1373,6 +1373,10 @@ void main() {
       expect(controller.state.workspace?.activeFilePath, created);
       expect(
         settingsController.state.documentViewMode,
+        DocumentViewModePreference.preview,
+      );
+      expect(
+        controller.state.activeBuffer!.editorState.mode,
         DocumentViewModePreference.editor,
       );
 
@@ -1592,44 +1596,223 @@ code
     }),
   );
 
-  test('new Markdown files leave preview mode for editor mode', () async {
-    final harness = await _createControllerHarness();
-    final settingsController = harness.settingsController;
-    final controller = harness.controller;
-
-    await settingsController.setDocumentViewMode(
-      DocumentViewModePreference.preview,
+  for (final mode in DocumentViewModePreference.values) {
+    test(
+      'new local documents under ${mode.name} never change subsequent opens',
+      () async {
+        final directory = await Directory.systemTemp.createTemp(
+          'busymark-views-',
+        );
+        addTearDown(() => directory.delete(recursive: true));
+        final existing = File(p.join(directory.path, 'existing.md'))
+          ..writeAsStringSync('# Existing');
+        final h = await _createControllerHarness();
+        final controller = h.controller._notifier;
+        await h.settingsController.setAutoSave(false);
+        await h.settingsController.setDocumentViewMode(mode);
+        final createdMode = mode == DocumentViewModePreference.preview
+            ? DocumentViewModePreference.editor
+            : mode;
+        await controller.openPath(directory.path);
+        expect(
+          await controller.createWorkspaceFile(directory.path, 'new.md'),
+          isTrue,
+        );
+        expect(h.controller.state.activeBuffer!.editorState.mode, createdMode);
+        expect(h.settingsController.state.documentViewMode, mode);
+        expect(await controller.openActiveFile(existing.path), isTrue);
+        expect(h.controller.state.activeBuffer!.editorState.mode, mode);
+        expect(
+          await controller.createMarkdownWorkspace(initialText: 'clipboard'),
+          isTrue,
+        );
+        expect(h.controller.state.activeBuffer!.text, 'clipboard');
+        expect(h.controller.state.activeBuffer!.editorState.mode, createdMode);
+        expect(await controller.createMarkdownFile(focusSource: true), isTrue);
+        expect(h.controller.state.activeBuffer!.editorState.mode, createdMode);
+        expect(h.settingsController.state.documentViewMode, mode);
+        await controller.flushPersistence();
+      },
     );
-    await controller.createMarkdownFile();
+  }
 
-    expect(
-      settingsController.state.documentViewMode,
-      DocumentViewModePreference.editor,
-    );
+  test(
+    'tab modes survive activation and restart independently of explicit choices',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'busymark-tab-modes-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      String file(String name) => (File(
+        p.join(directory.path, name),
+      )..writeAsStringSync('# Test')).path;
+      final a = file('a.md'), b = file('b.md'), c = file('c.md');
+      final settings = _MemorySettingsStore();
+      final session = MemoryDocumentSessionStore();
+      final h = await _createControllerHarness(
+        settingsStore: settings,
+        sessionStore: session,
+      );
+      final controller = h.controller._notifier;
+      await controller.openPath(directory.path);
+      await controller.openActiveFile(a);
+      expect(
+        controller.selectDocumentView(DocumentViewModePreference.preview),
+        isTrue,
+      );
+      await controller.openActiveFile(b);
+      expect(
+        h.controller.state.activeBuffer!.editorState.mode,
+        DocumentViewModePreference.preview,
+      );
+      expect(
+        controller.selectDocumentView(DocumentViewModePreference.split),
+        isTrue,
+      );
+      await controller.openActiveFile(a);
+      expect(
+        h.controller.state.activeBuffer!.editorState.mode,
+        DocumentViewModePreference.preview,
+      );
+      expect(
+        h.settingsController.state.documentViewMode,
+        DocumentViewModePreference.split,
+      );
+      expect(
+        controller.updateActiveEditorMode(DocumentViewModePreference.source),
+        isTrue,
+      );
+      await controller.flushPersistence();
+      expect(settings.value['documentViewMode'], 'split');
+      final restarted = await _createControllerHarness(
+        settingsStore: settings,
+        sessionStore: session,
+      );
+      expect(await restarted.controller.restorePreviousSession(), isTrue);
+      final restored = restarted.controller;
+      expect(
+        restored.state.activeBuffer!.editorState.mode,
+        DocumentViewModePreference.source,
+      );
+      expect(
+        restored.state.bufferForPath(b)!.editorState.mode,
+        DocumentViewModePreference.split,
+      );
+      expect(
+        restarted.settingsController.state.documentViewMode,
+        DocumentViewModePreference.split,
+      );
+      await restored.openActiveFile(c);
+      expect(
+        restored.state.activeBuffer!.editorState.mode,
+        DocumentViewModePreference.split,
+      );
+      await restored.openActiveFile(a);
+      expect(
+        restored._notifier.selectDocumentView(
+          DocumentViewModePreference.source,
+        ),
+        isTrue,
+      );
+      await restored.flushPersistence();
+      expect(settings.value['documentViewMode'], 'source');
+      expect(await restored.closeOpenFileTab(b), isTrue);
+      expect(await restored.openActiveFile(b), isTrue);
+      expect(
+        restored.state.activeBuffer!.editorState.mode,
+        DocumentViewModePreference.source,
+      );
+    },
+  );
 
-    controller.dispose();
-    settingsController.dispose();
-  });
-
-  test('new Markdown files preserve non-preview view modes', () async {
-    for (final mode in <DocumentViewModePreference>[
-      DocumentViewModePreference.editor,
-      DocumentViewModePreference.source,
-      DocumentViewModePreference.split,
-    ]) {
-      final harness = await _createControllerHarness();
-      final settingsController = harness.settingsController;
-      final controller = harness.controller;
-
-      await settingsController.setDocumentViewMode(mode);
+  test(
+    'a rejected property edit vetoes the view and its preference, including reselection',
+    () async {
+      final h = await _createControllerHarness();
+      final controller = h.controller._notifier;
+      expect(
+        controller.selectDocumentView(DocumentViewModePreference.split),
+        isFalse,
+      );
       await controller.createMarkdownFile();
+      final draft = controller.propertyEdits;
+      var calls = 0;
+      final property = draft.bind('title', 'old', (_) {
+        calls++;
+        return false;
+      });
+      draft.edit(property, 'invalid');
+      expect(
+        controller.selectDocumentView(DocumentViewModePreference.split),
+        isFalse,
+      );
+      expect(calls, 1);
+      expect(
+        h.controller.state.activeBuffer!.editorState.mode,
+        DocumentViewModePreference.editor,
+      );
+      expect(
+        h.settingsController.state.documentViewMode,
+        DocumentViewModePreference.editor,
+      );
+      expect(draft.hasPending, isTrue);
+      draft.revert(property);
+      expect(
+        controller.updateActiveEditorMode(DocumentViewModePreference.source),
+        isTrue,
+      );
+      draft.edit(property, 'invalid again');
+      expect(
+        controller.selectDocumentView(DocumentViewModePreference.source),
+        isFalse,
+      );
+      expect(calls, 2);
+      expect(
+        h.settingsController.state.documentViewMode,
+        DocumentViewModePreference.editor,
+      );
+      draft.revert(property);
+      expect(
+        controller.selectDocumentView(DocumentViewModePreference.source),
+        isTrue,
+      );
+      expect(
+        h.settingsController.state.documentViewMode,
+        DocumentViewModePreference.source,
+      );
+    },
+  );
 
-      expect(settingsController.state.documentViewMode, mode);
-
-      controller.dispose();
-      settingsController.dispose();
-    }
-  });
+  test(
+    'source-only tabs override the opening mode and cannot change it',
+    () async {
+      final h = await _createControllerHarness();
+      final controller = h.controller._notifier;
+      await h.settingsController.setDocumentViewMode(
+        DocumentViewModePreference.split,
+      );
+      await controller.openPath('test/fixtures/writerside/basic_project');
+      final workspace = h.controller.state.workspace!;
+      final tree = workspace.writersideModule!.instances.first.sourceTreePath;
+      expect(await controller.openActiveFile(tree), isTrue);
+      expect(
+        h.controller.state.activeBuffer!.editorState.mode,
+        DocumentViewModePreference.source,
+      );
+      expect(
+        controller.selectDocumentView(DocumentViewModePreference.editor),
+        isFalse,
+      );
+      expect(
+        controller.selectDocumentView(DocumentViewModePreference.source),
+        isTrue,
+      );
+      expect(
+        h.settingsController.state.documentViewMode,
+        DocumentViewModePreference.split,
+      );
+    },
+  );
 
   test('discarding an untitled Markdown file clears the workspace', () async {
     final harness = await _createControllerHarness();
@@ -5146,7 +5329,9 @@ CommonMark paragraph.
             id: 'interrupted-session',
             filePath: missingPath,
             untitledName: null,
-            editorState: const DocumentEditorState(),
+            editorState: const DocumentEditorState(
+              mode: DocumentViewModePreference.split,
+            ),
           ),
         ],
       );
@@ -5162,6 +5347,14 @@ CommonMark paragraph.
       isTrue,
     );
     expect(harness.controller.state.activeBuffer?.filePath, missingPath);
+    expect(
+      harness.controller.state.activeBuffer!.editorState.mode,
+      DocumentViewModePreference.split,
+    );
+    expect(
+      harness.settingsController.state.documentViewMode,
+      DocumentViewModePreference.editor,
+    );
   });
 
   test('restored sessions retain tabs whose files are missing', () async {

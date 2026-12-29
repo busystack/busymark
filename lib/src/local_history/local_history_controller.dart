@@ -44,15 +44,18 @@ final localHistoryControllerProvider =
     );
 
 final localHistoryOpenRequestProvider =
-    NotifierProvider<LocalHistoryOpenRequestController, int>(
-      LocalHistoryOpenRequestController.new,
-    );
+    NotifierProvider<
+      LocalHistoryOpenRequestController,
+      ({int serial, bool temporary})
+    >(LocalHistoryOpenRequestController.new);
 
-class LocalHistoryOpenRequestController extends Notifier<int> {
+class LocalHistoryOpenRequestController
+    extends Notifier<({int serial, bool temporary})> {
   @override
-  int build() => 0;
+  ({int serial, bool temporary}) build() => (serial: 0, temporary: false);
 
-  void request() => state++;
+  void request({bool temporary = false}) =>
+      state = (serial: state.serial + 1, temporary: temporary);
 }
 
 enum LocalHistoryBufferPathTransitionKind { move, saveAs }

@@ -1,6 +1,106 @@
 part of '../app_smoke_test.dart';
 
 void _registerSidebarCommands(AppLocalizationsEn l10n) {
+  testWidgets(
+    'saved Outline survives Search, hiding, tab closure, other folders and restart',
+    (tester) async {
+      final menus = NativeMenuProbe(tester);
+      final store = _MemorySettingsStore()
+        ..value = AppSettings.defaults()
+            .copyWith(
+              reopenPreviousWorkspaceOnStartup: false,
+              shortcutOverrides: const {
+                BusyMarkCommandIds.sidebarOutline: BusyMarkKeyBinding(
+                  LogicalKeyboardKey.f6,
+                ),
+              },
+            )
+            .toJson();
+      const root = '/tmp/outline-one';
+      Future<ProviderContainer> launch() async {
+        final window = workspaceTestContainer(
+          overrides: [
+            ..._smokeAccentOverrides,
+            localSettingsStoreProvider.overrideWithValue(store),
+            workspaceServiceProvider.overrideWithValue(
+              _SwitchingTabbedWorkspaceService(root),
+            ),
+            startupPathProvider.overrideWithValue(root),
+          ],
+        );
+        addTearDown(window.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: window,
+            child: const BusyMarkApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return window;
+      }
+
+      Future<void> checkPanel(
+        String expected, {
+        bool hasDocument = true,
+      }) async {
+        await tester.tap(
+          find.byKey(const ValueKey('workspace-sidebar-view-menu')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          menus.entries.singleWhere((row) => row['selected'] == true)['label'],
+          expected,
+        );
+        expect(menus.enabled('Outline'), hasDocument);
+        menus.close();
+        await tester.pumpAndSettle();
+      }
+
+      final window = await launch();
+      final controller = window.read(workspaceControllerProvider.notifier);
+      final search = window.read(searchSessionProvider.notifier);
+      await checkPanel('Files');
+      await tester.sendKeyEvent(LogicalKeyboardKey.f6);
+      await tester.pumpAndSettle();
+      await checkPanel('Outline');
+      expect(store.value['sidebarViews'], {'markdownFolder': 'outline'});
+      await tester.sendKeyEvent(LogicalKeyboardKey.f9);
+      await tester.pumpAndSettle();
+      expect(store.value['sidebarVisible'], isFalse);
+      search.open(category: SearchCategory.recent);
+      await tester.pumpAndSettle();
+      search.close();
+      await tester.pumpAndSettle();
+      expect(store.value['sidebarVisible'], isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f9);
+      await tester.pumpAndSettle();
+      await checkPanel('Outline');
+      expect(await controller.openActiveFile('$root/Second.md'), isTrue);
+      await tester.pumpAndSettle();
+      await checkPanel('Outline');
+      expect(await controller.closeAllOpenFileTabs(), isTrue);
+      await tester.pumpAndSettle();
+      await checkPanel('Files', hasDocument: false);
+      expect(store.value['sidebarViews'], {'markdownFolder': 'outline'});
+      expect(await controller.openActiveFile('$root/Intro.md'), isTrue);
+      await tester.pumpAndSettle();
+      await checkPanel('Outline');
+      window
+          .read(localHistoryOpenRequestProvider.notifier)
+          .request(temporary: true);
+      await tester.pumpAndSettle();
+      await checkPanel('Local History');
+      expect(store.value['sidebarViews'], {'markdownFolder': 'outline'});
+      await controller.openPath('/tmp/outline-two');
+      await tester.pumpAndSettle();
+      await checkPanel('Outline');
+      await controller.flushPersistence();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await launch();
+      await checkPanel('Outline');
+    },
+  );
+
   testWidgets('remounted sidebar allocates the displayed view at scaled text', (
     tester,
   ) async {
@@ -101,12 +201,16 @@ void _registerSidebarCommands(AppLocalizationsEn l10n) {
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await mount('remounted');
+    await pumpUntil(
+      tester,
+      () => find.byType(shared.GitCommitView).evaluate().isNotEmpty,
+      operation: 'restore saved Commit after root discovery',
+    );
     await tester.pumpAndSettle();
-    expect(find.text('Intro.md'), findsWidgets);
-    expect(find.byType(shared.GitCommitView), findsNothing);
+    expect(find.byType(shared.GitCommitView), findsOneWidget);
     expect(
       tester.widget<LinuxPageFrame>(frame).sidebarWidth,
-      BusyMarkSizes.sidebarWidth,
+      busyMarkGitSidebarMinimumWidth(tester.element(frame)),
     );
     final current = container.read(workspaceControllerProvider).activeBuffer!;
     expect(current.id, buffer.id);
@@ -186,11 +290,21 @@ void _registerSidebarCommands(AppLocalizationsEn l10n) {
     Future<void> setDocumentViewMode(
       DocumentViewModePreference expectedMode,
     ) async {
-      await container
-          .read(appSettingsControllerProvider.notifier)
-          .setDocumentViewMode(expectedMode);
+      expect(
+        container
+            .read(workspaceControllerProvider.notifier)
+            .selectDocumentView(expectedMode),
+        isTrue,
+      );
       await tester.pumpAndSettle();
-      await tester.pumpAndSettle();
+      expect(
+        container
+            .read(workspaceControllerProvider)
+            .activeBuffer!
+            .editorState
+            .mode,
+        expectedMode,
+      );
       expect(
         container.read(appSettingsControllerProvider).documentViewMode,
         expectedMode,
@@ -212,9 +326,7 @@ void _registerSidebarCommands(AppLocalizationsEn l10n) {
 
     expect(find.text('Api.md'), findsOneWidget);
 
-    final sidebarKey = ValueKey(
-      container.read(workspaceControllerProvider).workspace!.id,
-    );
+    const sidebarKey = ValueKey('workspace-sidebar-view-menu');
     final sidebarState = tester.state(find.byKey(sidebarKey));
 
     expect(

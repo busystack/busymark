@@ -20,7 +20,74 @@ enum ClipboardInsertionPosition { beginning, end }
 
 enum BusyMarkThemeModePreference { system, light, dark }
 
-enum DocumentViewModePreference { editor, source, preview, split }
+enum DocumentViewModePreference {
+  editor,
+  source,
+  preview,
+  split;
+
+  DocumentViewModePreference get forNewDocument =>
+      this == preview ? editor : this;
+}
+
+enum SidebarView {
+  notes,
+  files,
+  toc,
+  outline,
+  git,
+  gitLog,
+  localHistory,
+  clipboard,
+  references,
+  recent,
+}
+
+enum SidebarContext {
+  home,
+  standalone,
+  markdownFolder,
+  writerside,
+  nextcloudNotes;
+
+  // The first entry is the default. Git discovery starts on selection.
+  List<SidebarView> get views => switch (this) {
+    home => const [SidebarView.recent, SidebarView.clipboard],
+    standalone => const [SidebarView.outline, ..._common],
+    markdownFolder => const [SidebarView.files, ..._project],
+    writerside => const [SidebarView.files, SidebarView.toc, ..._project],
+    nextcloudNotes => const [
+      SidebarView.notes,
+      SidebarView.outline,
+      ..._common,
+    ],
+  };
+
+  static const _project = [
+    SidebarView.outline,
+    SidebarView.git,
+    SidebarView.gitLog,
+    ..._common,
+  ];
+  static const _common = [
+    SidebarView.localHistory,
+    SidebarView.clipboard,
+    SidebarView.references,
+    SidebarView.recent,
+  ];
+
+  bool available(SidebarView view, {required bool hasDocument}) =>
+      views.contains(view) && (view != SidebarView.outline || hasDocument);
+
+  SidebarView resolve(SidebarView? preferred, {required bool hasDocument}) {
+    if (preferred != null && available(preferred, hasDocument: hasDocument)) {
+      return preferred;
+    }
+    return available(views.first, hasDocument: hasDocument)
+        ? views.first
+        : SidebarView.recent;
+  }
+}
 
 enum AiProviderPreference { disabled, ollamaLocal, openAi, gemini }
 
@@ -121,7 +188,7 @@ class AppSettings {
     required this.sidebarVisible,
     this.elementPropertiesVisible = false,
     this.elementPropertiesWidth = 320,
-    required this.previewVisible,
+    this.sidebarViews = const {},
     required this.documentViewMode,
     required this.editorFontSize,
     required this.wordWrap,
@@ -166,7 +233,6 @@ class AppSettings {
       themeModePreference: BusyMarkThemeModePreference.system,
       localeTag: null,
       sidebarVisible: true,
-      previewVisible: true,
       documentViewMode: DocumentViewModePreference.editor,
       editorFontSize: 14,
       wordWrap: true,
@@ -203,7 +269,8 @@ class AppSettings {
   factory AppSettings.fromJson(Map<String, Object?> json) {
     final defaults = AppSettings.defaults();
     final recent = json['recentWorkspaces'];
-    final storedPreviewVisible = json['previewVisible'] as bool?;
+    final storedPreviewVisible = json['previewVisible'];
+    final sidebarViews = json['sidebarViews'];
     final documentViewMode = _enumFromName(
       DocumentViewModePreference.values,
       json['documentViewMode'],
@@ -229,7 +296,15 @@ class AppSettings {
           defaults.elementPropertiesWidth,
       sidebarVisible:
           json['sidebarVisible'] as bool? ?? defaults.sidebarVisible,
-      previewVisible: documentViewMode != DocumentViewModePreference.source,
+      sidebarViews: Map.unmodifiable({
+        if (sidebarViews is Map)
+          for (final context in SidebarContext.values)
+            if (context.views
+                    .where((view) => view.name == sidebarViews[context.name])
+                    .firstOrNull
+                case final view?)
+              context: view,
+      }),
       documentViewMode: documentViewMode,
       editorFontSize:
           (json['editorFontSize'] as num?)?.toDouble() ??
@@ -352,7 +427,11 @@ class AppSettings {
   final bool sidebarVisible;
   final bool elementPropertiesVisible;
   final double elementPropertiesWidth;
-  final bool previewVisible;
+  final Map<SidebarContext, SidebarView> sidebarViews;
+
+  // Compatibility with settings written before the four content views.
+  bool get previewVisible =>
+      documentViewMode != DocumentViewModePreference.source;
   final DocumentViewModePreference documentViewMode;
   final double editorFontSize;
   final bool wordWrap;
@@ -404,6 +483,10 @@ class AppSettings {
     'sidebarVisible': sidebarVisible,
     'elementPropertiesVisible': elementPropertiesVisible,
     'elementPropertiesWidth': elementPropertiesWidth,
+    'sidebarViews': {
+      for (final entry in sidebarViews.entries)
+        entry.key.name: entry.value.name,
+    },
     'previewVisible': previewVisible,
     'documentViewMode': documentViewMode.name,
     'editorFontSize': editorFontSize,
@@ -492,7 +575,7 @@ class AppSettings {
     bool? sidebarVisible,
     bool? elementPropertiesVisible,
     double? elementPropertiesWidth,
-    bool? previewVisible,
+    Map<SidebarContext, SidebarView>? sidebarViews,
     DocumentViewModePreference? documentViewMode,
     double? editorFontSize,
     bool? wordWrap,
@@ -541,7 +624,7 @@ class AppSettings {
           elementPropertiesVisible ?? this.elementPropertiesVisible,
       elementPropertiesWidth:
           elementPropertiesWidth ?? this.elementPropertiesWidth,
-      previewVisible: previewVisible ?? this.previewVisible,
+      sidebarViews: sidebarViews ?? this.sidebarViews,
       documentViewMode: documentViewMode ?? this.documentViewMode,
       editorFontSize: editorFontSize ?? this.editorFontSize,
       wordWrap: wordWrap ?? this.wordWrap,
@@ -930,20 +1013,19 @@ class AppSettingsController extends Notifier<AppSettings> {
     return _mutate((settings) => settings.copyWith(autoSave: enabled));
   }
 
-  Future<void> setPreviewVisible(bool enabled) {
-    return setDocumentViewMode(
-      enabled
-          ? DocumentViewModePreference.split
-          : DocumentViewModePreference.source,
-    );
-  }
+  Future<void> setDocumentViewMode(DocumentViewModePreference mode) => _mutate(
+    (settings) => settings.copyWith(documentViewMode: mode),
+    reusePersisted: true,
+  );
 
-  Future<void> setDocumentViewMode(DocumentViewModePreference mode) {
-    if (processPendingProperties?.call() == false) return Future.value();
+  Future<void> setSidebarView(SidebarContext context, SidebarView view) {
+    if (!context.views.contains(view)) return Future.value();
     return _mutate(
       (settings) => settings.copyWith(
-        documentViewMode: mode,
-        previewVisible: mode != DocumentViewModePreference.source,
+        sidebarViews: Map.unmodifiable({
+          ...settings.sidebarViews,
+          context: view,
+        }),
       ),
       reusePersisted: true,
     );

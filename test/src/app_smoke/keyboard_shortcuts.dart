@@ -1353,9 +1353,7 @@ void _registerKeyboardShortcuts(AppLocalizationsEn l10n) {
         find.byKey(const ValueKey('workspace-page-frame')),
       );
       await tester.pumpAndSettle();
-      final sidebarKey = ValueKey(
-        container.read(workspaceControllerProvider).workspace!.id,
-      );
+      const sidebarKey = ValueKey('workspace-sidebar-view-menu');
       final sidebarState = tester.state(find.byKey(sidebarKey));
       final generation = container.read(sidebarTransitionGenerationProvider);
       final viewport = find.byKey(const ValueKey('linux-sidebar-viewport'));

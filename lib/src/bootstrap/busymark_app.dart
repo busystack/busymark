@@ -24,7 +24,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/localization.dart';
 import '../export/workspace_export_ui.dart';
 import '../clipboard/clipboard_history_controller.dart';
-import '../git/application/git_workspace_eligibility.dart';
+import '../shell/workspace/workspace_sidebar.dart';
 import '../platform/gtk_animation_settings_service.dart';
 import '../app/linux/gtk_header_icon_service.dart';
 import '../local_history/local_history_controller.dart';
@@ -142,10 +142,7 @@ final _busyMarkDefaultCommandRegistryProvider =
           for (final id in [
             BusyMarkCommandIds.sidebarViewSelector,
             BusyMarkCommandIds.contentViewSelector,
-            BusyMarkCommandIds.sidebarFiles,
-            BusyMarkCommandIds.sidebarToc,
-            BusyMarkCommandIds.sidebarOutline,
-            BusyMarkCommandIds.sidebarGit,
+            ...sidebarCommands.keys,
             BusyMarkCommandIds.insertAudio,
             BusyMarkCommandIds.readAloud,
           ])
@@ -245,24 +242,19 @@ final _busyMarkDefaultCommandRegistryProvider =
                           ?.id]
                       ?.activeId ==
                   null,
-          BusyMarkCommandIds.sidebarFiles: () =>
-              ref.read(searchSessionProvider.notifier).workspaceVisible &&
-              ref.read(workspaceControllerProvider).workspace != null,
-          BusyMarkCommandIds.sidebarToc: () =>
-              ref.read(searchSessionProvider.notifier).workspaceVisible &&
-              ref
-                      .read(workspaceControllerProvider)
-                      .workspace
-                      ?.writersideProject !=
-                  null,
-          BusyMarkCommandIds.sidebarOutline: () =>
-              ref.read(searchSessionProvider.notifier).workspaceVisible &&
-              ref.read(workspaceControllerProvider).activeBuffer != null,
-          BusyMarkCommandIds.sidebarGit: () =>
-              ref.read(searchSessionProvider.notifier).workspaceVisible &&
-              canAttachGitWorkspace(
-                ref.read(workspaceControllerProvider).workspace,
-              ),
+          for (final entry in sidebarCommands.entries)
+            entry.key: () {
+              final state = ref.read(workspaceControllerProvider);
+              final scope = state.workspace?.kind.sidebarContext;
+              return ref
+                      .read(searchSessionProvider.notifier)
+                      .workspaceVisible &&
+                  scope != null &&
+                  scope.available(
+                    sidebarCommandView(scope, entry.value),
+                    hasDocument: state.activeBuffer != null,
+                  );
+            },
           for (final id in [
             BusyMarkCommandIds.elementProperties,
             BusyMarkCommandIds.references,
@@ -604,12 +596,7 @@ class BusyMarkApp extends ConsumerWidget {
                       onInvoke: (intent) {
                         ref
                             .read(workspaceControllerProvider.notifier)
-                            .updateActiveEditorMode(intent.mode);
-                        unawaited(
-                          ref
-                              .read(appSettingsControllerProvider.notifier)
-                              .setDocumentViewMode(intent.mode),
-                        );
+                            .selectDocumentView(intent.mode);
                         return null;
                       },
                     ),

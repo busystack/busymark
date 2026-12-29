@@ -444,8 +444,8 @@ void main() {
     expect(sidebarSurface, contains('BorderDirectional('));
     expect(sidebarSurface, contains('end: BorderSide('));
     expect(sidebarSurface, contains('color: colors.sidebarBorder'));
-    expect(workspace, contains('WorkspaceSidebar<_SidebarTab>'));
-    expect(welcome, contains('WorkspaceSidebar<bool>'));
+    expect(workspace, contains('WorkspaceSidebar<SidebarView>'));
+    expect(welcome, contains('WorkspaceSidebar<SidebarView>'));
     expect(sharedSidebar, contains('return BusyMarkSidebarSurface('));
     expect(
       workspace,
@@ -780,69 +780,6 @@ void main() {
     );
   });
 
-  test('workspace sidebar tabs match the opened workspace kind', () {
-    final workspace = File(
-      'lib/src/shell/workspace/workspace_screen.dart',
-    ).readAsStringSync();
-
-    final folderClause = RegExp(
-      r'WorkspaceKind\.markdownFolder => const \[(.*?)\]',
-      dotAll: true,
-    ).firstMatch(workspace)!.group(1)!;
-    final writersideClause = RegExp(
-      r'WorkspaceKind\.writersideModule => const \[(.*?)\]',
-      dotAll: true,
-    ).firstMatch(workspace)!.group(1)!;
-
-    final singleMarkdownClause = RegExp(
-      r'WorkspaceKind\.singleMarkdown => const \[(.*?)\]',
-      dotAll: true,
-    ).firstMatch(workspace)!.group(1)!;
-
-    expect(singleMarkdownClause, contains('_SidebarTab.outline'));
-    expect(singleMarkdownClause, isNot(contains('_SidebarTab.files')));
-    expect(singleMarkdownClause, isNot(contains('_SidebarTab.toc')));
-    expect(singleMarkdownClause, isNot(contains('_SidebarTab.git')));
-    expect(singleMarkdownClause, isNot(contains('_SidebarTab.gitFileHistory')));
-    expect(
-      singleMarkdownClause,
-      isNot(contains('_SidebarTab.gitProjectHistory')),
-    );
-    expect(
-      singleMarkdownClause.indexOf('_SidebarTab.localHistory'),
-      lessThan(singleMarkdownClause.indexOf('_SidebarTab.clipboard')),
-    );
-    expect(workspace, contains('WorkspaceSidebar<_SidebarTab>'));
-    expect(workspace, contains('late _SidebarTab _tab'));
-    expect(workspace, contains('_initialSidebarTab'));
-    expect(singleMarkdownClause, contains('_SidebarTab.recent'));
-    // Changing the active document must not reset a user's sidebar tab.
-    final sidebarUpdate = workspace
-        .split('class _SidebarState ')
-        .last
-        .split('void didUpdateWidget(')[1]
-        .split('Widget build(')
-        .first;
-    expect(sidebarUpdate, contains('widget.workspace.id != _workspaceId'));
-    expect(sidebarUpdate, isNot(contains('activeFilePath')));
-    expect(folderClause, contains('_SidebarTab.files'));
-    expect(folderClause, contains('_SidebarTab.outline'));
-    expect(folderClause, contains('_SidebarTab.git'));
-    expect(folderClause, isNot(contains('_SidebarTab.toc')));
-    expect(
-      folderClause.indexOf('_SidebarTab.localHistory'),
-      lessThan(folderClause.indexOf('_SidebarTab.clipboard')),
-    );
-    expect(writersideClause, contains('_SidebarTab.files'));
-    expect(writersideClause, contains('_SidebarTab.toc'));
-    expect(writersideClause, contains('_SidebarTab.outline'));
-    expect(writersideClause, contains('_SidebarTab.git'));
-    expect(
-      writersideClause.indexOf('_SidebarTab.localHistory'),
-      lessThan(writersideClause.indexOf('_SidebarTab.clipboard')),
-    );
-  });
-
   test('sidebar tabs and editor hover use neutral native surfaces', () {
     final theme = File('lib/src/app/app_theme.dart').readAsStringSync();
     final workspace = File(
@@ -890,7 +827,7 @@ void main() {
     final sidebar = File(
       'lib/src/shell/workspace/workspace_sidebar.dart',
     ).readAsStringSync();
-    expect(workspace, contains('WorkspaceSidebar<_SidebarTab>'));
+    expect(workspace, contains('WorkspaceSidebar<SidebarView>'));
     expect(sidebar, contains('BusyMarkHeaderPopupMenuButton<T>.native'));
     expect(workspace, isNot(contains('class _SidebarSegmentLabel')));
     expect(workspace, contains('softWrap: false'));
@@ -924,7 +861,7 @@ void main() {
     final sidebar = File(
       'lib/src/shell/workspace/workspace_sidebar.dart',
     ).readAsStringSync();
-    expect(workspace, contains('WorkspaceSidebar<_SidebarTab>'));
+    expect(workspace, contains('WorkspaceSidebar<SidebarView>'));
     expect(sidebar, contains('BusyMarkHeaderPopupMenuButton<T>.native'));
     expect(workspace, contains('BusyMarkPopupMenuItem('));
     expect(sidebar, contains('tooltip: context.l10n.sidebarViewMenu'));
@@ -959,27 +896,27 @@ void main() {
     );
     expect(
       workspace,
-      contains('_SidebarTab.files => BusyMarkGlyphs.documentOpen'),
+      contains('SidebarView.files => BusyMarkGlyphs.documentOpen'),
     );
     expect(
       workspace,
-      contains('_SidebarTab.toc => BusyMarkGlyphs.orderedList'),
+      contains('SidebarView.toc => BusyMarkGlyphs.orderedList'),
     );
-    expect(workspace, contains('_SidebarTab.outline => BusyMarkGlyphs.indent'));
-    expect(workspace, contains('_SidebarTab.git => BusyMarkGlyphs.branch'));
+    expect(workspace, contains('SidebarView.outline => BusyMarkGlyphs.indent'));
+    expect(workspace, contains('SidebarView.git => BusyMarkGlyphs.branch'));
     expect(
       workspace,
       contains(
-        '_SidebarTab.localHistory => BusyMarkGlyphs.sidebarLocalHistory',
+        'SidebarView.localHistory => BusyMarkGlyphs.sidebarLocalHistory',
       ),
     );
     expect(sidebar, contains('itemBuilder: (_) => items'));
-    expect(workspace, isNot(contains('_SidebarTab.gitFileHistory')));
-    expect(workspace, isNot(contains('_SidebarTab.gitProjectHistory')));
+    expect(workspace, isNot(contains('SidebarView.gitFileHistory')));
+    expect(workspace, isNot(contains('SidebarView.gitProjectHistory')));
     expect(workspace, contains('checked: tab == selectedTab'));
     expect(workspace, contains('trailingCheck: true'));
     expect(workspace, isNot(contains('SegmentedButton<int>')));
-    expect(workspace, isNot(contains('DropdownButton<_SidebarTab>')));
+    expect(workspace, isNot(contains('DropdownButton<SidebarView>')));
     expect(workspace, isNot(contains('BusyMarkMenuSelectorButton')));
   });
 
@@ -1081,7 +1018,7 @@ void main() {
     final sidebar = File(
       'lib/src/shell/workspace/workspace_sidebar.dart',
     ).readAsStringSync();
-    expect(workspace, contains('WorkspaceSidebar<_SidebarTab>'));
+    expect(workspace, contains('WorkspaceSidebar<SidebarView>'));
     expect(sidebar, contains('BusyMarkHeaderPopupMenuButton<T>.native'));
     for (final retired in [
       'BusyMarkHeaderPopupMenuButton<_GitMenuAction>',
@@ -1094,7 +1031,7 @@ void main() {
     ]) {
       expect(workspace, isNot(contains(retired)));
     }
-    expect(workspace, contains('selectedTab == _SidebarTab.gitLog'));
+    expect(workspace, contains('selectedTab == SidebarView.gitLog'));
     expect(sharedFeature, contains('GitCommitView('));
     expect(
       sharedFeature,
@@ -1134,14 +1071,14 @@ void main() {
       workspace,
       isNot(contains('widget.searchState.category == SearchCategory.outline')),
     );
-    expect(workspace, contains('selectedTab == _SidebarTab.git'));
+    expect(workspace, contains('selectedTab == SidebarView.git'));
     expect(
       workspace,
-      isNot(contains('selectedTab == _SidebarTab.gitFileHistory')),
+      isNot(contains('selectedTab == SidebarView.gitFileHistory')),
     );
     expect(
       workspace,
-      isNot(contains('selectedTab == _SidebarTab.gitProjectHistory')),
+      isNot(contains('selectedTab == SidebarView.gitProjectHistory')),
     );
     expect(workspace, contains('Future<void> _showWorkspacePathMenu'));
     expect(
@@ -1176,8 +1113,8 @@ void main() {
       workspace,
       contains('tooltip: busyMarkLtrIsolateFor(context, path)'),
     );
-    expect(workspace, contains('selectedTab == _SidebarTab.files)'));
-    expect(workspace, contains('selectedTab == _SidebarTab.outline'));
+    expect(workspace, contains('selectedTab == SidebarView.files)'));
+    expect(workspace, contains('selectedTab == SidebarView.outline'));
     expect(
       workspace,
       contains("ValueKey('workspace-sidebar-outline-file-menu')"),
@@ -1692,7 +1629,7 @@ void main() {
       shared,
       contains('const expanderWidth = BusyMarkSizes.sidebarTreeControl'),
     );
-    expect(workspace, contains('_SidebarTab.git,'));
+    expect(workspace, contains('SidebarView.git,'));
     expect(workspace, isNot(contains('class _FileTreeRow')));
     expect(workspace, isNot(contains('class _SidebarTile')));
     expect(workspace, isNot(contains('title: file.relativePath')));

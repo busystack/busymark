@@ -29,6 +29,7 @@ import '../local_history/local_history_controller.dart';
 import '../local_history/local_history_models.dart';
 import '../local_history/local_history_state.dart';
 import '../markdown/document_outline.dart';
+import '../navigation/document_view_availability.dart';
 import '../markup/busymark_document.dart';
 import '../nextcloud_notes/application/nextcloud_connection.dart';
 import '../nextcloud_notes/application/notes_media.dart';
@@ -245,9 +246,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final buffer = state.activeBuffer;
     if (buffer == null || buffer.id != bufferId) return;
     _cancelCreationFocus();
-    if (buffer.editorState.mode == DocumentViewModePreference.preview) {
-      updateActiveEditorMode(DocumentViewModePreference.editor);
-    }
     _retainCreationFocus(buffer, BusyMarkDeferredEditorFocus());
     state = state.copyWith();
   }
@@ -450,9 +448,31 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     return repository;
   }
 
+  DocumentViewModePreference _initialMode({required bool creating}) {
+    final preferred = _settingsController.state.documentViewMode;
+    return creating ? preferred.forNewDocument : preferred;
+  }
+
+  DocumentBuffer _fileBuffer(
+    Workspace workspace,
+    String path,
+    WorkspaceFileLoad load, {
+    Set<String>? reservedIds,
+    bool creating = false,
+  }) => withAvailableDocumentView(
+    workspace,
+    loadedFileBuffer(
+      path,
+      load,
+      reservedIds: reservedIds,
+      mode: _initialMode(creating: creating),
+    ),
+  );
+
   DocumentBuffer _remoteBuffer(
     NextcloudNote note, {
     DocumentEditorState? editorState,
+    bool creating = false,
   }) => DocumentBuffer.nextcloud(
     reference: NextcloudNoteReference(
       accountId: note.accountId,
@@ -463,7 +483,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     revision: note.revision,
     editBase: _notesRepository?.editorBase(note.localId),
     readonly: note.readonly || note.error,
-    editorState: editorState ?? const DocumentEditorState(),
+    editorState:
+        editorState ??
+        DocumentEditorState(mode: _initialMode(creating: creating)),
   );
 
   void _notesChanged() {
@@ -734,6 +756,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<bool> _openNextcloudNote(
     String localId, {
     bool Function()? acceptNavigation,
+    bool creating = false,
     BusyMarkDeferredEditorFocus? creationFocus,
   }) async {
     if (acceptNavigation?.call() == false) return false;
@@ -750,21 +773,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final existing = state.documentBuffers
         .where((buffer) => buffer.remoteNote?.localId == localId)
         .firstOrNull;
-    final mode =
-        state.activeBuffer?.editorState.mode ??
-        _settingsController.state.documentViewMode;
-    final buffer =
-        existing ??
-        _remoteBuffer(
-          note,
-          editorState: creationFocus == null
-              ? null
-              : DocumentEditorState(
-                  mode: mode == DocumentViewModePreference.preview
-                      ? DocumentViewModePreference.editor
-                      : mode,
-                ),
-        );
+    final buffer = existing ?? _remoteBuffer(note, creating: creating);
     if (existing == null) {
       // Navigation validates the live buffer after asynchronous parsing. Publish
       // the new logical tab first so that validation can retain newer edits.
@@ -853,6 +862,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final opened = await _openNextcloudNote(
         note.localId,
         acceptNavigation: acceptNavigation,
+        creating: true,
         creationFocus: request,
       );
       _scheduleRemoteSync(accountId);
@@ -1497,7 +1507,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       recoveredId = recovered.localId;
       _scheduleRemoteSync(original.accountId);
       _publishCreatedNextcloudNote(recovered, repository.notes);
-      final opened = await openNextcloudNote(recovered.localId);
+      final opened = await _openNextcloudNote(
+        recovered.localId,
+        creating: true,
+      );
       return NotesRecoveryResult(noteId: recoveredId, opened: opened);
     } on Object catch (error) {
       _reportNextcloudFailure(error);
@@ -1528,7 +1541,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       recoveredId = recovered.localId;
       _scheduleRemoteSync(reference.accountId);
       _publishCreatedNextcloudNote(recovered, repository.notes);
-      final opened = await openNextcloudNote(recovered.localId);
+      final opened = await _openNextcloudNote(
+        recovered.localId,
+        creating: true,
+      );
       return NotesRecoveryResult(noteId: recoveredId, opened: opened);
     } on Object catch (error) {
       _reportNextcloudFailure(error);
@@ -1725,7 +1741,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       _updates.recordPreview(state);
       _editRevision = active.revision;
       await _startMonitoring(reparsed);
-      await _settingsController.setDocumentViewMode(active.editorState.mode);
+      // Close waits for restoration, including settings writes already queued
+      // during recovery. Restoring a tab mode itself needs no settings write.
+      await _settingsController.flushPersistence();
       await flushPersistence();
       return true;
     } on Object catch (error, stackTrace) {
@@ -2904,18 +2922,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _updates.cancelPending();
     final operationRevision = _invalidateActiveDocumentOperations();
     _resetSaveTracking(dirty: true);
-    final viewModeChange = _showEditorForNewFile();
     final currentWorkspace = replaceWorkspace ? null : state.workspace;
     final untitledWorkspace = _service.createUntitledMarkdown();
     final sequence = ++_untitledSequence;
     final buffer = DocumentBuffer.untitled(
       id: 'untitled:${DateTime.now().microsecondsSinceEpoch}:$sequence',
       name: 'Untitled $sequence',
-      mode:
-          _settingsController.state.documentViewMode ==
-              DocumentViewModePreference.preview
-          ? DocumentViewModePreference.editor
-          : _settingsController.state.documentViewMode,
+      mode: _initialMode(creating: true),
     );
     final buffers = [if (!replaceWorkspace) ...state.documentBuffers, buffer];
     final workspace = currentWorkspace == null
@@ -2941,7 +2954,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         selection: TextSelection.collapsed(offset: initialText.length),
       );
     }
-    await viewModeChange;
     if (!ref.mounted) return false;
     final reparsed = await _preparation.prepare(
       workspace,
@@ -3010,6 +3022,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
 
   Future<void> _openPath(
     String path, {
+    bool creating = false,
     String? documentPath,
     bool Function()? acceptNavigation,
     VoidCallback? onOpened,
@@ -3058,11 +3071,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             );
       final buffer = load == null || active == null
           ? null
-          : loadedFileBuffer(
-              active,
-              load,
-              mode: _settingsController.state.documentViewMode,
-            );
+          : _fileBuffer(loadedWorkspace, active, load, creating: creating);
       // The service model and this validated reread can straddle an external
       // edit. Prepare the reread revision before publishing it, so the initial
       // editor never synchronously reparses a mismatching model during build.
@@ -3273,11 +3282,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         accept: (workspace, isCurrent) async {
           final active = workspace.activeFilePath!;
           final load = await _service.loadTextWithSnapshot(active);
-          final buffer = loadedFileBuffer(
-            active,
-            load,
-            mode: _settingsController.state.documentViewMode,
-          );
+          final buffer = _fileBuffer(workspace, active, load, creating: true);
           final preview = _preparation.safePreview(workspace, buffer);
           if (!isCurrent()) return null;
 
@@ -3382,7 +3387,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     );
     onPublished?.call();
     return created.topicPath;
-  }, openForEditing: true);
+  }, creating: true);
 
   Future<List<WritersideMarkdownImportCandidate>?>
   discoverWritersideMarkdownImport(String sourceDirectoryPath) async {
@@ -3419,7 +3424,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           _requireCleanWritersideProject(workspace),
     );
     return updated.activeFilePath;
-  }, openForEditing: true);
+  }, creating: true);
 
   Future<WritersideInstanceMutationResult?> createWritersideInstance(
     WritersideInstanceCreateRequest request,
@@ -3431,7 +3436,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final succeeded = await _runWorkspaceFileOperation((workspace) async {
       result = await _service.createWritersideInstance(workspace, request);
       return result!.firstTopicPath;
-    });
+    }, creating: true);
     return succeeded ? result : null;
   }
 
@@ -3615,12 +3620,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }) async {
     final request = focusSource ? BusyMarkDeferredEditorFocus() : null;
     try {
-      final created = await _runWorkspaceFileOperation(
+      return await _runWorkspaceFileOperation(
         (workspace) => _service.createFile(workspace, directoryPath, fileName),
+        creating: true,
         creationFocus: request,
       );
-      if (created) await _showEditorForNewFile();
-      return created;
     } finally {
       if (_creationFocus?.request != request) request?.cancel();
     }
@@ -4071,7 +4075,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       validateBeforePublish: () async =>
           _requireCleanAffectedFiles(workspace, [treePath, topicPath]),
     );
-  });
+  }, creating: true);
 
   Future<bool> editWritersideTitles(
     WritersideTitleEditSession session,
@@ -4768,6 +4772,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
 
   Future<bool> _openActiveFile(
     String path, {
+    bool creating = false,
     BusyMarkDeferredEditorFocus? creationFocus,
     List<String>? openFilePaths,
     List<DocumentBuffer>? documentBuffers,
@@ -4819,11 +4824,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           state.workspace?.id != workspaceId) {
         return false;
       }
-      final buffer = loadedFileBuffer(
+      final buffer = _fileBuffer(
+        nextWorkspace,
         path,
         load,
         reservedIds: {for (final buffer in state.documentBuffers) buffer.id},
-        mode: _settingsController.state.documentViewMode,
+        creating: creating,
       );
       var reparsed = await _preparation.prepare(
         nextWorkspace,
@@ -4987,9 +4993,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         _updates.recordPreview(state);
         _schedulePersistence();
         _editRevision = buffer.revision;
-        unawaited(
-          _settingsController.setDocumentViewMode(buffer.editorState.mode),
-        );
         return true;
       }
     }
@@ -5097,9 +5100,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _fileMonitor.updateOpenFilePaths(documentPaths(reconciledBuffers));
     _schedulePersistence();
     _editRevision = liveBuffer.revision;
-    unawaited(
-      _settingsController.setDocumentViewMode(liveBuffer.editorState.mode),
-    );
     return true;
   }
 
@@ -5269,7 +5269,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final reserved = {for (final buffer in live) buffer.id};
     final added = loaded.entries.map(
       (entry) =>
-          loadedFileBuffer(entry.key, entry.value, reservedIds: reserved),
+          _fileBuffer(workspace, entry.key, entry.value, reservedIds: reserved),
     );
     final changes = <(DocumentBuffer, DocumentBuffer)>[];
     final buffers = <DocumentBuffer>[];
@@ -5291,13 +5291,37 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     return true;
   }
 
-  void updateActiveEditorMode(DocumentViewModePreference mode) {
-    _cancelCreationFocus();
-    if (!propertyEdits.flush()) return;
-    final buffer = state.activeBuffer;
-    if (buffer == null || buffer.editorState.mode == mode) {
-      return;
+  /// Only a user choice on a document with multiple views changes the default.
+  bool selectDocumentView(DocumentViewModePreference mode) {
+    if (!updateActiveEditorMode(mode)) return false;
+    if (busyMarkDocumentViewAvailable(
+      state.workspace,
+      state.activeBuffer,
+      DocumentViewModePreference.editor,
+    )) {
+      unawaited(
+        ref
+            .read(appSettingsControllerProvider.notifier)
+            .setDocumentViewMode(mode),
+      );
     }
+    return true;
+  }
+
+  /// Navigation can change this tab without changing how other documents open.
+  bool updateActiveEditorMode(DocumentViewModePreference mode) {
+    final target = state.activeBuffer;
+    if (target == null ||
+        !busyMarkDocumentViewAvailable(state.workspace, target, mode) ||
+        !propertyEdits.flush()) {
+      return false;
+    }
+    final buffer = state.activeBuffer;
+    if (buffer == null || !identical(buffer.opening, target.opening)) {
+      return false;
+    }
+    _cancelCreationFocus();
+    if (buffer.editorState.mode == mode) return true;
     updateActiveEditorState(
       buffer.editorState.copyWith(
         mode: mode,
@@ -5307,6 +5331,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (_modeShowsPreview(mode) && _updates.previewIsStale(state)) {
       _updates.request(rebuildPreview: true);
     }
+    return true;
   }
 
   bool undoActiveBuffer() => _traverseActiveHistory(redo: false);
@@ -5486,11 +5511,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final nextWorkspace = selected.copyWith(
         openFilePaths: _openFileTabPaths(selected, path),
       );
-      final buffer = loadedFileBuffer(
+      final buffer = _fileBuffer(
+        nextWorkspace,
         path,
         load,
         reservedIds: {for (final buffer in state.documentBuffers) buffer.id},
-        mode: _settingsController.state.documentViewMode,
       );
       var reparsed = await _preparation.prepare(nextWorkspace, buffer);
       if (!_isCurrentActiveDocumentOperation(operationRevision)) {
@@ -6978,7 +7003,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       var destination = state.bufferForPath(path);
       if (destination == null) {
-        if (!await _openLocalHistoryRestoreDestination(path)) {
+        if (!await _openLocalHistoryRestoreDestination(
+          path,
+          creating: !existed,
+        )) {
           if (createdSnapshot != null) {
             await _rollbackMissingHistoryDestination(
               path,
@@ -7099,7 +7127,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<bool> _openLocalHistoryRestoreDestination(String path) async {
+  Future<bool> _openLocalHistoryRestoreDestination(
+    String path, {
+    bool creating = false,
+  }) async {
     final workspace = state.workspace;
     final insideCurrentWorkspace =
         workspace != null &&
@@ -7108,12 +7139,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         (p.equals(workspace.rootPath, path) ||
             p.isWithin(workspace.rootPath, path));
     if (insideCurrentWorkspace) {
-      return _openActiveFile(path);
+      return _openActiveFile(path, creating: creating);
     }
     if (state.hasUnsavedChanges) {
       return false;
     }
-    await openPath(path);
+    await _trackWorkspaceOpening(() => _openPath(path, creating: creating));
     final activePath = state.activeBuffer?.filePath;
     return activePath != null && p.equals(activePath, path);
   }
@@ -7521,10 +7552,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             state.documentBuffers.isNotEmpty) {
           return false;
         }
-        activeBuffer = loadedFileBuffer(
+        activeBuffer = _fileBuffer(
+          plan.workspace,
           refreshed.activeFilePath!,
           load,
-          mode: _settingsController.state.documentViewMode,
         );
         buffers = [activeBuffer];
       }
@@ -7659,7 +7690,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
 
   Future<bool> _runWorkspaceFileOperation(
     Future<String?> Function(Workspace workspace) operation, {
-    bool openForEditing = false,
+    bool creating = false,
     BusyMarkDeferredEditorFocus? creationFocus,
   }) async {
     final workspace = state.workspace;
@@ -7690,17 +7721,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         }
         final opened = await _openActiveFile(
           preferredActivePath,
+          creating: creating,
           creationFocus: creationFocus,
         );
-        if (opened &&
-            openForEditing &&
-            state.activeBuffer?.filePath == preferredActivePath &&
-            state.activeBuffer?.editorState.mode ==
-                DocumentViewModePreference.preview) {
-          // Creation opens an editable document without changing the global
-          // preference or the view modes of any other open buffers.
-          updateActiveEditorMode(DocumentViewModePreference.source);
-        }
         reconciled = opened;
         if (opened) _recordReconciledNotifications(workspace, before);
         return opened;
@@ -7921,16 +7944,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
       return outcome(ValidationStatus.stale);
     }
-  }
-
-  Future<void> _showEditorForNewFile() {
-    if (_settingsController.state.documentViewMode !=
-        DocumentViewModePreference.preview) {
-      return Future<void>.value();
-    }
-    return _settingsController.setDocumentViewMode(
-      DocumentViewModePreference.editor,
-    );
   }
 
   void _scheduleAutoSave([String? bufferId]) {

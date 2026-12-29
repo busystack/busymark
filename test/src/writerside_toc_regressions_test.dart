@@ -8,6 +8,7 @@ import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/bootstrap/busymark_app.dart';
 import 'package:busymark/src/app/system_accent.dart';
 import 'package:busymark/src/editor/source/source_editor.dart';
+import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
 import 'package:busymark/src/workspace/recovery_persistence.dart';
@@ -123,6 +124,12 @@ void main() {
     await tester.pumpAndSettle();
     await nativeMenus.activate('Table of Contents');
     await tester.pumpAndSettle();
+    expect(
+      container
+          .read(appSettingsControllerProvider)
+          .sidebarViews[SidebarContext.writerside],
+      SidebarView.toc,
+    );
   }
 
   Future<void> selectWithoutOpening(WidgetTester tester, String path) async {
@@ -229,6 +236,11 @@ void main() {
         container.read(workspaceControllerProvider).activeBuffer!.filePath,
         topicPath('guides/install.md'),
       );
+      expect(
+        controller().selectDocumentView(DocumentViewModePreference.editor),
+        isTrue,
+      );
+      await _settle(tester);
       // A topic-less group still uses element source navigation.
       await selectWithoutOpening(tester, '1');
       await synchronizeTocAndEditor(tester);
@@ -244,6 +256,18 @@ void main() {
       expect(
         container.read(workspaceControllerProvider).activeBuffer!.filePath,
         treePath,
+      );
+      expect(
+        container
+            .read(workspaceControllerProvider)
+            .activeBuffer!
+            .editorState
+            .mode,
+        DocumentViewModePreference.source,
+      );
+      expect(
+        container.read(appSettingsControllerProvider).documentViewMode,
+        DocumentViewModePreference.editor,
       );
     },
   );
@@ -753,9 +777,9 @@ void main() {
         );
         expect(
           after.activeBuffer!.editorState.mode,
-          DocumentViewModePreference.source,
+          DocumentViewModePreference.editor,
         );
-        expect(find.byType(BusyMarkSourceEditor), findsOneWidget);
+        expect(find.byType(BusyMarkWysiwygEditor), findsOneWidget);
         expect(
           after.documentBuffers,
           hasLength(before.documentBuffers.length + 1),

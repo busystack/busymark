@@ -2007,6 +2007,9 @@ void main() {
       await store.markDeleted(missing, recursive: false);
       final harness = await _harness(store);
       await harness.controller.openPath(root.path);
+      await harness.container
+          .read(appSettingsControllerProvider.notifier)
+          .setDocumentViewMode(DocumentViewModePreference.preview);
       final revision = (await store.readRevision(captured.revision!.id))!;
       final document = (await store.load()).documents.singleWhere(
         (candidate) => candidate.id == captured.document.id,
@@ -2029,6 +2032,14 @@ void main() {
         isTrue,
       );
       expect(harness.state.activeBuffer!.filePath, missing);
+      expect(
+        harness.state.activeBuffer!.editorState.mode,
+        DocumentViewModePreference.editor,
+      );
+      expect(
+        harness.container.read(appSettingsControllerProvider).documentViewMode,
+        DocumentViewModePreference.preview,
+      );
       expect(harness.state.activeText, revision.source);
       expect(harness.state.activeBuffer!.isDirty, isTrue);
       expect(await File(missing).readAsString(), '');

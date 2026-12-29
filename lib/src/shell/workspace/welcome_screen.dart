@@ -41,20 +41,12 @@ class WelcomeScreen extends ConsumerStatefulWidget {
   ConsumerState<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
-class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
-  bool _clipboard = false;
-
+class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
+    with SidebarSelection {
   @override
   Widget build(BuildContext context) {
-    ref.listen(clipboardHistoryOpenRequestProvider, (_, _) {
-      ref.read(searchSessionProvider.notifier).close(restoreFocus: false);
-      unawaited(
-        ref
-            .read(appSettingsControllerProvider.notifier)
-            .setSidebarVisible(true),
-      );
-      setState(() => _clipboard = true);
-    });
+    const scope = SidebarContext.home;
+    listenForClipboard(scope);
     final state = ref.watch(workspaceControllerProvider);
     final settings = ref.watch(appSettingsControllerProvider);
     final colors = BusyMarkSurfaceColors.of(context);
@@ -136,7 +128,8 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       ref,
       workspaceId: null,
     );
-    final welcomeSidebar = WorkspaceSidebar<bool>(
+    final selected = selectedSidebarView(scope, settings, hasDocument: false);
+    final welcomeSidebar = WorkspaceSidebar<SidebarView>(
       contextLabel: Row(
         children: [
           const Icon(BusyMarkGlyphs.home, size: BusyMarkSizes.iconSm),
@@ -153,28 +146,28 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       ),
       items: [
         BusyMarkPopupMenuItem(
-          value: true,
+          value: SidebarView.recent,
           label: context.l10n.recent,
           icon: BusyMarkGlyphs.history,
           mnemonic: 'E',
           shortcut: 'E',
           gtkAccelerator: 'e',
-          checked: !_clipboard,
+          checked: selected == SidebarView.recent,
           trailingCheck: true,
         ),
         BusyMarkPopupMenuItem(
-          value: false,
+          value: SidebarView.clipboard,
           label: context.l10n.clipboardHistory,
           icon: BusyMarkGlyphs.copy,
           mnemonic: 'B',
           shortcut: 'B',
           gtkAccelerator: 'b',
-          checked: _clipboard,
+          checked: selected == SidebarView.clipboard,
           trailingCheck: true,
         ),
       ],
-      onSelected: (recent) => setState(() => _clipboard = !recent),
-      content: _clipboard
+      onSelected: (view) => selectSidebarView(scope, view),
+      content: selected == SidebarView.clipboard
           ? ClipboardHistoryPanel(
               richPreview: clipboardRecordPreview,
               onDocumentAction: (action, selection) =>

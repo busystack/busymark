@@ -596,10 +596,10 @@ class _MutableWorkspaceController extends WorkspaceController {
   }
 
   @override
-  void updateActiveEditorMode(DocumentViewModePreference mode) {
+  bool updateActiveEditorMode(DocumentViewModePreference mode) {
     requestedEditorMode = mode;
     final activeId = state.activeBufferId;
-    if (activeId == null) return;
+    if (activeId == null) return false;
     state = state.copyWith(
       documentBuffers: [
         for (final buffer in state.documentBuffers)
@@ -611,6 +611,7 @@ class _MutableWorkspaceController extends WorkspaceController {
             buffer,
       ],
     );
+    return true;
   }
 
   WritersideTocBatchMoveRequest? dragRequest;
@@ -1002,6 +1003,11 @@ class _MutableWorkspaceController extends WorkspaceController {
   }) async {
     if (acceptNavigation?.call() == false) return false;
     openedFilePath = path;
+    if (path.endsWith('.tree')) {
+      state = state.copyWith(
+        workspace: state.workspace!.copyWith(activeFilePath: path),
+      );
+    }
     return true;
   }
 

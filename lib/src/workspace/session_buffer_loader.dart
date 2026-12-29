@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../app/app_settings.dart';
+import '../navigation/document_view_availability.dart';
 import '../document/document_buffer.dart';
 import '../document/text_format_metadata.dart';
 import '../document/workspace_model.dart';
@@ -72,7 +73,11 @@ final class SessionBufferLoader {
         for (var index = offset; index < end; index++)
           loadSessionEntry(sessionEntries[index]),
       ], eagerError: false);
-      buffers.addAll(loaded.whereType<DocumentBuffer>());
+      buffers.addAll(
+        loaded.whereType<DocumentBuffer>().map(
+          (buffer) => withAvailableDocumentView(workspace, buffer),
+        ),
+      );
     }
     final consumedRecoveries = recoveries.values.toSet();
     final ids = {for (final buffer in buffers) buffer.id};
@@ -99,7 +104,7 @@ final class SessionBufferLoader {
         detachFromPath: pathAlreadyOpen,
       );
       if (buffer != null) {
-        buffers.add(buffer);
+        buffers.add(withAvailableDocumentView(workspace, buffer));
       }
     }
     if (buffers.isEmpty) {

@@ -920,13 +920,6 @@ void _registerFileHistory(AppLocalizationsEn l10n) {
           await close;
           expect(native.closeCount, 0);
           container.read(appRouterProvider).go('/workspace');
-          await tester.pumpAndSettle();
-          await container
-              .read(appSettingsControllerProvider.notifier)
-              .trustGitWorkspace(
-                container.read(workspaceControllerProvider).workspace!.rootPath,
-              );
-          await _executeViewCommand(tester, BusyMarkCommandIds.sidebarGit);
           await pumpUntil(
             tester,
             () => find.byType(shared.GitCommitView).evaluate().isNotEmpty,

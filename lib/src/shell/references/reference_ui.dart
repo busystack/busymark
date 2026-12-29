@@ -325,8 +325,9 @@ class _ReferencesPanelState extends ConsumerState<ReferencesPanel> {
       return;
     }
     if (span == null) return;
-    if (source) {
-      controller.updateActiveEditorMode(DocumentViewModePreference.source);
+    if (source &&
+        !controller.updateActiveEditorMode(DocumentViewModePreference.source)) {
+      return;
     }
     ref
         .read(documentMatchProvider.notifier)

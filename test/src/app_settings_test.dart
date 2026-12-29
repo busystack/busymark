@@ -15,6 +15,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test('legacy and invalid sidebar values fall back independently', () {
+    expect(
+      AppSettings.fromJson({'previewVisible': false}).sidebarViews,
+      isEmpty,
+    );
+    for (final invalid in [false, 9, [], null, 'files']) {
+      expect(
+        AppSettings.fromJson({'sidebarViews': invalid}).sidebarViews,
+        isEmpty,
+      );
+    }
+    final settings = AppSettings.fromJson({
+      'sidebarViews': {
+        'home': 'files',
+        'standalone': 'removed',
+        'markdownFolder': 'outline',
+        'writerside': 123,
+        'nextcloudNotes': 'notes',
+        'obsolete': 'recent',
+      },
+      'sidebarVisible': false,
+      'previewVisible': false,
+      'documentViewMode': 'split',
+    });
+    expect(settings.sidebarViews, {
+      SidebarContext.markdownFolder: SidebarView.outline,
+      SidebarContext.nextcloudNotes: SidebarView.notes,
+    });
+    expect(settings.sidebarVisible, isFalse);
+    expect(settings.documentViewMode, DocumentViewModePreference.split);
+    expect(settings.previewVisible, isTrue);
+  });
+
   group('concurrent settings writers', () {
     late String path;
     late JsonFileLocalSettingsStore store;
@@ -56,6 +89,66 @@ void main() {
           .waitUntilLoaded();
       return container;
     }
+
+    test(
+      'five sidebar choices survive restart and concurrent writes with reopening disabled',
+      () async {
+        final first = controller();
+        final second = controller();
+        await Future.wait([first.waitUntilLoaded(), second.waitUntilLoaded()]);
+        const views = {
+          SidebarContext.home: SidebarView.clipboard,
+          SidebarContext.standalone: SidebarView.recent,
+          SidebarContext.markdownFolder: SidebarView.outline,
+          SidebarContext.writerside: SidebarView.toc,
+          SidebarContext.nextcloudNotes: SidebarView.references,
+        };
+        await Future.wait([
+          first.setReopenPreviousWorkspaceOnStartup(false),
+          for (final (i, entry) in views.entries.indexed)
+            (i.isEven ? first : second).setSidebarView(entry.key, entry.value),
+          second.setSidebarVisible(false),
+          second.setDocumentViewMode(DocumentViewModePreference.split),
+        ]);
+        final restarted = await hydratedWindow();
+        final settings = restarted.read(appSettingsControllerProvider);
+        expect(settings.sidebarViews, views);
+        expect(settings.sidebarVisible, isFalse);
+        expect(settings.reopenPreviousWorkspaceOnStartup, isFalse);
+        expect(settings.documentViewMode, DocumentViewModePreference.split);
+        await restarted
+            .read(appSettingsControllerProvider.notifier)
+            .setSidebarVisible(true);
+        final after = AppSettings.fromJson(await store.load());
+        expect(after.sidebarViews, views);
+        expect(after.sidebarVisible, isTrue);
+      },
+    );
+
+    test(
+      'failed sidebar selection stays pending and retries against the latest settings',
+      () async {
+        var blocked = true;
+        final first = controller(
+          beforePublish: (_, _) async {
+            if (blocked) throw const FileSystemException('write failed');
+          },
+        );
+        await first.waitUntilLoaded();
+        await first.setSidebarView(SidebarContext.home, SidebarView.clipboard);
+        expect(await first.flushPersistence(), SettingsSaveResult.failed);
+        expect(await store.load(), isEmpty);
+        final other = controller();
+        await other.waitUntilLoaded();
+        await other.setSidebarView(SidebarContext.writerside, SidebarView.toc);
+        blocked = false;
+        expect(await first.retryPersistence(), SettingsSaveResult.saved);
+        expect(AppSettings.fromJson(await store.load()).sidebarViews, {
+          SidebarContext.home: SidebarView.clipboard,
+          SidebarContext.writerside: SidebarView.toc,
+        });
+      },
+    );
 
     ShortcutOverrides shortcuts(ProviderContainer c) =>
         c.read(appSettingsControllerProvider).shortcutOverrides;
@@ -725,13 +818,7 @@ with open(path + '.lock', 'a') as lock:
       addTearDown(container.dispose);
       final controller = container.read(appSettingsControllerProvider.notifier);
       await controller.waitUntilLoaded();
-      var propertyFlushes = 0;
-      controller.processPendingProperties = () {
-        propertyFlushes++;
-        return true;
-      };
       await controller.setDocumentViewMode(DocumentViewModePreference.editor);
-      expect(propertyFlushes, 1);
       expect(store.saves, isEmpty);
       await controller.setDocumentViewMode(DocumentViewModePreference.source);
       expect(store.saves, hasLength(1));
@@ -834,10 +921,7 @@ with open(path + '.lock', 'a') as lock:
       await controller.setDocumentViewMode(DocumentViewModePreference.editor);
       store.loadGate!.complete(
         AppSettings.defaults()
-            .copyWith(
-              documentViewMode: DocumentViewModePreference.source,
-              previewVisible: false,
-            )
+            .copyWith(documentViewMode: DocumentViewModePreference.source)
             .toJson(),
       );
       await controller.waitUntilLoaded();

@@ -207,23 +207,6 @@ final _sourceNavigationTargetProvider =
       _SourceNavigationTargetController,
       _SourceNavigationTarget?
     >(_SourceNavigationTargetController.new);
-// Only Commit grows the existing sidebar allocation for its full native labels.
-final _sidebarAllocationProvider =
-    NotifierProvider<_SidebarAllocation, (String, _SidebarTab)?>(
-      _SidebarAllocation.new,
-    );
-
-class _SidebarAllocation extends Notifier<(String, _SidebarTab)?> {
-  @override
-  (String, _SidebarTab)? build() => null;
-  void select(Workspace workspace, _SidebarTab tab) =>
-      state = (workspace.id, tab);
-}
-
-final _sidebarShortcutRequestProvider =
-    NotifierProvider<_SidebarShortcutRequestController, _SidebarTab?>(
-      _SidebarShortcutRequestController.new,
-    );
 
 class _SourceNavigationTargetController
     extends Notifier<_SourceNavigationTarget?> {
@@ -232,19 +215,6 @@ class _SourceNavigationTargetController
 
   void set(_SourceNavigationTarget? target) {
     state = target;
-  }
-}
-
-class _SidebarShortcutRequestController extends Notifier<_SidebarTab?> {
-  @override
-  _SidebarTab? build() => null;
-
-  void select(_SidebarTab tab) {
-    state = tab;
-  }
-
-  void clear() {
-    state = null;
   }
 }
 
@@ -269,7 +239,7 @@ class _SourceNavigationTarget {
 class _SelectSidebarTabIntent extends Intent {
   const _SelectSidebarTabIntent(this.tab);
 
-  final _SidebarTab tab;
+  final SidebarView tab;
 }
 
 Future<void> _publishWritersideTitleDialog(
@@ -354,13 +324,36 @@ class WorkspaceScreen extends ConsumerWidget {
     if (workspace == null) return const WelcomeScreen();
     return BusyMarkGitWorkspaceScope(
       workspace: workspace,
-      child: const _WorkspaceScreenContents(),
+      child: _WorkspaceScreenContents((workspace.id, workspace.openedAt)),
     );
   }
 }
 
-class _WorkspaceScreenContents extends ConsumerWidget {
-  const _WorkspaceScreenContents();
+class _WorkspaceScreenContents extends ConsumerStatefulWidget {
+  const _WorkspaceScreenContents(this.opening);
+
+  final (String, DateTime) opening;
+
+  @override
+  ConsumerState<_WorkspaceScreenContents> createState() =>
+      _WorkspaceScreenContentsState();
+}
+
+class _WorkspaceScreenContentsState
+    extends ConsumerState<_WorkspaceScreenContents>
+    with SidebarSelection {
+  var _sidebarKey = GlobalKey<_SidebarState>();
+
+  @override
+  void didUpdateWidget(_WorkspaceScreenContents oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.opening != widget.opening) {
+      // A first save can replace the workspace while tab actions are pending.
+      // Only the sidebar and its temporary reveals belong to the old opening.
+      _sidebarKey = GlobalKey<_SidebarState>();
+      temporarySidebarView = null;
+    }
+  }
 
   Future<void> _showTabMenu(
     BuildContext context,
@@ -458,9 +451,7 @@ class _WorkspaceScreenContents extends ConsumerWidget {
         if (currentRequestedBuffer == null) return;
         await historyController.selectDocumentForBuffer(currentRequestedBuffer);
         if (!context.mounted || !ref.context.mounted) return;
-        ref
-            .read(_sidebarShortcutRequestProvider.notifier)
-            .select(_SidebarTab.localHistory);
+        _selectTab(SidebarView.localHistory, temporary: true);
       case _WorkspaceTabAction.close:
         await closeWorkspaceTab(
           context,
@@ -495,7 +486,7 @@ class _WorkspaceScreenContents extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final state = ref.watch(workspaceControllerProvider);
     final settings = ref.watch(appSettingsControllerProvider);
     final workspace = state.workspace;
@@ -510,16 +501,9 @@ class _WorkspaceScreenContents extends ConsumerWidget {
       ref,
       workspaceId: workspace.id,
     );
-    final preferredViewMode =
-        state.activeBuffer?.editorState.mode ?? settings.documentViewMode;
     final documentViewMode =
-        busyMarkDocumentViewAvailable(
-          workspace,
-          state.activeBuffer,
-          preferredViewMode,
-        )
-        ? preferredViewMode
-        : DocumentViewModePreference.source;
+        state.activeBuffer?.editorState.mode ??
+        DocumentViewModePreference.source;
     final sharedGitTabs =
         ref.watch(sharedGitReviewProvider)[workspace.id] ??
         const SharedGitTabs();
@@ -547,22 +531,19 @@ class _WorkspaceScreenContents extends ConsumerWidget {
 
     final colors = BusyMarkSurfaceColors.of(context);
     final settingsController = ref.read(appSettingsControllerProvider.notifier);
-    final sidebarVisible =
-        searchActive ||
-        (settings.sidebarVisible && _hasWorkspaceSidebar(workspace));
+    final sidebarVisible = searchActive || settings.sidebarVisible;
     final documentOutline = activeDocumentOutline(state);
     final canExportPdf = canExportWorkspacePdf(state);
     final canExportHtml = canExportWorkspaceHtml(state);
-    final allocation = ref.watch(_sidebarAllocationProvider);
-    final request = ref.watch(_sidebarShortcutRequestProvider);
+    final scope = workspace.kind.sidebarContext;
+    final selectedTab = selectedSidebarView(
+      scope,
+      settings,
+      hasDocument: state.activeBuffer != null,
+    );
     final gitVisible =
-        request == _SidebarTab.git ||
-        request == _SidebarTab.gitLog ||
-        allocation == (workspace.id, _SidebarTab.git) ||
-        allocation == (workspace.id, _SidebarTab.gitLog);
-    final referencesVisible =
-        request == _SidebarTab.references ||
-        allocation == (workspace.id, _SidebarTab.references);
+        selectedTab == SidebarView.git || selectedTab == SidebarView.gitLog;
+    final referencesVisible = selectedTab == SidebarView.references;
     final sidebarWidth = gitVisible && !searchActive
         ? busyMarkGitSidebarMinimumWidth(context)
         : referencesVisible && !searchActive
@@ -571,7 +552,9 @@ class _WorkspaceScreenContents extends ConsumerWidget {
     final sidebar = SizedBox(
       width: sidebarWidth,
       child: _Sidebar(
-        key: ValueKey(workspace.id),
+        key: _sidebarKey,
+        selectedTab: selectedTab,
+        onSelected: _selectTab,
         workspace: workspace,
         outline: documentOutline,
         searchActive: searchActive,
@@ -647,27 +630,21 @@ class _WorkspaceScreenContents extends ConsumerWidget {
         }());
         return;
       }
-      final tab = switch (request.$1) {
-        BusyMarkCommandIds.sidebarFiles => _SidebarTab.files,
-        BusyMarkCommandIds.sidebarToc => _SidebarTab.toc,
-        BusyMarkCommandIds.sidebarOutline => _SidebarTab.outline,
-        BusyMarkCommandIds.sidebarGit => _SidebarTab.git,
-        _ => null,
-      };
-      if (tab != null) _selectSidebarShortcut(ref, tab);
+      final tab = sidebarCommands[request.$1];
+      if (tab != null) _selectTab(sidebarCommandView(scope, tab), reveal: true);
     });
-    ref.listen<int>(clipboardHistoryOpenRequestProvider, (previous, next) {
-      if (next == previous) return;
-      _selectSidebarShortcut(ref, _SidebarTab.clipboard);
-      unawaited(
-        ref
-            .read(clipboardHistoryControllerProvider.notifier)
-            .refreshCurrentClipboard(),
+    listenForClipboard(scope);
+    ref.listen(
+      referencePanelRequestProvider,
+      (_, _) => _selectTab(SidebarView.references, reveal: true),
+    );
+    ref.listen(localHistoryOpenRequestProvider, (_, next) {
+      _selectTab(
+        SidebarView.localHistory,
+        reveal: true,
+        temporary: next.temporary,
       );
-    });
-    ref.listen<int>(localHistoryOpenRequestProvider, (previous, next) {
-      if (next == previous) return;
-      _selectSidebarShortcut(ref, _SidebarTab.localHistory);
+      if (next.temporary) return;
       final buffer = ref.read(workspaceControllerProvider).activeBuffer;
       if (buffer != null &&
           !ref
@@ -692,12 +669,10 @@ class _WorkspaceScreenContents extends ConsumerWidget {
 
     return Shortcuts(
       shortcuts: {
-        for (final entry in const <String, _SidebarTab>{
-          BusyMarkCommandIds.sidebarFiles: _SidebarTab.files,
-          BusyMarkCommandIds.sidebarToc: _SidebarTab.toc,
-          BusyMarkCommandIds.sidebarGit: _SidebarTab.git,
-          BusyMarkCommandIds.localHistory: _SidebarTab.localHistory,
-          BusyMarkCommandIds.clipboardHistory: _SidebarTab.clipboard,
+        for (final entry in const <String, SidebarView>{
+          ...sidebarCommands,
+          BusyMarkCommandIds.localHistory: SidebarView.localHistory,
+          BusyMarkCommandIds.clipboardHistory: SidebarView.clipboard,
         }.entries)
           ...commandRegistry.bindingIntents(
             entry.key,
@@ -708,7 +683,7 @@ class _WorkspaceScreenContents extends ConsumerWidget {
         actions: {
           _SelectSidebarTabIntent: CallbackAction<_SelectSidebarTabIntent>(
             onInvoke: (intent) {
-              _selectSidebarShortcut(ref, intent.tab);
+              _selectTab(sidebarCommandView(scope, intent.tab), reveal: true);
               return null;
             },
           ),
@@ -833,22 +808,18 @@ class _WorkspaceScreenContents extends ConsumerWidget {
                                   ),
                               ],
                               onSelected: (mode) {
-                                final current = ref.read(
-                                  workspaceControllerProvider,
+                                final controller = ref.read(
+                                  workspaceControllerProvider.notifier,
                                 );
-                                if (!busyMarkDocumentViewAvailable(
-                                  current.workspace,
-                                  current.activeBuffer,
-                                  mode,
+                                if (identical(
+                                  ref
+                                      .read(workspaceControllerProvider)
+                                      .activeBuffer
+                                      ?.opening,
+                                  state.activeBuffer?.opening,
                                 )) {
-                                  return;
+                                  controller.selectDocumentView(mode);
                                 }
-                                ref
-                                    .read(workspaceControllerProvider.notifier)
-                                    .updateActiveEditorMode(mode);
-                                unawaited(
-                                  settingsController.setDocumentViewMode(mode),
-                                );
                               },
                             ),
                           BusyMarkHeaderIconButton(
@@ -918,20 +889,29 @@ class _WorkspaceScreenContents extends ConsumerWidget {
   void _toggleSearch(WidgetRef ref) =>
       ref.read(searchSessionProvider.notifier).toggle();
 
-  void _selectSidebarShortcut(WidgetRef ref, _SidebarTab tab) {
-    final state = ref.read(workspaceControllerProvider);
-    final workspace = state.workspace;
-    if (workspace?.isRemote == true && tab == _SidebarTab.files) {
-      tab = _SidebarTab.notes;
-    }
-    if (workspace == null || !_sidebarTabsFor(workspace.kind).contains(tab)) {
+  void _selectTab(
+    SidebarView tab, {
+    bool temporary = false,
+    bool reveal = false,
+  }) {
+    final workspace = ref.read(workspaceControllerProvider).workspace;
+    if (workspace == null ||
+        !selectSidebarView(
+          workspace.kind.sidebarContext,
+          tab,
+          temporary: temporary,
+          reveal: reveal,
+        )) {
       return;
     }
-    ref.read(searchSessionProvider.notifier).close(restoreFocus: false);
-    unawaited(
-      ref.read(appSettingsControllerProvider.notifier).setSidebarVisible(true),
-    );
-    ref.read(_sidebarShortcutRequestProvider.notifier).select(tab);
+    if (tab == SidebarView.outline || tab == SidebarView.notes) {
+      final sidebar = _sidebarKey;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !ref.read(searchSessionProvider).active) {
+          sidebar.currentState?.requestNavigationFocus(tab);
+        }
+      });
+    }
   }
 
   void _handleMainMenuAction(
@@ -1197,6 +1177,8 @@ Future<_PathMenuAction?> _showSidebarPathMenu(
 class _Sidebar extends ConsumerStatefulWidget {
   const _Sidebar({
     super.key,
+    required this.selectedTab,
+    required this.onSelected,
     required this.workspace,
     required this.outline,
     required this.searchActive,
@@ -1205,6 +1187,8 @@ class _Sidebar extends ConsumerStatefulWidget {
   final Workspace workspace;
   final List<DocumentOutlineHeading> outline;
   final bool searchActive;
+  final SidebarView selectedTab;
+  final void Function(SidebarView, {bool temporary}) onSelected;
 
   @override
   ConsumerState<_Sidebar> createState() => _SidebarState();
@@ -1222,8 +1206,6 @@ class _SidebarState extends ConsumerState<_Sidebar> {
   final _outlineKey = GlobalKey<_OutlineTabState>();
   final _notesKey = GlobalKey<NextcloudNotesSidebarState>();
   late final WorkspaceController _topicActionController;
-  late _SidebarTab _tab;
-  late String _workspaceId;
   _WritersideTopicUsageReview? _topicUsageReview;
   WritersideTopicRenamePlan? _topicRenameReview;
   WorkspaceReplacementCancellation? _replacementCancellation;
@@ -1243,33 +1225,14 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     super.initState();
     _topicActionController = ref.read(workspaceControllerProvider.notifier);
     _topicActionController.renameInspectedTopic = _renameInspectedTopic;
-    _workspaceId = widget.workspace.id;
-    _tab = _initialSidebarTab(widget.workspace);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref
-            .read(_sidebarAllocationProvider.notifier)
-            .select(widget.workspace, _tab);
-        ref.read(_sidebarShortcutRequestProvider.notifier).clear();
-      }
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant _Sidebar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.workspace.id != _workspaceId) {
-      _workspaceId = widget.workspace.id;
-      _topicUsageReview = null;
-      _topicRenameReview = null;
-      _tab = _initialSidebarTab(widget.workspace);
-      return;
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final tabs = _sidebarTabsFor(widget.workspace.kind);
+    final scope = widget.workspace.kind.sidebarContext;
+    final hasDocument = ref.watch(
+      workspaceControllerProvider.select((s) => s.activeBuffer != null),
+    );
     ref.listen<WorkspaceState>(workspaceControllerProvider, (previous, next) {
       if (workspaceSearchInputsChanged(previous, next)) {
         _replacementCancellation?.cancel();
@@ -1283,38 +1246,26 @@ class _SidebarState extends ConsumerState<_Sidebar> {
         _replacementCancellation?.cancel();
       }
     });
-    ref.listen(referencePanelRequestProvider, (_, next) {
-      _selectTab(_SidebarTab.references, tabs);
-    });
-    ref.listen<_SidebarTab?>(_sidebarShortcutRequestProvider, (_, next) {
-      if (next == null) {
-        return;
-      }
-      _selectTab(next, tabs);
-      ref.read(_sidebarShortcutRequestProvider.notifier).clear();
-    });
-    final selectedTab = tabs.contains(_tab)
-        ? _tab
-        : _initialSidebarTab(widget.workspace);
+    final selectedTab = widget.selectedTab;
     final showOutline =
-        !widget.searchActive && selectedTab == _SidebarTab.outline;
-    final renameReview = selectedTab == _SidebarTab.recent
+        !widget.searchActive && selectedTab == SidebarView.outline;
+    final renameReview = selectedTab == SidebarView.recent
         ? null
         : _topicRenameReview;
-    final usageReview = selectedTab == _SidebarTab.recent
+    final usageReview = selectedTab == SidebarView.recent
         ? null
         : _topicUsageReview;
     final colors = BusyMarkSurfaceColors.of(context);
     final direction = Directionality.of(context);
     final workspace = widget.workspace;
     final path = _workspacePath(workspace);
-    return WorkspaceSidebar<_SidebarTab>(
+    return WorkspaceSidebar<SidebarView>(
       contextLabel: _SidebarHeaderLine(
         key: const ValueKey('workspace-sidebar-primary-label'),
         icon: WorkspaceGlyphs.forKind(workspace.kind),
         text: _workspaceDisplayName(context, workspace),
         tooltip:
-            selectedTab == _SidebarTab.git || selectedTab == _SidebarTab.gitLog
+            selectedTab == SidebarView.git || selectedTab == SidebarView.gitLog
             ? busyMarkLtrIsolateFor(context, path)
             : null,
         style: Theme.of(
@@ -1322,23 +1273,21 @@ class _SidebarState extends ConsumerState<_Sidebar> {
         ).textTheme.bodyMedium?.copyWith(color: colors.foreground),
       ),
       items: [
-        for (final tab in tabs)
+        for (final tab in scope.views)
           BusyMarkPopupMenuItem(
             value: tab,
             label: _sidebarTabLabel(context, tab),
             mnemonic: _sidebarTabMnemonic(tab),
-            enabled: _sidebarTabAvailable(ref, tab),
+            enabled: scope.available(tab, hasDocument: hasDocument),
             icon: _sidebarTabIcon(tab, direction),
-            iconColor: tab == _SidebarTab.git ? colors.foreground : null,
+            iconColor: tab == SidebarView.git ? colors.foreground : null,
             shortcut: _sidebarTabMnemonic(tab),
             gtkAccelerator: _sidebarTabMnemonic(tab).toLowerCase(),
             checked: tab == selectedTab,
             trailingCheck: true,
           ),
       ],
-      onSelected: (tab) {
-        if (_sidebarTabAvailable(ref, tab)) _selectTab(tab, tabs);
-      },
+      onSelected: widget.onSelected,
       viewHeader: _SidebarHeader(
         workspace: workspace,
         selectedTab: selectedTab,
@@ -1361,40 +1310,39 @@ class _SidebarState extends ConsumerState<_Sidebar> {
           Offstage(
             offstage:
                 widget.searchActive ||
-                (selectedTab != _SidebarTab.git &&
-                    selectedTab != _SidebarTab.gitLog),
+                (selectedTab != SidebarView.git &&
+                    selectedTab != SidebarView.gitLog),
             child: ExcludeFocus(
               excluding:
                   widget.searchActive ||
-                  (selectedTab != _SidebarTab.git &&
-                      selectedTab != _SidebarTab.gitLog),
+                  (selectedTab != SidebarView.git &&
+                      selectedTab != SidebarView.gitLog),
               child: BusyMarkSharedGitSidebar(
                 key: ValueKey(gitWorkspaceIdentity(widget.workspace)),
-                onSelectView: (view) => _selectTab(
+                onSelectView: (view) => widget.onSelected(
                   view == shared.GitSidebarView.log
-                      ? _SidebarTab.gitLog
-                      : _SidebarTab.git,
-                  tabs,
+                      ? SidebarView.gitLog
+                      : SidebarView.git,
                 ),
                 workspace: widget.workspace,
-                log: selectedTab == _SidebarTab.gitLog,
+                log: selectedTab == SidebarView.gitLog,
                 active:
                     !widget.searchActive &&
-                    (selectedTab == _SidebarTab.git ||
-                        selectedTab == _SidebarTab.gitLog),
+                    (selectedTab == SidebarView.git ||
+                        selectedTab == SidebarView.gitLog),
               ),
             ),
           ),
           Offstage(
             offstage:
-                (selectedTab == _SidebarTab.outline ||
-                selectedTab == _SidebarTab.git ||
-                selectedTab == _SidebarTab.gitLog),
+                (selectedTab == SidebarView.outline ||
+                selectedTab == SidebarView.git ||
+                selectedTab == SidebarView.gitLog),
             child: ExcludeFocus(
               excluding:
-                  (selectedTab == _SidebarTab.outline ||
-                  selectedTab == _SidebarTab.git ||
-                  selectedTab == _SidebarTab.gitLog),
+                  (selectedTab == SidebarView.outline ||
+                  selectedTab == SidebarView.git ||
+                  selectedTab == SidebarView.gitLog),
               child: BusyMarkKeyedCrossfade(
                 transitionKey: renameReview != null
                     ? 'rename'
@@ -1417,12 +1365,12 @@ class _SidebarState extends ConsumerState<_Sidebar> {
                             _resumeWritersideTopicRemoval(context),
                       )
                     : switch (selectedTab) {
-                        _SidebarTab.notes => NextcloudNotesSidebar(
+                        SidebarView.notes => NextcloudNotesSidebar(
                           key: _notesKey,
                           accountId: widget.workspace.nextcloudAccountId!,
                         ),
-                        _SidebarTab.files => _filesTab,
-                        _SidebarTab.toc => _TocTab(
+                        SidebarView.files => _filesTab,
+                        SidebarView.toc => _TocTab(
                           workspace: widget.workspace,
                           onShowFileHistory: _showFileHistory,
                           onRenameTopic: (path) =>
@@ -1430,18 +1378,18 @@ class _SidebarState extends ConsumerState<_Sidebar> {
                           onRequestTopicRemoval: (target) =>
                               _runWritersideTopicRemoval(context, target),
                         ),
-                        _SidebarTab.outline => const SizedBox.shrink(),
-                        _SidebarTab.git ||
-                        _SidebarTab.gitLog => const SizedBox.shrink(),
-                        _SidebarTab.clipboard => ClipboardHistoryPanel(
+                        SidebarView.outline => const SizedBox.shrink(),
+                        SidebarView.git ||
+                        SidebarView.gitLog => const SizedBox.shrink(),
+                        SidebarView.clipboard => ClipboardHistoryPanel(
                           onEscape: () => ref
                               .read(clipboardInsertionRegistryProvider)
                               .target
                               ?.requestEditorFocus(),
                         ),
-                        _SidebarTab.references => const ReferencesPanel(),
-                        _SidebarTab.localHistory => const LocalHistoryPanel(),
-                        _SidebarTab.recent => const RecentSidebarPanel(),
+                        SidebarView.references => const ReferencesPanel(),
+                        SidebarView.localHistory => const LocalHistoryPanel(),
+                        SidebarView.recent => const RecentSidebarPanel(),
                       },
               ),
             ),
@@ -1451,25 +1399,12 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     );
   }
 
-  void _selectTab(
-    _SidebarTab tab,
-    List<_SidebarTab> tabs, {
-    bool showGitChanges = true,
-  }) {
-    ref.read(searchSessionProvider.notifier).close(restoreFocus: false);
-    if (!tabs.contains(tab)) return;
-    setState(() => _tab = tab);
-    ref.read(_sidebarAllocationProvider.notifier).select(widget.workspace, tab);
-    if (tab == _SidebarTab.outline || tab == _SidebarTab.notes) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !ref.read(searchSessionProvider).active) {
-          if (tab == _SidebarTab.outline) {
-            _outlineKey.currentState?.requestNavigationFocus();
-          } else {
-            _notesKey.currentState?.requestNavigationFocus();
-          }
-        }
-      });
+  void requestNavigationFocus(SidebarView tab) {
+    if (widget.selectedTab != tab) return;
+    if (tab == SidebarView.outline) {
+      _outlineKey.currentState?.requestNavigationFocus();
+    } else if (tab == SidebarView.notes) {
+      _notesKey.currentState?.requestNavigationFocus();
     }
   }
 
@@ -1504,11 +1439,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     if (!mounted) {
       return;
     }
-    _selectTab(
-      _SidebarTab.git,
-      _sidebarTabsFor(widget.workspace.kind),
-      showGitChanges: false,
-    );
+    widget.onSelected(SidebarView.git, temporary: true);
   }
 
   Future<bool> _renameInspectedTopic(String path) =>
@@ -2068,134 +1999,48 @@ class _SidebarState extends ConsumerState<_Sidebar> {
       ),
     );
   }
-
-  _SidebarTab _initialSidebarTab(Workspace workspace) {
-    final tabs = _sidebarTabsFor(workspace.kind);
-    final request = ref.read(_sidebarShortcutRequestProvider);
-    if (request != null && tabs.contains(request)) return request;
-    return switch (workspace.kind) {
-      WorkspaceKind.nextcloudNotes => _SidebarTab.notes,
-      WorkspaceKind.markdownFolder ||
-      WorkspaceKind.writersideModule => _SidebarTab.files,
-      WorkspaceKind.singleMarkdown ||
-      WorkspaceKind.untitledMarkdown => _SidebarTab.outline,
-    };
-  }
 }
 
-enum _SidebarTab {
-  notes,
-  files,
-  toc,
-  outline,
-  git,
-  gitLog,
-  localHistory,
-  clipboard,
-  references,
-  recent,
-}
-
-bool _hasWorkspaceSidebar(Workspace workspace) {
-  return _sidebarTabsFor(workspace.kind).isNotEmpty;
-}
-
-List<_SidebarTab> _sidebarTabsFor(WorkspaceKind kind) {
-  return switch (kind) {
-    WorkspaceKind.nextcloudNotes => const [
-      _SidebarTab.notes,
-      _SidebarTab.outline,
-      _SidebarTab.localHistory,
-      _SidebarTab.clipboard,
-      _SidebarTab.references,
-      _SidebarTab.recent,
-    ],
-    WorkspaceKind.untitledMarkdown => const [
-      _SidebarTab.outline,
-      _SidebarTab.localHistory,
-      _SidebarTab.clipboard,
-      _SidebarTab.references,
-      _SidebarTab.recent,
-    ],
-    WorkspaceKind.singleMarkdown => const [
-      _SidebarTab.outline,
-      _SidebarTab.localHistory,
-      _SidebarTab.clipboard,
-      _SidebarTab.references,
-      _SidebarTab.recent,
-    ],
-    WorkspaceKind.markdownFolder => const [
-      _SidebarTab.files,
-      _SidebarTab.outline,
-      _SidebarTab.git,
-      _SidebarTab.gitLog,
-      _SidebarTab.localHistory,
-      _SidebarTab.clipboard,
-      _SidebarTab.references,
-      _SidebarTab.recent,
-    ],
-    WorkspaceKind.writersideModule => const [
-      _SidebarTab.files,
-      _SidebarTab.toc,
-      _SidebarTab.outline,
-      _SidebarTab.git,
-      _SidebarTab.gitLog,
-      _SidebarTab.localHistory,
-      _SidebarTab.clipboard,
-      _SidebarTab.references,
-      _SidebarTab.recent,
-    ],
-  };
-}
-
-String _sidebarTabLabel(BuildContext context, _SidebarTab tab) {
+String _sidebarTabLabel(BuildContext context, SidebarView tab) {
   return switch (tab) {
-    _SidebarTab.notes => context.l10n.nextcloudNotes,
-    _SidebarTab.files => context.l10n.files,
-    _SidebarTab.toc => context.l10n.toc,
-    _SidebarTab.outline => context.l10n.outline,
-    _SidebarTab.git => context.l10n.gitCommit,
-    _SidebarTab.gitLog => context.l10n.gitHostGitLog,
-    _SidebarTab.localHistory => context.l10n.localHistory,
-    _SidebarTab.clipboard => context.l10n.clipboardHistory,
-    _SidebarTab.references => context.l10n.references,
-    _SidebarTab.recent => context.l10n.recent,
+    SidebarView.notes => context.l10n.nextcloudNotes,
+    SidebarView.files => context.l10n.files,
+    SidebarView.toc => context.l10n.toc,
+    SidebarView.outline => context.l10n.outline,
+    SidebarView.git => context.l10n.gitCommit,
+    SidebarView.gitLog => context.l10n.gitHostGitLog,
+    SidebarView.localHistory => context.l10n.localHistory,
+    SidebarView.clipboard => context.l10n.clipboardHistory,
+    SidebarView.references => context.l10n.references,
+    SidebarView.recent => context.l10n.recent,
   };
 }
 
-IconData _sidebarTabIcon(_SidebarTab tab, TextDirection direction) {
+IconData _sidebarTabIcon(SidebarView tab, TextDirection direction) {
   return switch (tab) {
-    _SidebarTab.notes => BusyMarkGlyphs.documentHistory,
-    _SidebarTab.files => BusyMarkGlyphs.documentOpen,
-    _SidebarTab.toc => BusyMarkGlyphs.orderedList,
-    _SidebarTab.outline => BusyMarkGlyphs.indentFor(direction),
-    _SidebarTab.git => BusyMarkGlyphs.branch,
-    _SidebarTab.gitLog => BusyMarkGlyphs.history,
-    _SidebarTab.localHistory => BusyMarkGlyphs.sidebarLocalHistory,
-    _SidebarTab.clipboard => BusyMarkGlyphs.copy,
-    _SidebarTab.references => BusyMarkGlyphs.link,
-    _SidebarTab.recent => BusyMarkGlyphs.history,
+    SidebarView.notes => BusyMarkGlyphs.documentHistory,
+    SidebarView.files => BusyMarkGlyphs.documentOpen,
+    SidebarView.toc => BusyMarkGlyphs.orderedList,
+    SidebarView.outline => BusyMarkGlyphs.indentFor(direction),
+    SidebarView.git => BusyMarkGlyphs.branch,
+    SidebarView.gitLog => BusyMarkGlyphs.history,
+    SidebarView.localHistory => BusyMarkGlyphs.sidebarLocalHistory,
+    SidebarView.clipboard => BusyMarkGlyphs.copy,
+    SidebarView.references => BusyMarkGlyphs.link,
+    SidebarView.recent => BusyMarkGlyphs.history,
   };
 }
 
-bool _sidebarTabAvailable(WidgetRef ref, _SidebarTab tab) => switch (tab) {
-  // The folder workspace tabs expose Git before discovery; selecting either
-  // view starts the shared sidebar's discovery and trust flow.
-  _SidebarTab.outline =>
-    ref.read(workspaceControllerProvider).activeBuffer != null,
-  _ => true,
-};
-
-String _sidebarTabMnemonic(_SidebarTab tab) => switch (tab) {
-  _SidebarTab.files || _SidebarTab.notes => 'F',
-  _SidebarTab.toc => 'T',
-  _SidebarTab.outline => 'O',
-  _SidebarTab.git => 'C',
-  _SidebarTab.gitLog => 'G',
-  _SidebarTab.localHistory => 'L',
-  _SidebarTab.clipboard => 'B',
-  _SidebarTab.references => 'R',
-  _SidebarTab.recent => 'E',
+String _sidebarTabMnemonic(SidebarView tab) => switch (tab) {
+  SidebarView.files || SidebarView.notes => 'F',
+  SidebarView.toc => 'T',
+  SidebarView.outline => 'O',
+  SidebarView.git => 'C',
+  SidebarView.gitLog => 'G',
+  SidebarView.localHistory => 'L',
+  SidebarView.clipboard => 'B',
+  SidebarView.references => 'R',
+  SidebarView.recent => 'E',
 };
 
 class _SidebarHeader extends ConsumerWidget {
@@ -2206,7 +2051,7 @@ class _SidebarHeader extends ConsumerWidget {
   });
 
   final Workspace workspace;
-  final _SidebarTab selectedTab;
+  final SidebarView selectedTab;
   final VoidCallback onRefineActiveDocument;
 
   @override
@@ -2234,7 +2079,7 @@ class _SidebarHeader extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (selectedTab == _SidebarTab.files)
+        if (selectedTab == SidebarView.files)
           BusyMarkSidebarHeader(
             key: const ValueKey('workspace-sidebar-first-content'),
             title: context.l10n.files,
@@ -2273,7 +2118,7 @@ class _SidebarHeader extends ConsumerWidget {
               ),
             ],
           ),
-        if (selectedTab == _SidebarTab.outline)
+        if (selectedTab == SidebarView.outline)
           BusyMarkSidebarHeader(
             key: const ValueKey('workspace-sidebar-first-content'),
             title: context.l10n.outline,
@@ -2919,8 +2764,8 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
             .selectDocumentForBuffer(requestedBuffer);
         if (!mounted) return;
         ref
-            .read(_sidebarShortcutRequestProvider.notifier)
-            .select(_SidebarTab.localHistory);
+            .read(localHistoryOpenRequestProvider.notifier)
+            .request(temporary: true);
     }
   }
 
@@ -4763,13 +4608,11 @@ class _TocTabState extends ConsumerState<_TocTab> {
         .read(workspaceControllerProvider.notifier)
         .openActiveFile(treePath);
     if (!mounted || !opened) return false;
-    ref
-        .read(workspaceControllerProvider.notifier)
-        .updateActiveEditorMode(DocumentViewModePreference.source);
-    await ref
-        .read(appSettingsControllerProvider.notifier)
-        .setDocumentViewMode(DocumentViewModePreference.source);
-    return true;
+    return ref.read(workspaceControllerProvider).workspace?.activeFilePath ==
+            treePath &&
+        ref
+            .read(workspaceControllerProvider.notifier)
+            .updateActiveEditorMode(DocumentViewModePreference.source);
   }
 
   Future<void> _goToTocElement(BuildContext context, TocTreeEntry entry) async {
@@ -9410,14 +9253,11 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                 selection: TextSelection.collapsed(offset: offset),
               ),
             );
-        ref
+        if (!ref
             .read(workspaceControllerProvider.notifier)
-            .updateActiveEditorMode(DocumentViewModePreference.source);
-        unawaited(
-          ref
-              .read(appSettingsControllerProvider.notifier)
-              .setDocumentViewMode(DocumentViewModePreference.source),
-        );
+            .updateActiveEditorMode(DocumentViewModePreference.source)) {
+          return;
+        }
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           final next = ref.read(workspaceControllerProvider).activeBuffer;
@@ -9652,14 +9492,17 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     if (workspace == null || filePath == null) {
       return;
     }
-    final settings = ref.read(appSettingsControllerProvider);
-    if (settings.documentViewMode == DocumentViewModePreference.preview ||
-        settings.documentViewMode == DocumentViewModePreference.editor) {
-      await ref
-          .read(appSettingsControllerProvider.notifier)
-          .setDocumentViewMode(DocumentViewModePreference.split);
+    final buffer = ref.read(workspaceControllerProvider).activeBuffer;
+    if (buffer == null ||
+        !identical(buffer.opening, widget.state.activeBuffer?.opening)) {
+      return;
     }
-    if (!mounted || widget.state.workspace?.id != workspace.id) {
+    final mode = buffer.editorState.mode;
+    if ((mode == DocumentViewModePreference.preview ||
+            mode == DocumentViewModePreference.editor) &&
+        !ref
+            .read(workspaceControllerProvider.notifier)
+            .updateActiveEditorMode(DocumentViewModePreference.split)) {
       return;
     }
     ref
@@ -9912,9 +9755,13 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     SpellingOccurrence occurrence,
   ) async {
     final bufferId = occurrence.run.snapshot.bufferId;
-    await ref
-        .read(appSettingsControllerProvider.notifier)
-        .setDocumentViewMode(DocumentViewModePreference.source);
+    if (ref.read(workspaceControllerProvider).activeBuffer?.id != bufferId ||
+        !_spelling.isCurrent(occurrence) ||
+        !ref
+            .read(workspaceControllerProvider.notifier)
+            .updateActiveEditorMode(DocumentViewModePreference.source)) {
+      return;
+    }
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted ||
         ref.read(workspaceControllerProvider).activeBuffer?.id != bufferId ||
@@ -13952,12 +13799,13 @@ class _DiagnosticRow extends ConsumerWidget {
           final controller = ref.read(workspaceControllerProvider.notifier);
           final opened = await controller.openActiveFile(diagnostic.filePath);
           if (!opened || !context.mounted) return;
-          controller.updateActiveEditorMode(DocumentViewModePreference.source);
-          unawaited(
-            ref
-                .read(appSettingsControllerProvider.notifier)
-                .setDocumentViewMode(DocumentViewModePreference.source),
-          );
+          if (ref.read(workspaceControllerProvider).activeBuffer?.filePath !=
+                  diagnostic.filePath ||
+              !controller.updateActiveEditorMode(
+                DocumentViewModePreference.source,
+              )) {
+            return;
+          }
           ref
               .read(_sourceNavigationTargetProvider.notifier)
               .set(

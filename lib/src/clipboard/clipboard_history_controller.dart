@@ -97,6 +97,8 @@ class ClipboardHistoryOpenRequestController extends Notifier<int> {
   int build() => 0;
 
   String? _revealId;
+  bool get revealingItem => _revealId != null;
+
   void request({String? revealId}) {
     _revealId = revealId;
     state++;

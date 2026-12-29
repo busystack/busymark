@@ -116,7 +116,6 @@ Future<void> main(List<String> arguments) async {
         : BusyMarkThemeModePreference.light,
     localeTag: mode == 'writerside' ? 'ar' : 'en',
     documentViewMode: DocumentViewModePreference.editor,
-    previewVisible: false,
     editorFontSize: mode == 'writerside' ? 20 : 15,
     autoSave: false,
     reopenPreviousWorkspaceOnStartup: repairMode,

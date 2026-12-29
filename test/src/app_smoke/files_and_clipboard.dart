@@ -117,6 +117,12 @@ void _registerFilesAndClipboard(AppLocalizationsEn l10n) {
       await tester.pumpAndSettle();
       expect(menus.contains(l10n.recent), true);
       await menus.choose(l10n.clipboardHistory);
+      expect(
+        container
+            .read(appSettingsControllerProvider)
+            .sidebarViews[SidebarContext.home],
+        SidebarView.clipboard,
+      );
       expect(find.text(l10n.createMarkdownFile), findsOneWidget);
       if (destination == 'markdown') {
         await tester.tap(selector);
@@ -146,6 +152,12 @@ void _registerFilesAndClipboard(AppLocalizationsEn l10n) {
         await tester.pumpAndSettle();
         expect(container.read(searchSessionProvider).active, false);
         expect(find.byType(ClipboardHistoryPanel), findsOneWidget);
+        expect(
+          container
+              .read(appSettingsControllerProvider)
+              .sidebarViews[SidebarContext.home],
+          SidebarView.recent,
+        );
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pumpAndSettle();
         expect(
