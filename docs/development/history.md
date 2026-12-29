@@ -21,13 +21,30 @@ Interrupted staging leaves the previous snapshot authoritative. Reviewed UI
 edits reject changed snapshots. The catalog has no retention relationship to
 Recent, recovery sessions, Local History, Git or the Notes sync queue.
 
-`BookmarkResolver` belongs to the workspace layer. Local references record
-the path, Linux file identity and applicable owning workspace identity.
-Verified saves advance the identity from displaced to published file.
-Moves check destination identity before remapping descendants. A failed
-bookmark update cannot roll back a published document. A replaced inode
-without known continuity requires explicit relocation. Notes use account
-and local note identifiers and the repository's eligibility checks.
+The workspace publication guard runs inside the existing file operation.
+It covers conditional replacements, batch exchange and rollback, workspace
+renames, Markdown move recovery and Writerside topic rewrites. When a
+bookmark is affected, the guard flushes a private `bookmarks.json.pending`
+intent before publication. The state-file lock spans preparation, publication
+and reconciliation so another process cannot act on a tentative batch.
+An external move can only be recorded after the file monitor reports it.
+
+The journal binds bookmark IDs to the original and proposed file identities.
+A later operation can retain a verified intermediate identity if the catalog
+is still unwritable. Recovery checks the actual source, destination, owner
+and any surviving displaced entry. A failed catalog write leaves the intent
+intact and does not reverse a published file operation. The next read or
+mutation retries reconciliation. The panel also retries pending work while
+visible. Retire an intent only after the catalog is durable or the transition
+is no longer applicable. Replay must preserve edits, removals and explicit
+retargeting. If preparation cannot be recorded, fail before publication.
+
+`BookmarkResolver` belongs to the workspace layer. Long-lived local references
+require device and inode numbers plus birth time or an opaque Linux file
+handle. A legacy bare inode, different device number or lost identity
+capability means Unavailable. Do not infer continuity from the path or bytes.
+Explicit relocation captures a new identity. Notes use account and local
+note identifiers and the repository's eligibility checks.
 
 Offsets are UTF-16 source coordinates bound to a digest. Changed revisions
 require an explicit heading ID, a unique parsed heading or unambiguous
@@ -36,6 +53,14 @@ after a source is removed. Resolve against live buffers first. Availability
 is derived, never persisted. Search and the sidebar use the same guarded
 resource navigation as Recent, then verify the destination opening and
 revision before publishing a document match.
+
+The sidebar builds rows lazily and resolves mounted destinations in groups.
+Share reads, digests and parsed outlines within one refresh only. Cleanup
+checks availability across all lists, including collapsed ones, and rechecks
+the reviewed candidates without parsing anchors. Run
+`flutter test test/src/bookmarks_scale_test.dart` to check bounded row
+construction and document work. Compare timings on the same host and SDK.
+The tests assert work counts independently of host speed.
 
 ## Document transactions
 

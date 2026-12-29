@@ -1031,10 +1031,22 @@ void main() {
         'Gone',
         'G',
       );
+      final hidden = missing.copyWith(
+        id: 'hidden',
+        name: 'Collapsed',
+        mnemonic: '',
+      );
       try {
         await tester.runAsync(
           () => store.update(
-            (c) => c.add(live).add(missing).add(unavailable).add(local),
+            (c) => c
+                .add(live)
+                .add(missing)
+                .add(unavailable)
+                .add(local)
+                .addList(
+                  BookmarkList('Closed', expanded: false, entries: [hidden]),
+                ),
           ),
         );
         Future<void> showBookmarks() async {
@@ -1059,12 +1071,18 @@ void main() {
         await tester.tap(actions.first);
         await tester.pumpAndSettle();
         await menus.choose('Remove Missing Bookmarks');
+        await settleStorage(
+          tester,
+          until: () => find.text('Remove').evaluate().isNotEmpty,
+        );
+        expect(find.textContaining('Collapsed'), findsOneWidget);
         await tester.tap(find.text('Remove').last);
         await settleStorage(
           tester,
           until: () => catalog()?.entries.length == 3,
         );
         expect(catalog()!.find(missing.id), isNull);
+        expect(catalog()!.find(hidden.id), isNull);
         expect(catalog()!.find(unavailable.id)?.mnemonic, 'D');
         await tester.tap(find.text('Open cached'));
         await tester.pumpAndSettle();

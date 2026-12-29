@@ -56,8 +56,10 @@ class BookmarkAnchor {
   int? resolve(
     String source, {
     List<DocumentOutlineHeading> headings = const [],
+    String? currentDigest,
   }) {
-    if (sourceDigest(source) == digest && offset <= source.length) {
+    if ((currentDigest ?? sourceDigest(source)) == digest &&
+        offset <= source.length) {
       return offset;
     }
     if (headingId != null) {
@@ -146,14 +148,15 @@ class BookmarkTarget {
     final target = BookmarkTarget._(
       kind,
       absolute,
-      LinuxFileIdentity.read(absolute),
+      LinuxFileIdentity.durable(absolute),
       owner,
-      owner == null ? null : LinuxFileIdentity.read(owner),
+      owner == null ? null : LinuxFileIdentity.durable(owner),
       null,
       anchor,
     );
     if (kind == BookmarkKind.note ||
         target.identity == null ||
+        owner != null && target.ownerIdentity == null ||
         FileSystemEntity.typeSync(absolute, followLinks: false) !=
             (target.directory
                 ? FileSystemEntityType.directory

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:busymark/src/bookmarks/bookmark_store.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_store.dart';
 import 'package:busymark/src/spellcheck/spelling_session_controller.dart';
@@ -17,6 +18,11 @@ import 'package:path/path.dart' as p;
 List<Override> _workspaceOverrides(List<Override> overrides) {
   final explicit = overrides.map((override) => override.origin).toSet();
   final defaults = [
+    bookmarkStoreProvider.overrideWith((ref) {
+      final root = Directory.systemTemp.createTempSync('busymark-bookmarks-');
+      ref.onDispose(() => root.deleteSync(recursive: true));
+      return BookmarkStore(file: File(p.join(root.path, 'bookmarks.json')));
+    }),
     documentSessionStoreProvider.overrideWith(
       (_) => MemoryDocumentSessionStore(),
     ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,6 +59,9 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
   bool resolving = false;
   Map<String, BookmarkStatus> statuses = {};
   final nodes = <String, FocusNode>{};
+  final scroll = ScrollController();
+  final mountedItems = <String, Bookmark>{};
+  int focusRequest = 0;
 
   @override
   void initState() {
@@ -70,6 +74,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
 
   @override
   void dispose() {
+    scroll.dispose();
     timer?.cancel();
     debounce?.cancel();
     for (final node in nodes.values) {
@@ -78,29 +83,40 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
     super.dispose();
   }
 
-  Future<Map<String, BookmarkStatus>> _resolve(Bookmarks catalog) async {
-    final resolver = bookmarkResolver(ref.container);
-    final result = <String, BookmarkStatus>{};
-    for (final item in catalog.entries) {
-      result[item.id] = await resolver.resolve(item.target);
-      if (!mounted) break;
+  Future<Map<String, BookmarkStatus>> _missing(Iterable<Bookmark> items) =>
+      bookmarkResolver(
+        ref.container,
+      ).resolveMany(items, isCurrent: () => mounted, missingOnly: true);
+
+  // Called after lazy rows have attached or detached. Keep focused/dragged
+  // rows alive while Flutter still owns them, and release discarded pages.
+  void _releaseDetached() {
+    for (final id in nodes.keys.toList()) {
+      if (nodes[id]!.context?.mounted != true) {
+        nodes.remove(id)!.dispose();
+        mountedItems.remove(id);
+      }
     }
-    return result;
   }
 
   Future<void> _refresh() async {
-    final catalog = ref.read(bookmarksProvider).value;
-    if (catalog == null || resolving) return;
+    if (resolving || ref.read(bookmarksProvider).value == null) return;
     resolving = true;
+    await ref.read(bookmarksProvider.notifier).retryReconciliation();
+    if (!mounted) return;
     final request = ++generation;
-    final next = await _resolve(catalog);
+    _releaseDetached();
+    final next = await bookmarkResolver(ref.container).resolveMany(
+      mountedItems.values.toList(),
+      isCurrent: () => mounted && request == generation,
+    );
     resolving = false;
     if (!mounted) return;
     if (request != generation) {
       _schedule();
       return;
     }
-    setState(() => statuses = next);
+    if (!mapEquals(statuses, next)) setState(() => statuses = next);
   }
 
   void _schedule() {
@@ -194,17 +210,22 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
         case _Action.remove || _Action.missing:
           final deletingList = action == _Action.remove && item == null;
           final removing = action == _Action.missing
-              ? statuses.keys
-                    .where(
-                      (id) =>
-                          statuses[id] == BookmarkStatus.missing &&
-                          catalog.find(id) != null,
-                    )
+              ? (await _missing(catalog.entries)).entries
+                    .where((e) => e.value == BookmarkStatus.missing)
+                    .map((e) => e.key)
                     .toSet()
               : ids;
+          if (!mounted) return;
+          if (action == _Action.missing && removing.isEmpty) {
+            BusyMarkToastOverlay.show(context, message: l.noResults);
+            return;
+          }
           final names = deletingList
               ? [list!.name, ...list.entries.map((b) => b.name)]
-              : [for (final id in removing) catalog.find(id)!.name];
+              : [
+                  for (final b in catalog.entries)
+                    if (removing.contains(b.id)) b.name,
+                ];
           if (names.isEmpty ||
               !await confirmBookmarkRemoval(
                 context,
@@ -219,7 +240,9 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
             return;
           }
           if (action == _Action.missing) {
-            final latest = await _resolve(catalog);
+            final latest = await _missing(
+              catalog.entries.where((b) => removing.contains(b.id)),
+            );
             removing.removeWhere((id) => latest[id] != BookmarkStatus.missing);
             if (!mounted) return;
           }
@@ -258,9 +281,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
       if (g.expanded)
         for (final b in g.entries) b.id,
   ];
-  Set<String> targets(Bookmarks c, String id) => selection.contains(id)
-      ? selection.intersection(visible(c).toSet())
-      : {id};
+  Set<String> targets(String id) => selection.contains(id) ? selection : {id};
   void _select(Bookmarks c, String id, {bool plain = false}) {
     final keys = visible(c);
     final keyboard = HardwareKeyboard.instance;
@@ -278,6 +299,48 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
       selection = result.selectedKeys;
       anchor = result.anchorKey;
     });
+  }
+
+  Future<void> _focus(String id, Bookmarks catalog, {bool down = false}) async {
+    final request = ++focusRequest;
+    // A list header can be far above its focused child. Use the actual
+    // viewport and measured rows, including when desktop text is enlarged.
+    while (mounted &&
+        scroll.hasClients &&
+        request == focusRequest &&
+        identical(ref.read(bookmarksProvider).value, catalog)) {
+      final node = nodes[id];
+      if (node?.context?.mounted == true) {
+        node!.requestFocus();
+        return;
+      }
+      final position = scroll.position;
+      final offset =
+          (position.pixels + position.viewportDimension * (down ? .8 : -.8))
+              .clamp(0.0, position.maxScrollExtent);
+      if (offset == position.pixels) return;
+      scroll.jumpTo(offset);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+  }
+
+  Future<void> _focusList(
+    Bookmarks catalog,
+    BookmarkList list,
+    bool expanded,
+  ) async {
+    if (list.expanded != expanded) {
+      await _apply(
+        catalog,
+        (c) => c.updateList(list.id, (g) => g.copyWith(expanded: expanded)),
+      );
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    final latest = ref.read(bookmarksProvider).value;
+    if (latest != null && latest.lists.any((l) => l.id == list.id)) {
+      await _focus(list.id, latest);
+    }
   }
 
   KeyEventResult _key(Bookmarks catalog, KeyEvent event) {
@@ -310,19 +373,13 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
           ids[(ids.indexOf(current ?? '') +
                   (key == LogicalKeyboardKey.arrowUp ? -1 : 1))
               .clamp(0, ids.length - 1)];
-      nodes[id]?.requestFocus();
+      unawaited(_focus(id, catalog, down: key == LogicalKeyboardKey.arrowDown));
       if (catalog.find(id) != null) _select(catalog, id);
     } else if (list != null &&
         (key == LogicalKeyboardKey.arrowLeft ||
             key == LogicalKeyboardKey.arrowRight)) {
       final expanded = key == LogicalKeyboardKey.arrowRight;
-      nodes[list.id]?.requestFocus();
-      unawaited(
-        _apply(
-          catalog,
-          (c) => c.updateList(list.id, (g) => g.copyWith(expanded: expanded)),
-        ),
-      );
+      unawaited(_focusList(catalog, list, expanded));
     } else if (list != null &&
         (key == LogicalKeyboardKey.delete || key == LogicalKeyboardKey.f2)) {
       if (item != null ||
@@ -334,7 +391,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
             catalog,
             list: list,
             item: item,
-            ids: item == null ? {} : targets(catalog, item.id),
+            ids: item == null ? {} : targets(item.id),
           ),
         );
       }
@@ -363,7 +420,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
     Bookmark? item,
   ) {
     final l = context.l10n;
-    final single = item == null || targets(c, item.id).length == 1;
+    final single = item == null || targets(item.id).length == 1;
     final index = item == null
         ? c.lists.indexOf(list)
         : list.entries.indexOf(item);
@@ -434,10 +491,11 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
   Widget _row(Bookmarks catalog, BookmarkList group, [Bookmark? b]) {
     final id = b?.id ?? group.id;
     final status = statuses[id] ?? BookmarkStatus.available;
-    final node = nodes.putIfAbsent(
-      id,
-      () => FocusNode(debugLabel: 'Bookmark row'),
-    );
+    final node = nodes.putIfAbsent(id, () {
+      _schedule();
+      return FocusNode(debugLabel: 'Bookmark row');
+    });
+    if (b != null) mountedItems[id] = b;
     final t = b?.target;
     final l = context.l10n;
     final title = b?.name ?? group.name;
@@ -539,7 +597,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
         }
       },
       menuSelectionForSession: () {
-        final ids = b == null ? <String>{} : targets(catalog, id);
+        final ids = b == null ? <String>{} : targets(id);
         return (action) =>
             unawaited(_action(action, catalog, list: group, item: b, ids: ids));
       },
@@ -573,7 +631,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
         child: Draggable<_Drag>(
           data: (
             group: b == null ? id : null,
-            ids: b == null ? <String>{} : targets(catalog, id),
+            ids: b == null ? <String>{} : targets(id),
           ),
           feedback: Material(
             elevation: 2,
@@ -599,25 +657,29 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
     final catalog = data.value;
     ref.listen(bookmarksProvider, (_, latest) {
       if (latest.value case final next?) {
-        final remaining = {
-          for (final g in next.lists) g.id,
-          for (final b in next.entries) b.id,
-        };
-        for (final id in nodes.keys.toSet().difference(remaining)) {
-          nodes.remove(id)?.dispose();
-        }
         selection = selection.intersection(visible(next).toSet());
         if (!selection.contains(anchor)) anchor = null;
       }
       _schedule();
     });
     if (catalog?.entries.any((b) => b.target.note != null) == true) {
-      ref.listen(_providerChanges, (_, _) => _schedule());
+      ref.listen(_providerChanges, (_, _) {
+        setState(_schedule);
+      });
     }
     ref.listen(
       workspaceControllerProvider.select((s) => s.documentBuffers),
       (_, _) => _schedule(),
     );
+    final rows = [
+      if (catalog != null)
+        for (final group in catalog.lists) ...[
+          (group, null),
+          if (group.expanded)
+            for (final item in group.entries) (group, item),
+        ],
+    ];
+    final addRow = catalog != null && catalog.entries.isEmpty;
     final l = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -654,7 +716,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                     value: _Action.missing,
                     label: l.bookmarkRemoveMissing,
                     icon: BusyMarkGlyphs.delete,
-                    enabled: statuses.containsValue(BookmarkStatus.missing),
+                    enabled: catalog.entries.isNotEmpty,
                   ),
                 ],
                 onSelected: (a) => _action(a, catalog),
@@ -674,24 +736,21 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
             child: Focus(
               canRequestFocus: false,
               onKeyEvent: (_, event) => _key(catalog, event),
-              child: SingleChildScrollView(
+              child: ListView.builder(
+                controller: scroll,
                 padding: BusyMarkInsets.sidebarList,
-                child: Column(
-                  children: [
-                    for (final group in catalog.lists) ...[
-                      _row(catalog, group),
-                      if (group.expanded)
-                        for (final item in group.entries)
-                          _row(catalog, group, item),
-                    ],
-                    if (catalog.entries.isEmpty)
-                      BusyMarkActionRow(
-                        title: l.addBookmark,
-                        leading: const Icon(BusyMarkGlyphs.add),
-                        onTap: () => _action(_Action.add, catalog),
-                      ),
-                  ],
-                ),
+                itemCount: rows.length + (addRow ? 1 : 0),
+                itemBuilder: (context, index) {
+                  if (index == rows.length) {
+                    return BusyMarkActionRow(
+                      title: l.addBookmark,
+                      leading: const Icon(BusyMarkGlyphs.add),
+                      onTap: () => _action(_Action.add, catalog),
+                    );
+                  }
+                  final (group, item) = rows[index];
+                  return _row(catalog, group, item);
+                },
               ),
             ),
           ),

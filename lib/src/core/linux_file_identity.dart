@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,6 +8,17 @@ import 'package:ffi/ffi.dart';
 typedef _StatxNative =
     Int32 Function(Int32, Pointer<Utf8>, Int32, Uint32, Pointer<Uint8>);
 typedef _StatxDart = int Function(int, Pointer<Utf8>, int, int, Pointer<Uint8>);
+
+typedef _HandleNative =
+    Int32 Function(
+      Int32,
+      Pointer<Utf8>,
+      Pointer<Uint32>,
+      Pointer<Int32>,
+      Int32,
+    );
+typedef _HandleDart =
+    int Function(int, Pointer<Utf8>, Pointer<Uint32>, Pointer<Int32>, int);
 
 /// Durable identity across rename, including birth time when supported. The
 /// fixed 256-byte Linux statx ABI comes from linux/uapi/linux/stat.h; unlike
@@ -28,6 +40,71 @@ final class LinuxFileIdentity {
   /// Unsupported identity inspection returns null. Recovery must fail closed
   /// rather than infer identity from a pathname or matching document bytes.
   static String? read(String path) => version(path)?.identity;
+
+  /// Long-lived references cannot trust an inode alone after unlink. Prefer
+  /// birth time. Where statx omits it, request the filesystem's opaque file
+  /// handle, which distinguishes generations on exportable filesystems.
+  /// Never upgrade a saved bare inode by inspecting today's occupant.
+  static String? durable(String path) {
+    final entry = version(path);
+    if (entry == null) return null;
+    return durableIdentity(entry, () {
+      final handle = _fileHandle(path);
+      return handle != null && version(path) == entry ? handle : null;
+    });
+  }
+
+  static String? durableIdentity(
+    LinuxFileVersion entry,
+    String? Function() handle,
+  ) {
+    if (entry.identity != entry.inodeIdentity) return entry.identity;
+    final opaque = handle();
+    return opaque == null || opaque.isEmpty
+        ? null
+        : '${entry.inodeIdentity}:handle:$opaque';
+  }
+
+  static bool isDurable(String? identity) =>
+      identity != null && identity.split(':').length >= 5;
+
+  static final _HandleDart? _handle = _loadHandle();
+  static _HandleDart? _loadHandle() {
+    if (!Platform.isLinux) return null;
+    try {
+      return DynamicLibrary.open(
+        'libc.so.6',
+      ).lookupFunction<_HandleNative, _HandleDart>('name_to_handle_at');
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  static String? _fileHandle(String path) {
+    final call = _handle;
+    if (call == null) return null;
+    // Linux fcntl.h struct file_handle: byte count, type and opaque payload.
+    // The per-mount ID is intentionally excluded. Device checks remain separate.
+    const maximum = 128;
+    final handle = calloc<Uint32>(2 + maximum ~/ 4);
+    final mount = calloc<Int32>();
+    final name = path.toNativeUtf8();
+    try {
+      handle[0] = maximum;
+      if (call(-100, name, handle, mount, 0) != 0 ||
+          handle[0] == 0 ||
+          handle[0] > maximum) {
+        return null;
+      }
+      return base64Url.encode(
+        (handle + 1).cast<Uint8>().asTypedList(4 + handle[0]),
+      );
+    } finally {
+      malloc.free(name);
+      calloc.free(handle);
+      calloc.free(mount);
+    }
+  }
 
   static LinuxFileVersion? version(String path, {bool followLinks = false}) {
     final statx = _statx;

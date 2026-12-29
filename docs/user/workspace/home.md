@@ -55,9 +55,11 @@ Enter opens a result. You can assign shortcuts to **Search Bookmarks** and
 
 ### When a destination changes
 
-BusyMark follows moves and renames made in the app. It checks the destination
-again when you open a bookmark. The sidebar refreshes while visible, and you
-can choose **Refresh** from its actions menu.
+BusyMark follows moves and renames made in the app. If a save or move is
+interrupted, BusyMark checks the recorded file identities when it next loads
+your bookmarks. The sidebar refreshes nearby rows as you scroll. BusyMark
+also checks each destination when you open it. Choose **Refresh** from the
+actions menu to retry.
 
 | Appearance | Meaning and next step |
 | --- | --- |
@@ -65,6 +67,13 @@ can choose **Refresh** from its actions menu.
 | Unavailable | Check storage access or the Notes account and try again. |
 | Missing | The original item is gone or a different item occupies its path. Use **Locate Target** to identify it explicitly. |
 | Unresolved | The document exists, but the heading or surrounding text changed or became ambiguous. Use **Change Target** to choose another destination. |
+
+After reconnecting a drive, Linux may assign a different device number.
+If the original bookmark stays **Unavailable**, verify the drive and use
+**Locate Target**. The same applies to older bookmarks that recorded only
+a device and inode number. Linux can reuse an inode after a deletion.
+BusyMark needs a file birth time or a persistent file handle to create a
+local bookmark. Some filesystems provide neither.
 
 **Locate Target** keeps an existing heading or position. **Change Target**
 replaces the destination and keeps your name, description and mnemonic.

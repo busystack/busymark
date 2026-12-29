@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../core/anchored_path_guard.dart';
+import '../core/file_publication.dart';
 import '../core/busymark_exception.dart';
 import '../core/path_utils.dart';
 
@@ -50,6 +51,7 @@ enum WritersideFileUpdate {
     String path,
     String source, {
     required String expectedCurrentSource,
+    GuardFilePublication publish = publishDirectly,
     Future<void> Function(String)? beforePublish,
     Future<void> Function()? validateBeforePublish,
   }) async {
@@ -93,10 +95,15 @@ enum WritersideFileUpdate {
         initialStat ?? await checked.stat(),
         temporary,
       );
-      await beforePublish?.call(checked.path);
-      await validateBeforePublish?.call();
-      final current = await checkedTarget();
-      await temporary.rename(current.path);
+      await publish(
+        [FilePublication.replace(checked.path, temporary.path)],
+        () async {
+          await beforePublish?.call(checked.path);
+          await validateBeforePublish?.call();
+          final current = await checkedTarget();
+          await temporary.rename(current.path);
+        },
+      );
     } finally {
       if (await temporary.exists()) await temporary.delete();
     }

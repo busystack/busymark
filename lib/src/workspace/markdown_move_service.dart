@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../core/anchored_path_guard.dart';
 import '../core/atomic_file_writer.dart';
 import '../core/linux_file_identity.dart';
+import '../core/file_publication.dart';
 import '../core/linux_atomic_file_api.dart';
 import '../markdown/audio_syntax.dart';
 import '../document/workspace_model.dart';
@@ -795,18 +796,24 @@ class MarkdownMoveService {
       // Check identities immediately before a no-replace rename. Restore the
       // moved object first so a recreated original path can never receive
       // restored incoming references.
-      await prepareRecovery(plan.root, plan.journal);
-      final error = LinuxAtomicFileApi.instance.publishNoReplace(
-        plan.destination,
-        plan.source,
-        directory: true,
+      await workspaceService.publish(
+        [FilePublication.move(plan.destination, plan.source)],
+        () async {
+          validateBuffers?.call();
+          await prepareRecovery(plan.root, plan.journal);
+          final error = LinuxAtomicFileApi.instance.publishNoReplace(
+            plan.destination,
+            plan.source,
+            directory: true,
+          );
+          if (error != null) {
+            throw FileSystemException(
+              'Cannot restore moved identity (errno $error)',
+              plan.source,
+            );
+          }
+        },
       );
-      if (error != null) {
-        throw FileSystemException(
-          'Cannot restore moved identity (errno $error)',
-          plan.source,
-        );
-      }
     }
     final restoredIdentities = <String, String?>{};
     final restoredPaths = {

@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
 import 'writerside_file_publication.dart';
+import '../core/file_publication.dart';
 import '../core/collection_equality.dart';
 import '../core/anchored_path_guard.dart';
 import '../core/busymark_exception.dart';
@@ -328,6 +329,7 @@ class WritersideTopicFileEditor {
 
   Future<WritersideTopicFileRenameResult> applyRename(
     WritersideTopicRenamePlan plan, {
+    GuardFilePublication publish = publishDirectly,
     void Function(Iterable<String>)? validateBeforePublish,
   }) async {
     final prepared = plan._prepared;
@@ -363,20 +365,27 @@ class WritersideTopicFileEditor {
         context.anchor,
         publishedEdits,
         applied: appliedTreeEdits,
+        publish: publish,
       );
-      validateBeforePublish?.call(plan.affectedPaths);
-      await _ensureReferenceContextsUnchanged(
-        referenceContexts,
-        publishedEdits,
-        targetPath: plan.newTopicPath,
-        targetSource: prepared.targetSource,
-        targetModuleRoot: context.module.rootPath,
+      await publish(
+        [FilePublication.rewrite(plan.oldTopicPath, plan.newTopicPath)],
+        () async {
+          validateBeforePublish?.call(plan.affectedPaths);
+          await _ensureReferenceContextsUnchanged(
+            referenceContexts,
+            publishedEdits,
+            targetPath: plan.newTopicPath,
+            targetSource: prepared.targetSource,
+            targetModuleRoot: context.module.rootPath,
+          );
+          await _deleteUnchangedTopicSource(context);
+        },
       );
-      await _deleteUnchangedTopicSource(context);
     } on Object {
       final restored = await _rollbackTreeEdits(
         context.anchor,
         appliedTreeEdits,
+        publish,
       );
       final safeToCleanUp =
           restored &&
@@ -1953,12 +1962,14 @@ class WritersideTopicFileEditor {
     CanonicalPathAnchor anchor,
     List<_TreeEdit> edits, {
     required List<_TreeEdit> applied,
+    required GuardFilePublication publish,
   }) async {
     for (final edit in edits) {
       await WritersideFileUpdate.topicRename.replace(
         edit.anchor ?? anchor,
         edit.path,
         edit.updatedSource,
+        publish: publish,
         beforePublish: _beforeTreePublish,
         expectedCurrentSource: edit.originalSource,
       );
@@ -1969,6 +1980,7 @@ class WritersideTopicFileEditor {
   Future<bool> _rollbackTreeEdits(
     CanonicalPathAnchor anchor,
     List<_TreeEdit> edits,
+    GuardFilePublication publish,
   ) async {
     var restored = true;
     for (final edit in edits.reversed) {
@@ -1977,6 +1989,7 @@ class WritersideTopicFileEditor {
           edit.anchor ?? anchor,
           edit.path,
           edit.originalSource,
+          publish: publish,
           beforePublish: _beforeTreePublish,
           expectedCurrentSource: edit.updatedSource,
         );

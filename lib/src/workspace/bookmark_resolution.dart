@@ -83,7 +83,18 @@ bool matchesBookmark(BookmarkTarget target, DocumentBuffer buffer) =>
     : buffer.filePath == target.path;
 
 class BookmarkResolver {
-  BookmarkResolver(this.service, this.buffers, this.repository);
+  BookmarkResolver(
+    this.service,
+    this.buffers,
+    this.repository, {
+    this.readIdentity = LinuxFileIdentity.durable,
+  });
+  final String? Function(String) readIdentity;
+  bool _comparable(String? stored, String? actual) =>
+      LinuxFileIdentity.isDurable(stored) &&
+      LinuxFileIdentity.isDurable(actual) &&
+      stored!.startsWith("${actual!.split(':').take(2).join(':')}:") &&
+      stored.contains(':handle:') == actual.contains(':handle:');
   final WorkspaceService service;
   final Iterable<DocumentBuffer> buffers;
   final NotesRepository? repository;
@@ -94,18 +105,18 @@ class BookmarkResolver {
         return repository?.availableRecentNote(note.accountId, note.localId) !=
             null;
       }
-      return t.identity != null &&
-          LinuxFileIdentity.read(t.path) == t.identity &&
+      return LinuxFileIdentity.isDurable(t.identity) &&
+          readIdentity(t.path) == t.identity &&
           (t.owner == null ||
-              LinuxFileIdentity.read(t.owner!) == t.ownerIdentity);
+              LinuxFileIdentity.isDurable(t.ownerIdentity) &&
+                  readIdentity(t.owner!) == t.ownerIdentity);
     } on FileSystemException {
       return false;
     }
   }
 
-  Future<BookmarkStatus> resolve(BookmarkTarget t) async {
+  Future<BookmarkStatus> _availability(BookmarkTarget t) async {
     try {
-      String? content;
       if (t.note case final note?) {
         if (repository?.accountById(note.accountId)?.disconnectPending !=
             false) {
@@ -118,23 +129,26 @@ class BookmarkResolver {
           return BookmarkStatus.missing;
         }
         if (!current(t)) return BookmarkStatus.unavailable;
-        content = item.content;
       } else {
+        // A changed device number may be a remount, and missing birth/handle
+        // evidence may be temporary. Neither authorizes cleanup or rebinding.
+        if (!LinuxFileIdentity.isDurable(t.identity) ||
+            t.owner != null &&
+                !_comparable(t.ownerIdentity, readIdentity(t.owner!))) {
+          return BookmarkStatus.unavailable;
+        }
         final type = await FileSystemEntity.type(t.path, followLinks: false);
         if (type == FileSystemEntityType.notFound) {
           // An absent mount or unreadable parent is not evidence of deletion.
           final parent = p.dirname(t.path);
-          if (t.owner != null &&
-              LinuxFileIdentity.read(t.owner!) != t.ownerIdentity) {
+          if (t.owner != null && readIdentity(t.owner!) != t.ownerIdentity) {
             return BookmarkStatus.unavailable;
           }
           // For a missing subtree, the verified owning workspace is still
           // evidence of mounted storage, even when the immediate parent is gone.
           final ancestor = await Directory(parent).exists() ? parent : t.owner;
           if (ancestor == null) return BookmarkStatus.unavailable;
-          final device = LinuxFileIdentity.read(
-            ancestor,
-          )?.split(':').take(2).join(':');
+          final device = readIdentity(ancestor)?.split(':').take(2).join(':');
           if (device == null || !t.identity!.startsWith('$device:')) {
             return BookmarkStatus.unavailable;
           }
@@ -150,11 +164,8 @@ class BookmarkResolver {
         if (t.owner != null && !await Directory(t.owner!).exists()) {
           return BookmarkStatus.unavailable;
         }
-        final identity = LinuxFileIdentity.read(t.path);
-        if (identity == null ||
-            !t.identity!.startsWith(
-              '${identity.split(':').take(2).join(':')}:',
-            )) {
+        final identity = readIdentity(t.path);
+        if (!_comparable(t.identity, identity)) {
           return BookmarkStatus.unavailable;
         }
         if (type !=
@@ -184,15 +195,106 @@ class BookmarkResolver {
           await handle.close();
         }
       }
-      if (t.anchor != null) {
-        final buffer = buffers.where((b) => matchesBookmark(t, b)).firstOrNull;
-        content = buffer?.text ?? content ?? await service.loadText(t.path);
-        if (await offset(t, content) == null) return BookmarkStatus.unresolved;
-      }
       return current(t) ? BookmarkStatus.available : BookmarkStatus.unavailable;
     } on Object {
       return BookmarkStatus.unavailable;
     }
+  }
+
+  Future<BookmarkStatus> resolve(BookmarkTarget target) async {
+    final status = await _availability(target);
+    if (status != BookmarkStatus.available || target.anchor == null) {
+      return status;
+    }
+    try {
+      final offset = await this.offset(target, await _source(target));
+      if (!current(target)) return BookmarkStatus.unavailable;
+      return offset == null
+          ? BookmarkStatus.unresolved
+          : BookmarkStatus.available;
+    } on Object {
+      return BookmarkStatus.unavailable;
+    }
+  }
+
+  Future<String> _source(BookmarkTarget t) async {
+    final buffer = buffers.where((b) => matchesBookmark(t, b)).firstOrNull;
+    if (buffer != null) return buffer.text;
+    if (t.note case final note?) {
+      return repository!
+          .availableRecentNote(note.accountId, note.localId)!
+          .content;
+    }
+    return service.loadText(t.path);
+  }
+
+  /// Each pass owns a single revision per destination. Never retain document
+  /// text across refreshes or read it just to test for a missing destination.
+  Future<Map<String, BookmarkStatus>> resolveMany(
+    Iterable<Bookmark> items, {
+    required bool Function() isCurrent,
+    bool missingOnly = false,
+  }) async {
+    final groups = <Object, List<Bookmark>>{};
+    for (final item in items) {
+      final t = item.target;
+      final key = (
+        t.kind,
+        t.path,
+        t.identity,
+        t.owner,
+        t.ownerIdentity,
+        t.note,
+      );
+      (groups[key] ??= []).add(item);
+    }
+    final result = <String, BookmarkStatus>{};
+    for (final group in groups.values) {
+      if (!isCurrent()) break;
+      final t = group.first.target;
+      final status = await _availability(t);
+      for (final item in group) {
+        result[item.id] = status;
+      }
+      if (missingOnly || status != BookmarkStatus.available || !isCurrent()) {
+        continue;
+      }
+      final anchored = group.where((b) => b.target.anchor != null);
+      if (anchored.isEmpty) continue;
+      try {
+        final source = await _source(t);
+        if (!isCurrent()) break;
+        final digest = sourceDigest(source);
+        final headings =
+            anchored.any((b) {
+              final a = b.target.anchor!;
+              return a.headingId != null && a.digest != digest;
+            })
+            ? await outline(t, source)
+            : const <DocumentOutlineHeading>[];
+        if (!isCurrent()) break;
+        for (final item in anchored) {
+          if (item.target.anchor!.resolve(
+                source,
+                headings: headings,
+                currentDigest: digest,
+              ) ==
+              null) {
+            result[item.id] = BookmarkStatus.unresolved;
+          }
+        }
+        if (!current(t)) {
+          for (final item in group) {
+            result[item.id] = BookmarkStatus.unavailable;
+          }
+        }
+      } on Object {
+        for (final item in anchored) {
+          result[item.id] = BookmarkStatus.unavailable;
+        }
+      }
+    }
+    return result;
   }
 
   Future<List<DocumentOutlineHeading>> outline(
@@ -218,10 +320,11 @@ class BookmarkResolver {
 
   Future<int?> offset(BookmarkTarget target, String source) async {
     final anchor = target.anchor!;
+    final digest = sourceDigest(source);
     return anchor.resolve(
       source,
-      headings:
-          anchor.headingId == null || sourceDigest(source) == anchor.digest
+      currentDigest: digest,
+      headings: anchor.headingId == null || digest == anchor.digest
           ? const []
           : await outline(target, source),
     );

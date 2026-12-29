@@ -13,7 +13,7 @@ import '../core/busymark_exception.dart';
 import '../core/debug_log.dart';
 import '../core/diagnostic.dart';
 import '../core/linux_atomic_file_api.dart';
-import '../core/linux_file_identity.dart';
+import '../core/file_publication.dart';
 import '../core/recoverable_file_replacement.dart';
 import '../core/local_image_resolver.dart';
 import '../core/path_utils.dart';
@@ -134,7 +134,7 @@ class WorkspaceService {
     this.directoryLister,
     Future<void> Function(String targetPath)? beforeNewFilePublish,
     this.beforeDisplacedValidation,
-    this.onFileReplacement,
+    this.publish = publishDirectly,
     Future<void> Function(String targetPath, int committedCount)?
     afterBatchFileCommit,
   }) : writersideService = writersideService ?? const WritersideModuleService(),
@@ -145,37 +145,7 @@ class WorkspaceService {
   final Future<void> Function(String targetPath, String displacedPath)?
   beforeDisplacedValidation;
 
-  /// Only a successful, verified exchange continues the previous file identity.
-  final Future<void> Function(String path, String previous, String published)?
-  onFileReplacement;
-
-  String? _identity(String path) {
-    if (onFileReplacement == null) return null;
-    try {
-      return LinuxFileIdentity.read(path);
-    } on FileSystemException {
-      return null;
-    }
-  }
-
-  Future<void> _notifyReplacement(
-    String path,
-    String? previous,
-    String? published,
-  ) async {
-    if (previous == null || published == null || _identity(path) != published) {
-      return;
-    }
-    try {
-      await onFileReplacement?.call(path, previous, published);
-    } on Object catch (error, stack) {
-      busyMarkDebugLogError(
-        '[BusyMark] File identity update failed',
-        error,
-        stack,
-      );
-    }
-  }
+  final GuardFilePublication publish;
 
   final MarkdownParser markdownParser;
   final MarkdownPreviewBuilder previewBuilder;
@@ -945,6 +915,7 @@ class WorkspaceService {
     }
     return writersideTopicFileEditor.applyRename(
       plan,
+      publish: publish,
       validateBeforePublish: validateBeforePublish,
     );
   }
@@ -1371,7 +1342,6 @@ class WorkspaceService {
     final staged = await _stageNewSave(path, bytes);
     var preserveStagedFile = false;
     try {
-      final publishedIdentity = _identity(staged.file.path);
       final targetType = await FileSystemEntity.type(path, followLinks: false);
       final expectedLinkTarget = targetType == FileSystemEntityType.link
           ? await Link(path).target()
@@ -1389,98 +1359,96 @@ class WorkspaceService {
       if (targetType == FileSystemEntityType.file) {
         await _copyFileMode(await File(path).stat(), staged.file);
       }
-      await _validateExpectedSnapshot(path, expectedSnapshot);
       final target = File(p.absolute(path));
-      await _beforeNewFilePublish?.call(path);
-      if (stillCurrent?.call() == false) throw AtomicFileChangedException(path);
-      authorization?.requireCurrent(path);
-      if (expectedSnapshot != null) {
-        final atomicApi = LinuxAtomicFileApi.instance;
-        if (!Platform.isLinux) {
-          throw UnsupportedError(
-            'Conflict-safe replacement requires Linux renameat2.',
-          );
+      Future<void> commit() async {
+        await _validateExpectedSnapshot(path, expectedSnapshot);
+        await _beforeNewFilePublish?.call(path);
+        if (stillCurrent?.call() == false) {
+          throw AtomicFileChangedException(path);
         }
-        final exchangeError = atomicApi.exchange(
-          staged.file.absolute.path,
-          target.absolute.path,
-        );
-        if (exchangeError != null) {
-          if (exchangeError == LinuxAtomicFileApi.fileMissingError) {
-            throw AtomicFileChangedException(path);
+        authorization?.requireCurrent(path);
+        if (expectedSnapshot != null) {
+          final atomicApi = LinuxAtomicFileApi.instance;
+          if (!Platform.isLinux) {
+            throw UnsupportedError(
+              'Conflict-safe replacement requires Linux renameat2.',
+            );
           }
-          if (reviewed != null &&
-              atomicApi.exchangeUnsupported(
-                exchangeError,
-                p.dirname(target.path),
-              )) {
-            final previousIdentity = _identity(path);
-            await replaceFileWithoutExchange(
-              staged: staged.file,
-              destination: reviewed,
-              acceptDisplaced: (displaced) => _displacedEntryMatchesExpected(
-                displaced,
+          final exchangeError = atomicApi.exchange(
+            staged.file.absolute.path,
+            target.absolute.path,
+          );
+          if (exchangeError != null) {
+            if (exchangeError == LinuxAtomicFileApi.fileMissingError) {
+              throw AtomicFileChangedException(path);
+            }
+            if (reviewed != null &&
+                atomicApi.exchangeUnsupported(
+                  exchangeError,
+                  p.dirname(target.path),
+                )) {
+              await replaceFileWithoutExchange(
+                staged: staged.file,
+                destination: reviewed,
+                acceptDisplaced: (displaced) => _displacedEntryMatchesExpected(
+                  displaced,
+                  targetPath: target.path,
+                  expectedType: targetType,
+                  expectedLinkTarget: expectedLinkTarget,
+                  expectedLinkResolvedPath: expectedLinkResolvedPath,
+                  expectedSnapshot: expectedSnapshot,
+                ),
+                checkBeforeCommit: () {
+                  if (stillCurrent?.call() == false) {
+                    throw AtomicFileChangedException(path);
+                  }
+                },
+              );
+              return;
+            }
+            throw FileSystemException(
+              'Could not commit conditional file replacement',
+              path,
+              OSError('atomic exchange failed', exchangeError),
+            );
+          }
+          // Retain displaced state even if an injected or real validation fails.
+          preserveStagedFile = true;
+          if (authorization?.acceptsDisplaced(staged.file.path) == false ||
+              !await _displacedEntryMatchesExpected(
+                staged.file.path,
                 targetPath: target.path,
                 expectedType: targetType,
                 expectedLinkTarget: expectedLinkTarget,
                 expectedLinkResolvedPath: expectedLinkResolvedPath,
                 expectedSnapshot: expectedSnapshot,
-              ),
-              checkBeforeCommit: () {
-                if (stillCurrent?.call() == false) {
-                  throw AtomicFileChangedException(path);
-                }
-              },
+              )) {
+            preserveStagedFile = !await _rollbackConditionalReplacement(
+              staged: staged.file,
+              target: target,
+              publishedBytes: bytes,
             );
-            await onPublished?.call();
-            if (authorization == null) {
-              await _notifyReplacement(
-                path,
-                previousIdentity,
-                publishedIdentity,
-              );
-            }
-            return _snapshotFromBytes(await target.stat(), bytes);
+            throw AtomicFileChangedException(
+              path,
+              recoveryPath: preserveStagedFile ? staged.file.path : null,
+            );
           }
-          throw FileSystemException(
-            'Could not commit conditional file replacement',
-            path,
-            OSError('atomic exchange failed', exchangeError),
-          );
+        } else {
+          await staged.file.rename(target.path);
         }
-        // Retain displaced state even if an injected or real validation fails.
-        preserveStagedFile = true;
-        if (authorization?.acceptsDisplaced(staged.file.path) == false ||
-            !await _displacedEntryMatchesExpected(
-              staged.file.path,
-              targetPath: target.path,
-              expectedType: targetType,
-              expectedLinkTarget: expectedLinkTarget,
-              expectedLinkResolvedPath: expectedLinkResolvedPath,
-              expectedSnapshot: expectedSnapshot,
-            )) {
-          preserveStagedFile = !await _rollbackConditionalReplacement(
-            staged: staged.file,
-            target: target,
-            publishedBytes: bytes,
-          );
-          throw AtomicFileChangedException(
-            path,
-            recoveryPath: preserveStagedFile ? staged.file.path : null,
-          );
-        }
+        preserveStagedFile = false;
+      }
+
+      if (expectedSnapshot != null &&
+          authorization == null &&
+          targetType == FileSystemEntityType.file) {
+        await publish([
+          FilePublication.replace(target.path, staged.file.path),
+        ], commit);
       } else {
-        await staged.file.rename(target.path);
+        await commit();
       }
-      preserveStagedFile = false;
       await onPublished?.call();
-      if (expectedSnapshot != null && authorization == null) {
-        await _notifyReplacement(
-          path,
-          _identity(staged.file.path),
-          publishedIdentity,
-        );
-      }
       return _snapshotFromBytes(await target.stat(), bytes);
     } finally {
       if (!preserveStagedFile) await _deleteStagedSaveBestEffort(staged);
@@ -1667,86 +1635,89 @@ class WorkspaceService {
           ),
         );
       }
-      // Close the validation/staging race before the first exchange.
-      for (final write in staged) {
-        final current = await fileSnapshot(write.target.path);
-        if (current.differsFrom(write.expectedSnapshot)) {
-          throw WorkspaceBatchWriteConflict(write.requestPath);
-        }
-      }
-      final published = {
-        for (final w in staged) w: _identity(w.stagedFile.path),
-      };
-      for (final write in staged) {
-        validateBeforeCommit?.call();
-        final error = LinuxAtomicFileApi.instance.exchange(
-          write.stagedFile.absolute.path,
-          write.target.absolute.path,
-        );
-        if (error != null) {
-          throw FileSystemException(
-            'Could not commit workspace replacement batch',
-            write.requestPath,
-            OSError('atomic exchange failed', error),
-          );
-        }
-        // The temporary path owns displaced user data as soon as exchange
-        // succeeds, including when the following read or stat fails.
-        committed.add(write);
-        await beforeDisplacedValidation?.call(
-          write.target.path,
-          write.stagedFile.path,
-        );
-        if (!await _regularFileMatchesSnapshot(
-          write.stagedFile.path,
-          write.expectedSnapshot,
-        )) {
-          throw WorkspaceBatchWriteConflict(write.requestPath);
-        }
-        await _afterBatchFileCommit?.call(write.target.path, committed.length);
-        validateBeforeCommit?.call();
-      }
-      final snapshots = {
-        for (final write in staged)
-          write.requestPath: _snapshotFromBytes(
-            await write.target.stat(),
-            write.bytes,
-          ),
-      };
-      validateBeforeCommit?.call();
-      onCommitted?.call(snapshots);
-      for (final w in staged) {
-        await _notifyReplacement(
-          w.target.path,
-          _identity(w.stagedFile.path),
-          published[w],
-        );
-      }
-      return snapshots;
-    } on Object catch (error, stackTrace) {
-      final conflicts = <WorkspaceBatchPartialApplicationFile>[
-        if (error case WorkspaceBatchPartialApplicationConflict partial)
-          ...partial.files,
-      ];
-      preservedArtifacts.addAll(
-        conflicts.map((conflict) => conflict.preservedPath),
+      return await publish(
+        [
+          for (final w in staged)
+            FilePublication.replace(w.target.absolute.path, w.stagedFile.path),
+        ],
+        () async {
+          // Close the validation/staging race before the first exchange.
+          for (final write in staged) {
+            final current = await fileSnapshot(write.target.path);
+            if (current.differsFrom(write.expectedSnapshot)) {
+              throw WorkspaceBatchWriteConflict(write.requestPath);
+            }
+          }
+          try {
+            for (final write in staged) {
+              validateBeforeCommit?.call();
+              final error = LinuxAtomicFileApi.instance.exchange(
+                write.stagedFile.absolute.path,
+                write.target.absolute.path,
+              );
+              if (error != null) {
+                throw FileSystemException(
+                  'Could not commit workspace replacement batch',
+                  write.requestPath,
+                  OSError('atomic exchange failed', error),
+                );
+              }
+              // The temporary path owns displaced user data as soon as exchange
+              // succeeds, including when the following read or stat fails.
+              committed.add(write);
+              await beforeDisplacedValidation?.call(
+                write.target.path,
+                write.stagedFile.path,
+              );
+              if (!await _regularFileMatchesSnapshot(
+                write.stagedFile.path,
+                write.expectedSnapshot,
+              )) {
+                throw WorkspaceBatchWriteConflict(write.requestPath);
+              }
+              await _afterBatchFileCommit?.call(
+                write.target.path,
+                committed.length,
+              );
+              validateBeforeCommit?.call();
+            }
+            final snapshots = {
+              for (final write in staged)
+                write.requestPath: _snapshotFromBytes(
+                  await write.target.stat(),
+                  write.bytes,
+                ),
+            };
+            validateBeforeCommit?.call();
+            onCommitted?.call(snapshots);
+            return snapshots;
+          } on Object catch (error, stackTrace) {
+            final conflicts = <WorkspaceBatchPartialApplicationFile>[
+              if (error case WorkspaceBatchPartialApplicationConflict partial)
+                ...partial.files,
+            ];
+            preservedArtifacts.addAll(
+              conflicts.map((conflict) => conflict.preservedPath),
+            );
+            for (final write in committed.reversed) {
+              final conflict = await _rollbackBatchWrite(write);
+              if (conflict != null) {
+                conflicts.add(conflict);
+                preservedArtifacts.add(conflict.preservedPath);
+              }
+            }
+            if (conflicts.isNotEmpty) {
+              throw WorkspaceBatchPartialApplicationConflict(
+                files: List.unmodifiable(conflicts),
+                cause: error is WorkspaceBatchPartialApplicationConflict
+                    ? error.cause
+                    : error,
+              );
+            }
+            Error.throwWithStackTrace(error, stackTrace);
+          }
+        },
       );
-      for (final write in committed.reversed) {
-        final conflict = await _rollbackBatchWrite(write);
-        if (conflict != null) {
-          conflicts.add(conflict);
-          preservedArtifacts.add(conflict.preservedPath);
-        }
-      }
-      if (conflicts.isNotEmpty) {
-        throw WorkspaceBatchPartialApplicationConflict(
-          files: List.unmodifiable(conflicts),
-          cause: error is WorkspaceBatchPartialApplicationConflict
-              ? error.cause
-              : error,
-        );
-      }
-      Error.throwWithStackTrace(error, stackTrace);
     } finally {
       for (final write in staged) {
         if (preservedArtifacts.contains(write.stagedFile.path)) {
@@ -2100,20 +2071,25 @@ class WorkspaceService {
         args: {'path': sourceResolution.path},
       );
     }
-    await _ensurePathAvailable(anchor, target);
-    if (type == FileSystemEntityType.directory) {
-      await Directory(sourceResolution.path).rename(target);
-      return;
-    }
-    if (type == FileSystemEntityType.file) {
-      await File(sourceResolution.path).rename(target);
-      return;
-    }
-    if (type == FileSystemEntityType.link) {
-      await Link(sourceResolution.path).rename(target);
-      return;
-    }
-    throw StateError('Unsupported workspace entity type: $type');
+    await publish(
+      [FilePublication.move(sourceResolution.path, target)],
+      () async {
+        await _ensurePathAvailable(anchor, target);
+        if (type == FileSystemEntityType.directory) {
+          await Directory(sourceResolution.path).rename(target);
+          return;
+        }
+        if (type == FileSystemEntityType.file) {
+          await File(sourceResolution.path).rename(target);
+          return;
+        }
+        if (type == FileSystemEntityType.link) {
+          await Link(sourceResolution.path).rename(target);
+          return;
+        }
+        throw StateError('Unsupported workspace entity type: $type');
+      },
+    );
   }
 
   Future<String> _saveTargetPath(String path) async {
