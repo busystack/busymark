@@ -131,43 +131,73 @@ void main() {
   );
 
   testWidgets(
-    'records balance a two-line source preview with visible metadata',
+    'records have equal heights and keep source details in the tooltip',
     (tester) async {
       const source = '## Introduction\n\nUse **visible tags**.\n- First item';
       final container = _container();
-      container
-          .read(clipboardHistoryControllerProvider.notifier)
-          .retain(
-            const BusyMarkClipboardCapture(
-              kind: BusyMarkClipboardContentKind.richText,
-              text: 'Introduction\n\nUse visible tags.\nFirst item',
-              sourceText: source,
-              origin: BusyMarkClipboardOrigin(
-                documentId: 'introduction',
-                documentName: 'Introduction.md',
-                documentPath: '/workspace/Introduction.md',
-              ),
-            ),
-          );
+      final history = container.read(
+        clipboardHistoryControllerProvider.notifier,
+      );
+      history.retain(
+        const BusyMarkClipboardCapture(
+          kind: BusyMarkClipboardContentKind.text,
+          text: 'Short',
+        ),
+      );
+      history.retain(
+        BusyMarkClipboardCapture(
+          kind: BusyMarkClipboardContentKind.image,
+          imageDisplayName: 'Clipboard image.png',
+          imageMimeType: 'image/png',
+          imageBytes: base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          ),
+        ),
+      );
+      history.retain(
+        const BusyMarkClipboardCapture(
+          kind: BusyMarkClipboardContentKind.richText,
+          text: 'Introduction\n\nUse visible tags.\nFirst item',
+          sourceText: source,
+          origin: BusyMarkClipboardOrigin(
+            documentId: 'introduction',
+            documentName: 'Introduction.md',
+            documentPath: '/workspace/Introduction.md',
+          ),
+        ),
+      );
       container
           .read(clipboardInsertionRegistryProvider)
           .register(_PanelInsertionTarget());
-      await _pumpPanel(tester, container);
+      await _pumpPanel(
+        tester,
+        container,
+        size: const Size(250, 600),
+        textScaler: TextScaler.linear(2),
+      );
 
       expect(find.byType(TextField), findsNothing);
       expect(find.text('Clipboard History'), findsOneWidget);
-      final row = tester.widget<BusyMarkSidebarRecordRow>(
-        find.byWidgetPredicate((widget) => widget is BusyMarkSidebarRecordRow),
+      final rows = find.byWidgetPredicate(
+        (widget) => widget is BusyMarkSidebarRecordRow,
       );
-      expect(row.title, isNull);
-      expect(row.subtitle, isNull);
-      expect(row.content, isA<Column>());
-      expect(row.tooltip, isNull);
+      expect(rows, findsNWidgets(3));
+      expect({
+        for (var index = 0; index < 3; index++)
+          tester.getSize(rows.at(index)).height,
+      }, hasLength(1));
+      final row = tester.widget<BusyMarkSidebarRecordRow>(rows.first);
+      expect(row.title, source);
+      expect(row.subtitle, startsWith('Rich text ·'));
+      expect(row.content, isNull);
+      expect(row.tooltip, contains('Copied from Introduction.md'));
+      expect(row.tooltip, contains('/workspace/Introduction.md'));
       final preview = tester.widget<Text>(find.text(source));
-      expect(preview.maxLines, 2);
+      expect(preview.maxLines, 1);
+      expect(preview.strutStyle?.forceStrutHeight, isTrue);
       expect(find.textContaining('Rich text ·'), findsOneWidget);
-      expect(find.text('Copied from Introduction.md'), findsOneWidget);
-      expect(find.text('/workspace/Introduction.md'), findsOneWidget);
+      expect(find.text('Copied from Introduction.md'), findsNothing);
+      expect(find.text('/workspace/Introduction.md'), findsNothing);
       expect(row.semanticsLabel, contains('/workspace/Introduction.md'));
       expect(
         find.text(AppLocalizationsEn().clipboardDestination('Target.md')),
@@ -202,7 +232,7 @@ void main() {
     final preview = tester.widget<Text>(
       find.textContaining('A long clipboard payload'),
     );
-    expect(preview.maxLines, 2);
+    expect(preview.maxLines, 1);
     expect(preview.data!.length, lessThan(largeSource.length));
     expect(largeSource, startsWith(preview.data!));
     expect(find.textContaining('Text ·'), findsOneWidget);
@@ -790,6 +820,8 @@ Future<void> _pumpPanel(
   WidgetTester tester,
   ProviderContainer container, {
   Locale? locale,
+  Size size = const Size(600, 600),
+  TextScaler textScaler = TextScaler.noScaling,
   Future<void> Function(
     ClipboardDocumentAction,
     List<BusyMarkClipboardPayload>,
@@ -797,7 +829,7 @@ Future<void> _pumpPanel(
   home,
 }) async {
   _menus = NativeMenuProbe(tester);
-  tester.view.physicalSize = const Size(600, 600);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -808,7 +840,10 @@ Future<void> _pumpPanel(
         locale: locale,
         localizationsDelegates: busyMarkLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) => BusyMarkToastOverlay(child: child!),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+          child: BusyMarkToastOverlay(child: child!),
+        ),
         theme: buildBusyMarkTheme(
           brightness: Brightness.light,
           accentColor: Colors.blue,

@@ -648,62 +648,23 @@ class _ClipboardEntryTile extends StatelessWidget {
     final metadata = '$status · ${_timestamp(context, payload.acquiredAt)}';
     final origin = payload.origin;
     final originPath = origin?.documentPath?.trim();
-    final colors = BusyMarkSurfaceColors.of(context);
+    final originDetails = [
+      if (origin != null) l10n.clipboardOrigin(origin.documentName),
+      if (originPath != null && originPath.isNotEmpty)
+        busyMarkLtrIsolateFor(context, originPath),
+    ];
     return BusyMarkSidebarRecordRow<_ClipboardEntryAction>(
       geometryKey: geometryKey,
       icon: payload.kind == BusyMarkClipboardContentKind.image
           ? BusyMarkGlyphs.image
           : BusyMarkGlyphs.copy,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            preview,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: colors.foreground),
-          ),
-          const SizedBox(height: BusyMarkSpacing.xxs),
-          Text(
-            metadata,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: colors.mutedForeground),
-          ),
-          if (origin != null) ...[
-            const SizedBox(height: BusyMarkSpacing.xxs),
-            Text(
-              l10n.clipboardOrigin(origin.documentName),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.mutedForeground),
-            ),
-          ],
-          if (originPath != null && originPath.isNotEmpty)
-            Text(
-              busyMarkLtrIsolateFor(context, originPath),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.mutedForeground),
-            ),
-        ],
-      ),
+      density: BusyMarkRecordDensity.compact,
+      uniformLineHeight: true,
+      title: preview,
+      subtitle: metadata,
       selected: selected,
-      semanticsLabel: [
-        preview,
-        metadata,
-        if (origin != null) l10n.clipboardOrigin(origin.documentName),
-        if (originPath != null && originPath.isNotEmpty) originPath,
-      ].join('\n'),
+      tooltip: originDetails.isEmpty ? null : originDetails.join('\n'),
+      semanticsLabel: [preview, metadata, ...originDetails].join('\n'),
       onTap: onSelect,
       onDoubleTap: homeMenu == null && canPaste ? onPaste : null,
       menuTooltip: l10n.actions,

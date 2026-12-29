@@ -1749,8 +1749,10 @@ void main() {
       contains('BusyMarkSidebarRecordRow<_ClipboardEntryAction>'),
     );
     expect(clipboard, contains('padding: BusyMarkInsets.sidebarList'));
-    expect(clipboard, contains('content: Column('));
-    expect(clipboard, contains('maxLines: 2'));
+    expect(clipboard, contains('density: BusyMarkRecordDensity.compact'));
+    expect(clipboard, contains('title: preview'));
+    expect(clipboard, contains('subtitle: metadata'));
+    expect(clipboard, isNot(contains('content: Column(')));
     expect(clipboard, contains("final metadata = '\$status · \${_timestamp"));
     expect(clipboard, contains('l10n.clipboardOrigin(origin.documentName)'));
     expect(clipboard, contains('busyMarkLtrIsolateFor(context, originPath)'));
@@ -1759,7 +1761,6 @@ void main() {
       clipboard,
       isNot(contains('if (preview != null && preview.trim().isNotEmpty)')),
     );
-    expect(clipboard, isNot(contains('subtitle:')));
     expect(clipboard, isNot(contains('clipboardDestination(')));
     expect(
       clipboard,

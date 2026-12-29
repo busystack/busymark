@@ -3349,6 +3349,7 @@ class BusyMarkSidebarRecordRow<T> extends StatefulWidget {
     this.selected = false,
     this.compact = false,
     this.density,
+    this.uniformLineHeight = false,
     this.focusNode,
     this.autofocus = false,
     this.geometryKey,
@@ -3383,6 +3384,9 @@ class BusyMarkSidebarRecordRow<T> extends StatefulWidget {
   final Widget? content;
   final bool selected, compact;
   final BusyMarkRecordDensity? density;
+
+  /// Keeps the standard text lines the same height across fallback fonts.
+  final bool uniformLineHeight;
   final FocusNode? focusNode;
   final bool autofocus;
 
@@ -3503,17 +3507,27 @@ class _BusyMarkSidebarRecordRowState<T>
     final customContent = widget.content;
     final enabled = widget.onTap != null || _hasMenu;
     final foreground = enabled ? colors.foreground : colors.disabledForeground;
+    final textTheme = Theme.of(context).textTheme;
+    StrutStyle? strutFor(TextStyle? style) =>
+        widget.uniformLineHeight && style != null
+        ? StrutStyle.fromTextStyle(style, forceStrutHeight: true)
+        : null;
     final content =
         customContent ??
         Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.title!, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              widget.title!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              strutStyle: strutFor(textTheme.bodyMedium),
+            ),
             if (subtitle != null && subtitle.isNotEmpty) ...[
               const SizedBox(height: BusyMarkSpacing.xxs),
               DefaultTextStyle.merge(
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                style: textTheme.bodySmall?.copyWith(
                   color: enabled
                       ? colors.mutedForeground
                       : colors.disabledForeground,
@@ -3524,6 +3538,7 @@ class _BusyMarkSidebarRecordRowState<T>
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        strutStyle: strutFor(textTheme.bodySmall),
                       ),
               ),
             ],
@@ -3575,9 +3590,7 @@ class _BusyMarkSidebarRecordRowState<T>
                 ),
                 Expanded(
                   child: DefaultTextStyle.merge(
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: foreground),
+                    style: textTheme.bodyMedium?.copyWith(color: foreground),
                     child: content,
                   ),
                 ),
