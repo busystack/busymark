@@ -509,6 +509,19 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
                                      result.stdout + result.stderr)
                     self.assertEqual(calls.read_text().splitlines(), expected)
 
+    def test_focus_probe_requires_hidden_before_restore(self):
+        from focus_restoration_native import wait_for_hidden
+
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "lifecycle"
+            for value in ("inactive", "resumed"):
+                with self.subTest(value=value):
+                    state.write_text(value)
+                    with self.assertRaisesRegex(RuntimeError, "Minimization unverified"):
+                        wait_for_hidden(state, timeout=0)
+            state.write_text("hidden")
+            wait_for_hidden(state, timeout=0)
+
     def test_installed_wayland_probes_override_the_snap_wrapper_inside_confinement(self):
         product = (ROOT / 'tools/snap_product_smoke.py').read_text()
         audio = (ROOT / 'tools/audio_desktop_smoke.py').read_text()

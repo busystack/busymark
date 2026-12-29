@@ -82,11 +82,13 @@ alternate Linux entry point and follow the
 short, fresh output path for each private GNOME desktop. Run `full` for
 `editor`, `source`, `split` (Dual) and `table` on X11 and Wayland.
 The probe checks that native typing returns to the original selection after
-switching windows. On X11 it requires a hidden Flutter window and either an
-unmapped window or the window manager's iconic state. If the compositor
+switching windows. On both backends, `full` requires Flutter to report
+`hidden` after the minimize request and before restoration. X11 also requires
+an unmapped window or the window manager's iconic state. If the compositor
 leaves the restored window inactive, `actions.json` records reactivation
 through the desktop switcher. The separate `minimize` scenario requires
-evidence of a hidden lifecycle frame, which some Wayland compositors omit.
+a hidden lifecycle frame. If Wayland reports only `inactive`, record
+minimization as unverified. Run `alt-tab` separately for focus coverage.
 
 ## Installed payload and confinement
 

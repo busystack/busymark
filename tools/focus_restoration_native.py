@@ -18,10 +18,6 @@ import subprocess
 import sys
 import time
 
-import gi
-gi.require_version("Gio", "2.0")
-from gi.repository import Gio, GLib
-
 
 def wait_for(predicate, timeout=45):
     end = time.monotonic() + timeout
@@ -30,6 +26,15 @@ def wait_for(predicate, timeout=45):
             raise RuntimeError("Native prerequisite timed out")
         time.sleep(0.05)
     return result
+
+
+def wait_for_hidden(state, timeout=5):
+    try:
+        wait_for(lambda: state.read_text() == "hidden", timeout=timeout)
+    except RuntimeError as error:
+        raise RuntimeError(
+            f"Minimization unverified: expected hidden before restore, observed {state.read_text()!r}"
+        ) from error
 
 
 def x11_iconic(desktop, window):
@@ -50,6 +55,7 @@ def x11_iconic(desktop, window):
 
 
 def companion():
+    import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gtk
     window = Gtk.Window(title="Focus acceptance companion")
@@ -83,6 +89,10 @@ def run(binary, output, backend, mode, transitions="full", document_format="mark
         env.pop(key, None)
     env.pop("DISPLAY", None)
     env.pop("XAUTHORITY", None)
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     broker = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
                           "GetConnectionUnixProcessID", GLib.Variant("(s)", ("org.freedesktop.DBus",)),
@@ -235,8 +245,8 @@ def run(binary, output, backend, mode, transitions="full", document_format="mark
             raise RuntimeError("Application did not reach focus acceptance; see application.log/probe/error.txt")
         state = probe / "lifecycle"
 
-        def lifecycle(*expected):
-            wait_for(lambda: state.exists() and state.read_text() in expected)
+        def lifecycle(expected):
+            wait_for(lambda: state.exists() and state.read_text() == expected)
 
         lifecycle("resumed")
         for interval in [0.7, 0.7, 15, 0.7]:
@@ -245,13 +255,12 @@ def run(binary, output, backend, mode, transitions="full", document_format="mark
             time.sleep(interval)
             chord(56, 15)
             lifecycle("resumed")
-        if transitions == "minimize":
+        if transitions in ("minimize", "full"):
             chord(125, 35)  # Real GNOME Super-H minimize.
             time.sleep(1)
+        if transitions == "minimize":
             chord(56, 15)  # Real Alt-Tab restores the minimized application.
         if transitions == "full":
-            chord(125, 35)  # GNOME Super-H minimize.
-            time.sleep(1)
             if backend == "x11":
                 os.environ.update({key: env[key] for key in ("DISPLAY", "XAUTHORITY", "GDK_BACKEND") if key in env})
                 from application_close_smoke import Desktop
@@ -277,12 +286,13 @@ def run(binary, output, backend, mode, transitions="full", document_format="mark
                         return "iconic" if x11_iconic(desktop, owned) else False
 
                     evidence = wait_for(minimized)
-                    lifecycle("hidden")
                     actions.append({"time": time.monotonic(), f"minimized-{evidence}": True})
                 finally:
                     desktop.dispose()
-            else:
-                lifecycle("inactive", "hidden")
+            # Focus loss alone is also produced by Alt-Tab. Require evidence
+            # in this minimize interval, before any restore or switcher input.
+            wait_for_hidden(state)
+            actions.append({"time": time.monotonic(), "lifecycle": "hidden"})
             (probe / "restore-window").touch()
             wait_for(lambda: (probe / "window-restored").exists() or (probe / "done").exists())
             if not (probe / "window-restored").exists():
