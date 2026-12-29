@@ -7,7 +7,7 @@ void main() {
   test('README screenshot references resolve to checked-in images', () {
     final readme = File('README.md').readAsStringSync();
     final screenshotPaths = RegExp(
-      r'<img src="(docs/screenshots/[^"]+)"',
+      r'(?:<img src="|!\[[^\]]*\]\()(docs/screenshots/[^")]+)[")]',
     ).allMatches(readme).map((match) => match.group(1)!).toSet();
 
     expect(screenshotPaths, isNotEmpty);

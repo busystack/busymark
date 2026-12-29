@@ -6,6 +6,7 @@ desktop helper checks the compiled-source receipt, official engine and unchanged
 repository. No application test hooks or substitute widgets are involved.
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -25,8 +26,11 @@ def main():
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_text('# Historical tree geometry\n')
         subprocess.run(['git', '-C', str(repository), 'add', '.'], check=True)
+        # Keep a real result in the fixed November date-filter range below.
+        date = '2026-11-04T12:00:00Z'
         subprocess.run(['git', '-C', str(repository), 'commit', '-m',
-                        'Review root and grouped historical files with native navigation'], check=True)
+                        'Review root and grouped historical files with native navigation'],
+                       check=True, env=dict(os.environ, GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date))
     def repository_state():
         return {name: subprocess.check_output(
             ['git', '-C', str(repository), *arguments], text=True)
@@ -74,7 +78,7 @@ def main():
             'trustedGitWorkspacePaths': [str(repository)],
             'documentViewMode': 'editor'}, ensure_ascii=False))
         print(f'Native navigation: {theme} {locale} {scale}', flush=True)
-        d = DesktopRun(binary, target, repository, scale)
+        d = DesktopRun(binary, target, repository, scale, locale=locale)
         rtl = locale == 'ar'
         d.sidebar_view('C')
         d.wait_sidebar(rtl)
@@ -97,24 +101,62 @@ def main():
             d.wait_graph()
             d.wait_history()
 
+        def wait_button(key, state):
+            d.wait_accessible(lambda rows: any(row['role'] == 'button' and
+                row['name'] == d.catalog[key] and row['showing'] for row in rows), state)
+
+        def wait_date_dialog():
+            # The date picker uses Material's localized controls. Its Arabic
+            # Save label differs from the application's File menu label.
+            d.wait_accessible(lambda rows: sum(row['role'] == 'text' and
+                row['showing'] and row['enabled'] for row in rows) == 2
+                and not any(row['role'] == 'table' for row in rows), '_date-open')
+
+        def keyboard_date():
+            # Wait for the Path field to own focus before traversing to Date.
+            left, _, right, _ = d.accessible_bounds(d.catalog['gitUiGitCommits'], 'table')
+            x = left + (right-left) * (1 if rtl else 5) // 6
+            d.send('click', x=x, y=126)
+            path_label = d.catalog['gitUiPath'].rstrip('.…')
+            d.wait_accessible(lambda rows: any(row['role'] == 'text' and
+                row['name'] == path_label and row['focused'] for row in rows),
+                '_path-focused')
+            # The reference tree participates in traversal. Never press Enter
+            # on a branch or commit while waiting for the Date button.
+            for step in range(12):
+                d.key('Tab')
+                name = f'_filter-focus-{step}'
+                d.send('accessibility', name=name)
+                rows = json.loads((target / f'{name}-accessibility.json').read_text())['nodes']
+                if any(row['name'] == d.catalog['gitUiDate'] and
+                       row['focused'] for row in rows):
+                    d.key('Return')
+                    wait_date_dialog()
+                    return
+            raise RuntimeError('Date did not receive native keyboard focus')
+
         if '--dates-only' in sys.argv or '--narrow-only' in sys.argv:
             selector()
         else:
             selector()
             d.capture('history-sidebar-open')
-            # The modal surface uses the application's documented 40px outer inset.
-            toggle_x = d.width-68 if rtl else 68
+            # The toggle follows the table edge as the references pane opens.
+            left, _, right, _ = d.accessible_bounds(d.catalog['gitUiGitCommits'], 'table')
+            toggle_x = right-23 if rtl else left+23
             d.send('move', x=toggle_x, y=78)
             d.capture('header-toggle-hover')
             d.send('press', x=toggle_x, y=78)
             d.capture('header-toggle-pressed')
             d.send('release', x=toggle_x, y=78)
+            wait_button('gitUiShowSidebarPanel', '_references-hidden')
             d.capture('history-sidebar-closed')
             d.send('click', x=d.width-200 if rtl else 200, y=126)
-            d.key('Shift_L', 'Tab')
+            d.key('Shift_L', 'Tab')  # Header Close
+            d.key('Shift_L', 'Tab')  # Show sidebar
             d.capture('header-toggle-keyboard-focus')
             d.key('space')
             d.send('move', x=700, y=500)
+            wait_button('gitUiHideSidebarPanel', '_references-visible')
             d.capture('history-sidebar-reopened')
             if '--header-only' in sys.argv:
                 d.key('Escape')
@@ -132,12 +174,12 @@ def main():
                 d.key('Shift_L', 'F10')
                 d.capture('reference-keyboard-context-menu')
                 d.key('Escape')
-                d.send('click', x=130 if not rtl else d.width-130, y=265)
+                d.click_accessible('origin/main', 'panel')
                 d.wait_history()
                 d.capture('remote-reference-selected')
                 d.send('click', x=toggle_x, y=78)
                 d.capture('filtered-sidebar-hidden')
-                d.send('click', x=toggle_x, y=78)
+                d.activate_message('gitUiShowSidebarPanel')
                 d.capture('filtered-sidebar-restored')
                 d.send('click', x=search_x, y=120)
                 d.key('Control_L', 'a')
@@ -145,7 +187,7 @@ def main():
                 d.send('click', x=120 if not rtl else d.width-120, y=197)
                 d.capture('local-references-collapsed')
                 d.send('click', x=toggle_x, y=78)
-                d.send('click', x=toggle_x, y=78)
+                d.activate_message('gitUiShowSidebarPanel')
                 d.capture('collapsed-group-restored')
                 d.send('click', x=120 if not rtl else d.width-120, y=197)
                 d.capture('local-references-expanded')
@@ -183,11 +225,8 @@ def main():
             d.key('Return')
             d.capture('confirmed-selection-by-keyboard')
             selector()
-        # Focus the final Path editor, then activate the next native control
-        # (Date) with the keyboard. This is independent of translated widths.
-        d.send('click', x=180 if rtl else 1000, y=126)
-        d.key('Tab')
-        d.key('Return')
+        # Traverse from the Path field to Date with the keyboard.
+        keyboard_date()
         if '--narrow-only' in sys.argv:
             d.send('resize', width=600, height=730)
             d.send('wait', seconds=2)
@@ -235,9 +274,8 @@ def main():
         d.key('Return')
         d.wait_history()
         d.capture('date-saved-filter')
-        d.send('click', x=180 if rtl else 1000, y=126)
-        d.key('Tab')
-        d.key('Return')
+        d.activate_message('gitUiDateFilter')
+        wait_date_dialog()
         d.capture('date-reopened-values')
         d.send('resize', width=600, height=730)
         d.send('wait', seconds=2)

@@ -130,6 +130,20 @@ class _Driver {
     return target;
   }
 
+  Future<void> openWorkspace(String path) async {
+    await workspace.waitForWorkspaceOpening();
+    await workspace.flushPersistence();
+    var opened = false;
+    await workspace.openPath(path, onOpened: () => opened = true);
+    check(
+      opened &&
+          container.read(workspaceControllerProvider).workspace?.rootPath ==
+              path,
+      'opened fixture workspace $path',
+    );
+    await settle();
+  }
+
   Future<void> open(String path) async {
     if (!await workspace.openActiveFile(path)) {
       throw StateError('Could not open fixture within its workspace: $path');
@@ -170,6 +184,14 @@ class _Driver {
           file.readAsStringSync() == saved &&
           !container.read(workspaceControllerProvider).activeBuffer!.isDirty,
       '$name native save',
+    );
+    // Let the native save notification and session write settle before
+    // capturing the immutable snapshot used for close authorization.
+    await workspace.flushPersistence();
+    await settle();
+    await waitFor(
+      () => !container.read(workspaceControllerProvider).isLoading,
+      '$name workspace refresh',
     );
     await File(
       '${output.path}/$name-saved${file.path.endsWith('.topic') ? '.topic' : '.md'}',
@@ -215,6 +237,8 @@ class _Driver {
       '${output.path}/$name-close.json',
     ).writeAsString(jsonEncode(closeObservations));
     check(true, '$name close saved buffer');
+    await workspace.flushPersistence();
+    await settle();
     await open(file.path);
     check(source == saved, '$name reopened bytes');
   }
@@ -487,13 +511,12 @@ class _Driver {
       final directory = writerside
           ? '${fixtures.path}/writerside/topics'
           : '${fixtures.path}/markdown';
-      await workspace.openPath(
-        writerside ? '${fixtures.path}/writerside' : directory,
-      );
-      for (final fixture in [
+      const fixturesToCopy = [
         'inline-existing-break',
         'inline-consecutive-breaks',
-      ]) {
+      ];
+      final files = <(String, File, String, int)>[];
+      for (final fixture in fixturesToCopy) {
         for (final count in [1, 2]) {
           final name =
               '${writerside ? 'writerside' : 'markdown'}-$fixture-$count';
@@ -502,104 +525,106 @@ class _Driver {
           ).readAsString();
           final file = File('$directory/$name.md');
           await file.writeAsString(original);
-          await open(file.path);
-          final mode = writerside
-              ? MarkdownMode.writersideMarkdown
-              : MarkdownMode.commonMark;
-          final before = const MarkdownParser()
-              .parse(filePath: file.path, source: original, mode: mode)
-              .busyDocument
-              .blocks
-              .single;
-          check(
-            (elements((w) => w is BusyMarkWysiwygEditor).single.widget
-                        as BusyMarkWysiwygEditor)
-                    .document
-                    .mode ==
-                mode,
-            '$name production document mode',
-          );
-          final expectedText = before.plainText.replaceRange(
-            1,
-            1,
-            '\n' * count,
-          );
-          final expected = jsonEncode([
-            for (final anchor in busyInlineSemanticAnchors(before.inlines))
-              [
-                anchor.offset <= 1 ? anchor.offset : anchor.offset + count,
-                _inline(anchor.inline),
-              ],
-          ]);
-          final target = await focus(before.plainText, offset: 1);
-          final undo = container
-              .read(workspaceControllerProvider)
-              .activeBuffer!
-              .editorState
-              .undoState
-              .undo
-              .length;
-          if (count == 1) {
-            await native(['Shift_L', 'Return']);
-          } else {
-            final button = elements(
-              (w) =>
-                  w is BusyMarkHeaderIconButton &&
-                  w.icon == BusyMarkGlyphs.blankLine,
-            ).single;
-            final render = button.findRenderObject()! as RenderBox;
-            final point = render.localToGlobal(render.size.center(Offset.zero));
-            final click = await Process.run('/usr/bin/python3', [
-              'tools/structural_editing_native.py',
-              '--click',
-              '$pid',
-              '${point.dx}',
-              '${point.dy}',
-            ]);
-            if (click.exitCode != 0) throw StateError('${click.stderr}');
-            await settle();
-          }
-          check(
-            _positionedObjects(namedBlock(expectedText)) == expected,
-            '$name exact live object positions, attributes and formatting',
-          );
-          check(
-            target.focusNode!.hasFocus &&
-                target.controller!.selection.extentOffset == 1 + count,
-            '$name caret and focus',
-          );
-          check(
-            container
-                    .read(workspaceControllerProvider)
-                    .activeBuffer!
-                    .editorState
-                    .undoState
-                    .undo
-                    .length ==
-                undo + 1,
-            '$name one undo operation',
-          );
-          final edited = source;
-          await native(['Control_L', 'z']);
-          check(source == original, '$name undo bytes');
-          check(
-            _positionedObjects(namedBlock(before.plainText)) ==
-                _positionedObjects(before),
-            '$name undo object positions and formatting',
-          );
-          await native(['Control_L', 'Shift_L', 'z']);
-          check(source == edited, '$name redo bytes');
-          check(
-            _positionedObjects(namedBlock(expectedText)) == expected,
-            '$name redo object positions and formatting',
-          );
-          await saveAndReopen(name);
-          check(
-            _positionedObjects(namedBlock(expectedText)) == expected,
-            '$name saved/reopened object positions and formatting',
-          );
-          await capture(name);
+          files.add((name, file, original, count));
         }
+      }
+      await openWorkspace(
+        writerside ? '${fixtures.path}/writerside' : directory,
+      );
+      for (final (name, file, original, count) in files) {
+        await open(file.path);
+        final mode = writerside
+            ? MarkdownMode.writersideMarkdown
+            : MarkdownMode.commonMark;
+        final before = const MarkdownParser()
+            .parse(filePath: file.path, source: original, mode: mode)
+            .busyDocument
+            .blocks
+            .single;
+        check(
+          (elements((w) => w is BusyMarkWysiwygEditor).single.widget
+                      as BusyMarkWysiwygEditor)
+                  .document
+                  .mode ==
+              mode,
+          '$name production document mode',
+        );
+        final expectedText = before.plainText.replaceRange(1, 1, '\n' * count);
+        final expected = jsonEncode([
+          for (final anchor in busyInlineSemanticAnchors(before.inlines))
+            [
+              anchor.offset <= 1 ? anchor.offset : anchor.offset + count,
+              _inline(anchor.inline),
+            ],
+        ]);
+        final target = await focus(before.plainText, offset: 1);
+        final undo = container
+            .read(workspaceControllerProvider)
+            .activeBuffer!
+            .editorState
+            .undoState
+            .undo
+            .length;
+        if (count == 1) {
+          await native(['Shift_L', 'Return']);
+        } else {
+          final button = elements(
+            (w) =>
+                w is BusyMarkHeaderIconButton &&
+                w.icon == BusyMarkGlyphs.blankLine,
+          ).single;
+          final render = button.findRenderObject()! as RenderBox;
+          final point = render.localToGlobal(render.size.center(Offset.zero));
+          final click = await Process.run('/usr/bin/python3', [
+            'tools/structural_editing_native.py',
+            '--click',
+            '$pid',
+            '${point.dx}',
+            '${point.dy}',
+          ]);
+          if (click.exitCode != 0) throw StateError('${click.stderr}');
+          await settle();
+        }
+        check(
+          _positionedObjects(namedBlock(expectedText)) == expected,
+          '$name exact live object positions, attributes and formatting',
+        );
+        check(
+          target.focusNode!.hasFocus &&
+              target.controller!.selection.extentOffset == 1 + count,
+          '$name caret and focus',
+        );
+        check(
+          container
+                  .read(workspaceControllerProvider)
+                  .activeBuffer!
+                  .editorState
+                  .undoState
+                  .undo
+                  .length ==
+              undo + 1,
+          '$name one undo operation',
+        );
+        final edited = source;
+        await native(['Control_L', 'z']);
+        check(source == original, '$name undo bytes');
+        check(
+          _positionedObjects(namedBlock(before.plainText)) ==
+              _positionedObjects(before),
+          '$name undo object positions and formatting',
+        );
+        await native(['Control_L', 'Shift_L', 'z']);
+        check(source == edited, '$name redo bytes');
+        check(
+          _positionedObjects(namedBlock(expectedText)) == expected,
+          '$name redo object positions and formatting',
+        );
+        await saveAndReopen(name);
+        check(
+          _positionedObjects(namedBlock(expectedText)) == expected,
+          '$name saved/reopened object positions and formatting',
+        );
+        await capture(name);
       }
     }
   }
@@ -629,12 +654,12 @@ class _Driver {
         );
         // openPath selects a workspace; openActiveFile opens a topic within it.
         // Keep the project context that determines Writerside Markdown mode.
-        await workspace.openPath('${fixtures.path}/writerside');
+        await openWorkspace('${fixtures.path}/writerside');
         await heading(
           '${fixtures.path}/writerside/topics/structure.md',
           'writerside',
         );
-        await workspace.openPath('${fixtures.path}/markdown');
+        await openWorkspace('${fixtures.path}/markdown');
         await lists();
         await images();
       }
