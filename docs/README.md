@@ -48,8 +48,6 @@ See the [project README](../README.md) for installation and a product overview.
 
 ## Developer documentation
 
-Read the [engineering policies](../AGENTS.md) before making changes.
-
 - [Linux development and packaging](development/linux-development.md)
 - [Compiled and installed application checks](development/application-smoke-tests.md)
 - [History and recovery contracts](development/history.md)
