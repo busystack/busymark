@@ -2458,6 +2458,9 @@ _tabWorkspace(
   final container = workspaceTestContainer(
     overrides: [
       ..._smokeAccentOverrides.skip(git ? 2 : 0),
+      bookmarkStoreProvider.overrideWithValue(
+        BookmarkStore(file: File(p.join(temp.path, 'data', 'bookmarks.json'))),
+      ),
       if (git)
         sharedGitDraftStoreProvider.overrideWithValue(
           shared.MemoryGitDraftStore(),

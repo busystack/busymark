@@ -53,6 +53,24 @@ void main() {
     await root.delete(recursive: true);
   });
 
+  test('idle permission worker releases the previous caller zone', () async {
+    var retired = false;
+    var lateWork = 0;
+    await runZoned(
+      () =>
+          LinuxPrivatePermissions.instance.restrict(root.path, directory: true),
+      zoneSpecification: ZoneSpecification(
+        scheduleMicrotask: (self, parent, zone, task) {
+          if (retired) lateWork++;
+          parent.scheduleMicrotask(zone, task);
+        },
+      ),
+    );
+    retired = true;
+    await LinuxPrivatePermissions.instance.restrict(root.path, directory: true);
+    expect(lateWork, 0);
+  });
+
   test(
     'actual native fchmod can block while UI progresses; admission is serial',
     () async {

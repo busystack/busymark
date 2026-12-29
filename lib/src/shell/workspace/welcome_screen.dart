@@ -1,3 +1,4 @@
+import '../bookmarks_panel.dart';
 import 'settings_write_warning.dart';
 import '../../clipboard/clipboard_history_controller.dart';
 import '../../clipboard/clipboard_history_panel.dart';
@@ -160,9 +161,21 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
           checked: selected == SidebarView.clipboard,
           trailingCheck: true,
         ),
+        BusyMarkPopupMenuItem(
+          value: SidebarView.bookmarks,
+          label: context.l10n.bookmarks,
+          icon: BusyMarkGlyphs.bookmark,
+          mnemonic: 'M',
+          shortcut: 'M',
+          gtkAccelerator: 'm',
+          checked: selected == SidebarView.bookmarks,
+          trailingCheck: true,
+        ),
       ],
       onSelected: (view) => selectSidebarView(scope, view),
-      content: selected == SidebarView.clipboard
+      content: selected == SidebarView.bookmarks
+          ? const BookmarksPanel()
+          : selected == SidebarView.clipboard
           ? ClipboardHistoryPanel(
               richPreview: clipboardRecordPreview,
               onDocumentAction: (action, selection) =>

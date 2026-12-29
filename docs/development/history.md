@@ -3,6 +3,40 @@
 [History workflows](../user/history.md) describe what users can recover and
 how to manage retention.
 
+## Bookmark persistence and navigation
+
+`BookmarkStore` owns the versioned `bookmarks.json` in application support.
+On first use a missing file represents a single localized default list.
+List and bookmark identifiers are stable across edits. The ordered list and
+entry arrays encode membership and order. Default selection, expansion,
+mnemonics, descriptions and typed references travel with the catalog.
+Unknown versions, malformed data, duplicate identities and invalid defaults
+fail closed. Preserve the file on read errors and migrate explicitly before
+accepting a new format.
+
+An edit takes the shared state-file lock, reloads the latest snapshot, applies
+one immutable transform and validates its serialized representation. The
+private state writer flushes a staged file and renames it over the destination.
+Interrupted staging leaves the previous snapshot authoritative. Reviewed UI
+edits reject changed snapshots. The catalog has no retention relationship to
+Recent, recovery sessions, Local History, Git or the Notes sync queue.
+
+`BookmarkResolver` belongs to the workspace layer. Local references record
+the path, Linux file identity and applicable owning workspace identity.
+Verified saves advance the identity from displaced to published file.
+Moves check destination identity before remapping descendants. A failed
+bookmark update cannot roll back a published document. A replaced inode
+without known continuity requires explicit relocation. Notes use account
+and local note identifiers and the repository's eligibility checks.
+
+Offsets are UTF-16 source coordinates bound to a digest. Changed revisions
+require an explicit heading ID, a unique parsed heading or unambiguous
+surrounding context. Up to 40 code units on either side can persist even
+after a source is removed. Resolve against live buffers first. Availability
+is derived, never persisted. Search and the sidebar use the same guarded
+resource navigation as Recent, then verify the destination opening and
+revision before publishing a document match.
+
 ## Document transactions
 
 `DocumentBuffer` owns Undo/Redo across Source, Editor and Dual, including table

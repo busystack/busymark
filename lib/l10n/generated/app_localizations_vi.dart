@@ -11,6 +11,57 @@ class AppLocalizationsVi extends AppLocalizations {
   AppLocalizationsVi([String locale = 'vi']) : super(locale);
 
   @override
+  String get bookmarks => 'Dấu trang';
+
+  @override
+  String get addBookmark => 'Thêm dấu trang';
+
+  @override
+  String get bookmarkPosition => 'Đánh dấu vị trí';
+
+  @override
+  String get bookmarkListNew => 'Danh sách mới';
+
+  @override
+  String get bookmarkSetDefault => 'Đặt làm mặc định';
+
+  @override
+  String get bookmarkDescription => 'Mô tả';
+
+  @override
+  String get bookmarkMnemonic => 'Phím tắt';
+
+  @override
+  String get bookmarkLocate => 'Tìm mục tiêu';
+
+  @override
+  String get bookmarkChange => 'Đổi mục tiêu';
+
+  @override
+  String get bookmarkRemove => 'Xóa dấu trang';
+
+  @override
+  String get bookmarkRemoveMissing => 'Xóa dấu trang bị mất đích';
+
+  @override
+  String get bookmarkUnavailable => 'Không khả dụng';
+
+  @override
+  String get bookmarkMove => 'Chuyển đến danh sách';
+
+  @override
+  String get bookmarkCopy => 'Sao chép vào danh sách';
+
+  @override
+  String get bookmarkFailure => 'Không thể cập nhật dấu trang.';
+
+  @override
+  String get bookmarkAdded => 'Đã thêm dấu trang';
+
+  @override
+  String get bookmarkSearch => 'Tìm dấu trang';
+
+  @override
   String get clipboardView => 'Xem';
 
   @override

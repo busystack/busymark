@@ -109,7 +109,7 @@ void main() {
             .where((c) => c.category(context) == 'Search')
             .map((c) => c.id)
             .toSet(),
-        {...expected.keys, 'search.clipboard'},
+        {...expected.keys, 'search.clipboard', 'search.bookmarks'},
       );
       expect(registry['search.clipboard']!.shortcut, isNull);
       for (final entry in expected.entries) {
@@ -404,6 +404,7 @@ void main() {
         'workspace.quickOpen': SearchCategory.documents,
         'search.topics': SearchCategory.topics,
         'search.recent': SearchCategory.recent,
+        'search.bookmarks': SearchCategory.bookmarks,
         'search.clipboard': SearchCategory.clipboard,
         'history.findLocal': SearchCategory.localHistory,
         'view.commandPalette': SearchCategory.actions,

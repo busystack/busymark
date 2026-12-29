@@ -11,6 +11,57 @@ class AppLocalizationsId extends AppLocalizations {
   AppLocalizationsId([String locale = 'id']) : super(locale);
 
   @override
+  String get bookmarks => 'Markah';
+
+  @override
+  String get addBookmark => 'Tambah markah';
+
+  @override
+  String get bookmarkPosition => 'Tandai posisi';
+
+  @override
+  String get bookmarkListNew => 'Daftar baru';
+
+  @override
+  String get bookmarkSetDefault => 'Jadikan bawaan';
+
+  @override
+  String get bookmarkDescription => 'Deskripsi';
+
+  @override
+  String get bookmarkMnemonic => 'Tombol pintas';
+
+  @override
+  String get bookmarkLocate => 'Temukan tujuan';
+
+  @override
+  String get bookmarkChange => 'Ubah tujuan';
+
+  @override
+  String get bookmarkRemove => 'Hapus markah';
+
+  @override
+  String get bookmarkRemoveMissing => 'Hapus markah yang hilang';
+
+  @override
+  String get bookmarkUnavailable => 'Tidak tersedia';
+
+  @override
+  String get bookmarkMove => 'Pindahkan ke daftar';
+
+  @override
+  String get bookmarkCopy => 'Salin ke daftar';
+
+  @override
+  String get bookmarkFailure => 'Tidak dapat memperbarui markah.';
+
+  @override
+  String get bookmarkAdded => 'Markah ditambahkan';
+
+  @override
+  String get bookmarkSearch => 'Cari markah';
+
+  @override
   String get clipboardView => 'Lihat';
 
   @override

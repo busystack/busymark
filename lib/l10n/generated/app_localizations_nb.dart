@@ -11,6 +11,57 @@ class AppLocalizationsNb extends AppLocalizations {
   AppLocalizationsNb([String locale = 'nb']) : super(locale);
 
   @override
+  String get bookmarks => 'Bokmerker';
+
+  @override
+  String get addBookmark => 'Legg til bokmerke';
+
+  @override
+  String get bookmarkPosition => 'Merk posisjon';
+
+  @override
+  String get bookmarkListNew => 'Ny liste';
+
+  @override
+  String get bookmarkSetDefault => 'Angi som standard';
+
+  @override
+  String get bookmarkDescription => 'Beskrivelse';
+
+  @override
+  String get bookmarkMnemonic => 'Hurtigtast';
+
+  @override
+  String get bookmarkLocate => 'Finn mål';
+
+  @override
+  String get bookmarkChange => 'Endre mål';
+
+  @override
+  String get bookmarkRemove => 'Fjern bokmerke';
+
+  @override
+  String get bookmarkRemoveMissing => 'Fjern manglende bokmerker';
+
+  @override
+  String get bookmarkUnavailable => 'Utilgjengelig';
+
+  @override
+  String get bookmarkMove => 'Flytt til liste';
+
+  @override
+  String get bookmarkCopy => 'Kopier til liste';
+
+  @override
+  String get bookmarkFailure => 'Kunne ikke oppdatere bokmerkene.';
+
+  @override
+  String get bookmarkAdded => 'Bokmerke lagt til';
+
+  @override
+  String get bookmarkSearch => 'Søk i bokmerker';
+
+  @override
   String get clipboardView => 'Vis';
 
   @override

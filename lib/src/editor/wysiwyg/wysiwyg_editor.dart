@@ -8809,6 +8809,12 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             BusyMarkGlyphs.speaker,
           ),
         const PopupMenuDivider(height: BusyMarkSpacing.sm),
+        if (commands[BusyMarkCommandIds.bookmarkPosition]?.canExecute == true)
+          item(
+            _DocumentSelectionMenuAction.bookmarkPosition,
+            BusyMarkCommandIds.bookmarkPosition,
+            BusyMarkGlyphs.bookmark,
+          ),
         item(
           _DocumentSelectionMenuAction.clipboardHistory,
           BusyMarkCommandIds.clipboardHistory,
@@ -8843,6 +8849,8 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         unawaited(_runAiEdit());
       case _DocumentSelectionMenuAction.readAloud:
         readAloud?.call();
+      case _DocumentSelectionMenuAction.bookmarkPosition:
+        unawaited(commands.execute(BusyMarkCommandIds.bookmarkPosition));
       case _DocumentSelectionMenuAction.clipboardHistory:
         unawaited(commands.execute(BusyMarkCommandIds.clipboardHistory));
       case _DocumentSelectionMenuAction.localHistory:
@@ -9957,6 +9965,7 @@ enum _DocumentSelectionMenuAction {
   selectAll,
   refineWithAi,
   readAloud,
+  bookmarkPosition,
   clipboardHistory,
   localHistory,
 }

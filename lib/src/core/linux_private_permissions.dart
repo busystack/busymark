@@ -38,17 +38,27 @@ final class LinuxPrivatePermissions {
   // queues await admission/completion; no operation is dropped or cancelled.
   // Isolate.run retires its worker after each operation, including failures,
   // so an idle permission service cannot keep application shutdown alive.
-  static Future<void> _tail = Future<void>.value();
+  static Future<void>? _tail;
 
   Future<void> restrict(String path, {required bool directory}) async {
     if (path.contains('\u0000')) {
       throw FileSystemException('Invalid application state path', path);
     }
-    final operation = _tail.then(
+    final operation = (_tail ?? Future<void>.value()).then(
       (_) => _restrictOffIsolate(path, directory, _library),
     );
-    _tail = operation.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    await operation;
+    final barrier = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    _tail = barrier;
+    try {
+      await operation;
+    } finally {
+      // A completed Future retains its originating zone. An idle worker must
+      // not schedule the next profile's I/O through a retired event loop.
+      if (identical(_tail, barrier)) _tail = null;
+    }
   }
 }
 

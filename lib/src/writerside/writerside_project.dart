@@ -1121,6 +1121,11 @@ class WritersideProjectService {
   final WorkspaceScanOptions scanOptions;
   final WorkspaceDirectoryLister? moduleDirectoryLister;
 
+  static const _moduleFiles = {'writerside.cfg', 'project.ihp'};
+
+  static bool isModuleRoot(String root) =>
+      _moduleFiles.any((name) => File(p.join(root, name)).existsSync());
+
   Future<WritersideModuleDiscoveryResult> discoverModuleRoots(
     String projectRoot,
   ) async {
@@ -1150,13 +1155,9 @@ class WritersideProjectService {
     String root,
     WorkspaceScanResult scan,
   ) {
-    final direct = [
-      p.join(root, 'writerside.cfg'),
-      p.join(root, 'project.ihp'),
-    ].map(File.new).where((file) => file.existsSync());
-    final roots = <String>{for (final file in direct) p.dirname(file.path)};
+    final roots = <String>{if (isModuleRoot(root)) root};
     for (final file in scan.entities.whereType<File>()) {
-      if ({'writerside.cfg', 'project.ihp'}.contains(p.basename(file.path))) {
+      if (_moduleFiles.contains(p.basename(file.path))) {
         roots.add(p.dirname(file.path));
       }
     }

@@ -15,6 +15,7 @@ class DocumentOutlineHeading {
     this.sourceStartLine,
     this.sourceStartOffset,
     this.editorBlockId,
+    this.generatedId = true,
   });
 
   factory DocumentOutlineHeading.fromMarkdown(MarkdownHeading heading) {
@@ -22,6 +23,7 @@ class DocumentOutlineHeading {
       level: heading.level,
       text: heading.text,
       id: heading.id,
+      generatedId: heading.generatedId,
       sourceStartLine: heading.span.startLine,
       sourceStartOffset: heading.span.startOffset,
     );
@@ -30,6 +32,7 @@ class DocumentOutlineHeading {
   final int level;
   final String text;
   final String id;
+  final bool generatedId;
   final int? sourceStartLine;
   final int? sourceStartOffset;
   final String? editorBlockId;
@@ -74,6 +77,7 @@ extension BusyDocumentOutline on BusyDocument {
           sourceStartLine: sourceSpan?.startLine,
           sourceStartOffset: sourceSpan?.startOffset,
           editorBlockId: block.id,
+          generatedId: generated,
         ),
       );
     }

@@ -11,6 +11,57 @@ class AppLocalizationsEt extends AppLocalizations {
   AppLocalizationsEt([String locale = 'et']) : super(locale);
 
   @override
+  String get bookmarks => 'Järjehoidjad';
+
+  @override
+  String get addBookmark => 'Lisa järjehoidja';
+
+  @override
+  String get bookmarkPosition => 'Märgi asukoht';
+
+  @override
+  String get bookmarkListNew => 'Uus loend';
+
+  @override
+  String get bookmarkSetDefault => 'Määra vaikeloendiks';
+
+  @override
+  String get bookmarkDescription => 'Kirjeldus';
+
+  @override
+  String get bookmarkMnemonic => 'Kiirklahv';
+
+  @override
+  String get bookmarkLocate => 'Otsi sihtkohta';
+
+  @override
+  String get bookmarkChange => 'Muuda sihtkohta';
+
+  @override
+  String get bookmarkRemove => 'Eemalda järjehoidja';
+
+  @override
+  String get bookmarkRemoveMissing => 'Eemalda puuduvad järjehoidjad';
+
+  @override
+  String get bookmarkUnavailable => 'Pole saadaval';
+
+  @override
+  String get bookmarkMove => 'Teisalda loendisse';
+
+  @override
+  String get bookmarkCopy => 'Kopeeri loendisse';
+
+  @override
+  String get bookmarkFailure => 'Järjehoidjate uuendamine ebaõnnestus.';
+
+  @override
+  String get bookmarkAdded => 'Järjehoidja lisatud';
+
+  @override
+  String get bookmarkSearch => 'Otsi järjehoidjaid';
+
+  @override
   String get clipboardView => 'Vaata';
 
   @override

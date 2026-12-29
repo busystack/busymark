@@ -83,6 +83,16 @@ SearchResultPresentation presentSearchResult(
         preview,
         origin ?? context.l10n.clipboardHistory,
       ),
+    BookmarkSearchResult(:final item, :final listName) =>
+      SearchResultPresentation(
+        item.name,
+        [
+          listName,
+          if (item.description.isNotEmpty) item.description,
+          if (item.target.note == null) item.target.path,
+        ].join(' · '),
+        shortcut: item.mnemonic.isEmpty ? null : item.mnemonic,
+      ),
     RecentSearchResult(:final resource) => SearchResultPresentation(
       recentResourceTitle(context, resource),
       recentResourceLocation(

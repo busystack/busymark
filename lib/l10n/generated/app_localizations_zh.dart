@@ -11,6 +11,57 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get bookmarks => '书签';
+
+  @override
+  String get addBookmark => '添加书签';
+
+  @override
+  String get bookmarkPosition => '标记位置';
+
+  @override
+  String get bookmarkListNew => '新建列表';
+
+  @override
+  String get bookmarkSetDefault => '设为默认';
+
+  @override
+  String get bookmarkDescription => '描述';
+
+  @override
+  String get bookmarkMnemonic => '助记键';
+
+  @override
+  String get bookmarkLocate => '定位目标';
+
+  @override
+  String get bookmarkChange => '更改目标';
+
+  @override
+  String get bookmarkRemove => '移除书签';
+
+  @override
+  String get bookmarkRemoveMissing => '移除目标缺失的书签';
+
+  @override
+  String get bookmarkUnavailable => '不可用';
+
+  @override
+  String get bookmarkMove => '移动到列表';
+
+  @override
+  String get bookmarkCopy => '复制到列表';
+
+  @override
+  String get bookmarkFailure => '无法更新书签。';
+
+  @override
+  String get bookmarkAdded => '已添加书签';
+
+  @override
+  String get bookmarkSearch => '搜索书签';
+
+  @override
   String get clipboardView => '查看';
 
   @override
@@ -9156,6 +9207,57 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in China (`zh_CN`).
 class AppLocalizationsZhCn extends AppLocalizationsZh {
   AppLocalizationsZhCn() : super('zh_CN');
+
+  @override
+  String get bookmarks => '书签';
+
+  @override
+  String get addBookmark => '添加书签';
+
+  @override
+  String get bookmarkPosition => '标记位置';
+
+  @override
+  String get bookmarkListNew => '新建列表';
+
+  @override
+  String get bookmarkSetDefault => '设为默认';
+
+  @override
+  String get bookmarkDescription => '描述';
+
+  @override
+  String get bookmarkMnemonic => '助记键';
+
+  @override
+  String get bookmarkLocate => '定位目标';
+
+  @override
+  String get bookmarkChange => '更改目标';
+
+  @override
+  String get bookmarkRemove => '移除书签';
+
+  @override
+  String get bookmarkRemoveMissing => '移除目标缺失的书签';
+
+  @override
+  String get bookmarkUnavailable => '不可用';
+
+  @override
+  String get bookmarkMove => '移动到列表';
+
+  @override
+  String get bookmarkCopy => '复制到列表';
+
+  @override
+  String get bookmarkFailure => '无法更新书签。';
+
+  @override
+  String get bookmarkAdded => '已添加书签';
+
+  @override
+  String get bookmarkSearch => '搜索书签';
 
   @override
   String get clipboardView => '查看';

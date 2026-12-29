@@ -106,6 +106,7 @@ void main() {
         SearchCategory.documents,
         SearchCategory.topics,
         SearchCategory.recent,
+        SearchCategory.bookmarks,
         SearchCategory.clipboard,
         SearchCategory.localHistory,
       ]) {
@@ -447,6 +448,7 @@ void main() {
           'Documents',
           'Topics',
           'Recent',
+          'Bookmarks',
           'Clipboard History',
           'Local History',
           'Actions',
@@ -1052,6 +1054,7 @@ void main() {
     final session = container.read(searchSessionProvider.notifier);
     expect(session.categories, [
       SearchCategory.recent,
+      SearchCategory.bookmarks,
       SearchCategory.clipboard,
       SearchCategory.actions,
     ]);
@@ -1083,6 +1086,7 @@ void main() {
         SearchCategory.workspace,
         SearchCategory.documents,
         SearchCategory.recent,
+        SearchCategory.bookmarks,
         SearchCategory.clipboard,
         SearchCategory.localHistory,
         SearchCategory.actions,
@@ -1130,6 +1134,7 @@ void main() {
         SearchCategory.documents,
         SearchCategory.topics,
         SearchCategory.recent,
+        SearchCategory.bookmarks,
         SearchCategory.clipboard,
         SearchCategory.localHistory,
         SearchCategory.actions,
@@ -1218,6 +1223,7 @@ void main() {
         SearchCategory.outline,
         SearchCategory.documents,
         SearchCategory.recent,
+        SearchCategory.bookmarks,
         SearchCategory.clipboard,
         SearchCategory.localHistory,
         SearchCategory.actions,

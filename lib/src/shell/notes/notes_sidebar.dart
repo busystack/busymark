@@ -8,6 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yaru/yaru.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../bookmarks/bookmark.dart';
+import '../../document/document_origin.dart';
+import '../bookmark_actions.dart';
 import '../../app/busymark_design.dart';
 import '../../app/busymark_dialogs.dart';
 import '../../app/busymark_glyphs.dart';
@@ -392,6 +395,12 @@ class NextcloudNotesSidebarState extends ConsumerState<NextcloudNotesSidebar> {
       if (targets.length == 1) ...[
         if (!recovery)
           BusyMarkPopupMenuItem(
+            value: 'bookmark',
+            label: context.l10n.addBookmark,
+            icon: BusyMarkGlyphs.bookmark,
+          ),
+        if (!recovery)
+          BusyMarkPopupMenuItem(
             value: 'properties',
             label: context.l10n.noteProperties,
           ),
@@ -439,6 +448,21 @@ class NextcloudNotesSidebarState extends ConsumerState<NextcloudNotesSidebar> {
     if (reviewed.isEmpty) return;
     final targets = reviewed.map((s) => s.note.localId).toList();
     final note = reviewed.first.note;
+    if (action == 'bookmark') {
+      await addBookmark(
+        ref,
+        () => Bookmark(
+          BookmarkTarget.remote(
+            NextcloudNoteReference(
+              accountId: note.accountId,
+              localId: note.localId,
+            ),
+          ),
+          note.title.isEmpty ? context.l10n.nextcloudNotes : note.title,
+        ),
+      );
+      return;
+    }
     if ({'favorite', 'unfavorite', 'move'}.contains(action)) {
       if (reviewed.length == 1 && action != 'move') {
         await ref

@@ -11,6 +11,57 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get bookmarks => '북마크';
+
+  @override
+  String get addBookmark => '북마크 추가';
+
+  @override
+  String get bookmarkPosition => '위치 북마크';
+
+  @override
+  String get bookmarkListNew => '새 목록';
+
+  @override
+  String get bookmarkSetDefault => '기본값으로 설정';
+
+  @override
+  String get bookmarkDescription => '설명';
+
+  @override
+  String get bookmarkMnemonic => '바로 가기 키';
+
+  @override
+  String get bookmarkLocate => '대상 찾기';
+
+  @override
+  String get bookmarkChange => '대상 변경';
+
+  @override
+  String get bookmarkRemove => '북마크 제거';
+
+  @override
+  String get bookmarkRemoveMissing => '대상이 없는 북마크 제거';
+
+  @override
+  String get bookmarkUnavailable => '사용할 수 없음';
+
+  @override
+  String get bookmarkMove => '목록으로 이동';
+
+  @override
+  String get bookmarkCopy => '목록으로 복사';
+
+  @override
+  String get bookmarkFailure => '북마크를 업데이트할 수 없습니다.';
+
+  @override
+  String get bookmarkAdded => '북마크 추가됨';
+
+  @override
+  String get bookmarkSearch => '북마크 검색';
+
+  @override
   String get clipboardView => '보기';
 
   @override

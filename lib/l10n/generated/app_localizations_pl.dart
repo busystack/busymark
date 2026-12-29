@@ -11,6 +11,57 @@ class AppLocalizationsPl extends AppLocalizations {
   AppLocalizationsPl([String locale = 'pl']) : super(locale);
 
   @override
+  String get bookmarks => 'Zakładki';
+
+  @override
+  String get addBookmark => 'Dodaj zakładkę';
+
+  @override
+  String get bookmarkPosition => 'Zaznacz pozycję';
+
+  @override
+  String get bookmarkListNew => 'Nowa lista';
+
+  @override
+  String get bookmarkSetDefault => 'Ustaw jako domyślną';
+
+  @override
+  String get bookmarkDescription => 'Opis';
+
+  @override
+  String get bookmarkMnemonic => 'Klawisz skrótu';
+
+  @override
+  String get bookmarkLocate => 'Znajdź cel';
+
+  @override
+  String get bookmarkChange => 'Zmień cel';
+
+  @override
+  String get bookmarkRemove => 'Usuń zakładkę';
+
+  @override
+  String get bookmarkRemoveMissing => 'Usuń brakujące zakładki';
+
+  @override
+  String get bookmarkUnavailable => 'Niedostępny';
+
+  @override
+  String get bookmarkMove => 'Przenieś do listy';
+
+  @override
+  String get bookmarkCopy => 'Kopiuj do listy';
+
+  @override
+  String get bookmarkFailure => 'Nie udało się zaktualizować zakładek.';
+
+  @override
+  String get bookmarkAdded => 'Dodano zakładkę';
+
+  @override
+  String get bookmarkSearch => 'Szukaj zakładek';
+
+  @override
   String get clipboardView => 'Wyświetl';
 
   @override

@@ -22,6 +22,10 @@ The workspace type determines which entries appear in the Sidebar view selector.
 | Clipboard History |  B  |      +      |         +         |   +    |         +          |        +        |
 | References        |  R  |      -      |         +         |   +    |         +          |        +        |
 | Recent            |  E  |      +      |         +         |   +    |         +          |        +        |
+| Bookmarks         |  M  |      +      |         +         |   +    |         +          |        +        |
+
+The [Bookmarks](search-and-replace.md#bookmarks) view shows the same lists
+on Home and in every workspace. Press Enter on a bookmark to open its destination.
 
 Commit and Git Log are selectable in Markdown folders and Writerside
 workspaces even before BusyMark has discovered a Git repository. Selecting

@@ -70,7 +70,7 @@ def choose(desktop, index, rtl, expected, title=None):
     title_bounds = (desktop.width-220, 110, desktop.width-10, 174) if rtl else (10, 110, 220, 174)
     previous_title = before.crop(title_bounds).tobytes()
     desktop.send('click', x=desktop.sidebar_menu_x(rtl), y=82)
-    menu=wait_state(desktop, lambda rows: len([n for n in rows if n['role']=='check menu item'])==9,
+    menu=wait_state(desktop, lambda rows: len([n for n in rows if n['role']=='check menu item'])==10,
                '_view-menu-open')
     checked=[n['name'] for n in menu if n['role']=='check menu item' and n['checked']]
     if checked != [getattr(desktop, 'last_view', expected)]:
@@ -102,10 +102,10 @@ def run(binary, output, root, theme, locale, scale, narrow, baseline):
         'themeModePreference': theme, 'localeTag': locale,
         'autoSave': False, 'trustedGitWorkspacePaths': [str(root)],
         'documentViewMode': 'source'}, ensure_ascii=False))
-    desktop = DesktopRun(binary, output, root, scale)
-    rtl = locale == 'ar'
-    catalog=json.loads(Path(f'lib/l10n/app_{locale}.arb').read_text())
-    labels=[catalog[k] for k in ['files','toc','outline','gitCommit','gitHostGitLog','localHistory','clipboardHistory','references','recent']]
+    desktop = DesktopRun(binary, output, root, scale, locale=locale)
+    rtl = desktop.rtl
+    catalog = desktop.catalog
+    labels=[catalog[k] for k in ['files','toc','outline','gitCommit','gitHostGitLog','localHistory','clipboardHistory','references','recent','bookmarks']]
     titles=labels.copy();titles[3]=catalog['gitUiCommit'];titles[4]=catalog['gitUiGitLog']
     try:
         # Normal product navigation opens a real source buffer.
@@ -127,7 +127,7 @@ def run(binary, output, root, theme, locale, scale, narrow, baseline):
         desktop.key('Control_L', 's')
         desktop.send('wait', seconds=1)
         selector = None
-        for index, name in enumerate(['files', 'toc', 'outline', 'commit', 'git-log', 'local-history', 'clipboard', 'references', 'recent']):
+        for index, name in enumerate(['files', 'toc', 'outline', 'commit', 'git-log', 'local-history', 'clipboard', 'references', 'recent', 'bookmarks']):
             choose(desktop, index, rtl, labels[index], titles[index])
             if name == 'commit':
                 wait_state(desktop, lambda rows: any(n['role']=='panel' and n['name'].split('\n')[:2]==[titles[index], 'main'] for n in rows), '_branch-context-ready')

@@ -11,6 +11,57 @@ class AppLocalizationsUk extends AppLocalizations {
   AppLocalizationsUk([String locale = 'uk']) : super(locale);
 
   @override
+  String get bookmarks => 'Закладки';
+
+  @override
+  String get addBookmark => 'Додати закладку';
+
+  @override
+  String get bookmarkPosition => 'Позначити позицію';
+
+  @override
+  String get bookmarkListNew => 'Новий список';
+
+  @override
+  String get bookmarkSetDefault => 'Зробити основним';
+
+  @override
+  String get bookmarkDescription => 'Опис';
+
+  @override
+  String get bookmarkMnemonic => 'Клавіша швидкого доступу';
+
+  @override
+  String get bookmarkLocate => 'Знайти ціль';
+
+  @override
+  String get bookmarkChange => 'Змінити ціль';
+
+  @override
+  String get bookmarkRemove => 'Видалити закладку';
+
+  @override
+  String get bookmarkRemoveMissing => 'Видалити закладки без цілі';
+
+  @override
+  String get bookmarkUnavailable => 'Недоступно';
+
+  @override
+  String get bookmarkMove => 'Перемістити до списку';
+
+  @override
+  String get bookmarkCopy => 'Копіювати до списку';
+
+  @override
+  String get bookmarkFailure => 'Не вдалося оновити закладки.';
+
+  @override
+  String get bookmarkAdded => 'Закладку додано';
+
+  @override
+  String get bookmarkSearch => 'Пошук закладок';
+
+  @override
   String get clipboardView => 'Переглянути';
 
   @override

@@ -16,6 +16,7 @@ void _registerUnifiedSearch(AppLocalizationsEn l10n) {
         SearchCategory.outline,
         SearchCategory.documents,
         SearchCategory.recent,
+        SearchCategory.bookmarks,
         SearchCategory.clipboard,
         SearchCategory.localHistory,
         SearchCategory.actions,
@@ -222,6 +223,7 @@ void _registerUnifiedSearch(AppLocalizationsEn l10n) {
       );
       expect(session.categories, [
         SearchCategory.recent,
+        SearchCategory.bookmarks,
         SearchCategory.clipboard,
         SearchCategory.actions,
       ]);

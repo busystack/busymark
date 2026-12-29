@@ -11,6 +11,57 @@ class AppLocalizationsNl extends AppLocalizations {
   AppLocalizationsNl([String locale = 'nl']) : super(locale);
 
   @override
+  String get bookmarks => 'Bladwijzers';
+
+  @override
+  String get addBookmark => 'Bladwijzer toevoegen';
+
+  @override
+  String get bookmarkPosition => 'Positie markeren';
+
+  @override
+  String get bookmarkListNew => 'Nieuwe lijst';
+
+  @override
+  String get bookmarkSetDefault => 'Als standaard instellen';
+
+  @override
+  String get bookmarkDescription => 'Beschrijving';
+
+  @override
+  String get bookmarkMnemonic => 'Sneltoets';
+
+  @override
+  String get bookmarkLocate => 'Doel zoeken';
+
+  @override
+  String get bookmarkChange => 'Doel wijzigen';
+
+  @override
+  String get bookmarkRemove => 'Bladwijzer verwijderen';
+
+  @override
+  String get bookmarkRemoveMissing => 'Ontbrekende bladwijzers verwijderen';
+
+  @override
+  String get bookmarkUnavailable => 'Niet beschikbaar';
+
+  @override
+  String get bookmarkMove => 'Naar lijst verplaatsen';
+
+  @override
+  String get bookmarkCopy => 'Naar lijst kopiëren';
+
+  @override
+  String get bookmarkFailure => 'Kan bladwijzers niet bijwerken.';
+
+  @override
+  String get bookmarkAdded => 'Bladwijzer toegevoegd';
+
+  @override
+  String get bookmarkSearch => 'Bladwijzers doorzoeken';
+
+  @override
   String get clipboardView => 'Bekijken';
 
   @override

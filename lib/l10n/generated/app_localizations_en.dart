@@ -11,6 +11,57 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get bookmarks => 'Bookmarks';
+
+  @override
+  String get addBookmark => 'Add Bookmark';
+
+  @override
+  String get bookmarkPosition => 'Bookmark Position';
+
+  @override
+  String get bookmarkListNew => 'New List';
+
+  @override
+  String get bookmarkSetDefault => 'Set as Default';
+
+  @override
+  String get bookmarkDescription => 'Description';
+
+  @override
+  String get bookmarkMnemonic => 'Mnemonic';
+
+  @override
+  String get bookmarkLocate => 'Locate Target';
+
+  @override
+  String get bookmarkChange => 'Change Target';
+
+  @override
+  String get bookmarkRemove => 'Remove Bookmark';
+
+  @override
+  String get bookmarkRemoveMissing => 'Remove Missing Bookmarks';
+
+  @override
+  String get bookmarkUnavailable => 'Unavailable';
+
+  @override
+  String get bookmarkMove => 'Move to List';
+
+  @override
+  String get bookmarkCopy => 'Copy to List';
+
+  @override
+  String get bookmarkFailure => 'Could not update bookmarks.';
+
+  @override
+  String get bookmarkAdded => 'Bookmark added';
+
+  @override
+  String get bookmarkSearch => 'Search Bookmarks';
+
+  @override
   String get clipboardView => 'View';
 
   @override

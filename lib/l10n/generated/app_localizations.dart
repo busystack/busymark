@@ -136,6 +136,108 @@ abstract class AppLocalizations {
     Locale('zh', 'CN'),
   ];
 
+  /// No description provided for @bookmarks.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmarks'**
+  String get bookmarks;
+
+  /// No description provided for @addBookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Bookmark'**
+  String get addBookmark;
+
+  /// No description provided for @bookmarkPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark Position'**
+  String get bookmarkPosition;
+
+  /// No description provided for @bookmarkListNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New List'**
+  String get bookmarkListNew;
+
+  /// No description provided for @bookmarkSetDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Set as Default'**
+  String get bookmarkSetDefault;
+
+  /// No description provided for @bookmarkDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get bookmarkDescription;
+
+  /// No description provided for @bookmarkMnemonic.
+  ///
+  /// In en, this message translates to:
+  /// **'Mnemonic'**
+  String get bookmarkMnemonic;
+
+  /// No description provided for @bookmarkLocate.
+  ///
+  /// In en, this message translates to:
+  /// **'Locate Target'**
+  String get bookmarkLocate;
+
+  /// No description provided for @bookmarkChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change Target'**
+  String get bookmarkChange;
+
+  /// No description provided for @bookmarkRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Bookmark'**
+  String get bookmarkRemove;
+
+  /// No description provided for @bookmarkRemoveMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Missing Bookmarks'**
+  String get bookmarkRemoveMissing;
+
+  /// No description provided for @bookmarkUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get bookmarkUnavailable;
+
+  /// No description provided for @bookmarkMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to List'**
+  String get bookmarkMove;
+
+  /// No description provided for @bookmarkCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy to List'**
+  String get bookmarkCopy;
+
+  /// No description provided for @bookmarkFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update bookmarks.'**
+  String get bookmarkFailure;
+
+  /// No description provided for @bookmarkAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark added'**
+  String get bookmarkAdded;
+
+  /// No description provided for @bookmarkSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Bookmarks'**
+  String get bookmarkSearch;
+
   /// No description provided for @clipboardView.
   ///
   /// In en, this message translates to:

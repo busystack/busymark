@@ -1,3 +1,7 @@
+import '../../bookmarks/bookmark.dart';
+import '../../workspace/bookmark_resolution.dart';
+import '../bookmarks_panel.dart';
+import '../bookmark_actions.dart';
 import '../../editor/wysiwyg/writerside_reference_binding.dart';
 import 'spelling_feedback.dart';
 import 'settings_write_warning.dart';
@@ -428,6 +432,9 @@ class _WorkspaceScreenContentsState
                       buffer.filePath != null &&
                       buffer.filePath!.isNotEmpty,
                 ),
+                if (buffer != null &&
+                    (buffer.filePath != null || buffer.isRemote))
+                  bookmarkMenuItem(context, _WorkspaceTabAction.bookmark),
                 const PopupMenuDivider(height: BusyMarkSpacing.sm),
                 BusyMarkPopupMenuItem(
                   value: _WorkspaceTabAction.localHistory,
@@ -444,6 +451,13 @@ class _WorkspaceScreenContentsState
     }
     final actionWorkspace = ref.read(workspaceControllerProvider).workspace!;
     switch (action) {
+      case _WorkspaceTabAction.bookmark:
+        final target = ref
+            .read(workspaceControllerProvider)
+            .documentBuffers
+            .where((b) => identical(b.opening, buffer?.opening))
+            .firstOrNull;
+        if (target != null) await addBufferBookmark(ref, target);
       case _WorkspaceTabAction.localHistory:
         if (buffer == null) return;
         final controller = ref.read(workspaceControllerProvider.notifier);
@@ -1332,6 +1346,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
                         ),
                         SidebarView.references => const ReferencesPanel(),
                         SidebarView.localHistory => const LocalHistoryPanel(),
+                        SidebarView.bookmarks => const BookmarksPanel(),
                         SidebarView.recent => const RecentSidebarPanel(),
                       },
               ),
@@ -1949,6 +1964,7 @@ String _sidebarTabLabel(BuildContext context, SidebarView tab) {
     SidebarView.localHistory => context.l10n.localHistory,
     SidebarView.clipboard => context.l10n.clipboardHistory,
     SidebarView.references => context.l10n.references,
+    SidebarView.bookmarks => context.l10n.bookmarks,
     SidebarView.recent => context.l10n.recent,
   };
 }
@@ -1964,6 +1980,7 @@ IconData _sidebarTabIcon(SidebarView tab, TextDirection direction) {
     SidebarView.localHistory => BusyMarkGlyphs.sidebarLocalHistory,
     SidebarView.clipboard => BusyMarkGlyphs.copy,
     SidebarView.references => BusyMarkGlyphs.link,
+    SidebarView.bookmarks => BusyMarkGlyphs.bookmark,
     SidebarView.recent => BusyMarkGlyphs.history,
   };
 }
@@ -1977,6 +1994,7 @@ String _sidebarTabMnemonic(SidebarView tab) => switch (tab) {
   SidebarView.localHistory => 'L',
   SidebarView.clipboard => 'B',
   SidebarView.references => 'R',
+  SidebarView.bookmarks => 'M',
   SidebarView.recent => 'E',
 };
 
@@ -2579,6 +2597,16 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       return;
     }
     switch (action) {
+      case _FileTreeAction.bookmark:
+        if (_currentWorkspace?.id == workspace.id) {
+          await addBookmark(
+            ref,
+            () => Bookmark(
+              workspaceTarget(workspace, path, directory: isFolder),
+              name,
+            ),
+          );
+        }
       case _FileTreeAction.newFile:
         final directory = isFolder ? path : p.dirname(path);
         final fileName = await _showFileNameDialog(
@@ -2814,6 +2842,7 @@ bool _isWritersideTopicFile(Workspace workspace, DocumentFile? file) {
 }
 
 enum _FileTreeAction {
+  bookmark,
   newFile,
   rename,
   cut,
@@ -2839,6 +2868,7 @@ Future<_FileTreeAction?> _showFileTreeMenu(
     context,
     position,
     items: [
+      bookmarkMenuItem(context, _FileTreeAction.bookmark),
       BusyMarkPopupMenuItem(
         value: _FileTreeAction.newFile,
         label: context.l10n.newFile,
@@ -4036,6 +4066,17 @@ class _TocTabState extends ConsumerState<_TocTab> {
       return;
     }
     switch (action) {
+      case _TocTreeAction.bookmark:
+        if (topicPath != null) {
+          await addBookmark(
+            ref,
+            () => Bookmark(
+              workspaceTarget(widget.workspace, topicPath),
+              rawLabel,
+            ),
+          );
+        }
+        return;
       case _TocTreeAction.saveTemplate:
         if (topic == null) return;
         try {
@@ -5073,6 +5114,7 @@ class _RemoveSelectedTocEntryIntent extends Intent {
 }
 
 enum _TocTreeAction {
+  bookmark,
   newTemplate,
   newChildTemplate,
   saveTemplate,
@@ -5135,6 +5177,7 @@ Future<_TocTreeAction?> _showTocTreeMenu(
     position,
     items: [
       if (!multipleSelection) ...[
+        if (hasTopicFile) bookmarkMenuItem(context, _TocTreeAction.bookmark),
         BusyMarkSubmenuItem(
           label: context.l10n.newTopic,
           enabled: canEditStructure,
@@ -6040,6 +6083,7 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
       position,
       items: _outlineSectionMenuItems(
         context,
+        canBookmark: buffer.isRemote || buffer.filePath != null,
         capabilities,
         multipleSelection: multiple,
       ),
@@ -6063,6 +6107,14 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
     final workspace = initialState.workspace;
     final buffer = initialState.activeBuffer;
     if (workspace == null || buffer == null) {
+      return;
+    }
+    if (action == _OutlineSectionAction.bookmark) {
+      await addBufferBookmark(
+        ref,
+        buffer,
+        heading: selectedHeadings.single.heading,
+      );
       return;
     }
     final workspaceId = workspace.id;
@@ -6117,6 +6169,8 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
     final singleSection = sections.length == 1 ? sections.single : null;
     String? updatedSource;
     switch (action) {
+      case _OutlineSectionAction.bookmark:
+        return;
       case _OutlineSectionAction.copy:
         await _copyToClipboard(_sourceTextForRanges(source, ranges));
         return;
@@ -6282,6 +6336,7 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
 }
 
 enum _OutlineSectionAction {
+  bookmark,
   readAloud,
   copy,
   cut,
@@ -6296,10 +6351,13 @@ enum _OutlineSectionAction {
 List<PopupMenuEntry<_OutlineSectionAction>> _outlineSectionMenuItems(
   BuildContext context,
   OutlineSectionCapabilities? capabilities, {
+  required bool canBookmark,
   required bool multipleSelection,
 }) {
   final direction = Directionality.of(context);
   return [
+    if (canBookmark && !multipleSelection)
+      bookmarkMenuItem(context, _OutlineSectionAction.bookmark),
     BusyMarkPopupMenuItem(
       value: _OutlineSectionAction.copy,
       label: context.l10n.copy,
@@ -6621,6 +6679,7 @@ class _EditorTabStrip extends ConsumerWidget {
 }
 
 enum _WorkspaceTabAction {
+  bookmark,
   close,
   closeOthers,
   closeAll,
@@ -7575,6 +7634,24 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     });
     ref.listen(workspaceNavigationCommandProvider, (_, request) {
       switch (request?.$1) {
+        case BusyMarkCommandIds.bookmarkPosition:
+          final buffer = widget.state.activeBuffer;
+          if (buffer == null) return;
+          final position = _narrationSelection(buffer);
+          if (position.anchored) {
+            unawaited(
+              addBufferBookmark(
+                ref,
+                buffer,
+                offset: position.selection.extentOffset,
+              ),
+            );
+          } else {
+            BusyMarkToastOverlay.show(
+              context,
+              message: context.l10n.wsPropertyUnresolved,
+            );
+          }
         case BusyMarkCommandIds.insertAudio:
           unawaited(_insertAudio());
         case BusyMarkCommandIds.readAloud:

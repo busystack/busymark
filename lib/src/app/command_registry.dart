@@ -494,6 +494,8 @@ abstract final class BusyMarkCommandIds {
   static const searchHeadings = 'search.headings';
   static const searchTopics = 'search.topics';
   static const searchClipboard = 'search.clipboard';
+  static const searchBookmarks = 'search.bookmarks';
+  static const bookmarkPosition = 'document.bookmarkPosition';
   static const searchRecent = 'search.recent';
   static const newNote = 'notes.create';
   static const browseNotes = 'notes.browse';
@@ -750,6 +752,18 @@ abstract final class BusyMarkCommandCatalog {
         label: (context) => context.l10n.searchClipboard,
         category: (c) => c.l10n.search,
         scope: BusyMarkCommandScope.application,
+      ),
+      command(
+        id: BusyMarkCommandIds.searchBookmarks,
+        label: (c) => c.l10n.bookmarkSearch,
+        category: (c) => c.l10n.search,
+        scope: BusyMarkCommandScope.application,
+      ),
+      command(
+        id: BusyMarkCommandIds.bookmarkPosition,
+        label: (c) => c.l10n.bookmarkPosition,
+        category: (c) => c.l10n.bookmarks,
+        scope: BusyMarkCommandScope.documentView,
       ),
       command(
         id: BusyMarkCommandIds.searchRecent,

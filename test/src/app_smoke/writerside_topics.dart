@@ -733,6 +733,7 @@ void _registerWritersideTopics(AppLocalizationsEn l10n) {
           l10n.tocRemoveElementAction,
           l10n.tocSetHomePage,
           l10n.tocGoToElement('guide.tree'),
+          l10n.addBookmark,
           l10n.copyName,
           l10n.copyPath,
           l10n.openInFiles,

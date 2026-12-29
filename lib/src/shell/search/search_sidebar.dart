@@ -31,6 +31,7 @@ String searchCategoryLabel(BuildContext context, SearchCategory category) =>
       SearchCategory.documents => context.l10n.searchDocumentsCategory,
       SearchCategory.topics => context.l10n.searchTopicsCategory,
       SearchCategory.clipboard => context.l10n.clipboardHistory,
+      SearchCategory.bookmarks => context.l10n.bookmarks,
       SearchCategory.recent => context.l10n.recent,
       SearchCategory.localHistory => context.l10n.localHistory,
       SearchCategory.actions => context.l10n.actions,
@@ -104,6 +105,7 @@ class _SearchHeaderFieldState extends ConsumerState<SearchHeaderField> {
           SearchCategory.documents => context.l10n.searchDocumentsHint,
           SearchCategory.topics => context.l10n.searchTopicsHint,
           SearchCategory.clipboard => context.l10n.searchClipboard,
+          SearchCategory.bookmarks => context.l10n.bookmarkSearch,
           SearchCategory.recent => context.l10n.searchRecentHint,
           SearchCategory.localHistory => context.l10n.searchHistoryHint,
           SearchCategory.actions => context.l10n.searchActionsHint,
@@ -586,7 +588,9 @@ class _SearchResultListState extends ConsumerState<SearchResultList> {
           final row = BusyMarkSidebarRecordRow<RecentNavigationAction>(
             key: key,
             geometryKey: _keys.putIfAbsent(index, GlobalKey.new),
-            icon: result is RecentSearchResult
+            icon: result is BookmarkSearchResult
+                ? BusyMarkGlyphs.bookmark
+                : result is RecentSearchResult
                 ? WorkspaceGlyphs.forRecent(result.resource)
                 : result is ClipboardSearchResult
                 ? BusyMarkGlyphs.paste
@@ -713,6 +717,12 @@ List<PopupMenuEntry<RecentNavigationAction>> _recentMenuItems(
   BuildContext context,
   RecentResource resource,
 ) => [
+  if (resource.accountId == null || resource.localId != null)
+    BusyMarkPopupMenuItem(
+      value: RecentNavigationAction.bookmark,
+      label: context.l10n.addBookmark,
+      icon: BusyMarkGlyphs.bookmark,
+    ),
   if (resource.accountId == null) ...[
     BusyMarkPopupMenuItem(
       value: RecentNavigationAction.openInFiles,

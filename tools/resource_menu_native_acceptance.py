@@ -12,6 +12,7 @@ from view_selector_native_acceptance import menu_rows, wait_document_text
 
 NEW = ['New Markdown File', 'New Nextcloud Note', 'New Writerside Project']
 OPEN = ['Open Markdown File', 'Open Folder or Writerside Project', 'Browse Nextcloud Notes']
+HOME_SIDEBAR = ['Recent', 'Clipboard History', 'Bookmarks']
 
 
 def run(binary, output, theme, remapped):
@@ -103,13 +104,19 @@ def run(binary, output, theme, remapped):
             desktop.send('resize', width=560, height=700)
             desktop.key('F9')
             desktop.key(*sidebar_key)
-            menu('_welcome-sidebar', ['Recent', 'Clipboard History'])
+            menu('_welcome-sidebar', HOME_SIDEBAR)
             desktop.key('b')
             closed()
             visible('Home', 'Clipboard History', 'New Markdown File', 'Search')
             desktop.capture('narrow-welcome-clipboard')
             desktop.key(*sidebar_key)
-            menu('_return-to-recent', ['Recent', 'Clipboard History'])
+            menu('_welcome-bookmarks', HOME_SIDEBAR)
+            desktop.key('m')
+            closed()
+            visible('Home', 'Bookmarks', 'New List', 'Search Bookmarks')
+            desktop.capture('narrow-welcome-bookmarks')
+            desktop.key(*sidebar_key)
+            menu('_return-to-recent', HOME_SIDEBAR)
             desktop.key('e')
             closed()
             visible('Home', 'Recent')
@@ -119,7 +126,7 @@ def run(binary, output, theme, remapped):
 
             # Reopen the fixture through Recent, then put the caret in Source.
             desktop.key(*sidebar_key)
-            menu('_welcome-sidebar', ['Recent', 'Clipboard History'])
+            menu('_welcome-sidebar', HOME_SIDEBAR)
             desktop.key('Escape')
             closed()
             def is_recent_fixture(row):

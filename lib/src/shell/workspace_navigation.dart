@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path/path.dart' as p;
 
 import '../app/app_routes.dart';
+import '../app/app_settings.dart';
+import '../nextcloud_notes/application/nextcloud_connection.dart';
 import '../app/window_routes.dart';
 import '../app/busymark_toast.dart';
 import '../app/localization.dart';
@@ -36,6 +40,17 @@ class WorkspaceNavigation {
   final WindowRoutes _routes;
   GoRouter get router => _routes.router;
   int _revision = 0;
+  int _request = 0;
+  // Revealing a workspace changes the route and retires the origin guard.
+  // Retain the operation identity across that route change for range scrolling.
+  bool Function() guardReveal() {
+    final request = _request;
+    return () =>
+        _ref.mounted &&
+        request == _request &&
+        _routes.value.path == '/workspace';
+  }
+
   Object? _intent;
   Future<void>? _finishing;
 
@@ -48,6 +63,7 @@ class WorkspaceNavigation {
   ) async {
     if (_intent == intent) return;
     _intent = intent;
+    _request++;
     final revision = ++_revision;
     final origin = _routes.value;
     final previous = _finishing;
@@ -122,6 +138,149 @@ class WorkspaceNavigation {
     BusyMarkToastOverlay.show(
       context,
       message: context.l10n.searchResourceUnavailable,
+    );
+  }
+}
+
+/// Follow a resource using the same departure checks from Recent and Bookmarks.
+Future<void> navigateResource(
+  WorkspaceNavigation navigation,
+  RecentResource resource,
+  bool Function() currentNavigation, {
+  bool Function()? validateIdentity,
+  Future<void> Function()? onRevealed,
+  bool markdownFolder = false,
+}) async {
+  final container = navigation.container;
+  final controller = container.read(workspaceControllerProvider.notifier);
+  final search = container.read(searchSessionProvider);
+  bool currentRequest() {
+    if (!currentNavigation() || validateIdentity?.call() == false) return false;
+    final live = container.read(searchSessionProvider);
+    return live.requestRevision == search.requestRevision &&
+        (!search.active ||
+            live.active &&
+                live.focusRequest == search.focusRequest &&
+                live.category == search.category &&
+                live.query == search.query);
+  }
+
+  final current = container.read(workspaceControllerProvider).workspace;
+  void unavailable() {
+    if (currentRequest()) {
+      navigation.showUnavailable();
+    }
+  }
+
+  late final bool opened;
+  if (resource.accountId case final accountId?) {
+    final repository = await container.read(
+      nextcloudNotesRepositoryProvider.future,
+    );
+    if (!currentRequest()) return;
+    bool available() {
+      if (repository.accountById(accountId) == null) return false;
+      if (!resource.isDocument) return true;
+      final localId = resource.localId;
+      return localId != null &&
+          repository.availableRecentNote(accountId, localId) != null;
+    }
+
+    if (!available()) {
+      unavailable();
+      return;
+    }
+    if (current?.nextcloudAccountId == accountId) {
+      opened =
+          resource.localId == null ||
+          await controller.openNextcloudNote(
+            resource.localId!,
+            acceptNavigation: () => currentRequest() && available(),
+          );
+    } else {
+      if (!await navigation.confirmDeparture(
+            canContinue: () => currentRequest() && available(),
+          ) ||
+          !currentRequest()) {
+        if (!available()) unavailable();
+        return;
+      }
+      opened = await controller.openNextcloudWorkspace(
+        accountId,
+        noteLocalId: resource.localId,
+        acceptNavigation: currentRequest,
+      );
+    }
+  } else {
+    Future<bool> available() async {
+      final type = await FileSystemEntity.type(resource.path);
+      if (type != FileSystemEntityType.file &&
+          (resource.isDocument || type != FileSystemEntityType.directory)) {
+        return false;
+      }
+      final root = resource.ownerRoot;
+      return (root == null || await Directory(root).exists()) &&
+          validateIdentity?.call() != false;
+    }
+
+    if (!await available()) {
+      unavailable();
+      return;
+    }
+    if (!currentRequest()) return;
+    final currentRoot = current?.filesystemRootPath;
+    final sameOwner =
+        currentRoot != null &&
+        (resource.ownerRoot != null
+            ? (markdownFolder ||
+                      current!.writersideProject != null ||
+                      current.writersideModule != null) &&
+                  p.equals(currentRoot, resource.ownerRoot!)
+            : current!.fileByPath(resource.path) != null);
+    if (resource.isDocument && sameOwner) {
+      opened = await controller.openActiveFile(
+        resource.path,
+        acceptNavigation: currentRequest,
+      );
+    } else {
+      if (!await navigation.confirmDeparture(
+            canContinue: currentRequest,
+            validateDestination: available,
+          ) ||
+          !currentRequest()) {
+        if (currentRequest() && !await available()) unavailable();
+        return;
+      }
+      var published = false;
+      await controller.openPath(
+        resource.ownerRoot ?? resource.path,
+        markdownFolder: markdownFolder,
+        documentPath: resource.ownerRoot == null ? null : resource.path,
+        acceptNavigation: currentRequest,
+        onOpened: () => published = true,
+      );
+      opened = published;
+    }
+  }
+  if (!opened) {
+    unavailable();
+    return;
+  }
+  if (currentRequest()) {
+    navigation.reveal();
+    await onRevealed?.call();
+    await controller.recordRecentResource(
+      RecentResource(
+        path: resource.path,
+        kind: resource.kind,
+        accountId: resource.accountId,
+        accountLabel: resource.accountLabel,
+        localId: resource.localId,
+        title: resource.title,
+        ownerRoot: markdownFolder ? null : resource.ownerRoot,
+        document: resource.isDocument,
+        lastOpenedAt: DateTime.now(),
+      ),
     );
   }
 }

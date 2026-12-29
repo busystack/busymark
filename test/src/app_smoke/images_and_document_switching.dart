@@ -641,10 +641,11 @@ void _registerImagesAndDocumentSwitching(AppLocalizationsEn l10n) {
     expect(menus.entries.map((row) => row['label']), [
       l10n.recent,
       l10n.clipboardHistory,
+      l10n.bookmarks,
     ]);
     expect(menus.entries.first['selected'], isTrue);
     expect(menus.entries.last['selected'], isNot(true));
-    expect(menus.entries.map((row) => row['mnemonic']), ['E', 'B']);
+    expect(menus.entries.map((row) => row['mnemonic']), ['E', 'B', 'M']);
     expect(find.text(l10n.home), findsOneWidget);
     expect(find.byTooltip('${l10n.sidebarViewMenu} (F6)'), findsOneWidget);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.f6);

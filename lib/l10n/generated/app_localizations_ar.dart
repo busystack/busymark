@@ -11,6 +11,57 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
+  String get bookmarks => 'الإشارات المرجعية';
+
+  @override
+  String get addBookmark => 'إضافة إشارة مرجعية';
+
+  @override
+  String get bookmarkPosition => 'تحديد الموضع';
+
+  @override
+  String get bookmarkListNew => 'قائمة جديدة';
+
+  @override
+  String get bookmarkSetDefault => 'تعيين كافتراضية';
+
+  @override
+  String get bookmarkDescription => 'الوصف';
+
+  @override
+  String get bookmarkMnemonic => 'مفتاح الاختصار';
+
+  @override
+  String get bookmarkLocate => 'تحديد موقع الهدف';
+
+  @override
+  String get bookmarkChange => 'تغيير الهدف';
+
+  @override
+  String get bookmarkRemove => 'إزالة الإشارة المرجعية';
+
+  @override
+  String get bookmarkRemoveMissing => 'إزالة الإشارات المرجعية المفقودة';
+
+  @override
+  String get bookmarkUnavailable => 'غير متاح';
+
+  @override
+  String get bookmarkMove => 'نقل إلى قائمة';
+
+  @override
+  String get bookmarkCopy => 'نسخ إلى قائمة';
+
+  @override
+  String get bookmarkFailure => 'تعذر تحديث الإشارات المرجعية.';
+
+  @override
+  String get bookmarkAdded => 'تمت إضافة إشارة مرجعية';
+
+  @override
+  String get bookmarkSearch => 'البحث في الإشارات المرجعية';
+
+  @override
   String get clipboardView => 'عرض';
 
   @override

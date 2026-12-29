@@ -41,6 +41,7 @@ enum SidebarView {
   clipboard,
   references,
   recent,
+  bookmarks,
 }
 
 enum SidebarContext {
@@ -52,7 +53,11 @@ enum SidebarContext {
 
   // The first entry is the default. Git discovery starts on selection.
   List<SidebarView> get views => switch (this) {
-    home => const [SidebarView.recent, SidebarView.clipboard],
+    home => const [
+      SidebarView.recent,
+      SidebarView.clipboard,
+      SidebarView.bookmarks,
+    ],
     standalone => const [SidebarView.outline, ..._common],
     markdownFolder => const [SidebarView.files, ..._project],
     writerside => const [SidebarView.files, SidebarView.toc, ..._project],
@@ -74,6 +79,7 @@ enum SidebarContext {
     SidebarView.clipboard,
     SidebarView.references,
     SidebarView.recent,
+    SidebarView.bookmarks,
   ];
 
   bool available(SidebarView view, {required bool hasDocument}) =>

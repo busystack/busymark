@@ -11,6 +11,57 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get bookmarks => 'Marcadores';
+
+  @override
+  String get addBookmark => 'Añadir marcador';
+
+  @override
+  String get bookmarkPosition => 'Marcar posición';
+
+  @override
+  String get bookmarkListNew => 'Nueva lista';
+
+  @override
+  String get bookmarkSetDefault => 'Establecer como predeterminada';
+
+  @override
+  String get bookmarkDescription => 'Descripción';
+
+  @override
+  String get bookmarkMnemonic => 'Tecla de acceso';
+
+  @override
+  String get bookmarkLocate => 'Localizar destino';
+
+  @override
+  String get bookmarkChange => 'Cambiar destino';
+
+  @override
+  String get bookmarkRemove => 'Eliminar marcador';
+
+  @override
+  String get bookmarkRemoveMissing => 'Eliminar marcadores perdidos';
+
+  @override
+  String get bookmarkUnavailable => 'No disponible';
+
+  @override
+  String get bookmarkMove => 'Mover a lista';
+
+  @override
+  String get bookmarkCopy => 'Copiar a lista';
+
+  @override
+  String get bookmarkFailure => 'No se pudieron actualizar los marcadores.';
+
+  @override
+  String get bookmarkAdded => 'Marcador añadido';
+
+  @override
+  String get bookmarkSearch => 'Buscar marcadores';
+
+  @override
   String get clipboardView => 'Ver';
 
   @override

@@ -1,0 +1,443 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
+
+import '../core/linux_file_identity.dart';
+import '../core/path_utils.dart';
+import '../core/source_digest.dart';
+import '../document/document_origin.dart';
+import '../markdown/document_outline.dart';
+
+enum BookmarkKind { document, folder, project, module, topic, note }
+
+enum BookmarkStatus { available, unavailable, missing, unresolved }
+
+typedef Json = Map<String, dynamic>;
+
+/// Coordinates are only authoritative for the exact decoded revision.
+/// Across revisions require a unique context, never the nearest line.
+class BookmarkAnchor {
+  BookmarkAnchor._(
+    this.offset,
+    this.digest,
+    this.left,
+    this.right,
+    this.headingId,
+    this.headingText,
+    this.uniqueHeading,
+    this.explicitHeading,
+  );
+
+  factory BookmarkAnchor.capture(
+    String source,
+    int offset, {
+    DocumentOutlineHeading? heading,
+    bool uniqueHeading = true,
+  }) {
+    RangeError.checkValueInInterval(offset, 0, source.length);
+    return BookmarkAnchor._(
+      offset,
+      sourceDigest(source),
+      source.substring((offset - 40).clamp(0, offset), offset),
+      source.substring(offset, (offset + 40).clamp(offset, source.length)),
+      heading?.id,
+      heading?.text,
+      uniqueHeading,
+      heading?.generatedId == false,
+    );
+  }
+
+  final int offset;
+  final String digest, left, right;
+  final String? headingId, headingText;
+  final bool uniqueHeading, explicitHeading;
+
+  int? resolve(
+    String source, {
+    List<DocumentOutlineHeading> headings = const [],
+  }) {
+    if (sourceDigest(source) == digest && offset <= source.length) {
+      return offset;
+    }
+    if (headingId != null) {
+      if (explicitHeading) {
+        return headings
+            .where((h) => !h.generatedId && h.id == headingId)
+            .singleOrNull
+            ?.sourceStartOffset;
+      }
+      final matches = headings.where(
+        (h) => h.generatedId && h.text == headingText,
+      );
+      if (uniqueHeading && matches.length == 1) {
+        return matches.single.sourceStartOffset;
+      }
+      final exact = _context(source);
+      return matches.any((h) => h.sourceStartOffset == exact) ? exact : null;
+    }
+    return _context(source);
+  }
+
+  int? _context(String source) {
+    int? unique(String text, int shift) {
+      if (text.trim().isEmpty) return null;
+      final index = source.indexOf(text);
+      return index >= 0 && source.lastIndexOf(text) == index
+          ? index + shift
+          : null;
+    }
+
+    final full = unique(left + right, left.length);
+    if (full != null) return full;
+    // Allow edits on one side. Conflicting evidence on opposite sides is ambiguous.
+    final candidates = <int>{
+      if (left.trim().length >= 8) ?unique(left, left.length),
+      if (right.trim().length >= 8) ?unique(right, 0),
+      ?unique(
+        left.substring((left.length - 12).clamp(0, left.length)) +
+            right.substring(0, right.length.clamp(0, 12)),
+        left.length.clamp(0, 12),
+      ),
+    };
+    return candidates.singleOrNull;
+  }
+
+  Json toJson() => {
+    'offset': offset,
+    'digest': digest,
+    'left': left,
+    'right': right,
+    'headingId': headingId,
+    'headingText': headingText,
+    'uniqueHeading': uniqueHeading,
+    'explicitHeading': explicitHeading,
+  };
+  factory BookmarkAnchor.fromJson(Json j) => BookmarkAnchor._(
+    j['offset'],
+    j['digest'],
+    j['left'],
+    j['right'],
+    j['headingId'],
+    j['headingText'],
+    j['uniqueHeading'],
+    j['explicitHeading'] ?? false,
+  );
+}
+
+class BookmarkTarget {
+  const BookmarkTarget._(
+    this.kind,
+    this.path,
+    this.identity,
+    this.owner,
+    this.ownerIdentity,
+    this.note,
+    this.anchor,
+  );
+
+  factory BookmarkTarget.local(
+    BookmarkKind kind,
+    String path, {
+    String? owner,
+    BookmarkAnchor? anchor,
+  }) {
+    final absolute = p.normalize(p.absolute(path));
+    final target = BookmarkTarget._(
+      kind,
+      absolute,
+      LinuxFileIdentity.read(absolute),
+      owner,
+      owner == null ? null : LinuxFileIdentity.read(owner),
+      null,
+      anchor,
+    );
+    if (kind == BookmarkKind.note ||
+        target.identity == null ||
+        FileSystemEntity.typeSync(absolute, followLinks: false) !=
+            (target.directory
+                ? FileSystemEntityType.directory
+                : FileSystemEntityType.file)) {
+      throw FileSystemException(
+        'Cannot identify bookmark destination',
+        absolute,
+      );
+    }
+    return target;
+  }
+  factory BookmarkTarget.remote(
+    NextcloudNoteReference note, {
+    BookmarkAnchor? anchor,
+  }) => BookmarkTarget._(BookmarkKind.note, '', null, null, null, note, anchor);
+
+  final BookmarkKind kind;
+  final String path;
+  final String? identity, owner, ownerIdentity;
+  final NextcloudNoteReference? note;
+  final BookmarkAnchor? anchor;
+  bool get directory => switch (kind) {
+    BookmarkKind.folder || BookmarkKind.project || BookmarkKind.module => true,
+    _ => false,
+  };
+  String get location => note?.identity ?? path;
+
+  BookmarkTarget withAnchor(BookmarkAnchor? value) =>
+      BookmarkTarget._(kind, path, identity, owner, ownerIdentity, note, value);
+
+  BookmarkTarget relocated(
+    String from,
+    String to, {
+    String? previous,
+    String? published,
+  }) {
+    if (note != null) return this;
+    final next = remapMovedPath(path, from, to);
+    if (next == null) return this;
+    if (published != null && (identity != previous || path != from)) {
+      return this;
+    }
+    return BookmarkTarget._(
+      kind,
+      next,
+      published ?? identity,
+      remapMovedPath(owner, from, to) ?? owner,
+      ownerIdentity,
+      null,
+      anchor,
+    );
+  }
+
+  Json toJson() => {
+    'kind': kind.name,
+    'path': path,
+    'identity': identity,
+    'owner': owner,
+    'ownerIdentity': ownerIdentity,
+    'note': note?.toJson(),
+    'anchor': anchor?.toJson(),
+  };
+  factory BookmarkTarget.fromJson(Json j) {
+    final target = BookmarkTarget._(
+      BookmarkKind.values.byName(j['kind']),
+      j['path'],
+      j['identity'],
+      j['owner'],
+      j['ownerIdentity'],
+      NextcloudNoteReference.fromJson(j['note']),
+      j['anchor'] == null ? null : BookmarkAnchor.fromJson(j['anchor']),
+    );
+    if ((target.kind == BookmarkKind.note) != (target.note != null) ||
+        target.note == null &&
+            (!p.isAbsolute(target.path) ||
+                target.identity == null ||
+                target.identity!.isEmpty) ||
+        target.note != null &&
+            (target.path.isNotEmpty ||
+                target.identity != null ||
+                target.owner != null) ||
+        (target.owner == null) != (target.ownerIdentity == null) ||
+        target.owner != null &&
+            (target.ownerIdentity == null ||
+                !p.isWithin(target.owner!, target.path)) ||
+        target.directory && target.anchor != null ||
+        (target.anchor?.offset ?? 0) < 0) {
+      throw const FormatException('Invalid bookmark target');
+    }
+    return target;
+  }
+}
+
+class Bookmark {
+  Bookmark(
+    this.target,
+    this.name, {
+    String? id,
+    this.description = '',
+    this.mnemonic = '',
+  }) : id = id ?? const Uuid().v4();
+  final String id, name, description, mnemonic;
+  final BookmarkTarget target;
+  Bookmark copyWith({
+    String? id,
+    BookmarkTarget? target,
+    String? name,
+    String? description,
+    String? mnemonic,
+  }) => Bookmark(
+    target ?? this.target,
+    name ?? this.name,
+    id: id ?? this.id,
+    description: description ?? this.description,
+    mnemonic: mnemonic ?? this.mnemonic,
+  );
+  Json toJson() => {
+    'id': id,
+    'name': name,
+    'description': description,
+    'mnemonic': mnemonic,
+    'target': target.toJson(),
+  };
+  factory Bookmark.fromJson(Json j) => Bookmark(
+    BookmarkTarget.fromJson(j['target']),
+    j['name'],
+    id: j['id'] as String,
+    description: j['description'],
+    mnemonic: j['mnemonic'],
+  );
+}
+
+class BookmarkList {
+  BookmarkList(
+    this.name, {
+    String? id,
+    this.expanded = true,
+    Iterable<Bookmark> entries = const [],
+  }) : id = id ?? const Uuid().v4(),
+       entries = List.unmodifiable(entries);
+  final String id, name;
+  final bool expanded;
+  final List<Bookmark> entries;
+  BookmarkList copyWith({
+    String? name,
+    bool? expanded,
+    Iterable<Bookmark>? entries,
+  }) => BookmarkList(
+    name ?? this.name,
+    id: id,
+    expanded: expanded ?? this.expanded,
+    entries: entries ?? this.entries,
+  );
+  Json toJson() => {
+    'id': id,
+    'name': name,
+    'expanded': expanded,
+    'entries': entries,
+  };
+  factory BookmarkList.fromJson(Json j) => BookmarkList(
+    j['name'],
+    id: j['id'] as String,
+    expanded: j['expanded'],
+    entries: (j['entries'] as List).cast<Json>().map(Bookmark.fromJson),
+  );
+}
+
+/// Immutable snapshots. A transaction publishes an entire validated catalog.
+class Bookmarks {
+  Bookmarks(Iterable<BookmarkList> groups, this.defaultId)
+    : lists = List.unmodifiable(groups) {
+    final ids = <String>{};
+    final keys = <String>{};
+    final names = <String>{};
+    void check(String id, String name) {
+      if (id.isEmpty || !ids.add(id) || name.trim().isEmpty) {
+        throw const FormatException('Invalid bookmark');
+      }
+    }
+
+    for (final list in lists) {
+      check(list.id, list.name);
+      if (!names.add(list.name)) {
+        throw const FormatException('Duplicate list name');
+      }
+      for (final item in list.entries) {
+        check(item.id, item.name);
+        if (item.mnemonic.isNotEmpty &&
+            (!RegExp('^[A-Z0-9]\$').hasMatch(item.mnemonic) ||
+                !keys.add(item.mnemonic))) {
+          throw const FormatException('Invalid bookmark mnemonic');
+        }
+      }
+    }
+    list(defaultId);
+  }
+
+  factory Bookmarks.initial(String name) =>
+      Bookmarks([BookmarkList(name, id: 'default')], 'default');
+  final List<BookmarkList> lists;
+  final String defaultId;
+  BookmarkList list(String id) => lists.singleWhere((l) => l.id == id);
+  Iterable<Bookmark> get entries => lists.expand((l) => l.entries);
+  Bookmark? find(String id) => entries.where((b) => b.id == id).firstOrNull;
+  Bookmarks setDefault(String id) => Bookmarks(lists, id);
+  Bookmarks addList(BookmarkList group) =>
+      Bookmarks([...lists, group], defaultId);
+  Bookmarks updateList(String id, BookmarkList Function(BookmarkList) change) {
+    list(id);
+    return Bookmarks(lists.map((l) => l.id == id ? change(l) : l), defaultId);
+  }
+
+  Bookmarks deleteList(String id) {
+    final remaining = lists.where((l) => l.id != id);
+    return Bookmarks(
+      remaining,
+      id == defaultId ? remaining.first.id : defaultId,
+    );
+  }
+
+  Bookmarks moveList(String id, int index) {
+    final next = lists.toList()..remove(list(id));
+    next.insert(index, list(id));
+    return Bookmarks(next, defaultId);
+  }
+
+  Bookmarks add(Bookmark item, {String? to}) => updateList(
+    to ?? defaultId,
+    (l) => l.copyWith(expanded: true, entries: [...l.entries, item]),
+  );
+  Bookmarks replace(Bookmark item) {
+    final parent = lists.singleWhere(
+      (l) => l.entries.any((b) => b.id == item.id),
+    );
+    return updateList(
+      parent.id,
+      (l) =>
+          l.copyWith(entries: l.entries.map((b) => b.id == item.id ? item : b)),
+    );
+  }
+
+  Bookmarks remove(Set<String> ids) => Bookmarks(
+    lists.map(
+      (l) => l.copyWith(entries: l.entries.where((b) => !ids.contains(b.id))),
+    ),
+    defaultId,
+  );
+
+  /// Insertion points refer to the destination before removing the selection.
+  Bookmarks transfer(
+    Set<String> ids,
+    String destination, {
+    bool copy = false,
+    int? index,
+  }) {
+    final selected = entries.where((b) => ids.contains(b.id)).toList();
+    if (selected.length != ids.length) throw StateError('Selection changed');
+    final original = list(destination).entries;
+    final at = index ?? original.length;
+    final insert = copy
+        ? at
+        : original.take(at).where((b) => !ids.contains(b.id)).length;
+    return (copy ? this : remove(ids)).updateList(destination, (l) {
+      final next = l.entries.toList()
+        ..insertAll(
+          insert,
+          copy
+              ? selected.map(
+                  (b) => b.copyWith(id: const Uuid().v4(), mnemonic: ''),
+                )
+              : selected,
+        );
+      return l.copyWith(entries: next, expanded: true);
+    });
+  }
+
+  Json toJson() => {'version': 1, 'defaultId': defaultId, 'lists': lists};
+  factory Bookmarks.fromJson(Json j) {
+    if (j['version'] != 1) {
+      throw const FormatException('Unsupported bookmark format');
+    }
+    return Bookmarks(
+      (j['lists'] as List).cast<Json>().map(BookmarkList.fromJson),
+      j['defaultId'],
+    );
+  }
+}

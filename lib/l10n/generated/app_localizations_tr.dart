@@ -11,6 +11,57 @@ class AppLocalizationsTr extends AppLocalizations {
   AppLocalizationsTr([String locale = 'tr']) : super(locale);
 
   @override
+  String get bookmarks => 'Yer imleri';
+
+  @override
+  String get addBookmark => 'Yer imi ekle';
+
+  @override
+  String get bookmarkPosition => 'Konumu işaretle';
+
+  @override
+  String get bookmarkListNew => 'Yeni liste';
+
+  @override
+  String get bookmarkSetDefault => 'Varsayılan olarak ayarla';
+
+  @override
+  String get bookmarkDescription => 'Açıklama';
+
+  @override
+  String get bookmarkMnemonic => 'Erişim tuşu';
+
+  @override
+  String get bookmarkLocate => 'Hedefi bul';
+
+  @override
+  String get bookmarkChange => 'Hedefi değiştir';
+
+  @override
+  String get bookmarkRemove => 'Yer imini kaldır';
+
+  @override
+  String get bookmarkRemoveMissing => 'Eksik yer imlerini kaldır';
+
+  @override
+  String get bookmarkUnavailable => 'Kullanılamıyor';
+
+  @override
+  String get bookmarkMove => 'Listeye taşı';
+
+  @override
+  String get bookmarkCopy => 'Listeye kopyala';
+
+  @override
+  String get bookmarkFailure => 'Yer imleri güncellenemedi.';
+
+  @override
+  String get bookmarkAdded => 'Yer imi eklendi';
+
+  @override
+  String get bookmarkSearch => 'Yer imlerinde ara';
+
+  @override
   String get clipboardView => 'Görüntüle';
 
   @override

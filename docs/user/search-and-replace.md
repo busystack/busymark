@@ -13,11 +13,12 @@ side of the document.
 | Documents | Names, paths or Notes titles/categories in the active workspace | Ctrl+Shift+D |
 | Topics | Topics across the current Writerside project, including outside the selected TOC | Ctrl+Shift+T |
 | Recent | Chronological document and workspace history | Ctrl+Shift+R |
+| Bookmarks | Saved destinations in every list, including collapsed lists | Unassigned |
 | Clipboard History | Current clipboard and retained text, rich content and image names | Unassigned |
 | Local History | Retained document names, historical paths and revision contents | Ctrl+Shift+L |
 | Actions | Application commands, including commands without shortcuts | Ctrl+Shift+P |
 
-Categories appear in that order when available. Home provides Recent,
+Categories appear in that order when available. Home provides Recent, Bookmarks,
 Clipboard History and Actions. Retained documents behind Welcome are not search
 or action targets. **Settings → Keyboard Shortcuts** configures bindings. Its Actions command is
 unassigned by default and opens the same Settings page, preserving the return
@@ -37,6 +38,66 @@ restores the previous sidebar destination and visibility for the current workspa
 Up and Down select a result without opening it. Enter activates the highlighted
 result; Tab and Shift+Tab traverse controls. Unavailable actions are disabled. If the document or selection changes,
 reopen the action from the intended target.
+
+## Bookmarks
+
+On Home or in any workspace, press **Ctrl+Shift+F9**, then **M**. The same
+lists are available everywhere. Double-click a bookmark, press Enter on its
+row, or choose **Open** to go to the destination. BusyMark prompts you about
+unsaved changes when leaving a workspace.
+
+- Choose **Add Bookmark** from Recent, Files, a document tab, a Writerside
+  topic in Table of Contents, or a Nextcloud note. In the Bookmarks header,
+  the actions menu also lets you choose a file, folder, project, module,
+  open document or available note.
+- Choose **Add Bookmark** on an Outline heading. To remember a precise spot,
+  put the caret there and choose **Bookmark Position** in the editor context
+  menu or Actions. Save a new local document before bookmarking it.
+- Use **New List** (+) to organize destinations. Click a list to expand or
+  collapse it. Left and Right close and open the focused list. **Set as
+  Default** makes a list the destination for new bookmarks. A check marks
+  the default. Deleting a list also removes its bookmarks after confirmation.
+  At least one list remains.
+- Click to select a bookmark. Use Ctrl+click to toggle, Shift+click or
+  Shift+Up/Down to extend, and Ctrl+A to select all visible bookmarks.
+  Drag onto a list to append or onto a bookmark to insert before it. Hold
+  Ctrl while dropping to copy. You can drag lists to reorder them. The row
+  menus also offer move, copy and ordering actions.
+- Press F2 to rename a list or edit a bookmark's name, description and
+  optional mnemonic. Each letter A–Z or digit 0–9 can be assigned once.
+  Press it while a Bookmarks row has focus to jump directly, even if the
+  destination list is collapsed. Copies start without a mnemonic.
+
+Choose **Search Bookmarks** in Actions or use the magnifier in Bookmarks.
+Search by list, name, description, path, note identity, heading or mnemonic.
+Enter opens a result. You can assign shortcuts to **Search Bookmarks** and
+**Bookmark Position** in Keyboard Shortcuts.
+
+### When a destination changes
+
+BusyMark follows moves and renames made in the app. It checks the destination
+again when you open a bookmark. The sidebar refreshes while visible, and you
+can choose **Refresh** from its actions menu.
+
+| Appearance | Meaning and next step |
+| --- | --- |
+| Ordinary row | The target is available. Cached notes can open offline. |
+| Unavailable | Check storage access or the Notes account and try again. |
+| Missing | The original item is gone or a different item occupies its path. Use **Locate Target** to identify it explicitly. |
+| Unresolved | The document exists, but the heading or surrounding text changed or became ambiguous. Use **Change Target** to choose another destination. |
+
+**Locate Target** keeps an existing heading or position. **Change Target**
+replaces the destination and keeps your name, description and mnemonic.
+You can choose a heading in the active document or the current Source or Dual
+caret. **Remove Bookmark** and Delete remove the selected records.
+**Remove Missing Bookmarks** asks for confirmation and checks again before
+removing missing records across lists. Unavailable and unresolved bookmarks
+remain. These actions leave documents and notes intact.
+
+Bookmarks are private application data on this device. They can include
+paths, note names, heading text and short excerpts around saved positions.
+They persist when you clear Recent, disconnect an account or remove a file.
+Remove the bookmarks separately if you want to discard that information.
 
 ## Clipboard search
 
@@ -103,7 +164,7 @@ Whitespace is searchable. Replacement text is literal too: `$1` inserts `$1`, wi
 substitution. There are no case, whole-word or regex toggles in the sidebar or
 Source/Dual controls.
 
-Document Text, Workspace Text, Headings, Documents, Topics, Recent and Local
+Document Text, Workspace Text, Headings, Documents, Topics, Recent, Bookmarks and Local
 History initially show **Enter text to search**. Empty queries do not start
 matching, scan the workspace, enumerate topic/document inventories or read History
 revision contents. Clearing cancels outstanding work and removes its results and

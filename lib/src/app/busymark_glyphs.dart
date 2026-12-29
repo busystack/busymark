@@ -5,6 +5,7 @@ import 'package:yaru/yaru.dart';
 abstract final class BusyMarkGlyphs {
   const BusyMarkGlyphs._();
 
+  static const IconData bookmark = YaruIcons.bookmark;
   static const IconData about = YaruIcons.information;
   static const IconData add = YaruIcons.plus;
   static const IconData ai = YaruIcons.star_filled;
@@ -133,6 +134,7 @@ abstract final class BusyMarkGlyphs {
     if (icon == about || icon == info) {
       return 'help-about-symbolic';
     }
+    if (icon == bookmark) return 'bookmark-new-symbolic';
     if (icon == add) {
       return 'list-add-symbolic';
     }

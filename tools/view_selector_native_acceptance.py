@@ -19,7 +19,7 @@ from sidebar_native_acceptance import wait_state
 
 SIDEBAR = {'F': 'Files', 'T': 'Table of Contents', 'O': 'Outline', 'C': 'Commit',
            'G': 'Git Log', 'L': 'Local History', 'B': 'Clipboard History',
-           'R': 'References', 'E': 'Recent'}
+           'R': 'References', 'E': 'Recent', 'M': 'Bookmarks'}
 CONTENT = {'E': 'Editor', 'S': 'Source', 'R': 'Reading', 'D': 'Dual'}
 
 
@@ -266,7 +266,7 @@ def run(binary, output, writerside, git, remapped):
             wait_saved(document, original)
         for context_key in [('Shift_L', 'F10'), ('Menu',)]:
             rows = open_menu(context_key)
-            if not {'Local History…', 'Clipboard History', 'Select all'}.issubset(
+            if not {'Local History…', 'Clipboard History', 'Select all', 'Bookmark Position'}.issubset(
                     {row['name'] for row in rows}):
                 raise RuntimeError('Standard context key did not open the focused Source menu')
             desktop.capture('standard-' + '-'.join(context_key))

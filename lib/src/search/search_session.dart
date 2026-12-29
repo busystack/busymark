@@ -10,6 +10,8 @@ import '../app/busymark_design.dart';
 import '../app/command_presentation.dart';
 import '../app/command_registry.dart';
 import '../app/window_routes.dart';
+import '../bookmarks/bookmark.dart';
+import '../bookmarks/bookmark_store.dart';
 import '../clipboard/clipboard_history_controller.dart';
 import '../core/source_digest.dart';
 import '../document/document_buffer.dart';
@@ -37,6 +39,7 @@ enum SearchCategory {
   documents,
   topics,
   recent,
+  bookmarks,
   clipboard,
   localHistory,
   actions,
@@ -48,6 +51,7 @@ const searchCommandDestinations = <String, SearchCategory>{
   BusyMarkCommandIds.searchHeadings: SearchCategory.outline,
   BusyMarkCommandIds.quickOpen: SearchCategory.documents,
   BusyMarkCommandIds.searchTopics: SearchCategory.topics,
+  BusyMarkCommandIds.searchBookmarks: SearchCategory.bookmarks,
   BusyMarkCommandIds.searchRecent: SearchCategory.recent,
   BusyMarkCommandIds.searchClipboard: SearchCategory.clipboard,
   BusyMarkCommandIds.findLocalHistory: SearchCategory.localHistory,
@@ -131,6 +135,14 @@ final class ClipboardSearchResult extends SidebarSearchResult {
   final String? origin;
   @override
   String get identity => 'clipboard:$id';
+}
+
+final class BookmarkSearchResult extends SidebarSearchResult {
+  const BookmarkSearchResult(this.listName, this.item);
+  final String listName;
+  final Bookmark item;
+  @override
+  String get identity => 'bookmark:${item.id}';
 }
 
 final class RecentSearchResult extends SidebarSearchResult {
@@ -368,6 +380,7 @@ class SearchSessionController extends Notifier<SearchSessionState> {
   final SourceSearchWorker _worker;
   Timer? _debounce;
   NotesSearchController? _notes;
+  ProviderSubscription<AsyncValue<Bookmarks>>? _bookmarkChanges;
   ProviderSubscription<LocalHistoryState>? _historyChanges;
   StreamSubscription<void>? _repositoryChanges;
   StreamSubscription<NotesSearchState>? _noteChanges;
@@ -409,6 +422,7 @@ class SearchSessionController extends Notifier<SearchSessionState> {
           workspace?.writersideModule != null)
         SearchCategory.topics,
       SearchCategory.recent,
+      SearchCategory.bookmarks,
       SearchCategory.clipboard,
       if (workspace != null) SearchCategory.localHistory,
       SearchCategory.actions,
@@ -726,6 +740,8 @@ class SearchSessionController extends Notifier<SearchSessionState> {
   void toggle() => state.active ? close() : open();
   void close({bool restoreFocus = true}) {
     if (!state.active) return;
+    _bookmarkChanges?.close();
+    _bookmarkChanges = null;
     _historyChanges?.close();
     _historyChanges = null;
     _remember();
@@ -1183,6 +1199,26 @@ class SearchSessionController extends Notifier<SearchSessionState> {
             }
           }
           publish(results);
+        case SearchCategory.bookmarks:
+          final query = normalizeNotesSearch(snapshot.query.trim());
+          _bookmarkChanges ??= ref.listen(bookmarksProvider, (before, after) {
+            if (state.active &&
+                state.category == SearchCategory.bookmarks &&
+                before?.hasValue == true &&
+                after.hasValue) {
+              _schedule();
+            }
+          });
+          final catalog = await ref.read(bookmarksProvider.future);
+          if (!_current(request)) return;
+          publish([
+            for (final list in catalog.lists)
+              for (final b in list.entries)
+                if (normalizeNotesSearch(
+                  '${list.name} ${b.name} ${b.description} ${b.target.location} ${b.target.anchor?.headingText ?? ''} ${b.mnemonic}',
+                ).contains(query))
+                  BookmarkSearchResult(list.name, b),
+          ]);
         case SearchCategory.recent:
           final query = normalizeNotesSearch(snapshot.query.trim());
           final history = ref
@@ -1531,6 +1567,7 @@ bool _searchInputsChanged(
             before.workspace?.writersideModule,
             after.workspace?.writersideModule,
           );
+    case SearchCategory.bookmarks:
     case SearchCategory.recent:
     case SearchCategory.clipboard:
     case SearchCategory.localHistory:

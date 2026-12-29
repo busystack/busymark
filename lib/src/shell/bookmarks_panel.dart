@@ -1,0 +1,701 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+import '../app/busymark_design.dart';
+import '../app/busymark_dialogs.dart';
+import '../app/busymark_glyphs.dart';
+import '../app/busymark_toast.dart';
+import '../app/localization.dart';
+import '../bookmarks/bookmark.dart';
+import '../bookmarks/bookmark_store.dart';
+import '../nextcloud_notes/application/nextcloud_connection.dart';
+import '../search/search_session.dart';
+import '../workspace/workspace_controller.dart';
+import 'bookmark_actions.dart';
+import 'bookmark_dialogs.dart';
+import 'workspace/tree_selection.dart';
+
+enum _Action {
+  add,
+  create,
+  edit,
+  remove,
+  up,
+  down,
+  makeDefault,
+  open,
+  locate,
+  change,
+  missing,
+  refresh,
+}
+
+typedef _Drag = ({String? group, Set<String> ids});
+
+final _providerChanges = StreamProvider.autoDispose<int>((ref) async* {
+  final notes = await ref.watch(nextcloudNotesRepositoryProvider.future);
+  var revision = 0;
+  yield revision;
+  yield* notes.changes.map((_) => ++revision);
+});
+
+class BookmarksPanel extends ConsumerStatefulWidget {
+  const BookmarksPanel({super.key});
+  @override
+  ConsumerState<BookmarksPanel> createState() => _BookmarksPanelState();
+}
+
+class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
+  Set<String> selection = {};
+  String? anchor;
+  Timer? timer, debounce;
+  int generation = 0;
+  bool resolving = false;
+  Map<String, BookmarkStatus> statuses = {};
+  final nodes = <String, FocusNode>{};
+
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer.periodic(const Duration(seconds: 8), (_) => _refresh());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    debounce?.cancel();
+    for (final node in nodes.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<Map<String, BookmarkStatus>> _resolve(Bookmarks catalog) async {
+    final resolver = bookmarkResolver(ref.container);
+    final result = <String, BookmarkStatus>{};
+    for (final item in catalog.entries) {
+      result[item.id] = await resolver.resolve(item.target);
+      if (!mounted) break;
+    }
+    return result;
+  }
+
+  Future<void> _refresh() async {
+    final catalog = ref.read(bookmarksProvider).value;
+    if (catalog == null || resolving) return;
+    resolving = true;
+    final request = ++generation;
+    final next = await _resolve(catalog);
+    resolving = false;
+    if (!mounted) return;
+    if (request != generation) {
+      _schedule();
+      return;
+    }
+    setState(() => statuses = next);
+  }
+
+  void _schedule() {
+    generation++;
+    debounce?.cancel();
+    debounce = Timer(const Duration(milliseconds: 250), _refresh);
+  }
+
+  Future<void> _apply(
+    Bookmarks reviewed,
+    Bookmarks Function(Bookmarks) change,
+  ) => editBookmarks(ref, (catalog) {
+    if (jsonEncode(reviewed) != jsonEncode(catalog)) {
+      throw StateError('Bookmarks changed');
+    }
+    return change(catalog);
+  });
+
+  Future<void> _action(
+    Object action,
+    Bookmarks catalog, {
+    BookmarkList? list,
+    Bookmark? item,
+    Set<String> ids = const {},
+  }) async {
+    final l = context.l10n;
+    try {
+      switch (action) {
+        case _Action.refresh:
+          ref.invalidate(bookmarksProvider);
+          _schedule();
+        case _Action.makeDefault:
+          await _apply(catalog, (c) => c.setDefault(list!.id));
+        case _Action.open:
+          await openBookmark(ref, item!);
+        case _Action.add || _Action.locate || _Action.change:
+          final target = await chooseBookmarkTarget(
+            ref,
+            item: item,
+            locate: action == _Action.locate,
+          );
+          if (!mounted || target == null) return;
+          final resolver = bookmarkResolver(ref.container);
+          if (!resolver.current(target)) throw StateError('Unavailable');
+          if (item == null) {
+            final title = target.note == null
+                ? p.basename(target.path)
+                : resolver.repository?.noteById(target.note!.localId)?.title;
+            await addBookmark(
+              ref,
+              () => Bookmark(
+                target,
+                title == null || title.isEmpty ? l.nextcloudNotes : title,
+              ),
+            );
+          } else {
+            await _apply(catalog, (c) {
+              if (!resolver.current(target)) throw StateError('Target changed');
+              return c.replace(item.copyWith(target: target));
+            });
+          }
+        case _Action.create || _Action.edit:
+          final value = await showBusyMarkModalDialog<BookmarkDetails>(
+            context,
+            builder: (_) => BookmarkDetailsDialog(
+              title: action == _Action.create
+                  ? l.bookmarkListNew
+                  : item == null
+                  ? l.rename
+                  : l.gitUiEdit,
+              catalog: catalog,
+              list: item == null ? list : null,
+              item: item,
+            ),
+          );
+          if (!mounted || value == null) return;
+          await _apply(
+            catalog,
+            (c) => item != null
+                ? c.replace(
+                    item.copyWith(
+                      name: value.name,
+                      description: value.description,
+                      mnemonic: value.mnemonic,
+                    ),
+                  )
+                : list == null
+                ? c.addList(BookmarkList(value.name))
+                : c.updateList(list.id, (g) => g.copyWith(name: value.name)),
+          );
+        case _Action.remove || _Action.missing:
+          final deletingList = action == _Action.remove && item == null;
+          final removing = action == _Action.missing
+              ? statuses.keys
+                    .where(
+                      (id) =>
+                          statuses[id] == BookmarkStatus.missing &&
+                          catalog.find(id) != null,
+                    )
+                    .toSet()
+              : ids;
+          final names = deletingList
+              ? [list!.name, ...list.entries.map((b) => b.name)]
+              : [for (final id in removing) catalog.find(id)!.name];
+          if (names.isEmpty ||
+              !await confirmBookmarkRemoval(
+                context,
+                action == _Action.missing
+                    ? l.bookmarkRemoveMissing
+                    : deletingList
+                    ? l.delete
+                    : l.bookmarkRemove,
+                names,
+              ) ||
+              !mounted) {
+            return;
+          }
+          if (action == _Action.missing) {
+            final latest = await _resolve(catalog);
+            removing.removeWhere((id) => latest[id] != BookmarkStatus.missing);
+            if (!mounted) return;
+          }
+          await _apply(
+            catalog,
+            (c) => deletingList ? c.deleteList(list!.id) : c.remove(removing),
+          );
+        case _Action.up || _Action.down:
+          final up = action == _Action.up;
+          if (item == null) {
+            final index = catalog.lists.indexOf(list!);
+            await _apply(
+              catalog,
+              (c) => c.moveList(list.id, index + (up ? -1 : 1)),
+            );
+          } else {
+            final index = list!.entries.indexOf(item);
+            await _apply(
+              catalog,
+              (c) =>
+                  c.transfer({item.id}, list.id, index: index + (up ? -1 : 2)),
+            );
+          }
+        case (String target, bool copy):
+          await _apply(catalog, (c) => c.transfer(ids, target, copy: copy));
+      }
+    } on Object {
+      if (mounted) {
+        BusyMarkToastOverlay.show(context, message: l.bookmarkFailure);
+      }
+    }
+  }
+
+  List<String> visible(Bookmarks c) => [
+    for (final g in c.lists)
+      if (g.expanded)
+        for (final b in g.entries) b.id,
+  ];
+  Set<String> targets(Bookmarks c, String id) => selection.contains(id)
+      ? selection.intersection(visible(c).toSet())
+      : {id};
+  void _select(Bookmarks c, String id, {bool plain = false}) {
+    final keys = visible(c);
+    final keyboard = HardwareKeyboard.instance;
+    final result = updatedTreeSelection(
+      visibleKeys: keys,
+      selectedKeys: selection.intersection(keys.toSet()),
+      anchorKey: anchor,
+      clickedIndex: keys.indexOf(id),
+      modifiers: (
+        control: !plain && keyboard.isControlPressed,
+        shift: !plain && keyboard.isShiftPressed,
+      ),
+    );
+    setState(() {
+      selection = result.selectedKeys;
+      anchor = result.anchorKey;
+    });
+  }
+
+  KeyEventResult _key(Bookmarks catalog, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final keyboard = HardwareKeyboard.instance;
+    final current = nodes.entries
+        .where((e) => e.value.hasPrimaryFocus)
+        .firstOrNull
+        ?.key;
+    final item = current == null ? null : catalog.find(current);
+    final list = catalog.lists
+        .where((g) => g.id == current || g.entries.contains(item))
+        .firstOrNull;
+    if (keyboard.isControlPressed && key == LogicalKeyboardKey.keyA) {
+      setState(() => selection = visible(catalog).toSet());
+    } else if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      final ids = [
+        for (final g in catalog.lists) ...[
+          if (!keyboard.isShiftPressed) g.id,
+          if (g.expanded)
+            for (final b in g.entries) b.id,
+        ],
+      ];
+      if (ids.isEmpty) return KeyEventResult.ignored;
+      final id =
+          ids[(ids.indexOf(current ?? '') +
+                  (key == LogicalKeyboardKey.arrowUp ? -1 : 1))
+              .clamp(0, ids.length - 1)];
+      nodes[id]?.requestFocus();
+      if (catalog.find(id) != null) _select(catalog, id);
+    } else if (list != null &&
+        (key == LogicalKeyboardKey.arrowLeft ||
+            key == LogicalKeyboardKey.arrowRight)) {
+      final expanded = key == LogicalKeyboardKey.arrowRight;
+      nodes[list.id]?.requestFocus();
+      unawaited(
+        _apply(
+          catalog,
+          (c) => c.updateList(list.id, (g) => g.copyWith(expanded: expanded)),
+        ),
+      );
+    } else if (list != null &&
+        (key == LogicalKeyboardKey.delete || key == LogicalKeyboardKey.f2)) {
+      if (item != null ||
+          catalog.lists.length > 1 ||
+          key == LogicalKeyboardKey.f2) {
+        unawaited(
+          _action(
+            key == LogicalKeyboardKey.delete ? _Action.remove : _Action.edit,
+            catalog,
+            list: list,
+            item: item,
+            ids: item == null ? {} : targets(catalog, item.id),
+          ),
+        );
+      }
+    } else if (!keyboard.isControlPressed &&
+        !keyboard.isAltPressed &&
+        !keyboard.isMetaPressed &&
+        event is KeyDownEvent) {
+      final hit = catalog.entries
+          .where(
+            (b) =>
+                b.mnemonic.isNotEmpty &&
+                b.mnemonic == key.keyLabel.toUpperCase(),
+          )
+          .firstOrNull;
+      if (hit == null) return KeyEventResult.ignored;
+      unawaited(openBookmark(ref, hit));
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  List<PopupMenuEntry<Object>> _menu(
+    Bookmarks c,
+    BookmarkList list,
+    Bookmark? item,
+  ) {
+    final l = context.l10n;
+    final single = item == null || targets(c, item.id).length == 1;
+    final index = item == null
+        ? c.lists.indexOf(list)
+        : list.entries.indexOf(item);
+    return [
+      if (item != null && single)
+        BusyMarkPopupMenuItem(
+          value: _Action.open,
+          label: l.open,
+          icon: BusyMarkGlyphs.documentOpen,
+        ),
+      if (single)
+        BusyMarkPopupMenuItem(
+          value: _Action.edit,
+          label: item == null ? l.rename : l.gitUiEdit,
+          icon: BusyMarkGlyphs.edit,
+        ),
+      if (item == null)
+        BusyMarkPopupMenuItem(
+          value: _Action.makeDefault,
+          label: l.bookmarkSetDefault,
+          enabled: list.id != c.defaultId,
+        ),
+      if (item != null) ...[
+        for (final copy in [false, true])
+          BusyMarkSubmenuItem(
+            label: copy ? l.bookmarkCopy : l.bookmarkMove,
+            items: [
+              for (final dest in c.lists)
+                BusyMarkPopupMenuItem(value: (dest.id, copy), label: dest.name),
+            ],
+          ),
+        if (single) ...[
+          BusyMarkPopupMenuItem(
+            value: _Action.locate,
+            label: l.bookmarkLocate,
+            icon: BusyMarkGlyphs.search,
+          ),
+          BusyMarkPopupMenuItem(
+            value: _Action.change,
+            label: l.bookmarkChange,
+            icon: BusyMarkGlyphs.link,
+          ),
+        ],
+      ],
+      if (single) ...[
+        BusyMarkPopupMenuItem(
+          value: _Action.up,
+          label: l.gitUiMoveUp,
+          enabled: index > 0,
+          icon: BusyMarkGlyphs.upArrow,
+        ),
+        BusyMarkPopupMenuItem(
+          value: _Action.down,
+          label: l.gitUiMoveDown,
+          enabled: index < (item == null ? c.lists : list.entries).length - 1,
+          icon: BusyMarkGlyphs.downArrow,
+        ),
+      ],
+      BusyMarkPopupMenuItem(
+        value: _Action.remove,
+        label: item == null ? l.delete : l.bookmarkRemove,
+        enabled: item != null || c.lists.length > 1,
+        icon: BusyMarkGlyphs.delete,
+      ),
+    ];
+  }
+
+  Widget _row(Bookmarks catalog, BookmarkList group, [Bookmark? b]) {
+    final id = b?.id ?? group.id;
+    final status = statuses[id] ?? BookmarkStatus.available;
+    final node = nodes.putIfAbsent(
+      id,
+      () => FocusNode(debugLabel: 'Bookmark row'),
+    );
+    final t = b?.target;
+    final l = context.l10n;
+    final title = b?.name ?? group.name;
+    final note = t?.note;
+    final repo = note == null
+        ? null
+        : ref.read(nextcloudNotesRepositoryProvider).value;
+    final location = note == null
+        ? t?.path
+        : [
+            l.nextcloudNotes,
+            ?repo?.accountById(note.accountId)?.server.host,
+            ?repo?.availableRecentNote(note.accountId, note.localId)?.title,
+          ].join(' · ');
+    final detail = b == null
+        ? null
+        : [
+            if (status != BookmarkStatus.available)
+              bookmarkStatusText(context, status),
+            if (b.description.isNotEmpty) b.description,
+            if (title != t?.anchor?.headingText) ?t?.anchor?.headingText,
+            ?location,
+          ].join(' · ');
+    final row = BusyMarkSidebarRecordRow<Object>(
+      focusNode: node,
+      icon: b == null
+          ? group.expanded
+                ? BusyMarkGlyphs.folderOpen
+                : BusyMarkGlyphs.folder
+          : switch (status) {
+              BookmarkStatus.available =>
+                t!.directory
+                    ? BusyMarkGlyphs.folder
+                    : t.anchor?.headingId != null
+                    ? BusyMarkGlyphs.heading
+                    : BusyMarkGlyphs.bookmark,
+              BookmarkStatus.missing => BusyMarkGlyphs.error,
+              BookmarkStatus.unavailable => BusyMarkGlyphs.warning,
+              BookmarkStatus.unresolved => BusyMarkGlyphs.searchUnavailable,
+            },
+      title: title,
+      subtitle: detail,
+      pathSubtitle: note == null && detail != null && detail == t?.path,
+      onFocusChange: (focused) {
+        final row = node.context;
+        if (focused && row != null && row.mounted) {
+          unawaited(
+            Scrollable.ensureVisible(
+              row,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            ),
+          );
+          unawaited(
+            Scrollable.ensureVisible(
+              row,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+            ),
+          );
+        }
+      },
+      tooltip: detail == null ? title : '$title\n$detail',
+      trailing: b == null
+          ? group.id == catalog.defaultId
+                ? Tooltip(
+                    message: l.tocTemplateDefault,
+                    child: const Icon(
+                      BusyMarkGlyphs.check,
+                      size: BusyMarkSizes.iconSm,
+                    ),
+                  )
+                : null
+          : b.mnemonic.isEmpty
+          ? null
+          : Text(b.mnemonic),
+      selected: b != null && selection.contains(id),
+      onTap: () {
+        node.requestFocus();
+        if (b == null) {
+          unawaited(
+            _apply(
+              catalog,
+              (c) => c.updateList(id, (g) => g.copyWith(expanded: !g.expanded)),
+            ),
+          );
+        } else if (HardwareKeyboard.instance.isLogicalKeyPressed(
+          LogicalKeyboardKey.enter,
+        )) {
+          unawaited(openBookmark(ref, b));
+        } else {
+          _select(catalog, id);
+        }
+      },
+      onDoubleTap: b == null ? null : () => unawaited(openBookmark(ref, b)),
+      menuTooltip: l.actions,
+      menuItemsBuilder: (_) => _menu(catalog, group, b),
+      onMenuOpening: () {
+        if (b != null && !selection.contains(id)) {
+          _select(catalog, id, plain: true);
+        }
+      },
+      menuSelectionForSession: () {
+        final ids = b == null ? <String>{} : targets(catalog, id);
+        return (action) =>
+            unawaited(_action(action, catalog, list: group, item: b, ids: ids));
+      },
+    );
+    return DragTarget<_Drag>(
+      key: ValueKey('bookmark-$id'),
+      onWillAcceptWithDetails: (details) => details.data.group != null
+          ? b == null && details.data.group != id
+          : !details.data.ids.contains(id),
+      onAcceptWithDetails: (details) {
+        final data = details.data;
+        final copy = HardwareKeyboard.instance.isControlPressed;
+        unawaited(
+          _apply(
+            catalog,
+            (c) => data.group != null
+                ? c.moveList(data.group!, catalog.lists.indexOf(group))
+                : c.transfer(
+                    data.ids,
+                    group.id,
+                    copy: copy,
+                    index: b == null ? null : group.entries.indexOf(b),
+                  ),
+          ),
+        );
+      },
+      builder: (context, candidates, rejected) => ColoredBox(
+        color: candidates.isEmpty
+            ? BusyMarkLinuxPalette.transparent
+            : Theme.of(context).colorScheme.secondaryContainer,
+        child: Draggable<_Drag>(
+          data: (
+            group: b == null ? id : null,
+            ids: b == null ? <String>{} : targets(catalog, id),
+          ),
+          feedback: Material(
+            elevation: 2,
+            child: Padding(
+              padding: const EdgeInsets.all(BusyMarkSpacing.sm),
+              child: Text(title),
+            ),
+          ),
+          child: Padding(
+            padding: EdgeInsetsDirectional.only(
+              start: b == null ? 0 : BusyMarkSpacing.lg,
+            ),
+            child: row,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = ref.watch(bookmarksProvider);
+    final catalog = data.value;
+    ref.listen(bookmarksProvider, (_, latest) {
+      if (latest.value case final next?) {
+        final remaining = {
+          for (final g in next.lists) g.id,
+          for (final b in next.entries) b.id,
+        };
+        for (final id in nodes.keys.toSet().difference(remaining)) {
+          nodes.remove(id)?.dispose();
+        }
+        selection = selection.intersection(visible(next).toSet());
+        if (!selection.contains(anchor)) anchor = null;
+      }
+      _schedule();
+    });
+    if (catalog?.entries.any((b) => b.target.note != null) == true) {
+      ref.listen(_providerChanges, (_, _) => _schedule());
+    }
+    ref.listen(
+      workspaceControllerProvider.select((s) => s.documentBuffers),
+      (_, _) => _schedule(),
+    );
+    final l = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BusyMarkSidebarHeader(
+          key: const ValueKey('workspace-sidebar-first-content'),
+          title: l.bookmarks,
+          leading: const Icon(BusyMarkGlyphs.bookmark),
+          actions: [
+            if (catalog != null) ...[
+              BusyMarkHeaderIconButton(
+                tooltip: l.bookmarkListNew,
+                icon: BusyMarkGlyphs.add,
+                onPressed: () => _action(_Action.create, catalog),
+              ),
+              BusyMarkHeaderIconButton(
+                tooltip: l.bookmarkSearch,
+                icon: BusyMarkGlyphs.search,
+                onPressed: () => ref
+                    .read(searchSessionProvider.notifier)
+                    .openCategory(SearchCategory.bookmarks),
+              ),
+              BusyMarkHeaderPopupMenuButton<_Action>.native(
+                tooltip: l.actions,
+                icon: BusyMarkGlyphs.menuVertical,
+                itemBuilder: (_) => [
+                  bookmarkMenuItem(context, _Action.add),
+                  BusyMarkPopupMenuItem(
+                    value: _Action.refresh,
+                    label: l.gitUiRefresh,
+                    icon: BusyMarkGlyphs.refresh,
+                  ),
+                  BusyMarkPopupMenuItem(
+                    value: _Action.missing,
+                    label: l.bookmarkRemoveMissing,
+                    icon: BusyMarkGlyphs.delete,
+                    enabled: statuses.containsValue(BookmarkStatus.missing),
+                  ),
+                ],
+                onSelected: (a) => _action(a, catalog),
+              ),
+            ],
+          ],
+        ),
+        if (data.hasError)
+          BusyMarkActionRow(
+            title: l.bookmarkFailure,
+            subtitle: l.workspaceRecoveryRetry,
+            leading: const Icon(BusyMarkGlyphs.warning),
+            onTap: () => ref.invalidate(bookmarksProvider),
+          ),
+        if (catalog != null)
+          Expanded(
+            child: Focus(
+              canRequestFocus: false,
+              onKeyEvent: (_, event) => _key(catalog, event),
+              child: SingleChildScrollView(
+                padding: BusyMarkInsets.sidebarList,
+                child: Column(
+                  children: [
+                    for (final group in catalog.lists) ...[
+                      _row(catalog, group),
+                      if (group.expanded)
+                        for (final item in group.entries)
+                          _row(catalog, group, item),
+                    ],
+                    if (catalog.entries.isEmpty)
+                      BusyMarkActionRow(
+                        title: l.addBookmark,
+                        leading: const Icon(BusyMarkGlyphs.add),
+                        onTap: () => _action(_Action.add, catalog),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

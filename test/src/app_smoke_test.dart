@@ -1,3 +1,8 @@
+import 'package:busymark/src/bookmarks/bookmark.dart';
+import 'package:busymark/src/bookmarks/bookmark_store.dart';
+import 'package:busymark/src/shell/bookmark_dialogs.dart';
+import 'package:busymark/src/shell/search/match_navigation.dart';
+import 'package:busymark/src/nextcloud_notes/application/nextcloud_connection.dart';
 import '../support/workspace_providers.dart';
 import '../support/controlled_image_http_client.dart';
 import '../support/document_history_harness.dart';
@@ -129,6 +134,7 @@ import '../support/spelling_test_bundle.dart';
 import '../support/widget_async.dart';
 import '../support/shared_git_read_fixture.dart';
 
+part 'app_smoke/bookmarks.dart';
 part 'app_smoke/media_playback.dart';
 part 'app_smoke/keyboard_shortcuts.dart';
 part 'app_smoke/startup_and_commands.dart';
@@ -185,6 +191,7 @@ void main() {
     );
   });
 
+  _registerBookmarks(l10n);
   _registerMediaPlayback(l10n);
   _registerKeyboardShortcuts(l10n);
   _registerStartupAndCommands(l10n);

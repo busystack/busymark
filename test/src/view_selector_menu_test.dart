@@ -55,6 +55,7 @@ void main() {
         SidebarView.clipboard,
         SidebarView.references,
         SidebarView.recent,
+        SidebarView.bookmarks,
       ];
       const project = [
         SidebarView.outline,
@@ -83,7 +84,11 @@ void main() {
         SidebarContext.nextcloudNotes,
       );
       const expected = {
-        SidebarContext.home: [SidebarView.recent, SidebarView.clipboard],
+        SidebarContext.home: [
+          SidebarView.recent,
+          SidebarView.clipboard,
+          SidebarView.bookmarks,
+        ],
         SidebarContext.standalone: [SidebarView.outline, ...common],
         SidebarContext.markdownFolder: [SidebarView.files, ...project],
         SidebarContext.writerside: [

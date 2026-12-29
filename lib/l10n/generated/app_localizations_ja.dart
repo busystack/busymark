@@ -11,6 +11,57 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get bookmarks => 'ブックマーク';
+
+  @override
+  String get addBookmark => 'ブックマークを追加';
+
+  @override
+  String get bookmarkPosition => '位置をブックマーク';
+
+  @override
+  String get bookmarkListNew => '新しいリスト';
+
+  @override
+  String get bookmarkSetDefault => 'デフォルトに設定';
+
+  @override
+  String get bookmarkDescription => '説明';
+
+  @override
+  String get bookmarkMnemonic => 'アクセスキー';
+
+  @override
+  String get bookmarkLocate => '対象を探す';
+
+  @override
+  String get bookmarkChange => '対象を変更';
+
+  @override
+  String get bookmarkRemove => 'ブックマークを削除';
+
+  @override
+  String get bookmarkRemoveMissing => '対象が見つからないブックマークを削除';
+
+  @override
+  String get bookmarkUnavailable => '利用不可';
+
+  @override
+  String get bookmarkMove => 'リストに移動';
+
+  @override
+  String get bookmarkCopy => 'リストにコピー';
+
+  @override
+  String get bookmarkFailure => 'ブックマークを更新できませんでした。';
+
+  @override
+  String get bookmarkAdded => 'ブックマークを追加しました';
+
+  @override
+  String get bookmarkSearch => 'ブックマークを検索';
+
+  @override
   String get clipboardView => '表示';
 
   @override

@@ -11,6 +11,57 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get bookmarks => 'Закладки';
+
+  @override
+  String get addBookmark => 'Добавить закладку';
+
+  @override
+  String get bookmarkPosition => 'Отметить позицию';
+
+  @override
+  String get bookmarkListNew => 'Новый список';
+
+  @override
+  String get bookmarkSetDefault => 'Сделать основным';
+
+  @override
+  String get bookmarkDescription => 'Описание';
+
+  @override
+  String get bookmarkMnemonic => 'Клавиша быстрого доступа';
+
+  @override
+  String get bookmarkLocate => 'Найти цель';
+
+  @override
+  String get bookmarkChange => 'Изменить цель';
+
+  @override
+  String get bookmarkRemove => 'Удалить закладку';
+
+  @override
+  String get bookmarkRemoveMissing => 'Удалить закладки без цели';
+
+  @override
+  String get bookmarkUnavailable => 'Недоступно';
+
+  @override
+  String get bookmarkMove => 'Переместить в список';
+
+  @override
+  String get bookmarkCopy => 'Копировать в список';
+
+  @override
+  String get bookmarkFailure => 'Не удалось обновить закладки.';
+
+  @override
+  String get bookmarkAdded => 'Закладка добавлена';
+
+  @override
+  String get bookmarkSearch => 'Поиск закладок';
+
+  @override
   String get clipboardView => 'Просмотреть';
 
   @override

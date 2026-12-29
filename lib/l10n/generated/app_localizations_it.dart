@@ -11,6 +11,57 @@ class AppLocalizationsIt extends AppLocalizations {
   AppLocalizationsIt([String locale = 'it']) : super(locale);
 
   @override
+  String get bookmarks => 'Segnalibri';
+
+  @override
+  String get addBookmark => 'Aggiungi segnalibro';
+
+  @override
+  String get bookmarkPosition => 'Contrassegna posizione';
+
+  @override
+  String get bookmarkListNew => 'Nuovo elenco';
+
+  @override
+  String get bookmarkSetDefault => 'Imposta come predefinito';
+
+  @override
+  String get bookmarkDescription => 'Descrizione';
+
+  @override
+  String get bookmarkMnemonic => 'Tasto di scelta rapida';
+
+  @override
+  String get bookmarkLocate => 'Individua destinazione';
+
+  @override
+  String get bookmarkChange => 'Cambia destinazione';
+
+  @override
+  String get bookmarkRemove => 'Rimuovi segnalibro';
+
+  @override
+  String get bookmarkRemoveMissing => 'Rimuovi segnalibri mancanti';
+
+  @override
+  String get bookmarkUnavailable => 'Non disponibile';
+
+  @override
+  String get bookmarkMove => 'Sposta in un elenco';
+
+  @override
+  String get bookmarkCopy => 'Copia in un elenco';
+
+  @override
+  String get bookmarkFailure => 'Impossibile aggiornare i segnalibri.';
+
+  @override
+  String get bookmarkAdded => 'Segnalibro aggiunto';
+
+  @override
+  String get bookmarkSearch => 'Cerca segnalibri';
+
+  @override
   String get clipboardView => 'Visualizza';
 
   @override

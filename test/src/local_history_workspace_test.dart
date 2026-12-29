@@ -7,6 +7,8 @@ import 'package:busymark/src/core/save_destination.dart';
 import 'package:busymark/src/app/app_settings.dart';
 import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/localization.dart';
+import 'package:busymark/src/bookmarks/bookmark.dart';
+import 'package:busymark/src/bookmarks/bookmark_store.dart';
 import 'package:busymark/src/comparison/source_comparison.dart';
 import 'package:busymark/src/local_history/local_history_controller.dart';
 import 'package:busymark/src/local_history/local_history_state.dart';
@@ -2648,6 +2650,41 @@ void main() {
         (document) => document.id == originalHistoryId,
       );
       expect(original.currentPath, source);
+    },
+  );
+
+  test(
+    'a monitored move updates bookmarks before publishing the new path',
+    () async {
+      final source = p.join(root.path, 'monitored.md');
+      final destination = p.join(root.path, 'moved.md');
+      await File(source).writeAsString('follow this document\n');
+      final store = BookmarkStore(
+        file: File(p.join(root.path, 'data', 'bookmarks.json')),
+      );
+      final item = Bookmark(
+        BookmarkTarget.local(BookmarkKind.document, source),
+        'My document',
+        mnemonic: '7',
+      );
+      await store.update((catalog) => catalog.add(item));
+      final monitor = _FailingStopFileMonitor();
+      final harness = await _harness(
+        MemoryLocalHistoryStore(),
+        fileMonitor: monitor,
+        bookmarkStore: store,
+      );
+      await harness.controller.openPath(source);
+      await File(source).rename(destination);
+      monitor.emitMove(source, destination);
+      await _waitFor(
+        () => harness.state.activeBuffer?.filePath == destination,
+        operation: 'publish monitored bookmark move',
+      );
+      final restored = (await store.read()).find(item.id)!;
+      expect(restored.target.path, destination);
+      expect(restored.target.identity, item.target.identity);
+      expect(restored.mnemonic, '7');
     },
   );
 
@@ -7884,6 +7921,7 @@ Future<LocalHistoryCaptureResult> _capture(
 Future<_Harness> _harness(
   LocalHistoryStore store, {
   WorkspaceService service = const WorkspaceService(),
+  BookmarkStore? bookmarkStore,
   WorkspaceFileMonitor? fileMonitor,
   LocalHistoryClock? clock,
   LocalHistoryTimerFactory? timerFactory,
@@ -7899,6 +7937,8 @@ Future<_Harness> _harness(
         clock ?? () => DateTime.utc(2026, 1, 1, 0, 1),
       ),
       workspaceServiceProvider.overrideWithValue(service),
+      if (bookmarkStore != null)
+        bookmarkStoreProvider.overrideWithValue(bookmarkStore),
       if (sessionStore != null)
         documentSessionStoreProvider.overrideWithValue(sessionStore),
       if (recoveryStore != null)

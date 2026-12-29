@@ -216,12 +216,14 @@ void _registerDocumentTabs(AppLocalizationsEn l10n) {
             l10n.shortcutCloseAllTabs,
             'separator',
             l10n.copyPath,
+            l10n.addBookmark,
             'separator',
             l10n.localHistoryEllipsis,
           ],
         );
         expect((entries[1] as PopupMenuItem).enabled, count > 1);
         expect((entries[4] as PopupMenuItem).enabled, isTrue);
+        expect((entries[5] as PopupMenuItem).enabled, isTrue);
         expect(
           entries.whereType<PopupMenuDivider>().map((e) => e.height),
           everyElement(BusyMarkSpacing.sm),
@@ -760,12 +762,12 @@ void _registerDocumentTabs(AppLocalizationsEn l10n) {
     },
   );
 
-  for (final selected in [0, 1, 2, 4, 6]) {
+  for (final selected in [0, 1, 2, 4, 5, 7]) {
     testWidgets(
       'native document menu serializes entries and dispatches index $selected',
       (tester) async {
         final h = await _tabWorkspace(tester);
-        if (selected == 6) {
+        if (selected == 7) {
           final settings = h.container.read(
             appSettingsControllerProvider.notifier,
           );
@@ -817,18 +819,20 @@ void _registerDocumentTabs(AppLocalizationsEn l10n) {
           l10n.shortcutCloseAllTabs,
           '',
           l10n.copyPath,
+          l10n.addBookmark,
           '',
           l10n.localHistoryEllipsis,
         ]);
         expect(
           (shown!['entries'] as List).map((e) => (e as Map)['separator']),
-          [false, false, false, true, false, true, false],
+          [false, false, false, true, false, false, true, false],
         );
         expect((shown!['entries'] as List).map((e) => (e as Map)['enabled']), [
           true,
           true,
           true,
           false,
+          true,
           true,
           false,
           true,
@@ -844,7 +848,25 @@ void _registerDocumentTabs(AppLocalizationsEn l10n) {
                 [2, 1, 0][selected],
           );
         }
-        if (selected == 6) {
+        if (selected == 5) {
+          await _pumpUntilCondition(
+            tester,
+            () =>
+                h.container.read(bookmarksProvider).value?.entries.isNotEmpty ==
+                true,
+          );
+          final bookmark = h.container
+              .read(bookmarksProvider)
+              .requireValue
+              .entries
+              .single;
+          expect(bookmark.target.path, target.filePath);
+          expect(
+            h.container.read(workspaceControllerProvider).activeBufferId,
+            before.activeBufferId,
+          );
+        }
+        if (selected == 7) {
           await _waitForTabAction(
             tester,
             () =>
@@ -864,7 +886,7 @@ void _registerDocumentTabs(AppLocalizationsEn l10n) {
           expect(clipboard, target.filePath);
           expect(after.activeBufferId, before.activeBufferId);
         }
-        if (selected == 6) {
+        if (selected == 7) {
           final settings = h.container.read(appSettingsControllerProvider);
           expect(settings.sidebarVisible, isFalse);
           expect(

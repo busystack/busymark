@@ -843,6 +843,7 @@ void _registerMediaPlayback(AppLocalizationsEn l10n) {
         'Clipboard History': 'B',
         'References': 'R',
         'Recent': 'E',
+        'Bookmarks': 'M',
       };
       expect({
         for (final e in menus.entries) e['label']: e['mnemonic'],

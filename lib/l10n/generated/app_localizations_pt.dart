@@ -11,6 +11,57 @@ class AppLocalizationsPt extends AppLocalizations {
   AppLocalizationsPt([String locale = 'pt']) : super(locale);
 
   @override
+  String get bookmarks => 'Marcadores';
+
+  @override
+  String get addBookmark => 'Adicionar marcador';
+
+  @override
+  String get bookmarkPosition => 'Marcar posição';
+
+  @override
+  String get bookmarkListNew => 'Nova lista';
+
+  @override
+  String get bookmarkSetDefault => 'Definir como padrão';
+
+  @override
+  String get bookmarkDescription => 'Descrição';
+
+  @override
+  String get bookmarkMnemonic => 'Tecla de atalho';
+
+  @override
+  String get bookmarkLocate => 'Localizar destino';
+
+  @override
+  String get bookmarkChange => 'Alterar destino';
+
+  @override
+  String get bookmarkRemove => 'Remover marcador';
+
+  @override
+  String get bookmarkRemoveMissing => 'Remover marcadores ausentes';
+
+  @override
+  String get bookmarkUnavailable => 'Indisponível';
+
+  @override
+  String get bookmarkMove => 'Mover para lista';
+
+  @override
+  String get bookmarkCopy => 'Copiar para lista';
+
+  @override
+  String get bookmarkFailure => 'Não foi possível atualizar os marcadores.';
+
+  @override
+  String get bookmarkAdded => 'Marcador adicionado';
+
+  @override
+  String get bookmarkSearch => 'Pesquisar marcadores';
+
+  @override
   String get clipboardView => 'Ver';
 
   @override
@@ -9665,6 +9716,57 @@ class AppLocalizationsPt extends AppLocalizations {
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
 class AppLocalizationsPtBr extends AppLocalizationsPt {
   AppLocalizationsPtBr() : super('pt_BR');
+
+  @override
+  String get bookmarks => 'Marcadores';
+
+  @override
+  String get addBookmark => 'Adicionar marcador';
+
+  @override
+  String get bookmarkPosition => 'Marcar posição';
+
+  @override
+  String get bookmarkListNew => 'Nova lista';
+
+  @override
+  String get bookmarkSetDefault => 'Definir como padrão';
+
+  @override
+  String get bookmarkDescription => 'Descrição';
+
+  @override
+  String get bookmarkMnemonic => 'Tecla de atalho';
+
+  @override
+  String get bookmarkLocate => 'Localizar destino';
+
+  @override
+  String get bookmarkChange => 'Alterar destino';
+
+  @override
+  String get bookmarkRemove => 'Remover marcador';
+
+  @override
+  String get bookmarkRemoveMissing => 'Remover marcadores ausentes';
+
+  @override
+  String get bookmarkUnavailable => 'Indisponível';
+
+  @override
+  String get bookmarkMove => 'Mover para lista';
+
+  @override
+  String get bookmarkCopy => 'Copiar para lista';
+
+  @override
+  String get bookmarkFailure => 'Não foi possível atualizar os marcadores.';
+
+  @override
+  String get bookmarkAdded => 'Marcador adicionado';
+
+  @override
+  String get bookmarkSearch => 'Pesquisar marcadores';
 
   @override
   String get clipboardView => 'Ver';

@@ -141,6 +141,7 @@ final _busyMarkDefaultCommandRegistryProvider =
             BusyMarkCommandIds.sidebarViewSelector,
             BusyMarkCommandIds.contentViewSelector,
             ...sidebarCommands.keys,
+            BusyMarkCommandIds.bookmarkPosition,
             BusyMarkCommandIds.insertAudio,
             BusyMarkCommandIds.readAloud,
           ])
@@ -225,6 +226,12 @@ final _busyMarkDefaultCommandRegistryProvider =
               '/' || '/workspace' => true,
               _ => false,
             },
+          BusyMarkCommandIds.bookmarkPosition: () {
+            final buffer = visibleDocument()?.activeBuffer;
+            return buffer != null &&
+                (buffer.isRemote || buffer.filePath != null) &&
+                buffer.editorState.mode != DocumentViewModePreference.preview;
+          },
           BusyMarkCommandIds.contentViewSelector: () =>
               visibleDocument() != null,
           for (final entry in sidebarCommands.entries)

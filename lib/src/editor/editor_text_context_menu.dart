@@ -452,6 +452,8 @@ class _BusyMarkEditorTextMenuPresentation {
     }
     items.add(const PopupMenuDivider(height: BusyMarkSpacing.sm));
     for (final entry in [
+      if (commands[BusyMarkCommandIds.bookmarkPosition]?.canExecute == true)
+        (BusyMarkCommandIds.bookmarkPosition, BusyMarkGlyphs.bookmark),
       (BusyMarkCommandIds.clipboardHistory, BusyMarkGlyphs.copy),
       (BusyMarkCommandIds.localHistory, BusyMarkGlyphs.documentHistory),
     ]) {

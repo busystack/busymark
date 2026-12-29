@@ -11,6 +11,57 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get bookmarks => 'Signets';
+
+  @override
+  String get addBookmark => 'Ajouter un signet';
+
+  @override
+  String get bookmarkPosition => 'Marquer la position';
+
+  @override
+  String get bookmarkListNew => 'Nouvelle liste';
+
+  @override
+  String get bookmarkSetDefault => 'Définir par défaut';
+
+  @override
+  String get bookmarkDescription => 'Détails';
+
+  @override
+  String get bookmarkMnemonic => 'Touche de raccourci';
+
+  @override
+  String get bookmarkLocate => 'Localiser la cible';
+
+  @override
+  String get bookmarkChange => 'Modifier la cible';
+
+  @override
+  String get bookmarkRemove => 'Supprimer le signet';
+
+  @override
+  String get bookmarkRemoveMissing => 'Supprimer les signets manquants';
+
+  @override
+  String get bookmarkUnavailable => 'Indisponible';
+
+  @override
+  String get bookmarkMove => 'Déplacer vers une liste';
+
+  @override
+  String get bookmarkCopy => 'Copier vers une liste';
+
+  @override
+  String get bookmarkFailure => 'Impossible de mettre à jour les signets.';
+
+  @override
+  String get bookmarkAdded => 'Signet ajouté';
+
+  @override
+  String get bookmarkSearch => 'Rechercher des signets';
+
+  @override
   String get clipboardView => 'Afficher';
 
   @override

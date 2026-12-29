@@ -11,6 +11,58 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get bookmarks => 'Lesezeichen';
+
+  @override
+  String get addBookmark => 'Lesezeichen hinzufügen';
+
+  @override
+  String get bookmarkPosition => 'Position markieren';
+
+  @override
+  String get bookmarkListNew => 'Neue Liste';
+
+  @override
+  String get bookmarkSetDefault => 'Als Standard festlegen';
+
+  @override
+  String get bookmarkDescription => 'Beschreibung';
+
+  @override
+  String get bookmarkMnemonic => 'Tastenkürzel';
+
+  @override
+  String get bookmarkLocate => 'Ziel suchen';
+
+  @override
+  String get bookmarkChange => 'Ziel ändern';
+
+  @override
+  String get bookmarkRemove => 'Lesezeichen entfernen';
+
+  @override
+  String get bookmarkRemoveMissing => 'Fehlende Lesezeichen entfernen';
+
+  @override
+  String get bookmarkUnavailable => 'Nicht verfügbar';
+
+  @override
+  String get bookmarkMove => 'In Liste verschieben';
+
+  @override
+  String get bookmarkCopy => 'In Liste kopieren';
+
+  @override
+  String get bookmarkFailure =>
+      'Lesezeichen konnten nicht aktualisiert werden.';
+
+  @override
+  String get bookmarkAdded => 'Lesezeichen hinzugefügt';
+
+  @override
+  String get bookmarkSearch => 'Lesezeichen durchsuchen';
+
+  @override
   String get clipboardView => 'Anzeigen';
 
   @override

@@ -11,6 +11,57 @@ class AppLocalizationsHi extends AppLocalizations {
   AppLocalizationsHi([String locale = 'hi']) : super(locale);
 
   @override
+  String get bookmarks => 'बुकमार्क';
+
+  @override
+  String get addBookmark => 'बुकमार्क जोड़ें';
+
+  @override
+  String get bookmarkPosition => 'स्थान बुकमार्क करें';
+
+  @override
+  String get bookmarkListNew => 'नई सूची';
+
+  @override
+  String get bookmarkSetDefault => 'डिफ़ॉल्ट बनाएँ';
+
+  @override
+  String get bookmarkDescription => 'विवरण';
+
+  @override
+  String get bookmarkMnemonic => 'शॉर्टकट कुंजी';
+
+  @override
+  String get bookmarkLocate => 'लक्ष्य खोजें';
+
+  @override
+  String get bookmarkChange => 'लक्ष्य बदलें';
+
+  @override
+  String get bookmarkRemove => 'बुकमार्क हटाएँ';
+
+  @override
+  String get bookmarkRemoveMissing => 'गुम बुकमार्क हटाएँ';
+
+  @override
+  String get bookmarkUnavailable => 'अनुपलब्ध';
+
+  @override
+  String get bookmarkMove => 'सूची में ले जाएँ';
+
+  @override
+  String get bookmarkCopy => 'सूची में कॉपी करें';
+
+  @override
+  String get bookmarkFailure => 'बुकमार्क अपडेट नहीं किए जा सके।';
+
+  @override
+  String get bookmarkAdded => 'बुकमार्क जोड़ा गया';
+
+  @override
+  String get bookmarkSearch => 'बुकमार्क खोजें';
+
+  @override
   String get clipboardView => 'देखें';
 
   @override

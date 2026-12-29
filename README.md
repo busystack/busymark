@@ -10,6 +10,8 @@ source, with a reading view alongside it when you need one.
 
 - Edit Markdown with Source, Editor, Reading, and Dual views, configurable
   shortcuts, document navigation, and reviewed search and replace.
+- Organize [bookmarks](docs/user/search-and-replace.md#bookmarks) across
+  workspaces and jump to a document, note, heading or saved position.
 - Create and maintain Writerside Markdown and XML topics, instances, and
   tables of contents.
 - Edit Nextcloud Notes offline, synchronize changes, and manage categories, favorites,

@@ -13,6 +13,7 @@ import '../core/busymark_exception.dart';
 import '../core/debug_log.dart';
 import '../core/diagnostic.dart';
 import '../core/linux_atomic_file_api.dart';
+import '../core/linux_file_identity.dart';
 import '../core/recoverable_file_replacement.dart';
 import '../core/local_image_resolver.dart';
 import '../core/path_utils.dart';
@@ -133,6 +134,7 @@ class WorkspaceService {
     this.directoryLister,
     Future<void> Function(String targetPath)? beforeNewFilePublish,
     this.beforeDisplacedValidation,
+    this.onFileReplacement,
     Future<void> Function(String targetPath, int committedCount)?
     afterBatchFileCommit,
   }) : writersideService = writersideService ?? const WritersideModuleService(),
@@ -142,6 +144,38 @@ class WorkspaceService {
 
   final Future<void> Function(String targetPath, String displacedPath)?
   beforeDisplacedValidation;
+
+  /// Only a successful, verified exchange continues the previous file identity.
+  final Future<void> Function(String path, String previous, String published)?
+  onFileReplacement;
+
+  String? _identity(String path) {
+    if (onFileReplacement == null) return null;
+    try {
+      return LinuxFileIdentity.read(path);
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  Future<void> _notifyReplacement(
+    String path,
+    String? previous,
+    String? published,
+  ) async {
+    if (previous == null || published == null || _identity(path) != published) {
+      return;
+    }
+    try {
+      await onFileReplacement?.call(path, previous, published);
+    } on Object catch (error, stack) {
+      busyMarkDebugLogError(
+        '[BusyMark] File identity update failed',
+        error,
+        stack,
+      );
+    }
+  }
 
   final MarkdownParser markdownParser;
   final MarkdownPreviewBuilder previewBuilder;
@@ -1337,6 +1371,7 @@ class WorkspaceService {
     final staged = await _stageNewSave(path, bytes);
     var preserveStagedFile = false;
     try {
+      final publishedIdentity = _identity(staged.file.path);
       final targetType = await FileSystemEntity.type(path, followLinks: false);
       final expectedLinkTarget = targetType == FileSystemEntityType.link
           ? await Link(path).target()
@@ -1379,6 +1414,7 @@ class WorkspaceService {
                 exchangeError,
                 p.dirname(target.path),
               )) {
+            final previousIdentity = _identity(path);
             await replaceFileWithoutExchange(
               staged: staged.file,
               destination: reviewed,
@@ -1397,6 +1433,13 @@ class WorkspaceService {
               },
             );
             await onPublished?.call();
+            if (authorization == null) {
+              await _notifyReplacement(
+                path,
+                previousIdentity,
+                publishedIdentity,
+              );
+            }
             return _snapshotFromBytes(await target.stat(), bytes);
           }
           throw FileSystemException(
@@ -1431,6 +1474,13 @@ class WorkspaceService {
       }
       preserveStagedFile = false;
       await onPublished?.call();
+      if (expectedSnapshot != null && authorization == null) {
+        await _notifyReplacement(
+          path,
+          _identity(staged.file.path),
+          publishedIdentity,
+        );
+      }
       return _snapshotFromBytes(await target.stat(), bytes);
     } finally {
       if (!preserveStagedFile) await _deleteStagedSaveBestEffort(staged);
@@ -1624,6 +1674,9 @@ class WorkspaceService {
           throw WorkspaceBatchWriteConflict(write.requestPath);
         }
       }
+      final published = {
+        for (final w in staged) w: _identity(w.stagedFile.path),
+      };
       for (final write in staged) {
         validateBeforeCommit?.call();
         final error = LinuxAtomicFileApi.instance.exchange(
@@ -1662,6 +1715,13 @@ class WorkspaceService {
       };
       validateBeforeCommit?.call();
       onCommitted?.call(snapshots);
+      for (final w in staged) {
+        await _notifyReplacement(
+          w.target.path,
+          _identity(w.stagedFile.path),
+          published[w],
+        );
+      }
       return snapshots;
     } on Object catch (error, stackTrace) {
       final conflicts = <WorkspaceBatchPartialApplicationFile>[

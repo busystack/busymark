@@ -7,6 +7,23 @@ and [native acceptance workflow](../../.github/workflows/flutter-linux-native.ym
 own build, test and stress matrix configuration. Run commands from the
 repository root.
 
+## Bookmarks
+
+Use a private profile. Add bookmarks from Home Recent, Files, the document
+tab menu, the editor, Outline, a Writerside Table of Contents topic and
+Nextcloud Notes. Inspect the sidebar at narrow and ordinary widths, including
+the default check, tooltips, keyboard focus and context menus. Use
+Ctrl+Shift+F9 then M, Shift+Down, F2, a mnemonic, drag and Ctrl+drop.
+Restart and verify list order, default, expansion and the restored mnemonic.
+Search across workspaces and open a heading after inserting text above it.
+Cancel a dirty workspace departure and verify that the original tab remains.
+
+With the sidebar visible, remove a disposable target, replace a different
+file at the same path and disconnect the fixture account. Check the status
+indicators and explicit relocation. Review missing-item cleanup and verify
+that inaccessible accounts and ambiguous anchors survive. Reopen the profile
+and check the retained metadata before running the shutdown matrix.
+
 ## Native shutdown
 
 `tools/application_close_smoke.py` checks the native exit status, durable clean

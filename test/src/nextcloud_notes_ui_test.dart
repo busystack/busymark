@@ -1,4 +1,7 @@
 import '../support/workspace_providers.dart';
+import 'package:busymark/src/bookmarks/bookmark.dart';
+import 'package:busymark/src/bookmarks/bookmark_store.dart';
+import 'package:busymark/src/shell/bookmarks_panel.dart';
 import 'package:busymark/src/clipboard/clipboard_history_controller.dart';
 import 'package:busymark/src/clipboard/clipboard_models.dart';
 import '../support/widget_async.dart';
@@ -422,6 +425,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final container = workspaceTestContainer(
       overrides: [
+        bookmarkStoreProvider.overrideWithValue(
+          BookmarkStore(
+            file: File(p.join(root.path, 'data', 'bookmarks.json')),
+          ),
+        ),
         if (persistenceDelay != null)
           documentPersistenceDelayProvider.overrideWithValue(persistenceDelay),
         if (nativeWindow != null)
@@ -970,6 +978,129 @@ void main() {
           'First local keystrokes',
         );
         expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+        await closeFixture(tester);
+      }
+    },
+  );
+
+  testWidgets(
+    'Bookmarks reopen cached notes, protect dirty text and only clean up missing targets',
+    (tester) async {
+      final menus = NativeMenuProbe(tester);
+      final container = await pumpWelcome(
+        tester,
+        persistenceDelay: const Duration(hours: 1),
+      );
+      final store = container.read(bookmarkStoreProvider);
+      final controller = container.read(workspaceControllerProvider.notifier);
+      WorkspaceState state() => container.read(workspaceControllerProvider);
+      Bookmarks? catalog() => container.read(bookmarksProvider).value;
+      final project = Directory('test/fixtures/writerside/toc_ui').absolute;
+      final topic = p.join(project.path, 'topics', 'details.topic');
+      final local = Bookmark(
+        BookmarkTarget.local(BookmarkKind.topic, topic, owner: project.path),
+        'Open XML',
+        mnemonic: 'X',
+      );
+      Bookmark remote(String account, String id, String name, String key) =>
+          Bookmark(
+            BookmarkTarget.remote(
+              NextcloudNoteReference(accountId: account, localId: id),
+            ),
+            name,
+            mnemonic: key,
+          );
+      final live = remote(
+        accountId,
+        '223e4567-e89b-42d3-a456-426614174000',
+        'Open cached',
+        'P',
+      );
+      final unavailable = remote(
+        '923e4567-e89b-42d3-a456-426614174000',
+        live.target.note!.localId,
+        'Disconnected',
+        'D',
+      );
+      final missing = remote(
+        accountId,
+        '423e4567-e89b-42d3-a456-426614174000',
+        'Gone',
+        'G',
+      );
+      try {
+        await tester.runAsync(
+          () => store.update(
+            (c) => c.add(live).add(missing).add(unavailable).add(local),
+          ),
+        );
+        Future<void> showBookmarks() async {
+          await tester.tap(
+            find.byKey(const ValueKey('workspace-sidebar-view-menu')),
+          );
+          await tester.pumpAndSettle();
+          await menus.choose('Bookmarks');
+          await settleStorage(tester, until: () => catalog() != null);
+        }
+
+        await showBookmarks();
+        final actions = find.descendant(
+          of: find.byType(BookmarksPanel),
+          matching: find.byTooltip('Actions'),
+        );
+        await settleStorage(
+          tester,
+          until: () => find.textContaining('Missing').evaluate().isNotEmpty,
+        );
+        expect(find.textContaining('Unavailable'), findsWidgets);
+        await tester.tap(actions.first);
+        await tester.pumpAndSettle();
+        await menus.choose('Remove Missing Bookmarks');
+        await tester.tap(find.text('Remove').last);
+        await settleStorage(
+          tester,
+          until: () => catalog()?.entries.length == 3,
+        );
+        expect(catalog()!.find(missing.id), isNull);
+        expect(catalog()!.find(unavailable.id)?.mnemonic, 'D');
+        await tester.tap(find.text('Open cached'));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+        await settleStorage(
+          tester,
+          until: () => state().activeBuffer?.remoteNote == live.target.note,
+        );
+        expect(state().activeText, 'private search text');
+        await tester.tap(
+          find.text('Shared note').first,
+          buttons: kSecondaryButton,
+        );
+        await tester.pumpAndSettle();
+        await menus.choose('Add Bookmark');
+        await settleStorage(
+          tester,
+          until: () => catalog()?.entries.length == 4,
+        );
+        expect(catalog()!.entries.last.target.note?.accountId, accountId);
+        expect(catalog()!.entries.last.name, 'Shared note');
+        await showBookmarks();
+        controller.updateActiveText('pending note changes');
+        await settleStorage(tester);
+        await tester.tap(find.text('Open XML'));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settleStorage(
+          tester,
+          until: () => find.text('Discard').evaluate().isNotEmpty,
+        );
+        await tester.tap(find.text('Cancel'));
+        await settleStorage(tester);
+        expect(state().activeText, 'pending note changes');
+        expect(state().hasUnsavedChanges, isTrue);
+        expect(state().activeBuffer?.remoteNote, live.target.note);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         container.dispose();
@@ -1817,6 +1948,7 @@ void main() {
       await settleStorage(tester);
       expect(container.read(searchSessionProvider.notifier).categories, [
         SearchCategory.recent,
+        SearchCategory.bookmarks,
         SearchCategory.clipboard,
         SearchCategory.actions,
       ]);

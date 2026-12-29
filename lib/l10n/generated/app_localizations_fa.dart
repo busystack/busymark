@@ -11,6 +11,57 @@ class AppLocalizationsFa extends AppLocalizations {
   AppLocalizationsFa([String locale = 'fa']) : super(locale);
 
   @override
+  String get bookmarks => 'نشانک‌ها';
+
+  @override
+  String get addBookmark => 'افزودن نشانک';
+
+  @override
+  String get bookmarkPosition => 'نشانه‌گذاری موقعیت';
+
+  @override
+  String get bookmarkListNew => 'فهرست جدید';
+
+  @override
+  String get bookmarkSetDefault => 'تنظیم به عنوان پیش‌فرض';
+
+  @override
+  String get bookmarkDescription => 'توضیحات';
+
+  @override
+  String get bookmarkMnemonic => 'کلید میانبر';
+
+  @override
+  String get bookmarkLocate => 'یافتن مقصد';
+
+  @override
+  String get bookmarkChange => 'تغییر مقصد';
+
+  @override
+  String get bookmarkRemove => 'حذف نشانک';
+
+  @override
+  String get bookmarkRemoveMissing => 'حذف نشانک‌های گمشده';
+
+  @override
+  String get bookmarkUnavailable => 'در دسترس نیست';
+
+  @override
+  String get bookmarkMove => 'انتقال به فهرست';
+
+  @override
+  String get bookmarkCopy => 'کپی به فهرست';
+
+  @override
+  String get bookmarkFailure => 'به‌روزرسانی نشانک‌ها ممکن نشد.';
+
+  @override
+  String get bookmarkAdded => 'نشانک افزوده شد';
+
+  @override
+  String get bookmarkSearch => 'جستجوی نشانک‌ها';
+
+  @override
   String get clipboardView => 'مشاهده';
 
   @override

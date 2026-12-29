@@ -14,6 +14,8 @@ import '../comparison/source_comparison.dart';
 import '../core/atomic_file_writer.dart';
 import '../core/busymark_exception.dart';
 import '../core/debug_log.dart';
+import '../bookmarks/bookmark_store.dart';
+import '../core/linux_file_identity.dart';
 import '../core/diagnostic.dart';
 import '../core/path_utils.dart'
     show isMarkdownPath, isTextDocumentationPath, remapMovedPath;
@@ -69,8 +71,47 @@ import 'workspace_service.dart';
 import 'workspace_session_checkpoint.dart';
 
 final workspaceServiceProvider = Provider<WorkspaceService>(
-  (ref) => const WorkspaceService(),
+  (ref) => WorkspaceService(
+    onFileReplacement: (path, previous, published) => _relocateBookmarks(
+      ref,
+      path,
+      path,
+      previous: previous,
+      published: published,
+    ),
+  ),
 );
+
+Future<void> _relocateBookmarks(
+  Ref ref,
+  String from,
+  String to, {
+  String? previous,
+  String? published,
+}) async {
+  if (!ref.mounted) return;
+  try {
+    final store = ref.read(bookmarkStoreProvider);
+    if (!await (await store.file).exists() || !ref.mounted) return;
+    await ref
+        .read(bookmarksProvider.notifier)
+        .relocate(from, to, previous: previous, published: published);
+  } on Object catch (error, stack) {
+    busyMarkDebugLogError(
+      '[BusyMark] Could not update bookmarks',
+      error,
+      stack,
+    );
+  }
+}
+
+String? _topicIdentity(String path) {
+  try {
+    return LinuxFileIdentity.read(path);
+  } on FileSystemException {
+    return null;
+  }
+}
 
 enum LocalHistoryCurrentSourceKind { editor, disk, missing }
 
@@ -1792,7 +1833,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       });
 
   void _schedulePersistence() {
-    if (_windowCloseFrozen) return;
+    if (!ref.mounted || _windowCloseFrozen) return;
     _writes.schedulePersistence(
       ref.read(documentPersistenceDelayProvider),
       retryPersistence,
@@ -2317,6 +2358,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         if (!historyCommitted || (event.isDirectory && !current())) {
           return;
         }
+        await _relocateBookmarks(ref, sourcePath, destinationPath);
+        if (!current()) return;
         buffersPublished = true;
         for (final (original, transition) in transitions) {
           final movedPath = transition.destinationPath;
@@ -2545,6 +2588,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           reason: LocalHistoryCaptureReason.externalChange,
         );
       }
+      // Publish the new path and monitor coverage together, after the
+      // bookmark transaction and a fresh check of this document opening.
+      if (reconcileHistory) {
+        await _relocateBookmarks(ref, oldPath, destinationPath);
+      }
       final latest = _externalOperationBuffer(
         current,
         workspaceGeneration: workspaceGeneration,
@@ -2565,6 +2613,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (reconcileHistory) {
         await _localHistory.acknowledgeStagedPathOperation(historyOperationId);
       }
+      if (!_fileMonitorOperationIsCurrent(workspaceGeneration)) return true;
       final derivedWorkspace = state.workspace;
       final derivedOperationRevision = _activeDocumentRevision;
       if (active &&
@@ -2599,7 +2648,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           _updates.recordPreview(state);
         }
       }
-      _schedulePersistence();
+      if (_fileMonitorOperationIsCurrent(workspaceGeneration)) {
+        _schedulePersistence();
+      }
       return true;
     } on FileSystemException {
       if (!reconcileHistory) {
@@ -3008,12 +3059,14 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<void> openPath(
     String path, {
     String? documentPath,
+    bool markdownFolder = false,
     bool Function()? acceptNavigation,
     VoidCallback? onOpened,
   }) => _trackWorkspaceOpening(
     () => _openPath(
       path,
       documentPath: documentPath,
+      markdownFolder: markdownFolder,
       acceptNavigation: acceptNavigation,
       onOpened: onOpened,
     ),
@@ -3023,6 +3076,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     String path, {
     bool creating = false,
     String? documentPath,
+    bool markdownFolder = false,
     bool Function()? acceptNavigation,
     VoidCallback? onOpened,
   }) async {
@@ -3048,7 +3102,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final workspace = await _service.openPath(path);
       if (!currentRequest()) return;
       if (documentPath != null &&
-          ((workspace.writersideProject == null &&
+          ((!(markdownFolder &&
+                      workspace.kind == WorkspaceKind.markdownFolder) &&
+                  workspace.writersideProject == null &&
                   workspace.writersideModule == null) ||
               workspace.fileByPath(documentPath) == null)) {
         throw FileSystemException(
@@ -3695,6 +3751,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           onOperationStaged: (id) => historyId = id,
         );
         committed = true;
+        await _relocateBookmarks(ref, plan.destination, plan.source);
         _remapOpenWorkspacePaths(workspace, plan.destination, plan.source);
         await _localHistory.acknowledgeStagedPathOperation(historyId);
         return remapMovedPath(active, plan.destination, plan.source);
@@ -3803,6 +3860,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           onOperationStaged: (value) => historyOperationId = value,
         );
         committed = true;
+        await _relocateBookmarks(ref, path, target);
         await _settingsController.moveRecentPath(path, target);
         _remapOpenWorkspacePaths(workspace, path, target);
         await _localHistory.acknowledgeStagedPathOperation(historyOperationId);
@@ -3857,6 +3915,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           onOperationStaged: (value) => historyOperationId = value,
         );
         committed = true;
+        await _relocateBookmarks(ref, sourcePath, target);
         await _settingsController.moveRecentPath(sourcePath, target);
         _remapOpenWorkspacePaths(workspace, sourcePath, target);
         await _localHistory.acknowledgeStagedPathOperation(historyOperationId);
@@ -4313,6 +4372,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       var committed = false;
       String? historyOperationId;
       try {
+        final previous = {
+          for (final path in plan.affectedPaths) path: _topicIdentity(path),
+        };
         final result = await _localHistory.runStagedPathRemap(
           sourcePath: plan.oldTopicPath,
           destinationPath: plan.newTopicPath,
@@ -4325,6 +4387,21 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         );
         final target = result.newTopicPath;
         committed = true;
+        for (final entry in previous.entries) {
+          final path = entry.key == plan.oldTopicPath ? target : entry.key;
+          final next = _topicIdentity(path);
+          if (entry.value != null &&
+              next != null &&
+              (next != entry.value || path != entry.key)) {
+            await _relocateBookmarks(
+              ref,
+              entry.key,
+              path,
+              previous: entry.value,
+              published: next,
+            );
+          }
+        }
         await _settingsController.moveRecentPath(plan.oldTopicPath, target);
         _remapOpenWorkspacePaths(workspace, plan.oldTopicPath, target);
         await _localHistory.acknowledgeStagedPathOperation(historyOperationId);

@@ -19,6 +19,7 @@ import '../../search/search_session.dart';
 import '../../workspace/outline_navigation.dart';
 import '../../workspace/workspace_controller.dart';
 import '../notes/notes_workspace_ui.dart';
+import '../bookmark_actions.dart';
 import '../recent_navigation.dart';
 import '../workspace_tab_actions.dart';
 import 'match_navigation.dart';
@@ -140,6 +141,8 @@ Future<void> activateSearchResult(
         ref
             .read(clipboardHistoryOpenRequestProvider.notifier)
             .request(revealId: id);
+      case BookmarkSearchResult(:final item):
+        await openBookmark(ref, item);
       case RecentSearchResult(:final resource):
         await openRecentResource(ref, resource);
       case DocumentSearchResult(
