@@ -639,13 +639,14 @@ class _ClipboardEntryTile extends StatelessWidget {
       BusyMarkClipboardContentKind.richText => l10n.clipboardEntryRichText,
       BusyMarkClipboardContentKind.image => l10n.clipboardEntryImage,
     };
-    final status = current && payload.external
+    final status = !current
+        ? null
+        : payload.external
         ? l10n.clipboardCurrentExternal
-        : current
-        ? l10n.clipboardCurrent
-        : kindLabel;
+        : l10n.clipboardCurrent;
     final preview = _clipboardEntryPreview(payload, kindLabel);
-    final metadata = '$status · ${_timestamp(context, payload.acquiredAt)}';
+    final timestamp = _timestamp(context, payload.acquiredAt);
+    final metadata = status == null ? timestamp : '$timestamp · $status';
     final origin = payload.origin;
     final originPath = origin?.documentPath?.trim();
     final originDetails = [
@@ -653,6 +654,7 @@ class _ClipboardEntryTile extends StatelessWidget {
       if (originPath != null && originPath.isNotEmpty)
         busyMarkLtrIsolateFor(context, originPath),
     ];
+    final tooltipDetails = [if (current) metadata, ...originDetails];
     return BusyMarkSidebarRecordRow<_ClipboardEntryAction>(
       geometryKey: geometryKey,
       icon: payload.kind == BusyMarkClipboardContentKind.image
@@ -663,8 +665,13 @@ class _ClipboardEntryTile extends StatelessWidget {
       title: preview,
       subtitle: metadata,
       selected: selected,
-      tooltip: originDetails.isEmpty ? null : originDetails.join('\n'),
-      semanticsLabel: [preview, metadata, ...originDetails].join('\n'),
+      tooltip: tooltipDetails.isEmpty ? null : tooltipDetails.join('\n'),
+      semanticsLabel: [
+        kindLabel,
+        preview,
+        metadata,
+        ...originDetails,
+      ].join('\n'),
       onTap: onSelect,
       onDoubleTap: homeMenu == null && canPaste ? onPaste : null,
       menuTooltip: l10n.actions,

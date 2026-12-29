@@ -1753,7 +1753,11 @@ void main() {
     expect(clipboard, contains('title: preview'));
     expect(clipboard, contains('subtitle: metadata'));
     expect(clipboard, isNot(contains('content: Column(')));
-    expect(clipboard, contains("final metadata = '\$status · \${_timestamp"));
+    expect(clipboard, contains('_timestamp(context, payload.acquiredAt)'));
+    expect(
+      clipboard,
+      contains(r"status == null ? timestamp : '$timestamp · $status'"),
+    );
     expect(clipboard, contains('l10n.clipboardOrigin(origin.documentName)'));
     expect(clipboard, contains('busyMarkLtrIsolateFor(context, originPath)'));
     expect(clipboard, isNot(contains('tooltip: _clipboardEntryTooltip')));

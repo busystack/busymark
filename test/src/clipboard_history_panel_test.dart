@@ -134,7 +134,11 @@ void main() {
     'records have equal heights and keep source details in the tooltip',
     (tester) async {
       const source = '## Introduction\n\nUse **visible tags**.\n- First item';
-      final container = _container();
+      final container = _container(
+        clipboard: _PanelClipboard(
+          const RichClipboardData(text: 'External record', generation: 1),
+        ),
+      );
       final history = container.read(
         clipboardHistoryControllerProvider.notifier,
       );
@@ -181,21 +185,36 @@ void main() {
       final rows = find.byWidgetPredicate(
         (widget) => widget is BusyMarkSidebarRecordRow,
       );
-      expect(rows, findsNWidgets(3));
+      expect(rows, findsNWidgets(4));
       expect({
-        for (var index = 0; index < 3; index++)
+        for (var index = 0; index < 4; index++)
           tester.getSize(rows.at(index)).height,
       }, hasLength(1));
-      final row = tester.widget<BusyMarkSidebarRecordRow>(rows.first);
+      final visible = container
+          .read(clipboardHistoryControllerProvider)
+          .visible;
+      final material = MaterialLocalizations.of(tester.element(rows.first));
+      for (final (index, payload) in visible.indexed) {
+        final row = tester.widget<BusyMarkSidebarRecordRow>(rows.at(index));
+        final local = payload.acquiredAt.toLocal();
+        final date = material.formatShortDate(local);
+        final time = material.formatTimeOfDay(TimeOfDay.fromDateTime(local));
+        expect(
+          row.subtitle,
+          index == 0
+              ? '$date $time · Current clipboard from another application'
+              : '$date $time',
+        );
+      }
+      final row = tester.widget<BusyMarkSidebarRecordRow>(rows.at(1));
       expect(row.title, source);
-      expect(row.subtitle, startsWith('Rich text ·'));
       expect(row.content, isNull);
       expect(row.tooltip, contains('Copied from Introduction.md'));
       expect(row.tooltip, contains('/workspace/Introduction.md'));
       final preview = tester.widget<Text>(find.text(source));
       expect(preview.maxLines, 1);
       expect(preview.strutStyle?.forceStrutHeight, isTrue);
-      expect(find.textContaining('Rich text ·'), findsOneWidget);
+      expect(row.semanticsLabel, startsWith('Rich text\n'));
       expect(find.text('Copied from Introduction.md'), findsNothing);
       expect(find.text('/workspace/Introduction.md'), findsNothing);
       expect(row.semanticsLabel, contains('/workspace/Introduction.md'));
@@ -235,7 +254,7 @@ void main() {
     expect(preview.maxLines, 1);
     expect(preview.data!.length, lessThan(largeSource.length));
     expect(largeSource, startsWith(preview.data!));
-    expect(find.textContaining('Text ·'), findsOneWidget);
+    expect(row.subtitle, isNot(startsWith('Text')));
   });
 
   testWidgets(
