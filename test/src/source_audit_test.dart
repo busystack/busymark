@@ -753,9 +753,21 @@ void main() {
     final workspace = File(
       'lib/src/shell/workspace/workspace_screen.dart',
     ).readAsStringSync();
+    final topicDialogs = File(
+      'lib/src/shell/workspace/writerside_toc_dialogs.dart',
+    ).readAsStringSync();
+    final createTopic = File(
+      'lib/src/shell/workspace/create_writerside_topic_dialog.dart',
+    ).readAsStringSync();
     final compact = workspace.replaceAll(RegExp(r'\s+'), ' ');
 
-    expect(workspace, contains('String _tocNodeDisplayLabel('));
+    expect(topicDialogs, contains('String writersideTocNodeDisplayLabel('));
+    expect(topicDialogs, contains('busyMarkLtrIsolateFor(context, label)'));
+    expect(workspace, contains('writersideTocNodeDisplayLabel(context, node)'));
+    expect(
+      createTopic,
+      contains('writersideTocNodeDisplayLabel(context, node)'),
+    );
     expect(
       workspace,
       contains(
