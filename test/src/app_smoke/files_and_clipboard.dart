@@ -138,6 +138,9 @@ void _registerFilesAndClipboard(AppLocalizationsEn l10n) {
         await tester.pumpAndSettle();
         search.close();
         await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.f9);
+        await tester.pumpAndSettle();
+        expect(settings.value['sidebarVisible'], isFalse);
         search.open(category: SearchCategory.clipboard);
         await tester.pumpAndSettle();
         final query = find.descendant(
@@ -152,6 +155,7 @@ void _registerFilesAndClipboard(AppLocalizationsEn l10n) {
         await tester.pumpAndSettle();
         expect(container.read(searchSessionProvider).active, false);
         expect(find.byType(ClipboardHistoryPanel), findsOneWidget);
+        expect(settings.value['sidebarVisible'], isFalse);
         expect(
           container
               .read(appSettingsControllerProvider)
@@ -166,6 +170,11 @@ void _registerFilesAndClipboard(AppLocalizationsEn l10n) {
         );
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
+        await tester.tap(selector);
+        await tester.pumpAndSettle();
+        await menus.choose(l10n.clipboardHistory);
+        expect(settings.value['sidebarVisible'], isTrue);
+        expect(settings.value['sidebarViews'], {'home': 'clipboard'});
       }
       await tester.tap(
         find.text('Home needle & <safe>').first,

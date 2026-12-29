@@ -1263,6 +1263,36 @@ void _registerWritersideTopics(AppLocalizationsEn l10n) {
         }
 
         final nativeMenus = NativeMenuProbe(tester);
+        if (!longPath) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.f9);
+          await tester.pumpAndSettle();
+          await _executeViewCommand(
+            tester,
+            BusyMarkCommandIds.elementProperties,
+          );
+          await tester.pumpAndSettle();
+          final inspector = tester.widget<BusyMarkWritersideProperties>(
+            find.byType(BusyMarkWritersideProperties),
+          );
+          inspector.onRenameTopic!();
+          await tester.pumpAndSettle();
+          expect(nativeMenus.matching(l10n.rename), hasLength(1));
+          expect(
+            container.read(appSettingsControllerProvider).sidebarVisible,
+            isFalse,
+          );
+          await nativeMenus.activate(l10n.cancel);
+          await tester.pumpAndSettle();
+          inspector.onClose();
+          await tester.pumpAndSettle();
+          expect(find.byTooltip('Hide sidebar (F9)'), findsOneWidget);
+          await tester.sendKeyEvent(LogicalKeyboardKey.f9);
+          await tester.pumpAndSettle();
+          expect(find.byTooltip('Show sidebar (F9)'), findsOneWidget);
+          await tester.sendKeyEvent(LogicalKeyboardKey.f9);
+          await tester.pumpAndSettle();
+        }
+
         Future<void> openPopup(Finder anchor) async {
           await tester.tap(anchor, buttons: kSecondaryButton);
           await tester.pumpAndSettle();

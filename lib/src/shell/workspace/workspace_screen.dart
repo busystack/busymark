@@ -349,6 +349,29 @@ class _WorkspaceScreenContentsState
     }
   }
 
+  Future<void> _renameInspectorTopic(
+    WritersideInspectorTarget target,
+    SidebarView view,
+  ) async {
+    final state = ref.read(workspaceControllerProvider);
+    final workspace = state.workspace;
+    final current = state.activeBuffer;
+    if (workspace == null || current == null || current.id != target.bufferId) {
+      return;
+    }
+    final path = current.filePath;
+    if (path == null) return;
+    // The sidebar hosts the rename preview and may need to be mounted first.
+    selectSidebarView(workspace.kind.sidebarContext, view, temporary: true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final live = ref.read(workspaceControllerProvider).activeBuffer;
+    if (!identical(live?.opening, current.opening) || live?.filePath != path) {
+      return;
+    }
+    await _sidebarKey.currentState?._startWritersideTopicRename(path);
+  }
+
   Future<void> _showTabMenu(
     BuildContext context,
     WidgetRef ref,
@@ -507,8 +530,7 @@ class _WorkspaceScreenContentsState
     );
 
     final colors = BusyMarkSurfaceColors.of(context);
-    final settingsController = ref.read(appSettingsControllerProvider.notifier);
-    final sidebarVisible = searchActive || settings.sidebarVisible;
+    final sidebarVisible = sidebarExpanded(settings);
     final documentOutline = activeDocumentOutline(state);
     final canExportPdf = canExportWorkspacePdf(state);
     final canExportHtml = canExportWorkspaceHtml(state);
@@ -564,6 +586,8 @@ class _WorkspaceScreenContentsState
                 excluding: sharedGitTabs.active != null || historyTab.loaded,
                 child: _EditorPreviewSplit(
                   state: state,
+                  onRenameTopic: (target) =>
+                      _renameInspectorTopic(target, selectedTab),
                   outline: documentOutline,
                   viewMode: documentViewMode,
                   editorFontSize: settings.editorFontSize,
@@ -662,7 +686,7 @@ class _WorkspaceScreenContentsState
                 sidebarBody: sidebar,
                 sidebarAvailable: sidebarAvailable || searchActive,
                 sidebarOverlay: narrow && (searchActive || sidebarAvailable),
-                sidebarExpanded: sidebarVisible,
+                sidebarExpanded: sidebarVisible || searchActive,
                 sidebarTransitionGeneration: ref.watch(
                   sidebarTransitionGenerationProvider,
                 ),
@@ -674,24 +698,17 @@ class _WorkspaceScreenContentsState
                   leading: BusyMarkLinuxHeaderControlGroup(
                     children: [
                       BusyMarkLinuxHeaderIconButton(
-                        tooltip: sidebarAvailable && settings.sidebarVisible
+                        tooltip: sidebarAvailable && sidebarVisible
                             ? context.l10n.hideSidebar
                             : context.l10n.showSidebar,
                         icon: BusyMarkGlyphs.sidebar,
                         nativeIcon: BusyMarkLinuxHeaderIcon.sidebar,
-                        selected: sidebarAvailable && settings.sidebarVisible,
+                        selected: sidebarAvailable && sidebarVisible,
                         shortcut:
                             commandRegistry[BusyMarkCommandIds.toggleSidebar]
                                 ?.shortcut
                                 ?.label,
-                        onPressed: !sidebarAvailable
-                            ? null
-                            : () {
-                                final visible = !settings.sidebarVisible;
-                                unawaited(
-                                  settingsController.setSidebarVisible(visible),
-                                );
-                              },
+                        onPressed: sidebarAvailable ? toggleSidebar : null,
                       ),
                       BusyMarkHeaderIconButton(
                         key: const ValueKey('workspace-home'),
@@ -1154,32 +1171,20 @@ class _SidebarState extends ConsumerState<_Sidebar> {
   // selects the inventory independently of the surrounding editor.
   late final _filesTab = _FilesTab(
     onShowFileHistory: _showFileHistory,
-    onRenameTopic: (path) => _startWritersideTopicRename(context, path),
+    onRenameTopic: _startWritersideTopicRename,
     onRequestTopicRemoval: (target) =>
         _runWritersideTopicRemoval(context, target),
   );
   final _outlineKey = GlobalKey<_OutlineTabState>();
   final _notesKey = GlobalKey<NextcloudNotesSidebarState>();
-  late final WorkspaceController _topicActionController;
   _WritersideTopicUsageReview? _topicUsageReview;
   WritersideTopicRenamePlan? _topicRenameReview;
   WorkspaceReplacementCancellation? _replacementCancellation;
 
   @override
   void dispose() {
-    final controller = _topicActionController;
-    if (controller.renameInspectedTopic == _renameInspectedTopic) {
-      controller.renameInspectedTopic = null;
-    }
     _replacementCancellation?.cancel();
     super.dispose();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _topicActionController = ref.read(workspaceControllerProvider.notifier);
-    _topicActionController.renameInspectedTopic = _renameInspectedTopic;
   }
 
   @override
@@ -1312,8 +1317,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
                         SidebarView.toc => _TocTab(
                           workspace: widget.workspace,
                           onShowFileHistory: _showFileHistory,
-                          onRenameTopic: (path) =>
-                              _startWritersideTopicRename(context, path),
+                          onRenameTopic: _startWritersideTopicRename,
                           onRequestTopicRemoval: (target) =>
                               _runWritersideTopicRemoval(context, target),
                         ),
@@ -1381,13 +1385,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     widget.onSelected(SidebarView.git, temporary: true);
   }
 
-  Future<bool> _renameInspectedTopic(String path) =>
-      _startWritersideTopicRename(context, path);
-
-  Future<bool> _startWritersideTopicRename(
-    BuildContext context,
-    String topicPath,
-  ) async {
+  Future<bool> _startWritersideTopicRename(String topicPath) async {
     final project = widget.workspace.writersideProject;
     final owner = project?.modules
         .where(
@@ -1398,7 +1396,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     if (owner == null) return false;
     final decision =
         await showBusyMarkModalDialog<WritersideTopicRenameDialogResult>(
-          this.context,
+          context,
           barrierDismissible: false,
           builder: (_) => WritersideTopicRenameDialog(
             currentFileName: p.basename(topicPath),
@@ -1407,7 +1405,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     if (decision == null || !mounted) return false;
     // Use the sidebar State's context rather than the row/menu context that
     // launched the workflow; transient menu entries may already be unmounted.
-    if (!await confirmSafeToRefactorWritersideProject(this.context, ref) ||
+    if (!await confirmSafeToRefactorWritersideProject(context, ref) ||
         !mounted) {
       return false;
     }
@@ -1418,7 +1416,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
       topicModuleRoot: owner.rootPath,
     );
     if (plan == null || !mounted) {
-      if (mounted) _showLatestWorkspaceMessage(this.context);
+      if (mounted) _showLatestWorkspaceMessage(context);
       return false;
     }
     if (decision.action == WritersideTopicRenameDialogAction.preview) {
@@ -1430,7 +1428,7 @@ class _SidebarState extends ConsumerState<_Sidebar> {
     }
     final applied = await controller.applyWritersideTopicRename(plan);
     if (!mounted) return applied;
-    if (!applied) _showLatestWorkspaceMessage(this.context);
+    if (!applied) _showLatestWorkspaceMessage(context);
     return applied;
   }
 
@@ -6830,6 +6828,7 @@ _DiffPreviewTone? _diffPreviewToneFromName(String? name) {
 class _EditorPreviewSplit extends ConsumerStatefulWidget {
   const _EditorPreviewSplit({
     required this.state,
+    required this.onRenameTopic,
     required this.outline,
     required this.viewMode,
     required this.editorFontSize,
@@ -6839,6 +6838,7 @@ class _EditorPreviewSplit extends ConsumerStatefulWidget {
   });
 
   final WorkspaceState state;
+  final Future<void> Function(WritersideInspectorTarget) onRenameTopic;
   final List<DocumentOutlineHeading> outline;
   final DocumentViewModePreference viewMode;
   final double editorFontSize;
@@ -8983,7 +8983,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
       hasFileIdentity: widget.state.activeBuffer?.filePath != null,
       onRenameTopic: widget.state.activeBuffer?.filePath == null
           ? null
-          : () => unawaited(_renameInspectorTopic(target)),
+          : () => unawaited(widget.onRenameTopic(target)),
       onClose: _closeProperties,
       videoDraft: _videoPropertyDraft,
       onInsertVideo: (source) => commit((c) {
@@ -9197,22 +9197,6 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
         });
       },
     );
-  }
-
-  Future<void> _renameInspectorTopic(WritersideInspectorTarget target) async {
-    final current = ref.read(workspaceControllerProvider).activeBuffer;
-    if (current?.id != target.bufferId || current?.filePath == null) return;
-    final path = current!.filePath!;
-    final settings = ref.read(appSettingsControllerProvider.notifier);
-    await settings.setSidebarVisible(true);
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
-    final live = ref.read(workspaceControllerProvider).activeBuffer;
-    if (live?.id != target.bufferId || live?.filePath != path) return;
-    final rename = ref
-        .read(workspaceControllerProvider.notifier)
-        .renameInspectedTopic;
-    if (rename != null) await rename(path);
   }
 
   Future<void> _editInspectorTitles(WritersideInspectorTarget target) async {

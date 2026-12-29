@@ -44,7 +44,24 @@ SidebarView sidebarCommandView(SidebarContext scope, SidebarView view) =>
 mixin SidebarSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   SidebarView? _temporarySidebarView;
   bool _sidebarRevealed = false;
-  bool get sidebarRevealed => _sidebarRevealed;
+  bool get sidebarRevealed => _sidebarRevealed || _temporarySidebarView != null;
+
+  bool sidebarExpanded(AppSettings settings) =>
+      settings.sidebarVisible || _temporarySidebarView != null;
+
+  void toggleSidebar() {
+    final settings = ref.read(appSettingsControllerProvider);
+    if (_temporarySidebarView != null) {
+      setState(() => _temporarySidebarView = null);
+      // Dismissing a temporary reveal already restores the hidden sidebar.
+      if (!settings.sidebarVisible) return;
+    }
+    unawaited(
+      ref
+          .read(appSettingsControllerProvider.notifier)
+          .setSidebarVisible(!settings.sidebarVisible),
+    );
+  }
 
   void resetSidebar() {
     _temporarySidebarView = null;
@@ -84,7 +101,9 @@ mixin SidebarSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       return false;
     }
     ref.read(searchSessionProvider.notifier).close(restoreFocus: false);
-    if (reveal) _revealSidebar();
+    if (!temporary && (reveal || _temporarySidebarView != null)) {
+      _revealSidebar();
+    }
     if (temporary || _temporarySidebarView != null) {
       setState(() => _temporarySidebarView = temporary ? view : null);
     }
@@ -100,11 +119,15 @@ mixin SidebarSelection<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   void listenForSidebarCommands(SidebarContext scope) {
     ref.listen(workspaceNavigationCommandProvider, (_, request) {
+      if (request?.$1 == BusyMarkCommandIds.toggleSidebar) {
+        toggleSidebar();
+        return;
+      }
       if (request?.$1 != BusyMarkCommandIds.sidebarViewSelector) return;
       busyMarkViewSelectorTrace('workspace-received', {'command': request!.$1});
       final menu = ref.read(_sidebarViewMenuControllerProvider);
       ref.read(searchSessionProvider.notifier).close(restoreFocus: false);
-      _revealSidebar(animate: false);
+      if (_temporarySidebarView == null) _revealSidebar(animate: false);
       // Lay out the expanded sidebar before reading the menu anchor.
       unawaited(() async {
         await WidgetsBinding.instance.endOfFrame;

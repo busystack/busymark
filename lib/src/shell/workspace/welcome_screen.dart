@@ -51,7 +51,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
     final settings = ref.watch(appSettingsControllerProvider);
     final colors = BusyMarkSurfaceColors.of(context);
     final search = ref.watch(searchSessionProvider);
-    final sidebarVisible = settings.sidebarVisible || search.active;
+    final sidebarVisible = sidebarExpanded(settings) || search.active;
     final connection =
         ProviderScope.containerOf(
           context,
@@ -306,7 +306,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                                     .metadata)[BusyMarkCommandIds.toggleSidebar]
                             ?.shortcut
                             ?.label,
-                    onPressed: _toggleSidebar,
+                    onPressed: toggleSidebar,
                   ),
                 ],
               ),
@@ -342,15 +342,6 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
 
   void _run(WorkspaceResourceAction action) =>
       unawaited(performWorkspaceResourceAction(ref, action));
-
-  void _toggleSidebar() {
-    final settings = ref.read(appSettingsControllerProvider);
-    unawaited(
-      ref
-          .read(appSettingsControllerProvider.notifier)
-          .setSidebarVisible(!settings.sidebarVisible),
-    );
-  }
 
   void _handleMainMenuAction(
     BuildContext context,

@@ -103,7 +103,6 @@ final _busyMarkDefaultCommandRegistryProvider =
         BusyMarkCommandIds.previousTab: const _PreviousTabIntent(),
         BusyMarkCommandIds.closeTab: const _CloseTabIntent(),
         BusyMarkCommandIds.closeAllTabs: const _CloseAllTabsIntent(),
-        BusyMarkCommandIds.toggleSidebar: const _ToggleSidebarIntent(),
         BusyMarkCommandIds.clipboardHistory:
             const _OpenClipboardHistoryIntent(),
         BusyMarkCommandIds.localHistory: const _OpenLocalHistoryIntent(),
@@ -138,6 +137,7 @@ final _busyMarkDefaultCommandRegistryProvider =
               }
             },
           for (final id in [
+            BusyMarkCommandIds.toggleSidebar,
             BusyMarkCommandIds.sidebarViewSelector,
             BusyMarkCommandIds.contentViewSelector,
             ...sidebarCommands.keys,
@@ -212,15 +212,19 @@ final _busyMarkDefaultCommandRegistryProvider =
                 ref.read(searchSessionProvider.notifier).workspaceVisible &&
                 ref.read(workspaceControllerProvider).workspace?.isRemote ==
                     true,
-          BusyMarkCommandIds.sidebarViewSelector: () => switch (ref
-              .read(appRouterProvider)
-              .routeInformationProvider
-              .value
-              .uri
-              .path) {
-            '/' || '/workspace' => true,
-            _ => false,
-          },
+          for (final id in [
+            BusyMarkCommandIds.toggleSidebar,
+            BusyMarkCommandIds.sidebarViewSelector,
+          ])
+            id: () => switch (ref
+                .read(appRouterProvider)
+                .routeInformationProvider
+                .value
+                .uri
+                .path) {
+              '/' || '/workspace' => true,
+              _ => false,
+            },
           BusyMarkCommandIds.contentViewSelector: () =>
               visibleDocument() != null,
           for (final entry in sidebarCommands.entries)
@@ -553,16 +557,6 @@ class BusyMarkApp extends ConsumerWidget {
                     return null;
                   },
                 ),
-                _ToggleSidebarIntent: CallbackAction<_ToggleSidebarIntent>(
-                  onInvoke: (intent) {
-                    _toggleSidebar(
-                      ref,
-                      allowWithoutWorkspace:
-                          router.routeInformationProvider.value.uri.path == '/',
-                    );
-                    return null;
-                  },
-                ),
               },
               child: _BusyMarkSearchShortcutHandler(
                 child: ColoredBox(
@@ -663,33 +657,6 @@ class BusyMarkApp extends ConsumerWidget {
             .read(sharedGitReviewProvider.notifier)
             .deactivate(ref.read(workspaceControllerProvider).workspace!.id);
     }
-  }
-
-  void _toggleSidebar(WidgetRef ref, {required bool allowWithoutWorkspace}) {
-    final workspace = ref.read(workspaceControllerProvider).workspace;
-    if (workspace == null && !allowWithoutWorkspace) {
-      return;
-    }
-    if (workspace != null && !_hasWorkspaceSidebar(workspace.kind)) {
-      return;
-    }
-    final settings = ref.read(appSettingsControllerProvider);
-    final visible = !settings.sidebarVisible;
-    unawaited(
-      ref
-          .read(appSettingsControllerProvider.notifier)
-          .setSidebarVisible(visible),
-    );
-  }
-
-  bool _hasWorkspaceSidebar(WorkspaceKind kind) {
-    return switch (kind) {
-      WorkspaceKind.untitledMarkdown ||
-      WorkspaceKind.singleMarkdown ||
-      WorkspaceKind.markdownFolder ||
-      WorkspaceKind.nextcloudNotes ||
-      WorkspaceKind.writersideModule => true,
-    };
   }
 }
 
@@ -1212,10 +1179,6 @@ class _OpenClipboardHistoryIntent extends Intent {
 
 class _OpenLocalHistoryIntent extends Intent {
   const _OpenLocalHistoryIntent();
-}
-
-class _ToggleSidebarIntent extends Intent {
-  const _ToggleSidebarIntent();
 }
 
 class _NotesActionIntent extends Intent {

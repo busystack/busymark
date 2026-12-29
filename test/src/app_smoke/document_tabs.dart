@@ -866,7 +866,7 @@ void _registerDocumentTabs(AppLocalizationsEn l10n) {
         }
         if (selected == 6) {
           final settings = h.container.read(appSettingsControllerProvider);
-          expect(settings.sidebarVisible, isTrue);
+          expect(settings.sidebarVisible, isFalse);
           expect(
             settings.sidebarViews[SidebarContext.markdownFolder],
             SidebarView.outline,
@@ -880,6 +880,14 @@ void _registerDocumentTabs(AppLocalizationsEn l10n) {
             target.filePath,
           );
           expect(find.byType(LocalHistoryPanel), findsOneWidget);
+          await tester.tap(find.byTooltip('Hide sidebar (F9)'));
+          await tester.pumpAndSettle();
+          expect(find.byType(LocalHistoryPanel), findsNothing);
+          expect(find.byTooltip('Show sidebar (F9)'), findsOneWidget);
+          expect(
+            h.container.read(appSettingsControllerProvider).sidebarVisible,
+            isFalse,
+          );
         }
       },
     );

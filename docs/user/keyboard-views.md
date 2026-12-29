@@ -19,6 +19,7 @@ focus. Letters belong to the open menu and never enter the document.
 | L | Local History |
 | B | Clipboard History |
 | R | References |
+| E | Recent |
 
 On Home, the selector offers Recent (E) and Clipboard History (B).
 BusyMark remembers the last sidebar choice separately for each row below,
@@ -35,8 +36,10 @@ even when **Reopen previous workspace on startup** is off.
 Each choice applies across all folders, projects or accounts of that type.
 Switching tabs and hiding the sidebar keep the selection. Sidebar visibility
 applies across all contexts. Search and temporary panels such as a history
-result leave the choice intact. When a view is unavailable, BusyMark shows
-an available panel until the selected view can be displayed again.
+result leave both the saved view and visibility intact. Press F9 to dismiss a
+temporary panel, or select a view to keep the sidebar open. When a view is
+unavailable, BusyMark shows an available panel until the selected view can
+be displayed again.
 
 | Content letter | View |
 | --- | --- |
