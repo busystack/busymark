@@ -154,3 +154,68 @@ The checks used an offline Notes fixture and X11. Live Nextcloud and Wayland
 were outside these runs. The development repack reuses the installed core26
 scaffold. Clean Snapcraft release qualification and the separate cross-host
 [Git UI acceptance campaign](../git-ui-acceptance.md) remain independent.
+
+## Destination picker correction
+
+Commit `096c353` replaces the Writerside topic picker's fixed-height
+highlight with the shared BusyMark resource row. The picker displays the
+topic title and file location, filters on either and scrolls by row as
+selection moves. Both Clipboard History and the Writerside TOC use it.
+The Home project, document and Notes pickers use the shared record row as
+well. New-topic placement uses the names displayed in the TOC and includes
+the parent names for nested targets.
+
+Evidence for this correction is in `build/clipboard-picker/`. The focused
+tests covered identical filenames in different directories, pointer
+activation, keyboard selection on a long list at 200% text size, and Escape.
+The Home integration tests exercised recent Markdown and Writerside
+destinations and the Notes picker. The X11 release-app probe recorded the
+project picker, topic list, keyboard scrolling and filtered rows in
+`native/`. It saved an XML topic with escaped clipboard text before the
+existing paragraph and preserved the trailing `seealso` element. The
+application exited normally. The Android Studio Linux app hot-reloaded
+the change.
+
+The locked shared Git suite passed 491 tests and two native checks
+(`shared-rerun.log`). The first shared invocation lacked the built Git
+supervisor. The repeat used the bundled executable and supervisor.
+BusyMark's resolved Git, design and sidebar audits passed
+(`host-audits.log`). The source audit now checks the shared display label
+helper and both callers while still checking that copy uses the raw label
+(`4309a07`). The entire batch containing that audit was rerun. Earlier
+passing batches were retained after checking their source and fixture
+inputs and log hashes against the final inputs.
+
+The nine-view native sidebar check passed (`sidebar/matrix-result.json`).
+Light and dark resource menus passed with clean exits
+(`resource-menus/light/receipt.json` and `dark-remapped/receipt.json`).
+An earlier dark run finished its menu checks and exited with signal 15.
+Its separate receipt remains in `resource-menus/dark/receipt.json`.
+
+All five native view selector cases passed (`selectors/matrix-result.json`).
+Static analysis was clean. The final receipt in
+`batches-final/receipt.json` verifies 6,320 passing tests across all 285
+files with zero skips. The corrected production digest is
+`5857f4d95719aaf0a43f2e7a6fdc846517bb6ae36db073e402825a28bdcfcf6b`.
+
+The development Snap qualified with SHA-256
+`c24d2c28253749ba6cfb1f01adacfdd3e47c682ad3ddb5fd021836700208298a`.
+The release and packaging bundles have identical hashes for all 1,473
+files. The staged and packed trees match across all 40,640 entries in
+`binding.json`.
+
+The disposable Ubuntu 26.04.1 VM mounted the matching package at
+`/snap/busymark_clipboard/x1` (`installed-files.json`). The installed
+app opened the project and topic pickers, scrolled to the selected record,
+filtered to the requested title and saved escaped text in the intended XML
+topic. The existing paragraph and `seealso` element remained in place.
+The app exited with code zero. The receipt verifies the installed executable,
+mapped official engine and enforced Snap label. See the inspected captures
+and `result.xml` in `clipboard-topic/`.
+
+| Receipt | SHA-256 |
+| --- | --- |
+| `batches-final/receipt.json` | `144ee76e85b30cc42c228f384a6c77de07564e744bd8d4a3663aabdc986652a1` |
+| `binding.json` | `75e1376fedff47960392f5c3cdde1f20477ce461575c2d613224eb01c84fa9b3` |
+| `installed-files.json` | `8e625f6ceb52548fd6f58bf2fc8f0bfdd59e97ce60cbe0901af3a34d84fbf8b5` |
+| `clipboard-topic/result.json` | `d829d638a1861c081e3354bfcf5a1310fdaeea1d2e271541f9e11d76b21389b1` |
