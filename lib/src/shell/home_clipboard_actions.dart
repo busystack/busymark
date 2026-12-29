@@ -163,7 +163,9 @@ class _ClipboardDestination {
     String title,
     List<T> choices,
     String Function(T) name, {
+    required IconData icon,
     String? Function(T)? detail,
+    bool pathDetail = false,
     T? browseValue,
   }) {
     if (choices.isEmpty && browseValue == null) {
@@ -173,18 +175,24 @@ class _ClipboardDestination {
     final count = choices.length + (browseValue == null ? 0 : 1);
     Widget row(BuildContext context, int index) {
       if (index == 0 && browseValue != null) {
-        return BusyMarkActionRow(
+        return BusyMarkSidebarRecordRow<T>(
           autofocus: true,
+          icon: BusyMarkGlyphs.folderOpen,
+          density: BusyMarkRecordDensity.comfortable,
           title: context.l10n.clipboardBrowse,
-          leading: const Icon(BusyMarkGlyphs.folder),
           onTap: () => Navigator.pop(context, browseValue),
         );
       }
       final value = choices[index - (browseValue == null ? 0 : 1)];
-      return BusyMarkActionRow(
+      final subtitle = detail?.call(value);
+      return BusyMarkSidebarRecordRow<T>(
         autofocus: index == 0,
+        icon: icon,
+        density: BusyMarkRecordDensity.comfortable,
         title: name(value),
-        subtitle: detail?.call(value),
+        subtitle: subtitle,
+        pathSubtitle: pathDetail,
+        tooltip: pathDetail ? subtitle : null,
         onTap: () => Navigator.pop(context, value),
       );
     }
@@ -205,10 +213,7 @@ class _ClipboardDestination {
               ),
         children: [
           if (!scroll)
-            BusyMarkGroupedList(
-              filled: true,
-              children: List.generate(count, (index) => row(context, index)),
-            ),
+            for (var index = 0; index < count; index++) row(context, index),
         ],
       ),
     );
@@ -237,7 +242,11 @@ class _ClipboardDestination {
             project ? l.clipboardProject : l.clipboardMarkdownFile,
             paths.toList(),
             p.basename,
+            icon: project
+                ? BusyMarkGlyphs.writersideProject
+                : BusyMarkGlyphs.markdownFile,
             detail: p.dirname,
+            pathDetail: true,
             browseValue: '',
           );
     if (choice != '') return choice;
@@ -355,6 +364,7 @@ class _ClipboardDestination {
             context.l10n.clipboardProject,
             modules.keys.toList(),
             (id) => id,
+            icon: BusyMarkGlyphs.writersideProject,
           );
     if (moduleId == null || !current()) return;
     if (!context.mounted) return;
@@ -386,6 +396,7 @@ class _ClipboardDestination {
             context.l10n.htmlInstance,
             instances,
             (i) => i.name,
+            icon: BusyMarkGlyphs.writersideProject,
             detail: (i) => i.id,
           );
     if (instance == null || !current()) return;
@@ -532,6 +543,7 @@ class _ClipboardDestination {
         context.l10n.clipboardNote,
         choices,
         (n) => n.title,
+        icon: BusyMarkGlyphs.document,
         detail: (n) => n.category.isEmpty ? null : n.category,
       );
       if (note == null || !available()) return;

@@ -65,6 +65,17 @@ void _registerFilesAndClipboard(AppLocalizationsEn l10n) {
             .copyWith(
               autoSave: false,
               documentViewMode: DocumentViewModePreference.source,
+              recentWorkspaces: [
+                if (destination == 'existing' ||
+                    destination == 'existing topic')
+                  RecentResource(
+                    path: destination == 'existing' ? file.path : root.path,
+                    kind: destination == 'existing'
+                        ? WorkspaceKind.singleMarkdown.name
+                        : WorkspaceKind.writersideModule.name,
+                    lastOpenedAt: DateTime(2026),
+                  ),
+              ],
             )
             .toJson();
       final container = workspaceTestContainer(
@@ -161,6 +172,23 @@ void _registerFilesAndClipboard(AppLocalizationsEn l10n) {
         _ => '${l10n.clipboardTopic}…',
       }, settle: false);
       WorkspaceState state() => container.read(workspaceControllerProvider);
+      if (destination.startsWith('existing')) {
+        final path = destination == 'existing' ? file.path : root.path;
+        final recent = find.byWidgetPredicate(
+          (widget) =>
+              widget is BusyMarkSidebarRecordRow &&
+              widget.title == p.basename(path) &&
+              widget.subtitle == p.dirname(path) &&
+              widget.pathSubtitle,
+        );
+        final dialogRecent = find.descendant(
+          of: find.byType(BusyMarkDialogShell),
+          matching: recent,
+        );
+        await _pumpUntilFound(tester, dialogRecent);
+        await tester.pumpAndSettle();
+        await tester.tap(dialogRecent);
+      }
       if (destination == 'cancel') {
         await tester.pumpAndSettle();
         expect(state().workspace, isNull);
@@ -204,9 +232,16 @@ void _registerFilesAndClipboard(AppLocalizationsEn l10n) {
         );
       }
       if (destination == 'existing topic') {
-        await _pumpUntilFound(tester, find.text('intro.md'));
+        final topic = find.byWidgetPredicate(
+          (widget) =>
+              widget is BusyMarkSidebarRecordRow &&
+              widget.title == 'Intro' &&
+              widget.subtitle == p.join(root.path, 'topics', 'intro.md') &&
+              widget.pathSubtitle,
+        );
+        await _pumpUntilFound(tester, topic);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('intro.md').first);
+        await tester.tap(topic);
       }
       await _pumpUntilCondition(
         tester,

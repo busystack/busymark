@@ -1585,11 +1585,14 @@ void main() {
         await tester.tap(find.text('Connect'));
       }
       if (!create) {
-        await settleStorage(
-          tester,
-          until: () => find.text('Personal note').evaluate().isNotEmpty,
+        final noteRow = find.byWidgetPredicate(
+          (widget) =>
+              widget is BusyMarkSidebarRecordRow &&
+              widget.title == 'Personal note' &&
+              widget.density == BusyMarkRecordDensity.comfortable,
         );
-        await tester.tap(find.text('Personal note').first);
+        await settleStorage(tester, until: () => noteRow.evaluate().isNotEmpty);
+        await tester.tap(noteRow);
       }
       await settleStorage(
         tester,

@@ -3694,9 +3694,9 @@ class _TocTabState extends ConsumerState<_TocTab> {
               final presentation = _presenter!.present(node);
               final writersideTopic = presentation.topic;
               final topicPath = writersideTopic?.filePath;
-              final rawLabel = _tocNodeLabel(context, node);
+              final rawLabel = writersideTocNodeLabel(context, node);
               final label = presentation.label.isEmpty
-                  ? _tocNodeDisplayLabel(context, node)
+                  ? writersideTocNodeDisplayLabel(context, node)
                   : writersideTopic != null || node.tocTitle != null
                   ? presentation.label
                   : busyMarkLtrIsolateFor(context, presentation.label);
@@ -4103,7 +4103,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
           ? null
           : owner?.topicByReference(reference);
       if (topic == null) {
-        pieces.add(_tocNodeLabel(context, entry.node));
+        pieces.add(writersideTocNodeLabel(context, entry.node));
       } else {
         final openBuffer = state.documentBuffers
             .where(
@@ -4883,7 +4883,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
         referenceIdentity: referenceIdentity,
         referenceLabel: referenceEntry == null
             ? null
-            : _tocNodeDisplayLabel(dialogContext, referenceEntry.node),
+            : writersideTocNodeDisplayLabel(dialogContext, referenceEntry.node),
       ),
     );
   }
@@ -5613,30 +5613,6 @@ bool _sameOptionalPath(String? first, String? second) {
     return first == second;
   }
   return p.equals(first, second);
-}
-
-String _tocNodeLabel(BuildContext context, TocNode node) {
-  if (node.includeFrom != null || node.includeElementId != null) {
-    final source = node.includeFrom ?? '?';
-    final element = node.includeElementId ?? '?';
-    return '$source#$element';
-  }
-  return node.tocTitle ??
-      node.topicFileName ??
-      node.referenceTopicFileName ??
-      node.href ??
-      context.l10n.tocSection;
-}
-
-String _tocNodeDisplayLabel(BuildContext context, TocNode node) {
-  final label = _tocNodeLabel(context, node);
-  return node.tocTitle == null &&
-          (node.topicFileName != null ||
-              node.referenceTopicFileName != null ||
-              node.href != null ||
-              node.includeFrom != null)
-      ? busyMarkLtrIsolateFor(context, label)
-      : label;
 }
 
 Future<bool> _confirmRemoveTocEntry(

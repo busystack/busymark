@@ -11,6 +11,7 @@ import '../../workspace/workspace_controller.dart';
 import '../../writerside/writerside_model.dart';
 import '../../writerside/writerside_topic_creator.dart';
 import '../../writerside/writerside_topic_file_name.dart';
+import 'writerside_toc_dialogs.dart';
 
 class CreateWritersideTopicDialog extends ConsumerStatefulWidget {
   const CreateWritersideTopicDialog({
@@ -48,14 +49,19 @@ class CreateWritersideTopicDialogState
   final _fileNameFocusNode = FocusNode();
   late WritersideTopicCreatePlacement _placement;
   TocNode? _target;
-  Iterable<TocNode> _targets(List<TocNode> nodes) sync* {
+  Iterable<MapEntry<TocNode, String>> _targets(
+    List<TocNode> nodes, {
+    String parent = '',
+  }) sync* {
     for (final node in nodes) {
       if (!node.canEditStructure ||
           node.sourceTreePath != widget.instanceTreePath) {
         continue;
       }
-      yield node;
-      yield* _targets(node.children);
+      final label = writersideTocNodeDisplayLabel(context, node);
+      final path = parent.isEmpty ? label : '$parent / $label';
+      yield MapEntry(node, path);
+      yield* _targets(node.children, parent: path);
     }
   }
 
@@ -101,12 +107,16 @@ class CreateWritersideTopicDialogState
     final titleError = _titleError(context);
     final fileNameError = _fileNameError(context);
     final targets = widget.chooseOnly
-        ? _targets(
-            widget.workspace.writersideModule!.instances
-                .firstWhere((i) => i.sourceTreePath == widget.instanceTreePath)
-                .tocRoots,
-          ).toList()
-        : const <TocNode>[];
+        ? Map.fromEntries(
+            _targets(
+              widget.workspace.writersideModule!.instances
+                  .firstWhere(
+                    (i) => i.sourceTreePath == widget.instanceTreePath,
+                  )
+                  .tocRoots,
+            ),
+          )
+        : const <TocNode, String>{};
     final canCreate = !_creating && titleError == null && fileNameError == null;
     return PopScope(
       canPop: !_creating,
@@ -162,16 +172,15 @@ class CreateWritersideTopicDialogState
                       },
                       onSelected: (value) => setState(() {
                         _placement = value;
-                        _target ??= targets.firstOrNull;
+                        _target ??= targets.keys.firstOrNull;
                       }),
                     ),
                     if (_placement != WritersideTopicCreatePlacement.root)
                       BusyMarkComboRow<TocNode>(
                         title: context.l10n.clipboardTopic,
-                        values: targets,
+                        values: targets.keys.toList(),
                         selected: _target!,
-                        labelFor: (node) =>
-                            '${node.sourceTocPath!.map((n) => n + 1).join(".")}  ${node.tocTitle ?? node.topicReference ?? node.id ?? ""}',
+                        labelFor: (node) => targets[node]!,
                         onSelected: (node) => setState(() => _target = node),
                       ),
                   ],

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/busymark_design.dart';
@@ -10,6 +11,31 @@ import '../../writerside/writerside_model.dart';
 import '../../writerside/writerside_topic_file_name.dart';
 import '../../writerside/writerside_title_editor.dart';
 import '../../workspace/workspace_service.dart';
+import 'workspace_sidebar.dart';
+
+String writersideTocNodeLabel(BuildContext context, TocNode node) {
+  if (node.includeFrom != null || node.includeElementId != null) {
+    final source = node.includeFrom ?? '?';
+    final element = node.includeElementId ?? '?';
+    return '$source#$element';
+  }
+  return node.tocTitle ??
+      node.topicFileName ??
+      node.referenceTopicFileName ??
+      node.href ??
+      context.l10n.tocSection;
+}
+
+String writersideTocNodeDisplayLabel(BuildContext context, TocNode node) {
+  final label = writersideTocNodeLabel(context, node);
+  return node.tocTitle == null &&
+          (node.topicFileName != null ||
+              node.referenceTopicFileName != null ||
+              node.href != null ||
+              node.includeFrom != null)
+      ? busyMarkLtrIsolateFor(context, label)
+      : label;
+}
 
 enum WritersideTopicRenameDialogAction { preview, refactor }
 
@@ -378,73 +404,93 @@ class _WritersideExistingTopicPickerState
     extends State<WritersideExistingTopicPicker> {
   String _query = '';
   int _selected = 0;
-  final _scroll = ScrollController();
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
+  final _scroll = ItemScrollController();
+  final _positions = ItemPositionsListener.create();
+
+  void _moveSelection(int delta, int count) {
+    if (count == 0) return;
+    final next = (_selected + delta).clamp(0, count - 1);
+    if (_selected == next) return;
+    setState(() => _selected = next);
+    final visible = _positions.itemPositions.value.any(
+      (row) =>
+          row.index == next &&
+          row.itemLeadingEdge >= 0 &&
+          row.itemTrailingEdge <= 1,
+    );
+    if (!visible && _scroll.isAttached) {
+      _scroll.jumpTo(index: next, alignment: delta > 0 ? 0.5 : 0);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final topics = widget.topics
-        .where(
-          (topic) =>
-              topic.fileName.toLowerCase().contains(_query.toLowerCase()),
-        )
-        .toList();
+    final query = _query.trim().toLowerCase();
+    final topics = [
+      for (final topic in widget.topics)
+        if (topic.fileName.toLowerCase().contains(query) ||
+            topic.title?.toLowerCase().contains(query) == true ||
+            topic.filePath.toLowerCase().contains(query))
+          topic,
+    ];
     return BusyMarkDialogShell(
       title: widget.title ?? context.l10n.tocSelectExistingTopic,
       maxWidth: BusyMarkSizes.dialog,
-      children: [
-        BusyMarkSearchField(
-          autofocus: true,
-          hintText: context.l10n.search,
-          onMoveSelection: (delta) {
-            if (topics.isNotEmpty) {
-              setState(
-                () =>
-                    _selected = (_selected + delta).clamp(0, topics.length - 1),
-              );
-              if (_scroll.hasClients) {
-                _scroll.jumpTo(
-                  (_selected * 48.0 - 240).clamp(
-                    0,
-                    _scroll.position.maxScrollExtent,
-                  ),
-                );
-              }
-            }
-          },
-          onEscape: () => Navigator.pop(context),
-          onChanged: (value) => setState(() {
-            _query = value;
-            _selected = 0;
-          }),
-          onSubmitted: (_) {
-            if (topics.isNotEmpty) Navigator.pop(context, topics[_selected]);
-          },
+      expanded: true,
+      body: Padding(
+        padding: const EdgeInsets.all(BusyMarkSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            BusyMarkSearchField(
+              autofocus: true,
+              hintText: context.l10n.search,
+              onMoveSelection: (delta) => _moveSelection(delta, topics.length),
+              onEscape: () => Navigator.pop(context),
+              onChanged: (value) => setState(() {
+                _query = value;
+                _selected = 0;
+              }),
+              onSubmitted: (_) {
+                if (topics.isNotEmpty) {
+                  Navigator.pop(context, topics[_selected]);
+                }
+              },
+            ),
+            const SizedBox(height: BusyMarkSpacing.sm),
+            Expanded(
+              child: topics.isEmpty
+                  ? WorkspaceSidebarEmptyState(
+                      icon: BusyMarkGlyphs.search,
+                      title: context.l10n.noResults,
+                    )
+                  : ScrollablePositionedList.builder(
+                      key: ValueKey(_query),
+                      itemScrollController: _scroll,
+                      itemPositionsListener: _positions,
+                      itemCount: topics.length,
+                      itemBuilder: (context, index) {
+                        final topic = topics[index];
+                        final title = topic.title?.trim();
+                        return BusyMarkSidebarRecordRow<WritersideTopic>(
+                          key: ValueKey(topic.filePath),
+                          density: BusyMarkRecordDensity.compact,
+                          icon: BusyMarkGlyphs.document,
+                          title: title == null || title.isEmpty
+                              ? topic.fileName
+                              : title,
+                          subtitle: topic.filePath,
+                          pathSubtitle: true,
+                          tooltip: topic.filePath,
+                          selected: index == _selected,
+                          onTap: () => Navigator.pop(context, topic),
+                        );
+                      },
+                    ),
+            ),
+          ],
         ),
-        SizedBox(
-          height: 300,
-          child: ListView(
-            controller: _scroll,
-            itemExtent: 48,
-            children: [
-              for (var index = 0; index < topics.length; index++)
-                ColoredBox(
-                  color: index == _selected
-                      ? Theme.of(context).colorScheme.secondaryContainer
-                      : BusyMarkLinuxPalette.transparent,
-                  child: BusyMarkActionRow(
-                    title: topics[index].fileName,
-                    onTap: () => Navigator.pop(context, topics[index]),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

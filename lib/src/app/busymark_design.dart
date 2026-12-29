@@ -3350,6 +3350,7 @@ class BusyMarkSidebarRecordRow<T> extends StatefulWidget {
     this.compact = false,
     this.density,
     this.focusNode,
+    this.autofocus = false,
     this.geometryKey,
     this.onFocusChange,
     this.trailing,
@@ -3383,6 +3384,7 @@ class BusyMarkSidebarRecordRow<T> extends StatefulWidget {
   final bool selected, compact;
   final BusyMarkRecordDensity? density;
   final FocusNode? focusNode;
+  final bool autofocus;
 
   /// Optional measured anchor; the public row key remains its resource identity.
   final GlobalKey? geometryKey;
@@ -3531,6 +3533,7 @@ class _BusyMarkSidebarRecordRowState<T>
       key: _rowKey,
       child: BusyMarkSidebarRowSurface(
         focusNode: widget.focusNode ?? _rowFocusNode,
+        autofocus: widget.autofocus,
         enabled: enabled,
         clickable: enabled,
         selected: widget.selected || _contextMenuOpen,
@@ -5194,6 +5197,7 @@ class BusyMarkSidebarRowSurface extends StatefulWidget {
     required this.clickable,
     this.selected = false,
     this.focusNode,
+    this.autofocus = false,
     this.onKeyEvent,
     this.onTap,
     this.onDoubleTap,
@@ -5207,6 +5211,7 @@ class BusyMarkSidebarRowSurface extends StatefulWidget {
   final bool clickable;
   final bool selected;
   final FocusNode? focusNode;
+  final bool autofocus;
   final FocusOnKeyEventCallback? onKeyEvent;
   final VoidCallback? onTap;
   final VoidCallback? onDoubleTap;
@@ -5297,6 +5302,7 @@ class BusyMarkSidebarRowSurfaceState extends State<BusyMarkSidebarRowSurface> {
         padding: const EdgeInsets.symmetric(vertical: BusyMarkStroke.hairline),
         child: Focus(
           focusNode: _focusNode,
+          autofocus: widget.autofocus,
           canRequestFocus: widget.enabled && widget.clickable,
           onKeyEvent: _handleKeyEvent,
           onFocusChange: _focus,

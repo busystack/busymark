@@ -41,7 +41,22 @@ void main() {
     );
     await tester.tap(find.text('Link'));
     await tester.pumpAndSettle();
+    final rows = find.byType(BusyMarkSidebarRecordRow<WritersideTopic>);
+    expect(rows, findsNWidgets(topics.length));
+    final initial = tester.widget<BusyMarkSidebarRecordRow<WritersideTopic>>(
+      rows.first,
+    );
+    expect(initial.selected, isTrue);
+    expect(initial.subtitle, '/topics/alpha.md');
+    expect(initial.pathSubtitle, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<BusyMarkSidebarRecordRow<WritersideTopic>>(rows.at(1))
+          .selected,
+      isTrue,
+    );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(chosen?.fileName, 'beta.md');
@@ -94,6 +109,19 @@ void main() {
       );
       await tester.tap(find.text('Link'));
       await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '/second');
+      await tester.pumpAndSettle();
+      final row = find.byType(BusyMarkSidebarRecordRow<WritersideTopic>);
+      expect(row, findsOneWidget);
+      expect(
+        tester.widget<BusyMarkSidebarRecordRow<WritersideTopic>>(row).subtitle,
+        '/second/same.md',
+      );
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(chosen, same(topics[1]));
+      await tester.tap(find.text('Link'));
+      await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
@@ -106,6 +134,49 @@ void main() {
       expect(chosen, isNull);
     },
   );
+
+  testWidgets('picker reveals the keyboard selection at large text sizes', (
+    tester,
+  ) async {
+    final topics = [
+      for (var i = 0; i < 30; i++)
+        const WritersideTopicParser().parseMarkdown(
+          filePath: '/topics/guide-$i.md',
+          source: '# Guide $i\n',
+          topicsRoot: '/topics',
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: busyMarkLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: WritersideExistingTopicPicker(topics: topics),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 16; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+    }
+    final target = find.byKey(ValueKey(topics[16].filePath)).hitTestable();
+    expect(target, findsOneWidget);
+    expect(
+      tester.widget<BusyMarkSidebarRecordRow<WritersideTopic>>(target).selected,
+      isTrue,
+    );
+    await tester.enterText(find.byType(TextField), 'guide 0');
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(ValueKey(topics.first.filePath)).hitTestable(),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('Group keeps raw input and Enter-only acceptance', (
     tester,
