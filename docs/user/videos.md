@@ -1,9 +1,7 @@
 # Writerside videos
 
 BusyMark recognizes Writerside's semantic `<video>` element in Writerside
-Markdown and XML `.topic` files. The element is document content rather than
-trusted raw HTML, and its original source is preserved exactly when the topic
-is saved.
+Markdown and XML `.topic` files.
 
 ## Sources
 
@@ -43,28 +41,18 @@ Other Writerside attributes remain intact for the official Writerside build
 pipeline. BusyMark does not reinterpret ordinary Markdown `<video>` HTML as a
 Writerside element.
 
-## Desktop preview and PDF
+## Reading, playback and export
 
-The BusyMark preview and Editor view show a poster until Play is pressed, then
-replace it in place with an interactive player. YouTube thumbnails are loaded
+Reading and Editor show a poster until you press **Play**. YouTube thumbnails are loaded
 from YouTube's image host, while Vimeo thumbnails are resolved through Vimeo's
 official oEmbed endpoint. An explicit `preview-src` overrides the provider
-thumbnail. Local files play through the packaged WebKit/GStreamer media stack.
+thumbnail. Supported local files play offline.
 YouTube and Vimeo posters and players require a network connection.
 `mini-player="true"` hides controls other than play/pause.
 
-Only validated HTTPS YouTube and Vimeo video identifiers reach the hosted
-player. Arbitrary schemes, unrelated hosts, absolute authored paths, and paths
-escaping the project media roots are rejected. The interactive player uses an
-ephemeral WebKit context with cookies, permissions, popups, context menus,
-local storage, WebRTC, and unrelated network hosts blocked. It does not relax
-the separate offline WebKit renderer used for MathJax and visualizations.
-
-Markdown PDF export carries video as a first-class export node. Since PDF is
-not an interactive video container, it stages a local poster image and links
-HTTPS sources when available; a readable source fallback is emitted when no
-poster can be staged. Writerside module export uses the same native offline PDF
-pipeline and does not require a container runtime.
+Use supported HTTPS providers or a local path inside the project's media
+directories. PDF export shows a local poster or a readable fallback and links
+the HTTPS source when available. HTML export keeps remote videos as links.
 
 The syntax follows JetBrains' [Writerside video documentation](https://www.jetbrains.com/help/writerside/videos.html)
 and [semantic markup reference](https://www.jetbrains.com/help/writerside/semantic-markup-reference.html).

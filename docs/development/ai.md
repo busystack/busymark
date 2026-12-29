@@ -1,12 +1,12 @@
-# AI implementation and qualification
+# AI integration
 
 This note describes the engineering boundaries behind BusyMark's user-facing
-[AI editing workflow](../local-ai.md). Keep provider setup and editing
+[AI editing workflow](../user/local-ai.md). Keep provider setup and editing
 instructions in the user guide; keep transport, policy, and release checks here.
 
 ## Components and invariants
 
-The provider-neutral implementation lives under `lib/src/ai/`:
+The provider-neutral implementation lives under [lib/src/ai](../../lib/src/ai).
 
 - provider adapters normalize OpenAI and Gemini SSE and Ollama NDJSON into one
   typed event stream;
@@ -46,11 +46,10 @@ bounds, provider isolation, fallback, cancellation, deadlines, retries,
 credential redaction, context budgets, Markdown invariants, Source and Editor
 application paths, commit-message validation, and packaging.
 
-Run the normal repository checks first:
+Run the AI and host regression tests with the pinned toolchain.
 
 ```bash
-flutter analyze
-flutter test
+flutter test --no-pub test/src/ai*_test.dart test/src/app_smoke_test.dart
 ```
 
 ## Local Ollama qualification

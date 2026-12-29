@@ -65,6 +65,6 @@ Published state follows authored values, module defaults and the pinned builder'
 element-specific rules. Inspect **Element Properties** to see authored overrides
 and effective defaults; local editor expansion is separate and source-neutral.
 See [Element Properties](element-properties.md) for state-only forms, explicit
-false and definition-item inheritance verified against builder `2026.08.0328`.
+false, and definition-item inheritance.
 
 The syntax follows JetBrains' [Writerside collapsible-elements documentation](https://www.jetbrains.com/help/writerside/collapsible-elements.html).

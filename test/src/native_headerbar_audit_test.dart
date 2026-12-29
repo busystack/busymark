@@ -287,7 +287,7 @@ void main() {
     expect(snapcraft, contains('extensions: [gnome]'));
     expect(snapcraft, contains('      - password-manager-service'));
     expect(
-      File('docs/snap-confinement.md').readAsStringSync(),
+      File('docs/user/snap-confinement.md').readAsStringSync(),
       contains('snap connect busymark:password-manager-service'),
     );
     for (final sharedPackage in {

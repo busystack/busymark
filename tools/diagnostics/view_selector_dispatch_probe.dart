@@ -1,6 +1,6 @@
 // Headless production-widget diagnostic using official Flutter key simulation.
 // This deliberately has no native menu plugin and is NOT GTK/OS acceptance.
-// Build/run instructions: docs/development/view-selector-dispatch-investigation.md.
+// Build/run instructions: docs/development/application-smoke-tests.md#editor-and-navigation.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

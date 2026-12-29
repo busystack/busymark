@@ -1,28 +1,35 @@
-# Compiled application checks
+# Compiled and installed application checks
 
-Use the official pinned Flutter SDK and a disposable desktop with isolated
-profiles. Never install test builds over an existing application.
+Use the official SDK from [Linux development](linux-development.md), a
+production Linux release bundle, and a disposable desktop with isolated profiles. Install test builds in a dedicated
+machine or VM. The [Linux workflow](../../.github/workflows/flutter-linux.yml)
+and [native acceptance workflow](../../.github/workflows/flutter-linux-native.yml)
+own build, test and stress matrix configuration. Run commands from the
+repository root.
+
+## Native shutdown
 
 `tools/application_close_smoke.py` checks the native exit status, durable clean
 shutdown and verified descendant retirement. It identifies only the launched
 application's window and records failed prerequisites and native exits.
 `--expected-engine` accepts the actual official `libflutter_linux_gtk.so` and
 verifies its mapped inode, device and bytes through retained descriptors.
-Release CI requires a clean exit with Flutter 3.50.4. Local checks of historical
-artifacts can use `--xfail-flutter-3.50.1-shutdown` with the [verified 3.50.1
-release engine](linux-engine.md). Each matrix writes the PASS, XFAIL and FAIL totals to
-`summary.json` and the GitHub Actions step summary. Individual case receipts
-retain process status, and the application logs remain in their case directories.
+Release CI requires a clean exit with the pinned SDK. Inspect the matrix
+summary, individual case receipts and app logs. A timeout, forced termination
+or expected failure cannot qualify the current release.
 
 ```sh
+sdk=$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")
+engine="$sdk/bin/cache/artifacts/engine/linux-x64-release/libflutter_linux_gtk.so"
+evidence=$(mktemp -d)
 python3 tools/application_close_smoke.py \
-  --output /absolute/new/shipping-close --cycles 3 --plain \
-  --expected-engine /path/to/official/libflutter_linux_gtk.so -- \
+  --output "$evidence/shipping-close" --cycles 3 --plain \
+  --expected-engine "$engine" -- \
   build/linux/x64/release/bundle/busymark
 
 flutter build linux --release -t tools/window_close_smoke.dart
 python3 tools/application_close_smoke.py \
-  --output /absolute/new/document-close --cycles 1 --fresh-profile \
+  --output "$evidence/document-close" --expected-engine "$engine" --cycles 1 --fresh-profile \
   --scenarios plain visualization pending-initialization \
     dirty-save dirty-discard dirty-cancel video \
   --video test/fixtures/media/close-testsrc.mp4 -- \
@@ -38,22 +45,38 @@ render request in a harness that withholds readiness. It observes native
 initialization before dispatching close and requires
 `visualization-shutdown initPending=1` from the exiting process.
 
+## Editor and navigation
+
 The Save command and status regressions in `test/src/app_smoke_test.dart`
 exercise the effective keymap, Main menu, Actions, destination authorization
 and both Auto Save settings. The window-close cases hold the first publication
 to verify that the same close attempt saves two untitled documents and that a
 later edit to the second draft vetoes that attempt.
 
-Save progress and failure are scoped to the buffer opening, captured revision,
-format and destination observation. The status bar reads those observations
-with the existing disk baseline, property session and Notes repository.
-Public Save As uses the relocation path for standalone Markdown, publishes a
-separate file for Writerside Markdown and uses the managed attachment exporter
-for Notes. The chooser and recovery flows retain their original save intent.
-
 The `window-controls` scenario also tests Yaru maximize, restore, minimize, close
 and titlebar dragging. It requires a window manager and the explicit
 `--disposable-display` option because it injects pointer input.
+
+Run the native focus, structural editing, selector, resource-menu and sidebar
+probes when changing those paths. For selectors, execute the following against
+a sealed production bundle as described below:
+
+```sh
+bundle=build/linux/x64/release/bundle
+/usr/bin/python3 tools/view_selector_native_acceptance.py \
+  "$bundle/busymark" "$evidence/view-selectors"
+```
+
+Check menu letters and disabled views, configured shortcuts,
+focus restoration on dismissal, and document typing, Save and Undo. The
+[widget diagnostic](../../tools/diagnostics/view_selector_dispatch_probe.dart)
+can also be built as an alternate Flutter entry point. Run it on a disposable
+display with an isolated `XDG_DATA_HOME` whose path contains `selector-dispatch`.
+The `BUSYMARK_DEBUG_LOGGING=true` Dart define enables selector dispatch traces.
+Use the native probe to qualify real GTK shortcut delivery, and retain
+the widget regressions for Num Lock and unrelated held keys.
+
+## Installed payload and confinement
 
 `--snap-instance busymark_close` tests an owned parallel instance in a disposable
 machine through its ordinary strict launcher and enforced AppArmor label. Use
@@ -63,14 +86,27 @@ session. Keep WebKit sandboxing and ordinary graphics settings enabled.
 Complete ordinary strict Snap product checks before enabling experimental
 parallel installations. If the setting was changed after a snap ran, restart
 the disposable machine to recreate the mount namespaces.
-For a local package, verify the artifact checksum, install with
-`sudo snap install --dangerous /path/to/busymark.snap`, and compare the installed
-runner, `libapp.so` and engine to the package. Run `tools/snap_product_smoke.py`
-from the disposable desktop session with the instance name, smoke kind, backend,
-a fresh result directory under the instance's `common` data, and
-`--expected-engine` pointing to the official release SDK library. The receipt
-records the observed paths and checks device and inode against the installed
-instance because snapd remaps paths inside parallel instances.
+Verify the selected Snap checksum, embedded recipe and all payload files.
+Install that exact artifact with `sudo snap install --dangerous "$package"`
+in the disposable desktop. For both `spelling` and `visualization` under X11
+and Wayland, run the product smoke check using a fresh result directory
+inside the test user's Snap common data:
+
+```sh
+snap_evidence=$(mktemp -d ~/snap/busymark/common/qualification.XXXXXX)
+/usr/bin/python3 tools/snap_product_smoke.py busymark visualization wayland \
+  "$snap_evidence/visualization-wayland" --expected-engine "$engine"
+```
+
+The receipt binds the runner, `libapp.so` and mapped engine to the installed
+instance, including snapd's path remapping. Preserve strict confinement and
+the ordinary command chain. Run the workflow's installed media, runtime
+resolution, credential namespace, portal and shutdown checks independently.
+Inspect offline dictionary restart and actual visual and media output. The codec
+probe verifies the eight file-container decodes and the `appsrc` streaming
+handler independently of in-app transport checks.
+
+## Process ownership checks
 
 `tools/owned_processes.py` and `tools/run_owned_fixture.py` are also used by
 History and browser regressions. Each supervisor owns a dedicated child tree;
@@ -90,54 +126,99 @@ Automatic CI runs bounded native, X11/Wayland, dictionary/offline restart and
 strict-Snap product checks. Hundred-close and debug/profile campaigns remain
 explicitly selected release checks; see the existing workflows.
 
-## Installed Git workflow verification, 2026-10-30/31
+## BusyMark Git integration
 
-The final strict Snap was built from `a010b03`, with core `07cf4a1` and shared
-widgets `29eb348`. Its SHA-256 is
-`8ff4ff905043161002df0d7d4504f0cf6c04f6f484c151c903246340de584404`.
-All 806 installed native files match the package. The official release engine
-remains `d57449a5c2ee39e77b9e3488f0703b165c67e0b3c554089f388db96484ae62f1`.
-Later documentation commits do not change this runtime-artifact identity.
+Prepare fixture links from the committed dependency resolution, run the shared
+suite and resolved audit self-tests, and exercise BusyMark's Git, localization,
+editor and navigation integration:
 
-Evidence is in `build/git-verification/2026-10-30/final-mark-a010b03`, including
-commands, final source checks, 256 Git/localization/workspace/document tests and
-the additional actual-app Git-search regression. The search correction also
-has a paired failing/passing reproduction and 51 related passing cases in
-`build/git-verification/2026-10-30/git-search-focus`. It keeps the raw authoring
-search handler from competing with the focused Git comparison.
+Build the release bundle before running these tests. Set the Git executable and
+helper to the corresponding bundled files:
 
-Installed Wayland checks cover populated Commit, merge Log, file history with
-parent selection, long-line comparisons, editable Index and conflict Result.
-The rapid Unstage attempts were queued 8,138 ns apart. Exact draft/index audits
-preserve the final `end` line, unrelated staged entries, working bytes and HEAD.
-The actual host Close, repeated Close, Cancel, window close, undo/redo and native
-Unicode composition were exercised. Saving and reopening the mixed conflict
-result preserves its manual bytes and leaves the unmerged index intact.
-German, Japanese and Arabic layouts were inspected, including dark mode,
-enlarged text and fractional display scaling. Three final single-window native
-sessions exited naturally with status 0, including the populated parent-2
-history and directional branch-menu follow-up.
+```sh
+bundle="$PWD/build/linux/x64/release/bundle"
+export BUSYSTACK_GIT_EXECUTABLE="$bundle/libexec/git-runtime/bin/git"
+export BUSYSTACK_GIT_HELPER_PATH="$bundle/libexec/busymark/busystack-git-helper"
+flutter pub get --enforce-lockfile
+python3 tools/prepare_git_test_support.py
+(cd tools/git_ui_audit && dart pub get --enforce-lockfile)
+tools/check_git_presentation.sh --shared-suite
+flutter test --no-pub test/src/git test/src/app_smoke_test.dart \
+  test/src/localization_audit_test.dart
+```
 
-The installed amend race uses the real Git hook as a gate: submitted B produces
-exactly one commit, while normal A and newer old-target amend C retain their
-exact durable versions. Mode and repository changes preserve both drafts. Its
-synthetic repository, saved result and earlier evidence remain available.
+Follow the [workflow's audit and shared-suite commands](../../.github/workflows/flutter-linux.yml)
+with the resolved runtime available. Use its localization generator and exact
+relative import configuration when changing the host adapter. Include the
+adversarial native receipt, audit and full-corpus tests.
 
-The console uses authenticated LXD SPICE and official spice-gtk public APIs in
-the existing test VM. `gitfinaladd365` is that guest's account, not the user's
-normal desktop. Normal password authentication remains required; no GNOME
-Remote Desktop consent or security-policy change is involved. Reconnect the
-same console after a display-mode change if pointer coordinates become stale.
+Capture and seal a production build as the workflow does. Run the native
+Git smoke matrix with that bundle and Flutter SDK on PATH:
 
-These checks do not pass the independent native release gates. AT-SPI geometry
-and descriptor lifetime, and Wayland multiple-engine disposal, retain their
-SDK-only/official-GTK reproductions. Final-Snap credential controls also show
-an AppArmor denial for the normal GCR agent socket, despite successful signing
-with the same synthetic key outside confinement. Libsecret reads work after
-normal keyring authentication, but confined stores return success without
-persisting their value; complete stdin delivery and unconfined stores are
-verified. That write failure's cause remains unassigned. Original synthetic
-credential values were restored; no identities were enumerated and no values
-were logged. Native Windows and the complete signed/network GUI matrix remain
-unrun in this Linux environment. Do not infer their acceptance from these
-installed Git checks.
+```sh
+bundle=build/linux/x64/release/bundle
+python3 tools/git_native_build_receipt.py capture "$bundle/../git-native-source.json"
+flutter build linux --release --no-pub
+python3 tools/git_native_build_receipt.py seal "$bundle/../git-native-source.json" "$bundle/busymark"
+/usr/bin/python3 tools/git_native_smoke.py "$bundle/busymark" "$evidence/git-native"
+/usr/bin/python3 tools/git_log_navigation_native_smoke.py "$bundle/busymark" "$evidence/git-log"
+/usr/bin/python3 tools/git_sidebar_discovery_native.py "$bundle/busymark" "$evidence/git-discovery"
+```
+
+Use disposable Markdown and Writerside workspaces to verify attachment at the
+canonical worktree root, the exclusive untrusted Commit notice and restricted
+inspection. Exercise Commit, Git Log, file history, and independent comparison
+tabs alongside authoring and Local History tabs. Check last-document close
+with a surviving comparison, dirty Save/Discard/Cancel, draft ownership across
+workspace changes, staged and working bytes, index isolation, and return to
+the original document search and focus. Review localized layout, keyboard focus
+and menus on the actual app. Check fixture status, refs, index and file bytes
+before and after the scenario, allowing only the reviewed changes.
+
+For a development Snap repack, use `tools/git_native_snap_receipt.py bind` to
+bind the sealed Flutter bundle, complete staged tree and packed SquashFS.
+Use its `installed` command to verify the matching installed mount and produce
+the receipt for `BUSYSTACK_NATIVE_RECEIPT`. Run installed discovery with
+`--installed` and use the session wrapper for native captures:
+
+```sh
+BUSYSTACK_NATIVE_RECEIPT="$installed_receipt" \
+  /usr/bin/python3 tools/git_native_snap_session.py \
+  /snap/busymark/current/busymark "$evidence/git-installed" "$fixture"
+```
+
+Use a disposable Git fixture visible inside confinement and run the capture
+driver against its own repository. The installed receipt must name the same
+installed binary and sealed payload used by the driver. The normal desktop session
+launches the Snap, then the harness uses a private profile and session bus for
+the application. Verify the actual executable, enforced AppArmor profile,
+official mapped engine, installed payload and natural exit. Inspect real
+captures and restrict accessibility observation to the owned app. Testing the
+companion signed, network and credential scenarios requires isolated test
+identities and normal policy. Preserve each platform's results independently.
+See the [SSH-agent access limits](../user/snap-confinement.md#git-credentials-and-signing).
+Verify system-keyring persistence across restart when qualifying credential
+helpers. A successful helper exit alone cannot establish persistence.
+
+### Full test corpus and release evidence
+
+Discover all Flutter test files and run complete files in bounded batches for
+qualification. Include the native GTK conditional case on an owned Xvfb. For a
+local development Snap, `--test-corpus-receipt FILE` on the packaging helper
+accepts a completed corpus only after it checks current inputs, imported
+fixtures, exact unfiltered invocations, zero skipped or failed cases and log
+hashes. The helper still runs analysis and cannot combine the receipt with
+`--skip-tests`. Run affected audit and adversarial tests after tooling changes.
+
+Retain source and resolved release revisions, artifact checksums, build and
+installed-payload receipts, complete test logs, native observations and
+failure evidence with CI or the release under qualification. Keep local
+evidence outside maintained documentation. The installed artifact, native
+shutdown, compositor, and confinement gates remain independent.
+
+Run Wayland lifecycle checks independently of X11, including multiple Flutter
+engines when the release path exercises them. Retain the result of the
+independent SDK reproduction and run unaffected tail checks after a failure.
+Use the official engine and normal disposal. Relevant upstream tracking includes
+the [Wayland multi-engine fix](https://github.com/flutter/flutter/issues/194399)
+and [Linux exit crash](https://github.com/flutter/flutter/issues/189379).

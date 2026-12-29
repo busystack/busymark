@@ -41,7 +41,7 @@ the player.
 A direct `src` takes precedence over all nested sources. Boolean HTML attributes
 are enabled by their presence. Remove `controls`, `loop`, or `muted` to switch
 that property off. For example, writing `controls="false"` still enables
-controls. Preview omits controls if the element does not declare them.
+controls. Reading omits controls if the element does not declare them.
 
 Use **Options → Edit HTML** in Editor to change the source markup, order of
 alternatives, MIME hints, accessible label, or authored settings. The same
@@ -57,7 +57,7 @@ that leaves the recording available for other references and document history.
 
 ## Playback
 
-Select **Play** in Preview or Editor. The player shows elapsed time and the
+Select **Play** in Reading or Editor. The player shows elapsed time and the
 duration when the decoder can determine it. Seek and playback rate appear or
 become available when supported. Use the volume and mute controls without
 editing the Markdown. To persist looping, add the `loop` attribute in the

@@ -32,8 +32,7 @@ topics:
 <quote>Documentation is a product feature.</quote>
 ```
 
-The WYSIWYG editing toolbar shows an **Admonition** menu for Writerside
-Markdown topics. Select **Tip**, **Note**, **Warning**, or **Quote** to convert
+Open **Writerside** in the Editor toolbar for a Writerside Markdown topic. Select **Tip**, **Note**, **Warning**, or **Quote** to convert
 the active block or selected blocks. BusyMark emits Writerside-compatible
 blockquote syntax and preserves existing semantic-element syntax when changing
 the type of an element-based admonition.

@@ -1,40 +1,37 @@
-# Notes API coverage
+# Nextcloud Notes API coverage
 
-Contract: Notes API **1.4** with Notes **6.0.x** and **6.1.x**. Direct Notes
-API integration, one account, schema **6**, existing outbox/coordinator retained.
+BusyMark requires an advertised Notes API version in major 1 with minor 4 or
+later. Notes 6.0.x and 6.1.x are the supported baselines. Connection compatibility
+uses the advertised API version. Attachment deletion additionally requires
+verified stable Notes application version 6.1.0 or later. An API response
+header alone cannot enable deletion.
+[Notes 6.0.2 routes](https://github.com/nextcloud/notes/blob/v6.0.2/appinfo/routes.php) ·
+[Notes 6.1.1 routes and capabilities](https://github.com/nextcloud/notes/tree/v6.1.1) ·
+[Notes API v1](https://github.com/nextcloud/notes/blob/v6.1.1/docs/api/v1.md)
 
-| Operation | Coverage | State boundary |
-| --- | --- | --- |
-| GET full `/api/v1/notes` | Chunk cursors, pruneBefore, collection If-None-Match, final ID inventory | Earlier full entries absent from the final inventory are discarded. Membership and checkpoint commit together. |
-| GET `/api/v1/notes/{id}` | Complete 200 and conditional 304; quoted ETag; unconditional retry path when cache is absent | 304 reuses the captured server base, never acknowledges local edits/conflicts |
-| GET filtered/reduced collection | Optional exact category and exclude parameters retained on every chunk; omitted fields represented by presence | Query-scoped projections, no full-account checkpoint/validator/deletion inference |
-| GET reduced single note | Server-supported exclude projection; identity checked when included | Projection object, no fabricated NoteState defaults |
-| POST/PUT/DELETE note | Existing durable outbox, optimistic conflict handling, uncertainty/retry evidence | Existing accepted synchronization strategy |
-| GET/PUT settings | Existing conditional/concurrent settings handling and suffix normalization | Existing settings boundary |
-| GET/POST attachment | Authenticated category-relative retrieval and managed-reference publication | Reads within the Notes root include legacy and cross-note assets. Upload and deletion ownership checks apply independently. |
-| DELETE attachment | Notes 6.1.0 application capability gate retained | Existing unsupported-version explanation |
-| Browser `/note/{id}` | Ordinary HTTPS web navigation, installation prefix, real server ID; public routing observation selects the configured pretty/front-controller form | Existing connected-account opening; cached offline or authenticated repository retrieval |
+| Operation | BusyMark coverage |
+| --- | --- |
+| GET `/api/v1/notes` | Conditional collection read with `pruneBefore`, chunk cursors and authoritative final ID inventory. |
+| GET filtered or reduced collection | Exact category and `exclude` preserved across chunks. Results are query-scoped projections with field presence, separate from the collection checkpoint. |
+| GET `/api/v1/notes/{id}` | Complete 200, conditional 304 with cached base, and unconditional retry if no base is available. Reduced reads keep optional fields and verify the ID when included. |
+| POST, PUT, DELETE note | Durable local creation and updates, conditional PUT with quoted ETag, and explicit remote deletion after a fresh review. |
+| GET, PUT `/api/v1/settings` | Read and update `notesPath` and `fileSuffix` with server normalization. |
+| GET, POST `/api/v1.4/attachment/{id}` | Authenticated category-relative reads and multipart managed uploads. |
+| DELETE attachment | Verify app-version support and current note ownership before issuing DELETE. |
+| Browser `/note/{id}` | Open ordinary HTTPS web links, preserving the installation prefix and actual server ID. Accept both front-controller and pretty-URL forms on input. |
 
-A category filter is exact on the supported servers; it is not a descendant
-category synchronization strategy. Exclude can omit ID; ID-only entries repeated
-by the final server chunk are continuation evidence, not complete projected
-notes. Optional reads do not feed the full-account synchronization checkpoint.
-The tagged helper always adds ETag and some internal server fields; projections
-retain present fields rather than promising that every excluded server field
-will disappear.
+API paths above are relative to `index.php/apps/notes` within the installation.
+Projected entries may omit ID. ID-only entries on a final chunk are continuation
+evidence, and projected responses never substitute for a full synchronization
+read. The linked-note path uses normal authenticated note retrieval after
+local cache lookup.
 
-The public installation login page's explicit `modRewriteWorking` configuration
-selects the web URL form. This anonymous, bounded request never sends account
-credentials or follows redirects. A successful HTTP response from the other
-form does not prove navigation: on a pretty-URL installation the Notes SPA can
-open its most recent note instead. Browser acceptance verifies the intended
-note ID and unique content. The optional cached route observation is stored in
-the existing account JSON; schema 6 and synchronization checkpoints are unchanged.
-BusyMark recognizes both pasted forms internally. Portable heading insertion
-is disabled because the verified browser view does not expose BusyMark's heading IDs.
+Portable link generation uses the anonymous public login page's
+`modRewriteWorking` configuration to select the URL form. The request is bounded
+and follows no redirects. Browser acceptance must verify the intended note ID
+and content, since a successful HTTP response can render a different note.
+Portable heading-link insertion is unavailable.
 
-Deterministic retrieval tests are in
-`test/src/nextcloud_notes/notes_retrieval_test.dart`; authenticated fixture checks
-are in `tools/nextcloud_notes_live_acceptance_test.dart`. See the
-[verification instructions](nextcloud-notes.md#verification) for running them
-against isolated HTTPS fixtures.
+See [Nextcloud Notes integration](nextcloud-notes.md) for state and security
+contracts and its [verification guide](nextcloud-notes.md#verification) for the
+deterministic retrieval tests and authenticated HTTPS fixtures.

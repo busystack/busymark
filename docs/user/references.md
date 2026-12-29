@@ -25,10 +25,9 @@ are marked Unsupported; normal external-link navigation remains available.
 
 Select text in Source or Editor and use the existing Link action (Ctrl+K).
 Search the target chooser for a document/topic or an actual parsed heading ID.
-Unicode heading and explicit IDs use ordinary percent-encoded URL fragments;
-References resolves them to the actual parsed ID without changing authored bytes.
-Manual URL entry remains available. XML topics receive semantic Writerside
-links through the existing adapter, including namespace and module origin.
+Unicode heading and explicit IDs use percent-encoded URL fragments.
+Enter a URL directly if needed. In XML topics, BusyMark inserts Writerside
+link markup with the relevant module origin.
 Reading follows links; it does not insert them. Cancelling restores focus and
 makes no edit. A changed document, selection, workspace, or edit permission
 invalidates the pending selection.
@@ -51,10 +50,8 @@ protection block the operation with an explanation. Cancellation before Apply
 makes no refactoring changes. After an interrupted publication, References
 exposes Recovery. Review the pending recovery before applying it; newer external
 content prevents automatic restoration and the recovery evidence remains.
-Recovery also verifies the moved file/folder identity, including entries that had
-no reference edits. Recreated original paths or replaced destinations require
-manual review and retain the journal. Older journals without identity evidence
-are retained for manual review rather than inferred from path existence.
+If someone recreated the original path or replaced the destination after the
+move, review the recovery manually.
 
 ## Portable Nextcloud note links
 

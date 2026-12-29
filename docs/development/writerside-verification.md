@@ -1,6 +1,6 @@
 # Writerside verification
 
-The user-facing [Writerside support](../writerside-support.md) page describes the
+The user-facing [Writerside support](../user/writerside-support.md) page describes the
 supported semantic surface and known limitations. This note contains the
 maintainer checks behind those claims.
 
@@ -64,7 +64,7 @@ flutter test --no-pub test/src/writerside*_test.dart \
 
 The TOC action/workspace/editor, topic-creation/removal, template and title/TOC
 regression suites cover these publication constraints and the documented
-[authoring limitations](../writerside-instances.md#toc-authoring-and-limitations).
+[authoring limitations](../user/writerside-instances.md#toc-authoring-and-limitations).
 Widget menu fallbacks do not establish native GTK behavior.
 
 ## Linux TOC acceptance harness
@@ -109,7 +109,7 @@ storage. It copies `test/fixtures/writerside/conformance_project` and
 `test/fixtures/writerside/property_defaults_conformance`, then drives GTK menus
 and native keyboard shortcuts through `tools/linux_native_menu_probe.py`.
 
-Use the pinned Flutter SDK and the Linux build dependencies listed in the README,
+Use the pinned Flutter SDK and the [Linux build dependencies](linux-development.md#build-from-source),
 plus Python GTK/AT-SPI introspection, XTest, xdotool, Xvfb and a D-Bus session.
 Run from the repository root with an isolated display and software rendering:
 
@@ -130,7 +130,7 @@ with `/usr/share/glvnd/egl_vendor.d/50_mesa.json`, use
 `__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json` and
 `__GLX_VENDOR_LIBRARY_NAME=mesa` alongside `LIBGL_ALWAYS_SOFTWARE=1`.
 For an isolated CPU-rendered WebKitGTK 2.52 fixture that cannot initialize its
-GBM EGL display, the verified environment also uses
+GBM EGL display, the fixture can use
 `WEBKIT_DISABLE_DMABUF_RENDERER=1` and `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1`.
 These are fixture rendering settings; retain WebKit's sandbox protections.
 
@@ -148,10 +148,8 @@ BUSYMARK_NATIVE_PROBE=1 GDK_BACKEND=x11 NO_AT_BRIDGE=0 \
 flutter build linux --debug --no-pub --target lib/main.dart
 ```
 
-The full invocation clears focused-mode flags so it reaches the retained
-switcher, saved-code, draft-safety, list/admonition and numbering workflows.
-Confirm those scenario names in `result.json`'s `checks`, rather than treating a
-focused run's check count as evidence that the full workflows executed.
+Confirm switcher, saved-code, draft-safety, list/admonition and numbering
+workflows in `result.json`. The full invocation clears focused-mode flags.
 
 Both invocations also exercise contextual margin access before their later
 workflows: native pointer movement from a block to its Properties icon,
@@ -234,8 +232,7 @@ The corresponding executable regressions are
 ## Official-builder conformance
 
 `test/fixtures/writerside/conformance_semantics.json` is a normalized semantic
-snapshot extracted from the official Writerside builder version named in the
-user guide. BusyMark compares representative paragraphs, quotes, shortcuts,
+snapshot extracted from the official Writerside builder version pinned in the validator. BusyMark compares representative paragraphs, quotes, shortcuts,
 tooltips, table structure, and related links with that snapshot. Passing the
 fixture is not a claim of complete website-artifact parity.
 
@@ -245,8 +242,8 @@ Run the builder comparison with:
 bash tools/validate_writerside_conformance.sh
 ```
 
-The script requires Docker and uses the pinned builder **2026.08.0328** with
-temporary source copies. It validates the builder report and normalized semantic
+The script requires Docker and uses the pinned official builder with temporary
+source copies. The script owns the image pin and semantic baseline. It validates the builder report and normalized semantic
 snapshot, then checks `reference_conformance`, `property_conformance`,
 `property_defaults_conformance` and `property_contract_conformance` under
 `test/fixtures/writerside/`.
@@ -261,7 +258,7 @@ Regenerate the authoring schema from an intentionally selected official XSD:
 
 ```bash
 python3 tools/generate_writerside_schema.py /path/to/topic.v2.xsd
-dart format lib/src/writerside/writerside_schema_data.dart
+dart format lib/src/markup/writerside_schema_data.dart
 ```
 
 The generated source records its XSD URL and SHA-256. Review both values when

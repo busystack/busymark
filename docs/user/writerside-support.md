@@ -1,7 +1,7 @@
 # Writerside support
 
-BusyMark's semantic baseline is Writerside **2026.08.0328**, documented by
-JetBrains on September 1, 2026. Reading view and native PDF export resolve the
+BusyMark supports Writerside Markdown and XML topics based on the
+[Writerside semantic baseline](../development/writerside-verification.md#official-builder-conformance). Reading view and native PDF export resolve the
 same supported Writerside content.
 
 ## Resolved content
@@ -29,7 +29,7 @@ same supported Writerside content.
 
 ## Presentation and export
 
-| Content | Preview | PDF |
+| Content | Reading | PDF |
 | --- | --- | --- |
 | Tabs | Selectable panels, synchronized `group`/`group-key`, arrow/Home/End/Tab navigation | Every panel, with its label |
 | Topic switchers | Separate topic-wide `switcher-key` selection | Every variant, with its label |
@@ -38,11 +38,11 @@ same supported Writerside content.
 | Glossary | Term description tooltip | Term and description footnote |
 | Starting pages | Section/card/link groups, titles and descriptions; outside topic content suppressed | Same resolved sections and cards in reading order |
 | Summaries | Link/card/web metadata stays out of body text | Metadata stays out of body text |
-| API elements | Existing OpenAPI pipeline selects tags, operations, schemas and webhooks; inherited specification references, nested schemas and sample overrides | Same resolved reference and all sample panels |
+| API elements | Selects tags, operations, schemas and webhooks, with inherited specification references, nested schemas and sample overrides | Same resolved reference and all sample panels |
 | Unsupported content | Visible source fallback and source-linked diagnostic | Visible fallback with a warning, or an explicit resolution failure |
 
 Native export resolves local topic links to unique PDF destinations, including
-non-heading IDs. Export requires project changes to be saved first.
+non-heading IDs. Resolve unsaved project changes before export.
 
 OpenAPI schema depth controls inline expansion; this editor does not generate
 website pages for schema objects. File resources in a PDF remain local links,
@@ -65,7 +65,7 @@ visible and produces a diagnostic. Build-profile validation accepts
 `<llms-txt>true</llms-txt>` and rejects the old `single-file` form.
 
 Maintainers can find the conformance fixture, schema, and test workflow in
-[Writerside verification](development/writerside-verification.md).
+[Writerside verification](../development/writerside-verification.md).
 
 ## Official references
 

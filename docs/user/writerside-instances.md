@@ -58,10 +58,7 @@ not modify or add undocumented Writerside project metadata.
 ## TOC authoring and limitations
 
 The native Linux context menus provide topic creation, linking, duplication,
-title editing, grouping, sorting, removal, and source navigation. BusyMark's
-AI, Git, clipboard and file actions follow the Writerside actions. Reading and
-Dual remain the document preview modes; there is no separate Writerside
-Preview tool window or claim of complete original IDE presentation parity.
+title editing, grouping, sorting, removal, and source navigation. Use Reading or Dual to preview a topic.
 
 - **Add Local Markdown Files** imports selected files as siblings from the
   context menu or as roots from the header. It is absent from **New Child
@@ -89,25 +86,20 @@ Preview tool window or claim of complete original IDE presentation parity.
   references leave the selection unchanged.
 
 Structural edits preserve XML semantics but may reformat the tree. Included
-nodes retain the source ownership restrictions described above. BusyMark does
-not reproduce the original IDE's unidentified toolbar chevrons or claim its
-multi-line tree movement behaves identically to that IDE.
+nodes retain the source ownership restrictions described above.
 
 ## Topic templates
 
 **Topic from Template** offers Default, Custom and The Good Docs Project
 templates, Markdown/XML variants where available, and a rendered preview.
 **Save as Template** uses the current topic buffer without changing the topic.
-Custom templates and built-in overrides are stored in BusyMark's application
-support directory at `writerside/templates.json`. **File and Code Templates**
+Custom templates and built-in overrides are local preferences. **File and Code Templates**
 stages edits until OK; Cancel leaves storage unchanged. These preferences add no
 project metadata.
 
 Template substitution is literal: `${TITLE}` and `${ID}` are replaced once,
 with XML title escaping where needed. Velocity expressions and tokens inside
-replacement values are not executed. The bundled TGDP catalog is pinned;
-relative inline links resolve against its source URL, but there is no automatic
-catalog update or image download. Ambiguous and reference-style links remain
+replacement values are not executed. Bundled templates can link to upstream content. Their images are not downloaded automatically. Ambiguous and reference-style links remain
 unchanged. Preview uses BusyMark's renderer.
 
 ## Authoritative references

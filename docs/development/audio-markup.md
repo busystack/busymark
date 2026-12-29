@@ -1,6 +1,6 @@
-# Authored audio implementation references
+# Audio markup and playback
 
-The following references were checked on 2026-11-27.
+See [Audio in Markdown](../user/audio.md) for authored syntax and controls.
 
 | Contract | Implementation |
 | --- | --- |
@@ -50,5 +50,19 @@ needs only a regular file and a recognized container header. HTML export uses it
 per-asset limit, 128 MiB total asset limit and total HTML byte bound. Export
 validation counts encoded data URI bytes at the publication boundary.
 Container detection selects extensions and MIME values for packaged audio.
-Codec and playback acceptance requires an actual decoder. Current runtime
-and artifact checks are recorded separately in the release evidence.
+
+## Playback and verification
+
+HTTPS playback uses the document's approved origin and bounded Dart transport.
+Finite downloads complete before playback. For lengthless direct audio, validate
+the container header and deliver bounded chunks to GStreamer `appsrc` with
+backpressure. The decoder receives bytes without a remote URI or credentials.
+Seeking, looping and rate changes are unavailable for streaming input.
+[GStreamer appsrc](https://gstreamer.freedesktop.org/documentation/app/appsrc.html)
+
+Run the audio and export regressions with the pinned Flutter SDK. The [Linux
+workflow](../../.github/workflows/flutter-linux.yml) runs the native end-of-stream
+probe and the [native workflow](../../.github/workflows/flutter-linux-native.yml)
+covers the decoder matrix and installed media. Verify audible content in a
+test-owned sink, stream cancellation, and ended state independently of asset
+packaging. Use [export verification](export-verification.md) for offline HTML.

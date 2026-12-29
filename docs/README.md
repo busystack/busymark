@@ -1,43 +1,63 @@
 # BusyMark documentation
 
-This directory contains user guides for BusyMark and a separate set of notes
-for contributors. Start with the workflow you need; syntax and limitation pages
-are intentionally independent so they can be referenced directly.
+See the [project README](../README.md) for installation and a product overview.
 
-## Everyday workflows
+## User guides
 
-- [Saving documents](saving.md)
-- [Search and replace](search-and-replace.md)
-- [AI editing](local-ai.md)
-- [Clipboard History and Local History](history.md)
-- [Snap confinement](snap-confinement.md)
+### Editing and everyday workflows
 
-## Writerside
+- [Saving documents](user/saving.md)
+- [Nextcloud Notes](user/nextcloud-notes.md)
 
-- [Supported content and limitations](writerside-support.md)
-- [Instances and TOC libraries](writerside-instances.md)
-- [Element Properties](element-properties.md): contextual Writerside properties, defaults, drafts, Source integration and navigation.
-- [Admonitions](admonitions.md)
-- [Collapsible elements](collapsible-elements.md)
-- [Videos](videos.md)
+### Navigation, search and history
 
-## Technical content
+- [Keyboard view selection](user/keyboard-views.md)
+- [Search and replace](user/search-and-replace.md)
+- [References and links](user/references.md)
+- [Clipboard History and Local History](user/history.md)
 
-- [Mathematical expressions](math.md)
-- [Offline visualizations](visualizations.md)
+### Writerside
 
-## Export
+- [Supported content and limitations](user/writerside-support.md)
+- [Instances and tables of contents](user/writerside-instances.md)
+- [Element Properties](user/element-properties.md)
+- [Admonitions](user/admonitions.md)
+- [Collapsible elements](user/collapsible-elements.md)
+- [Videos](user/videos.md)
 
-- [PDF export](pdf-export.md)
-- [Writerside PDF export](writerside-pdf-export.md)
-- [HTML export](html-export.md)
+### Audio, speech and AI
 
-## Developer notes
+- [Audio in Markdown](user/audio.md)
+- [Read Aloud and speech settings](user/speech.md)
+- [AI editing](user/local-ai.md)
 
-- [AI implementation and qualification](development/ai.md)
-- [Code review and refactoring, December 2026](development/review-20261226.md)
-- [Export verification](development/export-verification.md)
-- [History implementation](development/history.md)
-- [Nextcloud Notes architecture, API contract, and verification](development/nextcloud-notes.md)
+### Technical content and visualizations
+
+- [Mathematical expressions](user/math.md)
+- [Diagrams and OpenAPI](user/visualizations.md)
+
+### Export and publishing
+
+- [PDF export](user/pdf-export.md)
+- [Writerside PDF export](user/writerside-pdf-export.md)
+- [HTML export](user/html-export.md)
+
+### Installation and confinement
+
+- [Snap confinement](user/snap-confinement.md)
+
+## Developer documentation
+
+Read the [engineering policies](../AGENTS.md) before making changes.
+
+- [Linux development and packaging](development/linux-development.md)
+- [Compiled and installed application checks](development/application-smoke-tests.md)
+- [History and recovery contracts](development/history.md)
+- [Nextcloud Notes integration](development/nextcloud-notes.md)
+- [Nextcloud Notes API coverage](development/nextcloud-notes-api-coverage.md)
+- [AI integration](development/ai.md)
+- [Audio markup and playback](development/audio-markup.md)
+- [Speech engines and provider contracts](development/speech.md)
 - [Visualization implementation and verification](development/visualizations.md)
+- [Export verification](development/export-verification.md)
 - [Writerside verification](development/writerside-verification.md)

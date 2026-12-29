@@ -1,7 +1,6 @@
 # Search and replace
 
-Search uses one query field in the header and one results sidebar. The compact
-native-styled **Search:** selector above the results selects a category.
+Search uses one query field in the header and one results sidebar. Use the **Search** selector above the results to choose a category.
 Normal Files, Topics, Notes and other browsing remain available when search
 closes. At narrow window sizes the same sidebar temporarily overlays the leading
 side of the document.
@@ -20,8 +19,7 @@ side of the document.
 
 Categories appear in that order when available. Home provides Recent,
 Clipboard History and Actions. Retained documents behind Welcome are not search
-or action targets. There is no combined category or search-results dialog.
-**Settings → Keyboard Shortcuts** configures bindings. Its Actions command is
+or action targets. **Settings → Keyboard Shortcuts** configures bindings. Its Actions command is
 unassigned by default and opens the same Settings page, preserving the return
 destination. It has no standalone main-menu entry or built-in shortcut. Explicit
 user assignments remain available. The shortcuts listed here are defaults;
@@ -37,18 +35,14 @@ closes search and restores valid editing/navigation focus. Closing search also
 restores the previous sidebar destination and visibility for the current workspace.
 
 Up and Down select a result without opening it. Enter activates the highlighted
-result; Tab and Shift+Tab traverse controls. Disabled or stale Actions do not
-execute a different result. Document formatting actions use the editor selection
-captured before the query received focus and reject a changed target.
-Save, Export and workspace actions also validate their original resource.
-Existing Notes synchronization, folder/file import and export workflows are
-available through Actions when their Notes workspace is active.
+result; Tab and Shift+Tab traverse controls. Unavailable actions are disabled. If the document or selection changes,
+reopen the action from the intended target.
 
 ## Clipboard search
 
 Choose **Clipboard History** or run **Search Clipboard History** from Actions.
-Search matches the full text of records even when the sidebar shows only the
-first lines. Press Enter to select the matching record in Clipboard History.
+Search matches the full text of records even when the sidebar shows a one-line
+preview. Press Enter to select the matching record in Clipboard History.
 This leaves the document unchanged. On Home, open **View** to read the entire
 record or use its menu to create or update a document. Searching the system
 clipboard does not add it to the retained history.
@@ -70,9 +64,8 @@ Search in Document for Notes uses the normal buffer matching rules.
 Documents searches note titles and categories, never note bodies.
 
 Loading/indexing, empty results, errors, skipped files and incomplete results are
-shown in the sidebar. **Show more results** extends a bounded search. Activating
-a text result validates its resource and source digest before applying exact
-coordinates. A changed source requires a fresh result. A Notes result also has
+shown in the sidebar. **Show more results** retrieves more matches. A document
+changed since the search requires a fresh result. A Notes result also has
 an explicit source-location action for content without a rendered counterpart.
 Recovery Search uses this same sidebar with an explicit **Recovery** context and
 opens the existing recovery preview. Recovery records stay outside ordinary searches.
@@ -91,52 +84,22 @@ filter or change that browsing state.
 Topics searches source titles, topic IDs, filenames and project-relative paths
 across modules. Rows distinguish module ownership and open the actual topic.
 
-Recent rows show a resource name and its containing location on two lines.
-Locations inside the actual home use `~`; owned topics show their workspace and
-containing folder. Outside locations remain absolute. One measured path elision
-keeps useful trailing folders visible in narrow rows.
-The tooltip, accessible description and Copy Path retain the complete location.
-
-Recent is one chronological collection of documents and workspaces, ordered by
-last successful opening, with twelve entries in total. Explicit successful
-openings move resources to the top. Local topics retain their project owner; individual Notes use the
-originating account and stable local note identity, including offline-created
-notes that later receive a server ID. Removing or clearing Recent only removes
-navigation metadata. Missing resources produce feedback rather than opening a
-similarly named document. Removing an account removes its Recent metadata.
-
-On Welcome, **New note** creates one Nextcloud note through the existing offline
-creation workflow; **Browse Notes** opens normal Notes navigation. Both identify
-the Nextcloud destination. Without an account they enter connection settings;
-a successful connection resumes the requested operation, while cancellation or
-changing context cancels it. Merely opening settings does not create a note.
+Recent shows up to twelve documents and workspaces by last successful opening.
+A Writerside topic opens in its project, and a note opens in its originating
+account. Removing an entry clears the shortcut without deleting the source.
 
 ## Local History search and browsing
 
-**Find in Local History…** opens the shared header query and sidebar. It searches
-retained documents across the application, including closed, renamed, deleted and
-previously untitled owners. Names and current or historical paths lead to the
-retained timeline. Content results identify an exact revision and timestamp and
-open its existing comparison view while keeping search results available.
-
-When History search has an explicit document scope, its name appears as
-removable context. Clear that context to search all retained history. The
-ordinary History panel has no Search or Find controls. Matching is literal and
-case-insensitive. An empty History query waits for input.
-Search reads retained revisions without recording, restoring, rebinding a live
-buffer or substituting a same-named file. Missing revisions report failure.
-
-The Local History sidebar button and its navigation shortcut show the ordinary,
-unfiltered timeline. The panel has no private search field or hidden filter.
-Returning through Search restores the shared query and selection. Clearing or
-pruning retained history invalidates affected results and comparisons.
+**Find in Local History…** finds retained documents by name, path or revision
+content. Clear the removable document context to search all retained documents.
+The [Local History guide](history.md#local-history) explains comparison and
+restoration.
 
 ## Literal matching and initial lists
 
 Document and local-workspace text search use case-insensitive literal substring
 matching. `cat` finds `Cat` and `catalog`; `.*` finds those literal characters.
-Whitespace is searchable. Source coordinates remain offsets into the original
-buffer. Replacement text is literal too: `$1` inserts `$1`, without capture-group
+Whitespace is searchable. Replacement text is literal too: `$1` inserts `$1`, without capture-group
 substitution. There are no case, whole-word or regex toggles in the sidebar or
 Source/Dual controls.
 

@@ -2,44 +2,22 @@
 
 This is the maintained verification procedure for BusyMark's PDF and HTML
 export paths. User-facing settings and limitations are documented in
-[PDF export](../pdf-export.md), [HTML export](../html-export.md), and
-[Writerside PDF export](../writerside-pdf-export.md).
+[PDF export](../user/pdf-export.md), [HTML export](../user/html-export.md), and
+[Writerside PDF export](../user/writerside-pdf-export.md).
 
-## Implementation map
+## Publication contracts
 
-- `lib/src/export/export_options.dart` defines validated, serializable options
-  shared by the export dialogs.
-- `lib/src/export/export_options_editor.dart` provides the Markdown and
-  Writerside settings editors.
-- `lib/src/export/pdf_title_page.dart` carries immutable, export-owned plain
-  text. Only `PdfExportOptions.includeTitlePage` is persisted. Markdown defaults
-  and body content share an editor snapshot; Writerside defaults follow the
-  selected instance. HTML and shared content options have no cover setting.
-- `lib/src/export/typst_payload_builder.dart`,
-  `lib/src/export/markdown_export_mapper.dart`, and `assets/export/markdown.typ`
-  implement the native PDF model and layout.
-- `lib/src/export/html_document_writer.dart`,
-  `lib/src/export/html_export_styles.dart`, and
-  `lib/src/export/html_export_assets.dart` implement offline HTML output.
-- `lib/src/visualization/visualization_release_smoke.dart` exercises the bundled
-  visualization, math, PDF, and HTML product paths through the release binary.
+Capture export settings, source and metadata together. Use the selected
+Writerside instance for instance-wide defaults. Persist only the PDF cover
+toggle. Keep the cover text in the immutable request. PDF and HTML share
+validated options where applicable and use independent render and destination
+preparation. The progress session owns its cancellation and completion.
+Stage assets and validate output before publication. Cancellation, layout
+errors and failed output checks preserve an existing destination.
 
-## Repository checks
-
-Use the repository-pinned Flutter and Dart versions:
-
-```bash
-flutter gen-l10n
-dart format --set-exit-if-changed .
-flutter analyze
-flutter test
-flutter build linux --release
-```
-
-The tests cover option parsing and persistence, dialog behavior, output bounds,
-metadata, TOC hierarchy and numbering, CSS validation, embedded and external
-assets, math and diagram rendering, Writerside resolution, cancellation, and
-preservation of existing output after failure.
+See [Linux development](linux-development.md#build-from-source) for the build
+used below. Run the repository tests with the actual bundled tools for render
+paths.
 
 ## PDF front matter and actual rendering
 
@@ -56,34 +34,12 @@ flutter test --no-pub test/src/pdf_title_page_test.dart \
 flutter test --no-pub
 ```
 
-`pdf_title_page_test.dart` covers default-disabled serialization, copying,
-metadata precedence, plain-text payloads, clearing fields, validation, and
-separation from global settings. `pdf_title_page_ui_test.dart` exercises reset,
-cancel, format switching, instance changes, metadata editing, and both direct
-and unified export routes. Markdown defaults must reflect unsaved editor text,
-and later edits must not change an already captured export request.
-
-`pdf_front_matter_render_test.dart` compiles real Markdown and Writerside PDFs.
-For a one-page body and one-page TOC, title-page/TOC combinations off/off,
-on/off, off/on, and on/on must yield 1, 2, 2, and 3 pages. Body paragraph
-sentinels, not duplicated heading text, locate actual body pages. A 115-heading
-fixture requires a multipage native outline and checks every heading link and
-displayed page reference against its body paragraph’s physical page. Additional
-checks cover nested/depth-limited and numbered headings, excluded Writerside
-headings, bookmarks without a printed TOC, both body fonts, portrait/landscape,
-custom margins, Unicode, multiline metadata, and unchanged source files.
-Unbroken titles and every metadata field are exercised on A4 and narrow custom
-pages through the real export service. Success must retain all cover text and
-keep text bounds inside the content area; a clear fit failure must preserve the
-previous PDF byte for byte. Title and subtitle cases also check their larger
-rendered sizes. A constrained Typst paragraph frame width is not evidence that
-its glyphs fit.
-The CJK regressions additionally require `fonts-noto-cjk` (installed in CI).
-They add that font to an isolated test compiler bundle, require a Chinese title
-without spaces to succeed on exactly two lines with complete text and valid
-bounds, and require overwide sequences joined by non-breaking spaces or word
-joiners to fail without replacing the destination. These are layout tests;
-they do not extend the product bundle's font coverage.
+Verify body-page placement for all cover/TOC combinations, using body text
+to identify physical pages. Check multipage outlines, displayed destination
+numbers, heading links and bookmarks. Exercise both body fonts, orientation,
+margins, CJK wrapping and overwide unbreakable text. A layout error must preserve
+an existing PDF byte for byte. Install `fonts-noto-cjk` for the CJK tests in
+their isolated compiler bundle.
 
 The title page counts as physical page 1 but never emits running text or its
 visible number. Subsequent pages obey configured header/footer placement and
@@ -115,9 +71,7 @@ BUSYMARK_RELEASE_SMOKE=1 \
 ```
 
 Require a successful exit, `"ok": true` in `report.json`, non-empty PDF output,
-and the expected Markdown and Writerside HTML directories. Retain artifacts only
-when they are needed to diagnose a failure; temporary paths are not release
-evidence by themselves.
+and the expected Markdown and Writerside HTML directories. Attach relevant artifacts to the qualification run.
 
 ## Relocated browser verification
 
@@ -152,11 +106,7 @@ do not certify physical-printer or assistive-technology behavior.
 
 ## CI environment
 
-The automatic `.github/workflows/flutter-linux.yml` workflow runs bounded X11
-host, renderer and compiled visualization/PDF checks on pull requests to `main`
-and `release/v0.9.0`, and pushes to both branches. The same job reuses its release build for dictionary and Wayland checks. It
-calls `.github/workflows/flutter-linux-native.yml` for genuine strict-Snap
-checks; hundred-close and debug/profile campaigns remain opt-in.
-Each workflow declares its native
-packages and desktop prerequisites. Keep ordinary build prerequisites in the main README;
-do not copy the larger CI-only dependency set into user installation steps.
+The [Linux workflow](../../.github/workflows/flutter-linux.yml) declares the
+browser, Poppler, renderer and X11/Wayland test prerequisites and compiled
+checks. The [native acceptance workflow](../../.github/workflows/flutter-linux-native.yml)
+covers the installed artifacts. See [application smoke tests](application-smoke-tests.md).

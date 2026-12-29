@@ -1,17 +1,17 @@
 # Visualization implementation and verification
 
-This note covers the engineering behind [offline visualizations](../visualizations.md).
+This note covers the engineering behind [offline visualizations](../user/visualizations.md).
 User syntax, behavior, and limitations belong in that guide.
 
 ## Architecture
 
-The web build consumes the published Mermaid 11.16.1 package through its public
+The web build consumes the locked published Mermaid package through its public
 entry point. Its parser, defaults and KaTeX dependency remain upstream code;
 BusyMark does not substitute modules or rebuild a modified Mermaid source tree.
 The fetch script checks the publisher archive hash and compares installed Mermaid
 files with that archive before bundling. `npm ci --ignore-scripts` uses the locked
-dependency graph. Mermaid math labels use upstream MathML through the supported HTML-label
-configuration and retain strict security mode. Ordinary document equations
+dependency graph. Mermaid math labels use upstream MathML through the
+supported HTML-label configuration and retain strict security mode. Ordinary document equations
 continue through MathJax.
 
 Run `python3 -m unittest tools/test_visualization_dependency_policy.py` for the
@@ -77,8 +77,10 @@ concurrent imports share the browser's module registry. Engine load failures
 reject their request with `visualization.hostUnavailable` and retire the failed
 view and its module registry. Queued work and retries use a fresh restricted
 view in the same ephemeral context. Process recovery also creates a fresh
-registry. Each engine retains its existing validation,
-configuration, and dependencies. Math includes all offline NewCM font tables.
+registry. Each engine retains its validation, configuration and dependencies.
+The MathJax profile includes offline New Computer Modern glyph tables, conservative TeX
+packages and safe processing. Dynamic package loading, remote fonts and
+HTML-oriented extensions stay disabled. Formula macros are request-local.
 First use still pays for the WebKit process, harness, and requested engine;
 subsequent requests reuse them. Measure complete launch-to-output and
 request-to-output paths separately.
@@ -99,10 +101,6 @@ callbacks retain the host until completion, check its state and view identity,
 and cannot recreate resources after shutdown. Private resource callbacks own
 their resource path independently of the host.
 
-Demand-driven construction avoids initializing unused hosts. Constructor stalls
-remain a separate runtime issue from the application's startup and lifecycle
-contracts.
-
 ## Dependencies and packaging
 
 Do not duplicate pinned versions or hashes in documentation. The authoritative
@@ -122,12 +120,13 @@ a build dependency only.
 
 ## Verification
 
-Run the deterministic Dart suite with the bundled executables after building:
+Build the Linux release bundle and run the Dart suite with its bundled
+executables:
 
 ```bash
 flutter analyze
-BUSYMARK_D2_PATH=build/linux/x64/debug/bundle/libexec/busymark/d2 \
-BUSYMARK_TYPST_PATH=build/linux/x64/debug/bundle/libexec/busymark/typst \
+BUSYMARK_D2_PATH=build/linux/x64/release/bundle/libexec/busymark/d2 \
+BUSYMARK_TYPST_PATH=build/linux/x64/release/bundle/libexec/busymark/typst \
   flutter test
 ```
 
@@ -141,24 +140,17 @@ xvfb-run -a -s '-screen 0 1280x1024x24' \
 xvfb-run -a -s '-screen 0 1280x1024x24' \
   env GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 \
   /usr/bin/python3 -u tools/visualization_smoke.py \
-  --assets build/linux/x64/debug/visualization/web \
-  --d2 build/linux/x64/debug/d2/linux-x86_64/d2 \
+  --assets build/linux/x64/release/bundle/share/busymark/visualization \
+  --d2 build/linux/x64/release/bundle/libexec/busymark/d2 \
   --demo test/fixtures/markdown/basic.md \
   --plantuml-corpus test/fixtures/visualization/plantuml-conformance.md
 ```
 
-The release binary has a gated product-path smoke entry point:
-
-```bash
-verification_dir="$(mktemp -d)"
-BUSYMARK_RELEASE_SMOKE=1 \
-  build/linux/x64/release/bundle/busymark \
-  --visualization-release-smoke="$verification_dir/report.json"
-```
-
-The report must contain `"ok": true`; the same directory receives the generated
-PDF and HTML fixtures. The Linux workflow is authoritative for compositor setup,
-X11 and Wayland coverage, the strict Snap run, and required environment flags.
+Run the [release product-path smoke](export-verification.md#release-product-path-smoke)
+to exercise the bundled renderer through the application. The
+[Linux workflow](../../.github/workflows/flutter-linux.yml) defines compositor
+setup and X11/Wayland flags. Use the [installed checks](application-smoke-tests.md#installed-payload-and-confinement)
+for the strict Snap.
 
 The native host and Python corpus harness disable hardware compositing only for
 their offscreen WebKit views, before realization and after process recovery.

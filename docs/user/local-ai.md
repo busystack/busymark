@@ -93,7 +93,7 @@ and places the insertion at a safe block boundary.
 
 ## Git commit-message drafts
 
-In the Changes sidebar, **Draft with AI** sends the complete staged patch and
+In the Commit sidebar, **Draft with AI** sends the complete staged patch and
 returns a proposed commit message. It does not send unstaged content, repository
 history, or unrelated files. Applying the proposal only fills the commit-message
 field; it never stages or commits changes.
@@ -119,7 +119,7 @@ itself with `OLLAMA_NO_CLOUD=1` or `disable_ollama_cloud: true`, as described in
 the [Ollama FAQ](https://docs.ollama.com/faq#how-can-i-disable-ollamas-cloud-features).
 
 Maintainers can find implementation invariants and qualification commands in
-[AI implementation notes](development/ai.md).
+[AI implementation notes](../development/ai.md).
 
 ## Provider references
 

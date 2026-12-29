@@ -104,14 +104,11 @@ Generated diagrams and API references are included in PDF and offline HTML
 exports. When a renderer fails, BusyMark keeps the original fenced source as a
 readable fallback and reports a warning instead of aborting the document export.
 
-Rendering does not require Java, Chromium, a public rendering service, or a
-first-run download. D2 runs as a bounded local process. Mermaid, PlantUML, and
-OpenAPI run in BusyMark's packaged, no-network WebKit environment. Generated SVG
-is sanitized before display or export, and styling that cannot be preserved
-safely as vector content is rasterized rather than silently removed.
+Rendering works offline with the bundled tools. Some diagram styles are
+exported as images when they cannot be preserved as vector graphics.
 
 Maintainers can find architecture, dependency, and verification details in
-[Visualization implementation and verification](development/visualizations.md).
+[Visualization implementation and verification](../development/visualizations.md).
 
 ## Syntax references
 

@@ -1,8 +1,7 @@
 # Mathematical expressions
 
 BusyMark renders mathematical expressions with its bundled MathJax 4 engine.
-Rendering is local and works without an Internet connection in the preview,
-Editor view, and Markdown PDF export. BusyMark supports TeX expressions inside
+Rendering is local and works without an Internet connection in the Reading and Editor views and in PDF and HTML export. BusyMark supports TeX expressions inside
 Markdown; it is not a complete TeX or LaTeX document compiler.
 
 ## Supported source forms
@@ -52,8 +51,7 @@ The domain is <math>\mathbb{R}</math>.
 ````
 
 The same `<math>` and `<code-block lang="tex">` elements are recognized in
-Writerside XML `.topic` files. XML entities and CDATA are decoded for MathJax,
-while BusyMark retains the original source for lossless round trips.
+Writerside XML `.topic` files. XML entities and CDATA are supported.
 Outside Writerside mode, a `tex` fence remains an ordinary code block.
 BusyMark does not add `\(...\)` or `\[...\]` as Markdown delimiters.
 
@@ -78,24 +76,9 @@ the delimiters. Leaving the block reparses it and restores rendered math. This
 keeps equation source available for selection, copy, undo, and normal text
 editing without representing equations as hidden replacement characters.
 
-Inline equations use MathJax's returned depth to align with the surrounding
-text baseline. Display equations are centered; equations wider than the
-preview remain available through horizontal scrolling. Invalid expressions
-stay visible as source instead of removing the surrounding content.
+Inline equations align with surrounding text. Wider display equations can be
+scrolled in Reading. Invalid expressions remain visible as source. PDF and
+HTML export include supported equations and work offline.
 
-Markdown PDF export uses the same MathJax package and font profile. BusyMark
-stages sanitized, self-contained SVG equations for Typst, including inline
-baseline metadata, so safe equations remain vector content in the PDF.
-
-## Offline and security behavior
-
-BusyMark ships MathJax 4.1.3 and New Computer Modern 4.1.3 as a deterministic
-browser bundle. NewCM's dynamic glyph tables are bundled as well; uncommon,
-calligraphic, and double-struck glyphs do not trigger downloads. The reusable
-WebKit renderer has no network connectivity, uses a restrictive content security
-policy, accepts only fixed packaged resources and operations, limits expression
-and batch sizes and render time, applies MathJax safe processing, and passes
-every SVG through BusyMark's generated-SVG normalizer before display or export.
-
-The supported Writerside forms follow the official
-[Writerside math syntax](https://www.jetbrains.com/help/writerside/math-support.html).
+See the [Writerside math syntax](https://www.jetbrains.com/help/writerside/math-support.html)
+and [renderer requirements](../development/visualizations.md).

@@ -8,7 +8,9 @@ document revisions on this device for comparison and recovery.
 
 On Home, open the sidebar view selector (`Ctrl+Shift+F9`) and choose
 **Clipboard History** (`B`). Choose **Recent** (`E`) to return. The current
-clipboard appears first, followed by the entries BusyMark has retained.
+clipboard appears first, followed by the entries BusyMark has retained. Each
+row shows a preview and timestamp. Hover over a record to see its origin when
+available. Use **View** for full content on Home.
 In Search, choose **Clipboard History** to find record contents. Activating a
 match reveals it in the sidebar.
 
@@ -122,8 +124,8 @@ policy. It records:
 - a baseline when an eligible existing document is first tracked;
 - successful explicit saves;
 - automatic checkpoints, every 60 seconds by default; and
-- protective revisions before reload, discard, restore, delete, or a known
-  external change.
+- protective revisions before reload, discard, restore, delete, Undo/Redo, or
+  a known external change.
 
 Continued typing does not postpone an active checkpoint window, and ordinary
 autosave does not create a revision for every write. Adjacent revisions with
@@ -173,4 +175,4 @@ clipboard content. New edits after a clear begin a new checkpoint window.
 
 Clipboard and Local History content is not sent to AI providers, telemetry, or
 diagnostic logs by these features. Contributor-facing storage and transaction
-details are in [History implementation notes](development/history.md).
+details are in [History implementation notes](../development/history.md).
