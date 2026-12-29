@@ -11,7 +11,7 @@ See the [project README](../README.md) for installation and a product overview.
 
 ### Navigation, search and history
 
-- [Keyboard view selection](user/keyboard-views.md)
+- [Sidebar and content views](user/sidebar-and-content-views.md)
 - [Search and replace](user/search-and-replace.md)
 - [References and links](user/references.md)
 - [Clipboard History and Local History](user/history.md)
