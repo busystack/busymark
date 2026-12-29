@@ -1749,7 +1749,7 @@ void main() {
       contains('BusyMarkSidebarRecordRow<_ClipboardEntryAction>'),
     );
     expect(clipboard, contains('padding: BusyMarkInsets.sidebarList'));
-    expect(clipboard, contains('density: BusyMarkRecordDensity.compact'));
+    expect(clipboard, contains('density: BusyMarkRecordDensity.comfortable'));
     expect(clipboard, contains('title: preview'));
     expect(clipboard, contains('subtitle: metadata'));
     expect(clipboard, isNot(contains('content: Column(')));

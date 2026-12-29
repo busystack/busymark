@@ -196,6 +196,7 @@ void main() {
       final material = MaterialLocalizations.of(tester.element(rows.first));
       for (final (index, payload) in visible.indexed) {
         final row = tester.widget<BusyMarkSidebarRecordRow>(rows.at(index));
+        expect(row.density, BusyMarkRecordDensity.comfortable);
         final local = payload.acquiredAt.toLocal();
         final date = material.formatShortDate(local);
         final time = material.formatTimeOfDay(TimeOfDay.fromDateTime(local));

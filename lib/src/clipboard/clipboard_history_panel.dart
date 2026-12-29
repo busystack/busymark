@@ -660,7 +660,7 @@ class _ClipboardEntryTile extends StatelessWidget {
       icon: payload.kind == BusyMarkClipboardContentKind.image
           ? BusyMarkGlyphs.image
           : BusyMarkGlyphs.copy,
-      density: BusyMarkRecordDensity.compact,
+      density: BusyMarkRecordDensity.comfortable,
       uniformLineHeight: true,
       title: preview,
       subtitle: metadata,
