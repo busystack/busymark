@@ -2230,6 +2230,61 @@ pix.savev(sys.argv[1], 'png', [], [])
       );
       await screenshot('welcome-recent');
       await key('escape');
+      final history = ref.read(clipboardHistoryControllerProvider.notifier);
+      history.retain(
+        BusyMarkClipboardCapture(
+          kind: BusyMarkClipboardContentKind.text,
+          text: 'Long record\n' * 240 + 'retained needle',
+        ),
+      );
+      await key('ctrl+shift+p');
+      await query('Search Clipboard History');
+      check(
+        search.results.whereType<ActionSearchResult>().first.command.id ==
+            BusyMarkCommandIds.searchClipboard,
+        'Actions offers Search Clipboard History on Home',
+      );
+      await key('enter');
+      await wait(
+        () =>
+            search.category == SearchCategory.clipboard &&
+            widgets<TextField>().any(
+              (field) =>
+                  field.focusNode?.hasFocus == true &&
+                  widgets<BusyMarkSearchField>().any(
+                    (query) =>
+                        query.key == const ValueKey('shared-search-query') &&
+                        identical(query.controller, field.controller),
+                  ),
+            ),
+        'Search Clipboard History focuses the Home query',
+      );
+      await query('retained needle');
+      check(
+        search.category == SearchCategory.clipboard &&
+            search.results.single is ClipboardSearchResult,
+        'Home searches beyond the clipboard record preview',
+      );
+      await screenshot('welcome-clipboard-match');
+      await key('enter');
+      await wait(
+        () =>
+            !search.active &&
+            widgets<ClipboardHistoryPanel>().isNotEmpty &&
+            widgets<BusyMarkSidebarRecordRow>().any((row) => row.selected),
+        'Clipboard activation reveals the selected record on Home',
+      );
+      await key('enter');
+      await wait(
+        () => widgets<SelectableText>().any(
+          (text) => text.data?.endsWith('retained needle') == true,
+        ),
+        'Clipboard activation restores keyboard focus for View',
+      );
+      await screenshot('welcome-clipboard-view');
+      await key('escape');
+      history.clear();
+      await sidebarView('e');
       final folder = await Directory(
         '${widget.output.path}/documents',
       ).create();

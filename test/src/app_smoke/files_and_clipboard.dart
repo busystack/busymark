@@ -113,8 +113,21 @@ void _registerFilesAndClipboard(AppLocalizationsEn l10n) {
         await menus.choose(l10n.recent);
         expect(find.byType(ClipboardHistoryPanel), findsNothing);
         final search = container.read(searchSessionProvider.notifier);
+        search.open(category: SearchCategory.recent);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('search-category')));
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        search.close();
+        await tester.pumpAndSettle();
         search.open(category: SearchCategory.clipboard);
         await tester.pumpAndSettle();
+        final query = find.descendant(
+          of: find.byKey(const ValueKey('shared-search-query')),
+          matching: find.byType(TextField),
+        );
+        expect(tester.widget<TextField>(query).focusNode!.hasFocus, isTrue);
         search.query('needle');
         await search.submit();
         await tester.pumpAndSettle();
@@ -122,6 +135,14 @@ void _registerFilesAndClipboard(AppLocalizationsEn l10n) {
         await tester.pumpAndSettle();
         expect(container.read(searchSessionProvider).active, false);
         expect(find.byType(ClipboardHistoryPanel), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<SelectableText>(find.byType(SelectableText)).data,
+          'Home needle & <safe>',
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
       }
       await tester.tap(
         find.text('Home needle & <safe>').first,

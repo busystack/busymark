@@ -94,6 +94,9 @@ class _BusyMarkSearchFieldState extends State<BusyMarkSearchField> {
   void initState() {
     super.initState();
     _attachController();
+    // A toolbar control may already own focus when the header is remounted.
+    // Honor an explicit search command on the first frame as well as updates.
+    if (widget.autofocus && widget.focusRequest > 0) _requestTextFocus();
   }
 
   @override

@@ -123,13 +123,13 @@ def run(binary, output, theme, remapped):
             desktop.key('Escape')
             closed()
             def is_recent_fixture(row):
-                return (row['role'] == 'push button' and row['enabled'] and
+                return (row['role'] in ('button', 'push button') and row['enabled'] and
                         row['name'].split('\n', 1)[0] == root.name)
 
             rows = desktop.wait_accessible(
                 lambda rows: any(map(is_recent_fixture, rows)), '_recent-fixture')
-            recent = next(row['name'] for row in rows if is_recent_fixture(row))
-            desktop.send('activateAccessible', name=recent, role='push button')
+            recent = next(row for row in rows if is_recent_fixture(row))
+            desktop.send('activateAccessible', name=recent['name'], role=recent['role'])
             wait_document_text(desktop, original)
             desktop.send('click', x=402, y=125)
             desktop.key('Control_L', 'End')
@@ -167,8 +167,14 @@ def run(binary, output, theme, remapped):
                 raise RuntimeError('Menu open, cancellation or creation altered the original file')
             for index in range(2):
                 desktop.key('Control_L', 'w')
-                visible('Discard')
-                desktop.send('activateAccessible', name='Discard', role='push button')
+                def is_discard(row):
+                    return (row['name'] == 'Discard' and row['enabled'] and
+                            row['role'] in ('button', 'push button'))
+
+                rows = desktop.wait_accessible(
+                    lambda rows: any(map(is_discard, rows)), f'_discard-visible-{index}')
+                discard = next(row for row in rows if is_discard(row))
+                desktop.send('activateAccessible', name='Discard', role=discard['role'])
                 desktop.wait_accessible(
                     lambda rows: not any(row['name'] == 'Discard' for row in rows),
                     f'_discard-closed-{index}')
