@@ -73,6 +73,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get bookmarkDetails => 'Détails du signet';
 
   @override
+  String get bookmarkCreated => 'Création';
+
+  @override
+  String get bookmarkUpdated => 'Mise à jour';
+
+  @override
+  String get bookmarkDateUnknown => 'Non enregistrée';
+
+  @override
   String get bookmarkTarget => 'Cible';
 
   @override

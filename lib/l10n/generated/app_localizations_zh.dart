@@ -73,6 +73,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bookmarkDetails => '书签详情';
 
   @override
+  String get bookmarkCreated => '创建时间';
+
+  @override
+  String get bookmarkUpdated => '更新时间';
+
+  @override
+  String get bookmarkDateUnknown => '未记录';
+
+  @override
   String get bookmarkTarget => '目标';
 
   @override
@@ -9310,6 +9319,15 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get bookmarkDetails => '书签详情';
+
+  @override
+  String get bookmarkCreated => '创建时间';
+
+  @override
+  String get bookmarkUpdated => '更新时间';
+
+  @override
+  String get bookmarkDateUnknown => '未记录';
 
   @override
   String get bookmarkTarget => '目标';

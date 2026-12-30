@@ -73,6 +73,15 @@ class AppLocalizationsUk extends AppLocalizations {
   String get bookmarkDetails => 'Відомості про закладку';
 
   @override
+  String get bookmarkCreated => 'Створено';
+
+  @override
+  String get bookmarkUpdated => 'Оновлено';
+
+  @override
+  String get bookmarkDateUnknown => 'Немає даних';
+
+  @override
   String get bookmarkTarget => 'Ціль';
 
   @override

@@ -42,9 +42,12 @@ def run(binary, case, theme, locale, scale, narrow):
             label = general + '\n' + d.catalog['bookmarkDefault']
             assert any(r['name'] == label for r in rows)
         if name == 'details':
-            for key in ('bookmarkDetails', 'editAction', 'delete'):
-                assert any(r['name'] == d.catalog[key] for r in rows), key
-            assert not any(r['role'] == 'menu item' for r in rows)
+            labels = {line for row in rows for line in row['name'].splitlines()}
+            for key in ('bookmarkDetails', 'editAction', 'delete', 'bookmarkCreated',
+                        'bookmarkUpdated', 'bookmarkList'):
+                assert d.catalog[key] in labels, key
+            assert not any(r['role'] in ('menu item', 'text') for r in rows)
+            assert d.catalog['bookmarkDateUnknown'] not in labels
         if name == 'change-target':
             assert any(r['name'] == d.catalog['bookmarkTarget'] for r in rows)
             assert not any(r['role'] == 'text' for r in rows)
@@ -80,6 +83,8 @@ def run(binary, case, theme, locale, scale, narrow):
         data = json.loads(catalog.read_text())
         assert data['defaultId'] == data['lastUsedId'] == 'default'
         assert data['lists'][0]['systemNamed']
+        added = marks()[-1]
+        assert added['createdAt'].endswith('Z') and added['createdAt'] == added['updatedAt']
         d.send('wait', seconds=.5)
 
     def view(letter):
@@ -112,6 +117,14 @@ def run(binary, case, theme, locale, scale, narrow):
         accept('add-heading')
         assert marks()[0]['target']['anchor']['headingText'] == 'Getting started'
         snapshot('outline-marked')
+        if narrow:
+            click(284, 236)
+            snapshot('details')
+            d.activate_message('editAction')
+            d.send('wait', seconds=.5)
+            snapshot('edit')
+            d.key('Escape')
+            d.send('wait', seconds=.5)
         if scale == 1 and not d.rtl:
             # A line below the edited area includes the number, gutter
             # divider and text, clear of the caret and active line highlight.
@@ -143,12 +156,22 @@ def run(binary, case, theme, locale, scale, narrow):
             assert start < anchor['offset'] < start + len('Review guide')
             snapshot('source')
             assert ImageChops.difference(before, geometry('source')).getbbox() is None
-            click(311, 225)
-            snapshot('details')
-            d.activate_message('editAction')
-            snapshot('edit')
-            d.key('Escape')
-            d.send('wait', seconds=.5)
+            # Use real pointer input through the transition, including after
+            # cancelling and reopening, without invoking accessible actions.
+            saved = catalog.read_bytes()
+            for _ in range(2):
+                click(311, 225)
+                snapshot('details')
+                click(d.width//2 + 185, d.height//2 + 115)
+                snapshot('edit')
+                click(d.width//2 - 100, d.height//2 + 25)
+                d.wait_accessible(lambda rows: any(
+                    r['role'] == 'text' and r['focused'] and
+                    r['name'] == d.catalog['bookmarkDescription'] for r in rows
+                ), 'edit-description')
+                d.key('Escape')
+                d.send('wait', seconds=.5)
+                assert catalog.read_bytes() == saved
             click(311, 225, 3)
             d.wait_accessible(lambda rows: any(
                 r['name'] == d.catalog['bookmarkRemove'] and r['role'] == 'menu item'

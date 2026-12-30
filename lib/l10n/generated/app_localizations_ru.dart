@@ -73,6 +73,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get bookmarkDetails => 'Сведения о закладке';
 
   @override
+  String get bookmarkCreated => 'Создано';
+
+  @override
+  String get bookmarkUpdated => 'Обновлено';
+
+  @override
+  String get bookmarkDateUnknown => 'Нет данных';
+
+  @override
   String get bookmarkTarget => 'Назначение';
 
   @override

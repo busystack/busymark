@@ -14,6 +14,13 @@ atomic snapshot. A confirmed addition writes the selected list ID with its
 entry. Setting the default resets this preference. When a list disappears,
 the selector falls back to the current default.
 
+The optional entry fields `createdAt` and `updatedAt` are UTC ISO 8601
+timestamps. Set them together on confirmed creation and copying. Preserve
+creation time across edits and update the edit time on metadata, destination
+or list changes. Reordering, ordinary saves and reconciliation preserve both.
+For existing records leave absent dates unknown. A later edit can establish
+an update time without manufacturing a creation time.
+
 The reserved factory list has ID `default`. Its `systemNamed` flag controls
 localized presentation of General independently of its ID and default
 status. An explicit rename clears the flag. Version 1 migration requires
@@ -93,8 +100,10 @@ in place and preserve both the default and last-used IDs.
 
 `bookmark_indicators.dart` indexes candidates once per catalog by path or
 account and local note ID. Mounted destinations share availability checks.
-Primary activation opens bookmark details and secondary activation opens
-the context menu. Both use the same edit and removal flows. A sidebar row
+Primary activation opens read-only details in the shared Yaru dialog shell.
+Wait for dismissal of that route and its barrier before presenting the
+editor or removal confirmation. Secondary activation opens the context
+menu. Both use the same edit and removal flows. A sidebar row
 continues to navigate on primary activation.
 The active revision uses `BookmarkResolver.resolveAnchors` to share the
 digest, line index and parsed headings across Source, Editor and Outline.

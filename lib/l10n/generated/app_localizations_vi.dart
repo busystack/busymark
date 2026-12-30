@@ -73,6 +73,15 @@ class AppLocalizationsVi extends AppLocalizations {
   String get bookmarkDetails => 'Chi tiết dấu trang';
 
   @override
+  String get bookmarkCreated => 'Đã tạo';
+
+  @override
+  String get bookmarkUpdated => 'Đã cập nhật';
+
+  @override
+  String get bookmarkDateUnknown => 'Chưa ghi nhận';
+
+  @override
   String get bookmarkTarget => 'Mục tiêu';
 
   @override

@@ -1263,6 +1263,7 @@ class BusyMarkCompactIconButton extends StatelessWidget {
     this.size = BusyMarkSizes.compactIconButton,
     this.glyphSize = BusyMarkSizes.compactIcon,
     this.foregroundColor,
+    this.overlayColor,
     this.focusNode,
     this.selected,
     this.semanticLabel,
@@ -1274,6 +1275,7 @@ class BusyMarkCompactIconButton extends StatelessWidget {
   final double size;
   final double glyphSize;
   final Color? foregroundColor;
+  final WidgetStateProperty<Color?>? overlayColor;
   final FocusNode? focusNode;
   final bool? selected;
   final String? semanticLabel;
@@ -1282,6 +1284,7 @@ class BusyMarkCompactIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = BusyMarkSurfaceColors.of(context);
     final semanticStyle = ButtonStyle(
+      overlayColor: overlayColor,
       backgroundColor: selected == true
           ? WidgetStateProperty.resolveWith(
               (states) => states.contains(WidgetState.disabled)

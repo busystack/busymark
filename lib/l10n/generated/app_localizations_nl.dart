@@ -73,6 +73,15 @@ class AppLocalizationsNl extends AppLocalizations {
   String get bookmarkDetails => 'Bladwijzerdetails';
 
   @override
+  String get bookmarkCreated => 'Aangemaakt';
+
+  @override
+  String get bookmarkUpdated => 'Bijgewerkt';
+
+  @override
+  String get bookmarkDateUnknown => 'Niet vastgelegd';
+
+  @override
   String get bookmarkTarget => 'Doel';
 
   @override

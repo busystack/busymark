@@ -73,6 +73,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get bookmarkDetails => 'تفاصيل الإشارة المرجعية';
 
   @override
+  String get bookmarkCreated => 'تاريخ الإنشاء';
+
+  @override
+  String get bookmarkUpdated => 'آخر تحديث';
+
+  @override
+  String get bookmarkDateUnknown => 'غير مسجّل';
+
+  @override
   String get bookmarkTarget => 'الهدف';
 
   @override

@@ -73,6 +73,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get bookmarkDetails => 'ブックマークの詳細';
 
   @override
+  String get bookmarkCreated => '作成日時';
+
+  @override
+  String get bookmarkUpdated => '更新日時';
+
+  @override
+  String get bookmarkDateUnknown => '記録なし';
+
+  @override
   String get bookmarkTarget => '対象';
 
   @override

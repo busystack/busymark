@@ -73,6 +73,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bookmarkDetails => 'Bookmark Details';
 
   @override
+  String get bookmarkCreated => 'Created';
+
+  @override
+  String get bookmarkUpdated => 'Updated';
+
+  @override
+  String get bookmarkDateUnknown => 'Not recorded';
+
+  @override
   String get bookmarkTarget => 'Target';
 
   @override

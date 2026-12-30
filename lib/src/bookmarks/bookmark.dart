@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -311,32 +312,75 @@ class BookmarkTarget {
 }
 
 class Bookmark {
-  Bookmark(this.target, this.name, {String? id, this.description = ''})
-    : id = id ?? const Uuid().v4();
+  factory Bookmark(
+    BookmarkTarget target,
+    String name, {
+    String? id,
+    String description = '',
+  }) {
+    final now = DateTime.now().toUtc();
+    return Bookmark._(
+      target,
+      name,
+      id ?? const Uuid().v4(),
+      description,
+      now,
+      now,
+    );
+  }
+
+  Bookmark._(
+    this.target,
+    this.name,
+    this.id,
+    this.description,
+    this.createdAt,
+    this.updatedAt,
+  );
   final String id, name, description;
   final BookmarkTarget target;
+  // Older catalogs contain no evidence of the original creation or edit time.
+  final DateTime? createdAt, updatedAt;
+
+  // Projections (including file publication recovery) preserve the timestamps.
+  // Only committed user edits and list changes advance updatedAt.
   Bookmark copyWith({
     String? id,
     BookmarkTarget? target,
     String? name,
     String? description,
-  }) => Bookmark(
+  }) => Bookmark._(
     target ?? this.target,
     name ?? this.name,
-    id: id ?? this.id,
-    description: description ?? this.description,
+    id ?? this.id,
+    description ?? this.description,
+    createdAt,
+    updatedAt,
   );
+  Bookmark _edited([Bookmark? value]) => Bookmark._(
+    value?.target ?? target,
+    value?.name ?? name,
+    id,
+    value?.description ?? description,
+    createdAt,
+    DateTime.now().toUtc(),
+  );
+
   Json toJson() => {
     'id': id,
     'name': name,
     'description': description,
+    if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
+    if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
     'target': target.toJson(),
   };
-  factory Bookmark.fromJson(Json j) => Bookmark(
+  factory Bookmark.fromJson(Json j) => Bookmark._(
     BookmarkTarget.fromJson(j['target']),
     j['name'],
-    id: j['id'] as String,
-    description: j['description'],
+    j['id'] as String,
+    j['description'],
+    j['createdAt'] == null ? null : DateTime.parse(j['createdAt']).toUtc(),
+    j['updatedAt'] == null ? null : DateTime.parse(j['updatedAt']).toUtc(),
   );
 }
 
@@ -480,8 +524,11 @@ class Bookmarks {
     return withLists(next);
   }
 
-  Bookmarks add(Bookmark item, {String? to}) {
-    final destination = list(to ?? lastUsedId);
+  Bookmarks add(Bookmark item, {String? to}) =>
+      _append(item, to ?? lastUsedId, remember: true);
+
+  Bookmarks _append(Bookmark item, String to, {required bool remember}) {
+    final destination = list(to);
     return Bookmarks(
       [
         for (final group in lists)
@@ -491,7 +538,7 @@ class Bookmarks {
             group,
       ],
       defaultId,
-      lastUsedId: destination.id,
+      lastUsedId: remember ? destination.id : lastUsedId,
     );
   }
 
@@ -501,14 +548,24 @@ class Bookmarks {
   Bookmarks replace(Bookmark item, {String? to}) {
     final parent = listContaining(item.id);
     if (parent == null) throw StateError('Bookmark removed');
-    final edited = updateList(
+    final current = parent.entries.firstWhere((b) => b.id == item.id);
+    if (to != null && to != parent.id) {
+      return remove({
+        item.id,
+      })._append(current._edited(item), to, remember: false);
+    }
+    if (current.name == item.name &&
+        current.description == item.description &&
+        jsonEncode(current.target) == jsonEncode(item.target)) {
+      return this;
+    }
+    final replacement = current._edited(item);
+    return updateList(
       parent.id,
-      (l) =>
-          l.copyWith(entries: l.entries.map((b) => b.id == item.id ? item : b)),
+      (l) => l.copyWith(
+        entries: l.entries.map((b) => b.id == item.id ? replacement : b),
+      ),
     );
-    return to == null || to == parent.id
-        ? edited
-        : edited.transfer({item.id}, to);
   }
 
   Bookmarks remove(Set<String> ids) => withLists(
@@ -524,7 +581,17 @@ class Bookmarks {
     bool copy = false,
     int? index,
   }) {
-    final selected = entries.where((b) => ids.contains(b.id)).toList();
+    final selected = [
+      for (final group in lists)
+        for (final item in group.entries)
+          if (ids.contains(item.id))
+            if (copy)
+              Bookmark(item.target, item.name, description: item.description)
+            else if (group.id != destination)
+              item._edited()
+            else
+              item,
+    ];
     if (selected.length != ids.length) throw StateError('Selection changed');
     final original = list(destination).entries;
     final at = index ?? original.length;
@@ -532,13 +599,7 @@ class Bookmarks {
         ? at
         : original.take(at).where((b) => !ids.contains(b.id)).length;
     return (copy ? this : remove(ids)).updateList(destination, (l) {
-      final next = l.entries.toList()
-        ..insertAll(
-          insert,
-          copy
-              ? selected.map((b) => b.copyWith(id: const Uuid().v4()))
-              : selected,
-        );
+      final next = l.entries.toList()..insertAll(insert, selected);
       return l.copyWith(entries: next, expanded: true);
     });
   }

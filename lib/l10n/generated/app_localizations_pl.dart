@@ -73,6 +73,15 @@ class AppLocalizationsPl extends AppLocalizations {
   String get bookmarkDetails => 'Szczegóły zakładki';
 
   @override
+  String get bookmarkCreated => 'Utworzono';
+
+  @override
+  String get bookmarkUpdated => 'Zaktualizowano';
+
+  @override
+  String get bookmarkDateUnknown => 'Brak danych';
+
+  @override
   String get bookmarkTarget => 'Cel';
 
   @override

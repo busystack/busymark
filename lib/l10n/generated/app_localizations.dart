@@ -256,6 +256,24 @@ abstract class AppLocalizations {
   /// **'Bookmark Details'**
   String get bookmarkDetails;
 
+  /// Label for the date and time the bookmark was added.
+  ///
+  /// In en, this message translates to:
+  /// **'Created'**
+  String get bookmarkCreated;
+
+  /// Label for the last edit of the bookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated'**
+  String get bookmarkUpdated;
+
+  /// Shown for a bookmark timestamp missing from an older catalog.
+  ///
+  /// In en, this message translates to:
+  /// **'Not recorded'**
+  String get bookmarkDateUnknown;
+
   /// Kind of destination for a bookmark.
   ///
   /// In en, this message translates to:

@@ -73,6 +73,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get bookmarkDetails => '북마크 세부 정보';
 
   @override
+  String get bookmarkCreated => '만든 날짜';
+
+  @override
+  String get bookmarkUpdated => '수정한 날짜';
+
+  @override
+  String get bookmarkDateUnknown => '기록 없음';
+
+  @override
   String get bookmarkTarget => '대상';
 
   @override

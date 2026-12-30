@@ -73,6 +73,15 @@ class AppLocalizationsTr extends AppLocalizations {
   String get bookmarkDetails => 'Yer imi ayrıntıları';
 
   @override
+  String get bookmarkCreated => 'Oluşturulma';
+
+  @override
+  String get bookmarkUpdated => 'Güncellenme';
+
+  @override
+  String get bookmarkDateUnknown => 'Kaydedilmedi';
+
+  @override
   String get bookmarkTarget => 'Hedef';
 
   @override

@@ -17,8 +17,12 @@ Ctrl+Shift+F9 then M, Shift+Down, F2, single-click, drag and Ctrl+drop.
 Cancel an addition after changing lists. Restart and verify list order,
 default, expansion and the last successfully used list. Change the language
 and verify only the factory name follows it. Check one accent-colored marker
-for multiple destinations sharing a line. Click the marker, select one
-bookmark and edit its name and list together. Verify that the next addition
+for multiple destinations sharing a line. Verify that hovering keeps the
+ribbon clear of a circular overlay. Open details and verify long names,
+descriptions and lists wrap, dates use local time, and the title bar closes
+the dialog. Click Edit, move the pointer into Description, click the field
+and cancel with Escape. Repeat and confirm pointer input remains available.
+Select one bookmark and edit its name and list together. Verify that the next addition
 still selects the last list used for creation. Right-click the marker and
 remove just one bookmark. Check the Copy to List icon on the GTK submenu
 and compare Copy File Name and Copy path with Files. Change the target to

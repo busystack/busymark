@@ -72,6 +72,13 @@ class _BookmarkDetailsDialogState extends State<BookmarkDetailsDialog> {
     );
   late final description = TextEditingController(text: widget.item.description);
   late String listId = widget.currentListId ?? widget.catalog.lastUsedId;
+  // The dialog reviews a fixed catalog. Avoid scanning the lists for every
+  // menu label on each keystroke.
+  late final listLabels = {
+    for (final list in widget.catalog.lists)
+      list.id: widget.catalog.listLabel(list),
+  };
+  late bool canSave = name.text.trim().isNotEmpty;
 
   @override
   void dispose() {
@@ -93,13 +100,12 @@ class _BookmarkDetailsDialogState extends State<BookmarkDetailsDialog> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final adding = widget.currentListId == null;
-    final catalog = widget.catalog;
     return BusyMarkModalEditorScaffold(
       title: adding ? l.addBookmark : l.bookmarkEdit,
       cancelLabel: l.cancel,
       saveLabel: adding ? l.addAction : l.save,
       onCancel: () => Navigator.pop(context),
-      onSave: name.text.trim().isEmpty ? null : accept,
+      onSave: canSave ? accept : null,
       children: [
         BusyMarkGroupedList(
           filled: true,
@@ -109,7 +115,10 @@ class _BookmarkDetailsDialogState extends State<BookmarkDetailsDialog> {
               autofocus: true,
               controller: name,
               textInputAction: TextInputAction.done,
-              onChanged: (_) => setState(() {}),
+              onChanged: (value) {
+                final valid = value.trim().isNotEmpty;
+                if (valid != canSave) setState(() => canSave = valid);
+              },
               onSubmitted: (_) => accept(),
             ),
             BusyMarkGroupedTextEntry(
@@ -120,9 +129,9 @@ class _BookmarkDetailsDialogState extends State<BookmarkDetailsDialog> {
             ),
             BusyMarkComboRow<String>(
               title: l.bookmarkList,
-              values: catalog.lists.map((g) => g.id).toList(),
+              values: listLabels.keys.toList(),
               selected: listId,
-              labelFor: (id) => catalog.listLabel(catalog.list(id)),
+              labelFor: (id) => listLabels[id]!,
               onSelected: (id) => setState(() => listId = id),
             ),
           ],

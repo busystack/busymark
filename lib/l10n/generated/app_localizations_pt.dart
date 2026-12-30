@@ -73,6 +73,15 @@ class AppLocalizationsPt extends AppLocalizations {
   String get bookmarkDetails => 'Detalhes do marcador';
 
   @override
+  String get bookmarkCreated => 'Criação';
+
+  @override
+  String get bookmarkUpdated => 'Atualização';
+
+  @override
+  String get bookmarkDateUnknown => 'Sem registo';
+
+  @override
   String get bookmarkTarget => 'Destino';
 
   @override
@@ -9819,6 +9828,15 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get bookmarkDetails => 'Detalhes do marcador';
+
+  @override
+  String get bookmarkCreated => 'Criação';
+
+  @override
+  String get bookmarkUpdated => 'Atualização';
+
+  @override
+  String get bookmarkDateUnknown => 'Sem registro';
 
   @override
   String get bookmarkTarget => 'Destino';

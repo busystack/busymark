@@ -1,7 +1,9 @@
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/localization.dart';
+import 'package:busymark/src/bookmarks/bookmark.dart';
 import 'package:busymark/src/core/diagnostic.dart';
 import 'package:busymark/src/core/source_span.dart';
+import 'package:busymark/src/document/document_origin.dart';
 import 'package:busymark/src/editor/editor_markers.dart';
 import 'package:busymark/src/editor/source/source_editor.dart';
 import 'package:busymark/src/editor/source/source_gutter.dart';
@@ -9,10 +11,13 @@ import 'package:busymark/src/editor/source_highlighter.dart';
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
 import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/markup/writerside_editing_adapter.dart';
+import 'package:busymark/src/shell/bookmark_indicators.dart';
 import 'package:busymark/src/text/source_search.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:yaru/yaru.dart';
 
 Widget _app(Widget child) => MaterialApp(
   localizationsDelegates: busyMarkLocalizationsDelegates,
@@ -62,6 +67,70 @@ List<Offset> _pointers(WidgetTester tester, {required bool source}) {
 }
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets(
+      'Bookmark Details wraps long values and has a native close button ($language)',
+      (tester) async {
+        tester.view.physicalSize = const Size(470, 610);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final list = 'Release planning ' * 8;
+        final item = Bookmark(
+          BookmarkTarget.remote(
+            NextcloudNoteReference(accountId: 'work', localId: 'memo'),
+          ),
+          'A long bookmark title ' * 6,
+          description: 'Full text without an ellipsis. ' * 12,
+        );
+        final old = Bookmark.fromJson(
+          item.toJson()
+            ..remove('createdAt')
+            ..remove('updatedAt'),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              locale: Locale(language),
+              localizationsDelegates: busyMarkLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(1.5)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: Center(
+                  child: BookmarkIndicator([(list: list, item: old)]),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(BookmarkIndicator));
+        await tester.pumpAndSettle();
+        final l = tester.element(find.byType(BusyMarkDialogShell)).l10n;
+        expect(find.byType(EditableText), findsNothing);
+        expect(find.text(l.bookmarkDateUnknown), findsNWidgets(2));
+        for (final value in [item.name, item.description, list]) {
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.text(value),
+          );
+          expect(paragraph.didExceedMaxLines, isFalse);
+          expect(paragraph.maxLines, isNull);
+        }
+        await tester.ensureVisible(find.text(l.bookmarkUpdated));
+        await tester.pumpAndSettle();
+        expect(find.text(l.bookmarkUpdated).hitTestable(), findsOneWidget);
+        await tester.tap(find.byType(YaruWindowControl));
+        await tester.pumpAndSettle();
+        expect(find.byType(BusyMarkDialogShell), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final wrap in [false, true]) {
     testWidgets(
       'Source keeps gutter, wrap and scroll geometry when marks change (wrap=$wrap)',

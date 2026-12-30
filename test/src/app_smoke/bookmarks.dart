@@ -281,6 +281,12 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         tester.widget<BusyMarkCompactIconButton>(button).foregroundColor,
         Theme.of(tester.element(button)).colorScheme.primary,
       );
+      expect(
+        tester.widget<BusyMarkCompactIconButton>(button).overlayColor!.resolve({
+          WidgetState.hovered,
+        }),
+        BusyMarkLinuxPalette.transparent,
+      );
       final ribbon = find.descendant(
         of: button,
         matching: find.byIcon(BusyMarkGlyphs.bookmarked),
@@ -300,13 +306,33 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       await tester.pumpAndSettle();
       expect(menus.isOpen, isFalse);
       expect(find.text(l10n.bookmarkDetails), findsOneWidget);
-      final matches = tester.widget<BusyMarkComboRow<int>>(
-        find.byType(BusyMarkComboRow<int>),
+      final details = find.byType(BusyMarkDialogShell);
+      expect(
+        find.descendant(
+          of: details,
+          matching: find.byType(BusyMarkDialogTitleBar),
+        ),
+        findsOneWidget,
       );
-      expect(matches.values, [0, 1]);
-      expect(matches.labelFor(1), '2. Review · Start here');
-      matches.onSelected(1);
+      expect(
+        find.descendant(of: details, matching: find.byType(BusyMarkActionRow)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: details, matching: find.byType(EditableText)),
+        findsNothing,
+      );
+      expect(find.text(l10n.bookmarkCreated), findsOneWidget);
+      expect(find.text(l10n.bookmarkUpdated), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: details,
+          matching: find.byIcon(BusyMarkGlyphs.downArrow),
+        ),
+      );
       await tester.pumpAndSettle();
+      expect(menus.entries, hasLength(2));
+      await menus.choose('2. Review · Start here');
       expect(find.text('needle'), findsOneWidget);
       await tester.tap(find.text(l10n.delete).last);
       await tester.pumpAndSettle();
@@ -760,17 +786,34 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       await wait(marks);
       await tester.tap(marks.first);
       await wait(find.text(l10n.bookmarkDetails));
-      final selectorForMark = tester.widget<BusyMarkComboRow<int>>(
-        find.byType(BusyMarkComboRow<int>),
-      );
-      selectorForMark.onSelected(
-        selectorForMark.values.singleWhere(
-          (i) => selectorForMark.labelFor(i).endsWith(' · ${module.name}'),
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BusyMarkDialogShell),
+          matching: find.byIcon(BusyMarkGlyphs.downArrow),
         ),
       );
       await tester.pumpAndSettle();
+      await menus.choose(
+        menus.entries
+            .map((e) => e['label'] as String)
+            .singleWhere((label) => label.endsWith(' · ${module.name}')),
+      );
       await tester.tap(find.text(l10n.editAction).last);
+      await tester.pump();
+      expect(dialog, findsNothing);
       await wait(dialog);
+      expect(
+        find.byType(BusyMarkDialogShell, skipOffstage: false),
+        findsNothing,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(fields.last);
+      await tester.pump();
+      expect(
+        tester.widget<EditableText>(fields.last).focusNode.hasFocus,
+        isTrue,
+      );
       expect(
         tester.widget<BusyMarkComboRow<String>>(combo).selected,
         review.id,

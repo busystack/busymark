@@ -73,6 +73,15 @@ class AppLocalizationsId extends AppLocalizations {
   String get bookmarkDetails => 'Detail markah';
 
   @override
+  String get bookmarkCreated => 'Dibuat';
+
+  @override
+  String get bookmarkUpdated => 'Diperbarui';
+
+  @override
+  String get bookmarkDateUnknown => 'Tidak tercatat';
+
+  @override
   String get bookmarkTarget => 'Tujuan';
 
   @override

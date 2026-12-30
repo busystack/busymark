@@ -67,13 +67,22 @@ void main() {
       );
       expect(edited.entries.map((b) => b.id), [first.id, second.id]);
       final moved = renamed.copyWith(name: 'Read again');
-      await store.update((c) => c.replace(moved, to: archived.id));
+      final saved = await store.update(
+        (c) => c.replace(moved, to: archived.id),
+      );
       final after = await BookmarkStore(file: await store.file).read();
       expect(after.list(review.id).entries.single.id, second.id);
       expect(after.list(archived.id).expanded, isTrue);
       expect(
         jsonEncode(after.list(archived.id).entries.single),
-        jsonEncode(moved),
+        jsonEncode(saved.find(first.id)),
+      );
+      expect(after.find(first.id)!.name, moved.name);
+      expect(after.find(first.id)!.description, moved.description);
+      expect(after.find(first.id)!.createdAt, first.createdAt);
+      expect(
+        after.find(first.id)!.updatedAt!.isAfter(first.createdAt!),
+        isTrue,
       );
       expect(after.lastUsedId, review.id);
       expect(after.defaultId, 'default');
@@ -84,6 +93,69 @@ void main() {
       expect(jsonEncode(await store.read()), jsonEncode(after));
     },
   );
+
+  test(
+    'bookmark timestamps track edits, moves and copies across restarts',
+    () async {
+      final review = BookmarkList('Review');
+      final original = Bookmark(target(), 'First');
+      expect(original.createdAt!.isUtc, isTrue);
+      expect(original.createdAt, original.updatedAt);
+      final saved = await store.update((c) => c.addList(review).add(original));
+      final restored = (await store.read()).find(original.id)!;
+      expect(restored.createdAt, original.createdAt);
+      expect(restored.updatedAt, original.updatedAt);
+      expect(saved.replace(restored), same(saved));
+      final moved = await store.update(
+        (c) => c.transfer({original.id}, review.id),
+      );
+      final mark = moved.find(original.id)!;
+      expect(mark.createdAt, original.createdAt);
+      expect(mark.updatedAt!.isAfter(original.updatedAt!), isTrue);
+      final both = await store.update(
+        (c) => c.transfer({original.id}, review.id, copy: true),
+      );
+      final copy = both.entries.last;
+      expect(copy.createdAt, copy.updatedAt);
+      expect(copy.createdAt!.isAfter(original.createdAt!), isTrue);
+      expect(both.find(original.id)!.updatedAt, mark.updatedAt);
+      await store.update((c) => c.transfer({copy.id}, review.id, index: 0));
+      expect((await store.read()).find(copy.id)!.updatedAt, copy.updatedAt);
+      final updated = await store.update(
+        (c) => c.replace(mark.copyWith(description: 'Details')),
+      );
+      expect(
+        updated.find(mark.id)!.updatedAt!.isAfter(mark.updatedAt!),
+        isTrue,
+      );
+      expect(jsonEncode(await store.read()), jsonEncode(updated));
+    },
+  );
+
+  test('legacy bookmarks retain unknown dates until an actual edit', () async {
+    final old = Bookmark(target(), 'Legacy');
+    final data = jsonDecode(jsonEncode(Bookmarks.initial('General').add(old)));
+    final entry = data['lists'][0]['entries'][0];
+    entry.remove('createdAt');
+    entry.remove('updatedAt');
+    final file = await store.file;
+    await file.parent.create(recursive: true);
+    await file.writeAsString(jsonEncode(data));
+    final loaded = (await store.read()).find(old.id)!;
+    expect(loaded.createdAt, isNull);
+    expect(loaded.updatedAt, isNull);
+    await store.update((c) => c.replace(loaded.copyWith(name: 'Edited')));
+    final edited = (await store.read()).find(old.id)!;
+    expect(edited.createdAt, isNull);
+    expect(edited.updatedAt!.isUtc, isTrue);
+    entry['updatedAt'] = 'invalid';
+    await file.writeAsString(jsonEncode(data));
+    await expectLater(
+      store.update((c) => c.remove({old.id})),
+      throwsFormatException,
+    );
+    expect(await file.readAsString(), jsonEncode(data));
+  });
 
   test(
     'creation remembers a stable list independently of the default across restarts',

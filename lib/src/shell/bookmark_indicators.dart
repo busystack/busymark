@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Theme;
+import 'package:material_ui/material_ui.dart'
+    show Divider, MaterialLocalizations, Theme, TimeOfDay;
 
 import '../app/busymark_design.dart';
 import '../app/busymark_dialogs.dart';
 import '../app/busymark_glyphs.dart';
-import '../app/busymark_native_controls.dart';
 import '../app/localization.dart';
 import '../bookmarks/bookmark.dart';
 import '../bookmarks/bookmark_store.dart';
@@ -230,63 +230,68 @@ class BookmarkIndicator extends ConsumerWidget {
   String _label(_Match match) => '${match.list} · ${match.item.name}';
   String _choiceLabel(int index) => '${index + 1}. ${_label(_matches[index])}';
 
-  Future<_Choice?> _inspect(BuildContext context) {
+  Future<_Choice?> _inspect(BuildContext context) async {
     var index = 0;
-    return showBusyMarkModalDialog<_Choice>(
+    late Future<void> dismissed;
+    final choice = await showBusyMarkModalDialog<_Choice>(
       context,
+      captureDismissal: (done) => dismissed = done,
       builder: (_) => StatefulBuilder(
         builder: (context, setState) {
           final l = context.l10n;
           final match = _matches[index];
-          final item = match.item;
-          return BusyMarkNativeDialogShell(
+          return BusyMarkDialogShell(
             title: l.bookmarkDetails,
             maxWidth: BusyMarkSizes.compactEditorWidth(context),
             actions: [
-              BusyMarkNativeDialogButton(
+              BusyMarkDialogButton(
                 label: l.delete,
                 destructive: true,
                 onPressed: () =>
-                    Navigator.pop(context, (item: item, remove: true)),
+                    Navigator.pop(context, (item: match.item, remove: true)),
               ),
-              BusyMarkNativeDialogButton(
+              BusyMarkDialogButton(
                 label: l.editAction,
                 suggested: true,
                 onPressed: () =>
-                    Navigator.pop(context, (item: item, remove: false)),
+                    Navigator.pop(context, (item: match.item, remove: false)),
               ),
             ],
-            children: [
-              BusyMarkGroupedList(
-                filled: true,
-                children: [
-                  if (_matches.length > 1)
-                    BusyMarkComboRow<int>(
-                      title: l.bookmarks,
-                      values: [for (final (i, _) in _matches.indexed) i],
-                      labelFor: _choiceLabel,
-                      selected: index,
+            body: _BookmarkSummary(
+              key: ValueKey(match.item.id),
+              match: match,
+              switcher: _matches.length == 1
+                  ? null
+                  : BusyMarkMenuButton<int>(
+                      tooltip: l.bookmarks,
+                      items: [
+                        for (final (i, _) in _matches.indexed)
+                          BusyMarkPopupMenuItem(
+                            value: i,
+                            label: _choiceLabel(i),
+                            checked: i == index,
+                            trailingCheck: true,
+                          ),
+                      ],
                       onSelected: (i) => setState(() => index = i),
+                      triggerBuilder: (context, trigger) => trigger.anchor(
+                        child: BusyMarkCompactIconButton(
+                          tooltip: l.bookmarks,
+                          icon: BusyMarkGlyphs.downArrow,
+                          focusNode: trigger.focusNode,
+                          onPressed: trigger.onPressed,
+                        ),
+                      ),
                     ),
-                  BusyMarkActionRow(
-                    leading: Icon(bookmarkIcon(item.target)),
-                    title: item.name,
-                    subtitle: item.description.isEmpty
-                        ? null
-                        : item.description,
-                  ),
-                  BusyMarkActionRow(
-                    title: l.bookmarkList,
-                    subtitle: match.list,
-                    leading: const Icon(BusyMarkGlyphs.unorderedList),
-                  ),
-                ],
-              ),
-            ],
+            ),
           );
         },
       ),
     );
+    // Navigator.pop returns before the modal barrier and its focus scope
+    // are removed. Finish that transition before auto-focusing another dialog.
+    if (choice != null) await dismissed;
+    return choice;
   }
 
   @override
@@ -347,9 +352,107 @@ class BookmarkIndicator extends ConsumerWidget {
           semanticLabel: label,
           icon: BusyMarkGlyphs.bookmarked,
           foregroundColor: Theme.of(context).colorScheme.primary,
+          overlayColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.hovered)
+                ? BusyMarkLinuxPalette.transparent
+                : null,
+          ),
           onPressed: () async => apply(await _inspect(context)),
         ),
       ),
+    );
+  }
+}
+
+class _BookmarkSummary extends StatelessWidget {
+  const _BookmarkSummary({super.key, required this.match, this.switcher});
+
+  final _Match match;
+  final Widget? switcher;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final text = theme.textTheme;
+    final colors = BusyMarkSurfaceColors.of(context);
+    final item = match.item;
+
+    String timestamp(DateTime? value) {
+      if (value == null) return l.bookmarkDateUnknown;
+      final date = value.toLocal();
+      final material = MaterialLocalizations.of(context);
+      final time = material.formatTimeOfDay(
+        TimeOfDay.fromDateTime(date),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      );
+      return '${material.formatShortDate(date)} · $time';
+    }
+
+    Widget detail(String label, String value) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: text.bodySmall?.copyWith(color: colors.mutedForeground),
+        ),
+        const SizedBox(height: BusyMarkSpacing.xxs),
+        Text(value, style: text.bodyMedium),
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(BusyMarkGlyphs.bookmarked, color: theme.colorScheme.primary),
+            const SizedBox(width: BusyMarkSpacing.sm),
+            Expanded(
+              child: Semantics(
+                header: true,
+                liveRegion: switcher != null,
+                child: Text(item.name, style: text.titleLarge),
+              ),
+            ),
+            ?switcher,
+          ],
+        ),
+        if (item.description.isNotEmpty) ...[
+          const SizedBox(height: BusyMarkSpacing.md),
+          Text(item.description, style: text.bodyMedium),
+        ],
+        const Divider(height: BusyMarkSpacing.xxl),
+        detail(l.bookmarkList, match.list),
+        const SizedBox(height: BusyMarkSpacing.lg),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final fullWidth =
+                BusyMarkSizes.compactEditorWidth(context) -
+                2 * BusyMarkSpacing.lg;
+            final width = constraints.maxWidth < fullWidth
+                ? constraints.maxWidth
+                : (constraints.maxWidth - BusyMarkSpacing.lg) / 2;
+            return Wrap(
+              spacing: BusyMarkSpacing.lg,
+              runSpacing: BusyMarkSpacing.md,
+              children: [
+                SizedBox(
+                  width: width,
+                  child: detail(l.bookmarkCreated, timestamp(item.createdAt)),
+                ),
+                SizedBox(
+                  width: width,
+                  child: detail(l.bookmarkUpdated, timestamp(item.updatedAt)),
+                ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }

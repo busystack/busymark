@@ -73,6 +73,15 @@ class AppLocalizationsIt extends AppLocalizations {
   String get bookmarkDetails => 'Dettagli del segnalibro';
 
   @override
+  String get bookmarkCreated => 'Creazione';
+
+  @override
+  String get bookmarkUpdated => 'Aggiornamento';
+
+  @override
+  String get bookmarkDateUnknown => 'Data non registrata';
+
+  @override
   String get bookmarkTarget => 'Destinazione';
 
   @override

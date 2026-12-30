@@ -240,7 +240,12 @@ Future<void> addBookmark(
     await editBookmarks(ref, (catalog) {
       if (!current()) throw StateError('Bookmark target changed');
       return catalog.add(
-        item.copyWith(name: value.name, description: value.description),
+        Bookmark(
+          target,
+          value.name,
+          id: item.id,
+          description: value.description,
+        ),
         to: value.listId,
       );
     }, adding: true);

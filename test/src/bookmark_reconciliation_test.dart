@@ -100,6 +100,8 @@ void main() {
       first['name'] = 'Bookmarks';
       first.remove('systemNamed');
       first['entries'][0]['mnemonic'] = 'X';
+      first['entries'][0].remove('createdAt');
+      first['entries'][0].remove('updatedAt');
       await catalog.writeAsString(jsonEncode(data));
       store.fail = true;
       await WorkspaceService(
@@ -113,6 +115,8 @@ void main() {
       final recovered = await restart();
       expect(recovered.lists.single.systemNamed, isTrue);
       expect(recovered.lastUsedId, recovered.defaultId);
+      expect(recovered.find(item.id)!.createdAt, isNull);
+      expect(recovered.find(item.id)!.updatedAt, isNull);
       expect(
         recovered.find(item.id)?.target.identity,
         LinuxFileIdentity.durable(file.path),
@@ -151,6 +155,8 @@ void main() {
       );
       final restored = (await restart()).find(item.id)!;
       expect(restored.description, 'Keep');
+      expect(restored.createdAt, item.createdAt);
+      expect(restored.updatedAt, item.updatedAt);
       expect(restored.target.identity, LinuxFileIdentity.durable(file.path));
       expect(await resolver.resolve(restored.target), BookmarkStatus.available);
       expect(await journal.exists(), isFalse);
@@ -458,9 +464,15 @@ void main() {
       target: BookmarkTarget.local(BookmarkKind.document, file.path),
       name: 'Chosen',
     );
-    await BookmarkStore(file: catalog).update((c) => c.replace(chosen));
+    final retargeted = await BookmarkStore(
+      file: catalog,
+    ).update((c) => c.replace(chosen));
+    final committed = retargeted.find(item.id)!;
+    expect(committed.createdAt, item.createdAt);
+    expect(committed.updatedAt!.isAfter(item.updatedAt!), isTrue);
+    expect(committed.target.identity, chosen.target.identity);
     await saved.rename(next);
-    expect(jsonEncode((await restart()).find(item.id)), jsonEncode(chosen));
+    expect(jsonEncode((await restart()).find(item.id)), jsonEncode(committed));
     expect(await journal.exists(), isFalse);
   });
 

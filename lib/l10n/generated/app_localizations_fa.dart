@@ -73,6 +73,15 @@ class AppLocalizationsFa extends AppLocalizations {
   String get bookmarkDetails => 'جزئیات نشانک';
 
   @override
+  String get bookmarkCreated => 'ایجاد شده';
+
+  @override
+  String get bookmarkUpdated => 'به‌روزرسانی شده';
+
+  @override
+  String get bookmarkDateUnknown => 'ثبت نشده';
+
+  @override
   String get bookmarkTarget => 'مقصد';
 
   @override

@@ -73,6 +73,15 @@ class AppLocalizationsEt extends AppLocalizations {
   String get bookmarkDetails => 'Järjehoidja üksikasjad';
 
   @override
+  String get bookmarkCreated => 'Loodud';
+
+  @override
+  String get bookmarkUpdated => 'Uuendatud';
+
+  @override
+  String get bookmarkDateUnknown => 'Pole salvestatud';
+
+  @override
   String get bookmarkTarget => 'Sihtkoht';
 
   @override

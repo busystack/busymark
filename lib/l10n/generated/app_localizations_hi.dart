@@ -73,6 +73,15 @@ class AppLocalizationsHi extends AppLocalizations {
   String get bookmarkDetails => 'बुकमार्क का विवरण';
 
   @override
+  String get bookmarkCreated => 'बनाया गया';
+
+  @override
+  String get bookmarkUpdated => 'अपडेट किया गया';
+
+  @override
+  String get bookmarkDateUnknown => 'दर्ज नहीं है';
+
+  @override
   String get bookmarkTarget => 'लक्ष्य';
 
   @override
