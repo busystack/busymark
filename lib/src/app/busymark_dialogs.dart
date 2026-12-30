@@ -1,5 +1,6 @@
 import 'command_registry.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -199,6 +200,119 @@ Future<T?> showBusyMarkModalDialog<T>(
       restoration.dispose();
     }
   }
+}
+
+/// A window-constrained popover for interactive content attached to a control.
+/// Awaiting a selection also waits for the focus scope and barrier to leave.
+Future<T?> showBusyMarkAnchoredPopover<T>(
+  BuildContext context, {
+  required String label,
+  required WidgetBuilder builder,
+}) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final overlay = navigator.overlay?.context.findRenderObject();
+  final target = context.findRenderObject();
+  if (overlay is! RenderBox || target is! RenderBox || !target.hasSize) {
+    return null;
+  }
+  Rect measureAnchor() => MatrixUtils.transformRect(
+    target.getTransformTo(overlay),
+    Offset.zero & target.size,
+  );
+  final openingAnchor = measureAnchor();
+  final direction = Directionality.of(context);
+  late Future<void> dismissed;
+  final result = await showBusyMarkModalDialog<T>(
+    context,
+    barrierColor: BusyMarkLinuxPalette.transparent,
+    captureDismissal: (done) => dismissed = done,
+    builder: (context) {
+      final colors = BusyMarkSurfaceColors.of(context);
+      final surface = Semantics(
+        scopesRoute: true,
+        namesRoute: true,
+        label: label,
+        explicitChildNodes: true,
+        child: BusyMarkSurface(
+          color: colors.popover,
+          side: BorderSide(color: colors.floatingBorder),
+          child: Builder(builder: builder),
+        ),
+      );
+      return Directionality(
+        textDirection: direction,
+        child: LayoutBuilder(
+          builder: (context, _) {
+            // The overlay lays out the underlying route first on resize.
+            final anchor = target.attached && target.hasSize
+                ? measureAnchor()
+                : openingAnchor;
+            // DialogRoute lays out its page inside the root safe area.
+            final padding = MediaQuery.paddingOf(navigator.context);
+            return CustomSingleChildLayout(
+              delegate: _BusyMarkPopoverLayout(
+                anchor.shift(Offset(-padding.left, -padding.top)),
+                direction,
+              ),
+              child: surface,
+            );
+          },
+        ),
+      );
+    },
+  );
+  await dismissed;
+  return result;
+}
+
+class _BusyMarkPopoverLayout extends SingleChildLayoutDelegate {
+  const _BusyMarkPopoverLayout(this.anchor, this.direction);
+
+  final Rect anchor;
+  final TextDirection direction;
+  static const _inset = BusyMarkSpacing.sm;
+  static const _gap = BusyMarkSpacing.xs;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final size = constraints.biggest;
+    final above = anchor.top - _gap - _inset;
+    final below = size.height - anchor.bottom - _gap - _inset;
+    final width = (size.width - 2 * _inset).clamp(
+      0.0,
+      BusyMarkSizes.sidebarWidth,
+    );
+    return BoxConstraints(
+      minWidth: width,
+      maxWidth: width,
+      maxHeight: math.max(
+        0.0,
+        math.min(size.height / 3, math.max(above, below)),
+      ),
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final x = direction == TextDirection.ltr
+        ? anchor.left
+        : anchor.right - childSize.width;
+    final below = anchor.bottom + _gap;
+    final y = below + childSize.height <= size.height - _inset
+        ? below
+        : anchor.top - _gap - childSize.height;
+    return Offset(
+      x.clamp(_inset, math.max(_inset, size.width - _inset - childSize.width)),
+      y.clamp(
+        _inset,
+        math.max(_inset, size.height - _inset - childSize.height),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_BusyMarkPopoverLayout oldDelegate) =>
+      anchor != oldDelegate.anchor || direction != oldDelegate.direction;
 }
 
 /// Complete only the dialog that started asynchronous work. Its widget can

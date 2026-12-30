@@ -90,10 +90,14 @@ only a preview. Markers follow resolved positions in the current text,
 including unsaved edits. The Bookmarks sidebar also shows the line number.
 
 Hover over a colored bookmark icon to see the associated names and lists.
-Click it to open **Bookmark Details**. The full name, description and list
-wrap to fit the window. If several bookmarks share the icon, use the arrow
-beside the name to select one. Choose **Edit** or **Delete**, or right-click
-the icon for the same actions in a shortcut menu.
+Click a single bookmark's icon to open **Bookmark Details**. If several
+bookmarks share the icon, choose a bookmark in the popover. Each row shows
+its bookmark list below its name. Use Up or Down and Enter to open Details,
+or press Escape or click outside to dismiss the popover.
+
+In **Bookmark Details**, the full name, description and list wrap to fit the
+window. Choose **Edit** or **Delete**, or right-click the icon for the same
+actions in a shortcut menu.
 
 **Created** and **Updated** show local dates and times for the bookmark.
 Changing the name, description, target or list updates the second date.

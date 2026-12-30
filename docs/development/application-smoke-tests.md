@@ -21,7 +21,10 @@ for multiple destinations sharing a line. In light and dark themes, check
 the gutter, tab and sidebar ribbons. Confirm a transparent background at
 rest, a subtle rounded fill on hover, a stronger fill while pressed and a
 keyboard focus outline on Tab. Check that the line numbers and text stay
-aligned throughout. Open details and verify long names,
+aligned throughout. Put two bookmarks on the same destination and click
+the shared indicator. Verify the anchored popover shows their names and
+lists. Check keyboard activation, Escape and outside-click dismissal, and
+verify focus returns to the indicator. Open details and verify long names,
 descriptions and lists wrap, dates use local time, and the title bar closes
 the dialog. Click Edit, move the pointer into Description, click the field
 and cancel with Escape. Repeat and confirm pointer input remains available.

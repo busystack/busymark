@@ -153,6 +153,153 @@ void main() {
 
   for (final language in ['en', 'ar']) {
     testWidgets(
+      'Consolidated bookmark choices anchor, scroll and restore focus ($language)',
+      (tester) async {
+        const window = Size(380, 560);
+        tester.view.physicalSize = window;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final target = BookmarkTarget.remote(
+          NextcloudNoteReference(accountId: 'work', localId: 'memo'),
+        );
+        const count = 32;
+        var outsideTaps = 0;
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              locale: Locale(language),
+              localizationsDelegates: busyMarkLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => outsideTaps++,
+                  child: Align(
+                    alignment: AlignmentDirectional.bottomEnd,
+                    child: BookmarkIndicator([
+                      for (var i = 0; i < count; i++)
+                        (
+                          list: 'List $i',
+                          item: Bookmark(target, 'Bookmark $i'),
+                        ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final indicator = find.byType(BookmarkIndicator);
+        final focus = tester
+            .widget<BusyMarkCompactIconButton>(
+              find.descendant(
+                of: indicator,
+                matching: find.byType(BusyMarkCompactIconButton),
+              ),
+            )
+            .focusNode!;
+        final anchor = tester.getRect(indicator);
+        final chooser = find.byType(ListView);
+        final details = find.byType(BusyMarkDialogShell);
+        final first = find.widgetWithText(BusyMarkActionRow, 'Bookmark 0');
+
+        Future<void> press(LogicalKeyboardKey key) async {
+          await tester.sendKeyEvent(key);
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(indicator);
+        await tester.pumpAndSettle();
+        expect(details, findsNothing);
+        expect(tester.getRect(indicator), anchor);
+        final bounds = tester.getRect(chooser);
+        expect(bounds.bottom, lessThanOrEqualTo(anchor.top));
+        expect(bounds.left, greaterThanOrEqualTo(0));
+        expect(bounds.right, lessThanOrEqualTo(window.width));
+        expect(bounds.height, lessThanOrEqualTo(window.height / 3 + 0.001));
+        final chevron = find.descendant(
+          of: first,
+          matching: find.byIcon(
+            language == 'ar' ? YaruIcons.go_previous : YaruIcons.go_next,
+          ),
+        );
+        expect(chevron, findsOneWidget);
+        final chevronX = tester.getCenter(chevron).dx;
+        final textX = tester.getCenter(find.text('Bookmark 0')).dx;
+        expect(
+          chevronX,
+          language == 'ar' ? lessThan(textX) : greaterThan(textX),
+        );
+        expect(
+          find.descendant(of: first, matching: find.text('List 0')),
+          findsOneWidget,
+        );
+
+        tester.view.physicalSize = const Size(290, 460);
+        await tester.pumpAndSettle();
+        final resized = tester.getRect(chooser);
+        expect(
+          resized.bottom,
+          lessThanOrEqualTo(tester.getRect(indicator).top),
+        );
+        expect(resized.right, lessThanOrEqualTo(290));
+        tester.view.physicalSize = window;
+        await tester.pumpAndSettle();
+
+        // Enter on the popover itself has no default selection.
+        await press(LogicalKeyboardKey.enter);
+        expect(details, findsNothing);
+        expect(chooser, findsOneWidget);
+        await press(LogicalKeyboardKey.escape);
+        expect(chooser, findsNothing);
+        expect(focus.hasPrimaryFocus, isTrue);
+
+        await press(LogicalKeyboardKey.enter);
+        await tester.tapAt(const Offset(190, 30));
+        await tester.pumpAndSettle();
+        expect(chooser, findsNothing);
+        expect(outsideTaps, 0);
+        expect(focus.hasPrimaryFocus, isTrue);
+
+        await press(LogicalKeyboardKey.enter);
+        await press(LogicalKeyboardKey.arrowDown);
+        await press(LogicalKeyboardKey.arrowDown);
+        await press(LogicalKeyboardKey.enter);
+        expect(chooser, findsNothing);
+        expect(
+          find.descendant(of: details, matching: find.text('Bookmark 1')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: details, matching: find.text('List 1')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: details,
+            matching: find.byType(BusyMarkMenuButton<int>),
+          ),
+          findsNothing,
+        );
+        await press(LogicalKeyboardKey.escape);
+        expect(focus.hasPrimaryFocus, isTrue);
+
+        await press(LogicalKeyboardKey.enter);
+        final last = find.text('Bookmark ${count - 1}');
+        await tester.scrollUntilVisible(
+          last,
+          120,
+          scrollable: find.byType(Scrollable),
+        );
+        await tester.tap(last);
+        await tester.pumpAndSettle();
+        expect(chooser, findsNothing);
+        expect(find.descendant(of: details, matching: last), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'Bookmark Details wraps long values and has a native close button ($language)',
       (tester) async {
         tester.view.physicalSize = const Size(470, 610);

@@ -312,6 +312,15 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       await tester.tap(gutter);
       await tester.pumpAndSettle();
       expect(menus.isOpen, isFalse);
+      expect(find.text(l10n.bookmarkDetails), findsNothing);
+      final choice = find.widgetWithText(BusyMarkActionRow, 'Start here');
+      expect(
+        find.descendant(of: choice, matching: find.text('Review')),
+        findsOneWidget,
+      );
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      expect(choice, findsNothing);
       expect(find.text(l10n.bookmarkDetails), findsOneWidget);
       final details = find.byType(BusyMarkDialogShell);
       expect(
@@ -331,15 +340,6 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       );
       expect(find.text(l10n.bookmarkCreated), findsOneWidget);
       expect(find.text(l10n.bookmarkUpdated), findsOneWidget);
-      await tester.tap(
-        find.descendant(
-          of: details,
-          matching: find.byIcon(BusyMarkGlyphs.downArrow),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(menus.entries, hasLength(2));
-      await menus.choose('2. Review · Start here');
       expect(find.text('needle'), findsOneWidget);
       await tester.tap(find.text(l10n.delete).last);
       await tester.pumpAndSettle();
@@ -813,20 +813,12 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       // Open the details via a destination and edit the selected record.
       await wait(marks);
       await tester.tap(marks.first);
+      final moduleChoice = find.widgetWithText(BusyMarkActionRow, module.name);
+      await wait(moduleChoice);
+      await tester.pumpAndSettle();
+      await tester.tap(moduleChoice);
       await wait(find.text(l10n.bookmarkDetails));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(BusyMarkDialogShell),
-          matching: find.byIcon(BusyMarkGlyphs.downArrow),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await menus.choose(
-        menus.entries
-            .map((e) => e['label'] as String)
-            .singleWhere((label) => label.endsWith(' · ${module.name}')),
-      );
       await tester.tap(find.text(l10n.editAction).last);
       await tester.pump();
       expect(dialog, findsNothing);

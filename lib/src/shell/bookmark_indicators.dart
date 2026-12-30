@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart'
-    show Divider, MaterialLocalizations, Theme, TimeOfDay;
+    show Divider, MaterialLocalizations, Theme, TimeOfDay, Tooltip;
 
 import '../app/busymark_design.dart';
 import '../app/busymark_dialogs.dart';
@@ -219,69 +220,72 @@ class ResourceBookmarks extends ConsumerWidget {
 
 typedef _Choice = ({Bookmark item, bool remove});
 
-class BookmarkIndicator extends ConsumerWidget {
+class BookmarkIndicator extends ConsumerStatefulWidget {
   const BookmarkIndicator(this._matches, {super.key});
   final List<_Match> _matches;
-  String _label(_Match match) => '${match.list} · ${match.item.name}';
-  String _choiceLabel(int index) => '${index + 1}. ${_label(_matches[index])}';
 
-  Future<_Choice?> _inspect(BuildContext context) async {
-    var index = 0;
+  @override
+  ConsumerState<BookmarkIndicator> createState() => _BookmarkIndicatorState();
+}
+
+class _BookmarkIndicatorState extends ConsumerState<BookmarkIndicator> {
+  final _focus = FocusNode(debugLabel: 'Bookmark indicator');
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  String _label(_Match match) => '${match.list} · ${match.item.name}';
+
+  Future<void> _open() async {
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final matches = widget._matches;
+    _focus.requestFocus();
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    Tooltip.dismissAllToolTips();
+    final id = matches.length == 1
+        ? matches.single.item.id
+        : await showBusyMarkAnchoredPopover<String>(
+            context,
+            label: context.l10n.bookmarks,
+            builder: (context) => _BookmarkChoices(matches: matches),
+          );
+    if (!mounted || id == null || ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    final match = widget._matches.where((m) => m.item.id == id).firstOrNull;
+    if (match != null) await _apply(await _inspect(match));
+  }
+
+  Future<_Choice?> _inspect(_Match match) async {
     late Future<void> dismissed;
     final choice = await showBusyMarkModalDialog<_Choice>(
       context,
       captureDismissal: (done) => dismissed = done,
-      builder: (_) => StatefulBuilder(
-        builder: (context, setState) {
-          final l = context.l10n;
-          final match = _matches[index];
-          return BusyMarkDialogShell(
-            title: l.bookmarkDetails,
-            maxWidth: BusyMarkSizes.compactEditorWidth(context),
-            actions: [
-              BusyMarkDialogButton(
-                label: l.delete,
-                destructive: true,
-                onPressed: () =>
-                    Navigator.pop(context, (item: match.item, remove: true)),
-              ),
-              BusyMarkDialogButton(
-                label: l.editAction,
-                suggested: true,
-                onPressed: () =>
-                    Navigator.pop(context, (item: match.item, remove: false)),
-              ),
-            ],
-            body: _BookmarkSummary(
-              key: ValueKey(match.item.id),
-              match: match,
-              switcher: _matches.length == 1
-                  ? null
-                  : BusyMarkMenuButton<int>(
-                      tooltip: l.bookmarks,
-                      items: [
-                        for (final (i, _) in _matches.indexed)
-                          BusyMarkPopupMenuItem(
-                            value: i,
-                            label: _choiceLabel(i),
-                            checked: i == index,
-                            trailingCheck: true,
-                          ),
-                      ],
-                      onSelected: (i) => setState(() => index = i),
-                      triggerBuilder: (context, trigger) => trigger.anchor(
-                        child: BusyMarkCompactIconButton(
-                          tooltip: l.bookmarks,
-                          icon: BusyMarkGlyphs.downArrow,
-                          focusNode: trigger.focusNode,
-                          onPressed: trigger.onPressed,
-                        ),
-                      ),
-                    ),
+      builder: (context) {
+        final l = context.l10n;
+        return BusyMarkDialogShell(
+          title: l.bookmarkDetails,
+          maxWidth: BusyMarkSizes.compactEditorWidth(context),
+          actions: [
+            BusyMarkDialogButton(
+              label: l.delete,
+              destructive: true,
+              onPressed: () =>
+                  Navigator.pop(context, (item: match.item, remove: true)),
             ),
-          );
-        },
-      ),
+            BusyMarkDialogButton(
+              label: l.editAction,
+              suggested: true,
+              onPressed: () =>
+                  Navigator.pop(context, (item: match.item, remove: false)),
+            ),
+          ],
+          body: _BookmarkSummary(match: match),
+        );
+      },
     );
     // Navigator.pop returns before the modal barrier and its focus scope
     // are removed. Finish that transition before auto-focusing another dialog.
@@ -289,12 +293,19 @@ class BookmarkIndicator extends ConsumerWidget {
     return choice;
   }
 
+  Future<void> _apply(_Choice? choice) async {
+    if (choice != null && mounted) {
+      await editBookmarkDetails(ref, choice.item, remove: choice.remove);
+    }
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l = context.l10n;
+    final matches = widget._matches;
     final label = [
       l.bookmarks,
-      for (final match in _matches) _label(match),
+      for (final match in matches) _label(match),
     ].join('\n');
     List<BusyMarkPopupMenuItem<_Choice>> actions(Bookmark item) => [
       BusyMarkPopupMenuItem(
@@ -308,29 +319,23 @@ class BookmarkIndicator extends ConsumerWidget {
         icon: BusyMarkGlyphs.delete,
       ),
     ];
-    Future<void> apply(_Choice? choice) async {
-      if (choice != null && context.mounted) {
-        await editBookmarkDetails(ref, choice.item, remove: choice.remove);
-      }
-    }
-
     Future<void> menu([Offset? position]) async {
       final choice = await showBusyMarkNativeContextMenu<_Choice>(
         context,
         position,
         items: [
-          if (_matches.length == 1)
-            ...actions(_matches.single.item)
+          if (matches.length == 1)
+            ...actions(matches.single.item)
           else
-            for (final (i, m) in _matches.indexed)
+            for (final (i, m) in matches.indexed)
               BusyMarkSubmenuItem<_Choice>(
-                label: _choiceLabel(i),
+                label: '${i + 1}. ${_label(m)}',
                 icon: bookmarkIcon(m.item.target),
                 items: actions(m.item),
               ),
         ],
       );
-      await apply(choice);
+      await _apply(choice);
     }
 
     return Focus(
@@ -348,7 +353,55 @@ class BookmarkIndicator extends ConsumerWidget {
           semanticLabel: label,
           icon: BusyMarkGlyphs.bookmarked,
           foregroundColor: Theme.of(context).colorScheme.primary,
-          onPressed: () async => apply(await _inspect(context)),
+          focusNode: _focus,
+          onPressed: _open,
+        ),
+      ),
+    );
+  }
+}
+
+class _BookmarkChoices extends StatelessWidget {
+  const _BookmarkChoices({required this.matches});
+
+  final List<_Match> matches;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = BusyMarkSurfaceColors.of(context);
+    final direction = Directionality.of(context);
+    return Shortcuts(
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.arrowDown): NextFocusIntent(),
+        SingleActivator(LogicalKeyboardKey.arrowUp): PreviousFocusIntent(),
+      },
+      child: Focus(
+        autofocus: true,
+        skipTraversal: true,
+        includeSemantics: false,
+        child: ListView.separated(
+          primary: false,
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          itemCount: matches.length,
+          separatorBuilder: (_, _) => Divider(
+            height: BusyMarkStroke.hairline,
+            thickness: BusyMarkStroke.hairline,
+            color: colors.cardShade,
+          ),
+          itemBuilder: (context, index) {
+            final match = matches[index];
+            return BusyMarkActionRow(
+              title: match.item.name,
+              subtitle: match.list,
+              trailing: Icon(
+                BusyMarkGlyphs.forwardFor(direction),
+                size: BusyMarkSizes.iconSm,
+                color: colors.mutedForeground,
+              ),
+              onTap: () => Navigator.pop(context, match.item.id),
+            );
+          },
         ),
       ),
     );
@@ -356,10 +409,9 @@ class BookmarkIndicator extends ConsumerWidget {
 }
 
 class _BookmarkSummary extends StatelessWidget {
-  const _BookmarkSummary({super.key, required this.match, this.switcher});
+  const _BookmarkSummary({required this.match});
 
   final _Match match;
-  final Widget? switcher;
 
   @override
   Widget build(BuildContext context) {
@@ -405,11 +457,9 @@ class _BookmarkSummary extends StatelessWidget {
             Expanded(
               child: Semantics(
                 header: true,
-                liveRegion: switcher != null,
                 child: Text(item.name, style: text.titleLarge),
               ),
             ),
-            ?switcher,
           ],
         ),
         if (item.description.isNotEmpty) ...[
