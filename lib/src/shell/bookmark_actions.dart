@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 import '../app/app_settings.dart';
 import '../app/busymark_design.dart';
@@ -19,6 +20,8 @@ import '../nextcloud_notes/application/nextcloud_connection.dart';
 import '../search/search_session.dart';
 import '../workspace/bookmark_resolution.dart';
 import '../workspace/workspace_controller.dart';
+import '../writerside/writerside_parsers.dart';
+import 'bookmark_details.dart';
 import 'search/match_navigation.dart';
 import 'workspace_navigation.dart';
 
@@ -65,26 +68,164 @@ BookmarkResolver bookmarkResolver(ProviderContainer container) =>
           : null,
     );
 
+Future<void> editBookmarkDetails(
+  WidgetRef ref,
+  Bookmark item, {
+  bool remove = false,
+}) async {
+  final context = ref.context;
+  BookmarkDetails? value;
+  if (remove) {
+    if (!await confirmBookmarkRemoval(context, context.l10n.bookmarkRemove, [
+      item.name,
+    ])) {
+      return;
+    }
+  } else {
+    value = await showBookmarkDetails(context, item);
+    if (value == null) return;
+  }
+  if (!context.mounted) return;
+  await editBookmarks(ref, (catalog) {
+    if (jsonEncode(catalog.find(item.id)) != jsonEncode(item)) {
+      throw StateError('Bookmark changed');
+    }
+    return remove
+        ? catalog.remove({item.id})
+        : catalog.replace(
+            item.copyWith(name: value!.name, description: value.description),
+          );
+  });
+}
+
+Future<String> _initialName(
+  Bookmark item,
+  BookmarkResolver resolver,
+  Workspace? workspace,
+  DocumentBuffer? buffer,
+  AppLocalizations l,
+) async {
+  final t = item.target;
+  final path = t.path;
+  final anchor = t.anchor;
+  if (anchor?.headingText case final heading?) return heading;
+  if (anchor?.line case final line?) {
+    return l.searchResultLine(buffer?.displayName ?? item.name, line);
+  }
+  if (t.note case final note?) {
+    final title = resolver.repository
+        ?.availableRecentNote(note.accountId, note.localId)
+        ?.title;
+    return title == null || title.trim().isEmpty ? item.name : title;
+  }
+  if (t.kind == BookmarkKind.module || t.kind == BookmarkKind.topic) {
+    final modules = [
+      ?workspace?.writersideModule,
+      ...?workspace?.writersideProject?.modules,
+    ];
+    if (t.kind == BookmarkKind.module) {
+      final module = modules.where((m) => m.rootPath == path).firstOrNull;
+      final config =
+          module?.config ??
+          const WritersideConfigParser().parse(
+            p.join(path, 'writerside.cfg'),
+            await resolver.service.loadText(p.join(path, 'writerside.cfg')),
+          );
+      final name = config.moduleName;
+      if (name != null && name.trim().isNotEmpty) return name;
+    } else {
+      final known = modules
+          .expand((m) => m.topics)
+          .where((t) => t.filePath == path)
+          .firstOrNull;
+      if (buffer == null && known != null && known.title?.isNotEmpty == true) {
+        return known.title!;
+      }
+      final source = buffer?.text ?? await resolver.service.loadText(path);
+      const parser = WritersideTopicParser();
+      final topic = p.extension(path).toLowerCase() == '.topic'
+          ? parser.parseXml(filePath: path, source: source)
+          : parser.parseMarkdown(
+              filePath: path,
+              source: source,
+              topicsRoot: p.dirname(path),
+            );
+      if (topic.title?.trim().isNotEmpty == true) return topic.title!;
+    }
+  }
+  return item.name;
+}
+
 Future<void> addBookmark(
   WidgetRef ref,
   Bookmark Function() capture, {
   bool Function()? valid,
+  String? title,
 }) async {
   final context = ref.context;
   try {
     final item = capture();
+    final target = item.target;
     final container = ref.container;
-    if (item.target.note != null) {
+    final origin = container.read(workspaceControllerProvider);
+    final buffer = origin.documentBuffers
+        .where((b) => matchesBookmark(target, b))
+        .firstOrNull;
+    final l = context.l10n;
+    final note = target.note;
+    if (note != null &&
+        container.read(nextcloudNotesRepositoryProvider).value == null) {
       await container.read(nextcloudNotesRepositoryProvider.future);
     }
-    if (!context.mounted) return;
+    final resolver = bookmarkResolver(container);
+    final revision = note == null
+        ? null
+        : resolver.repository
+              ?.availableRecentNote(note.accountId, note.localId)
+              ?.revision;
+    bool current() {
+      if (!context.mounted || valid?.call() == false) return false;
+      final state = container.read(workspaceControllerProvider);
+      final live = state.documentBuffers
+          .where((b) => matchesBookmark(target, b))
+          .firstOrNull;
+      final now = bookmarkResolver(container);
+      return state.workspace?.id == origin.workspace?.id &&
+          identical(live?.opening, buffer?.opening) &&
+          live?.identity == buffer?.identity &&
+          live?.revision == buffer?.revision &&
+          (target.anchor == null ||
+              identical(state.activeBuffer?.opening, buffer?.opening)) &&
+          (note == null ||
+              revision != null &&
+                  now.repository
+                          ?.availableRecentNote(note.accountId, note.localId)
+                          ?.revision ==
+                      revision) &&
+          now.current(target);
+    }
+
+    final catalog = await container.read(bookmarksProvider.future);
+    final name = await _initialName(
+      item,
+      resolver,
+      origin.workspace,
+      buffer,
+      l,
+    );
+    if (!context.mounted || !current()) throw StateError('Target unavailable');
+    final value = await showBookmarkDetails(
+      context,
+      item.copyWith(name: title ?? name),
+      addingTo: catalog,
+    );
+    if (!context.mounted || value == null) return;
     await editBookmarks(ref, (catalog) {
-      if (!context.mounted ||
-          valid?.call() == false ||
-          !bookmarkResolver(container).current(item.target)) {
-        throw StateError('Bookmark target changed');
-      }
-      return catalog.add(item);
+      if (!current()) throw StateError('Bookmark target changed');
+      return catalog.add(
+        item.copyWith(name: value.name, description: value.description),
+        to: value.listId!,
+      );
     }, adding: true);
   } on Object catch (error, stack) {
     busyMarkDebugLogError('[BusyMark] Could not add bookmark', error, stack);
@@ -129,33 +270,40 @@ Future<void> addBufferBookmark(
         ref.container,
       ).outline(target, buffer.text);
       final matches = headings.where((h) => h.text == heading.text);
+      // Writerside can expand variables in the visible title. Use the
+      // authored heading at the reviewed source location for its anchor.
       final parsed =
           matches.where((h) => h.id == heading.id).singleOrNull ??
-          matches.singleOrNull;
+          matches.singleOrNull ??
+          (target.kind == BookmarkKind.topic &&
+                  heading.sourceStartOffset != null
+              ? headings
+                    .where(
+                      (h) =>
+                          h.sourceStartOffset == heading.sourceStartOffset &&
+                          h.level == heading.level,
+                    )
+                    .singleOrNull
+              : null);
       final start = parsed?.sourceStartOffset;
-      if (start == null) throw StateError('Unresolved heading');
+      if (parsed == null || start == null) {
+        throw StateError('Unresolved heading');
+      }
       anchor = BookmarkAnchor.capture(
         buffer.text,
         start,
         heading: parsed,
-        uniqueHeading: matches.length == 1,
+        uniqueHeading: headings.where((h) => h.text == parsed.text).length == 1,
       );
     } else if (offset != null) {
       anchor = BookmarkAnchor.capture(buffer.text, offset);
     }
     if (!context.mounted || !valid()) return;
-    final title =
-        heading?.text ??
-        (offset == null
-            ? buffer.displayName
-            : context.l10n.searchResultLine(
-                buffer.displayName,
-                '\n'.allMatches(buffer.text.substring(0, offset)).length + 1,
-              ));
     await addBookmark(
       ref,
-      () => Bookmark(target.withAnchor(anchor), title),
+      () => Bookmark(target.withAnchor(anchor), buffer.displayName),
       valid: valid,
+      title: heading?.text,
     );
   } on Object catch (error, stack) {
     busyMarkDebugLogError(
@@ -282,5 +430,5 @@ String bookmarkStatusText(BuildContext context, BookmarkStatus status) =>
       BookmarkStatus.available => '',
       BookmarkStatus.missing => context.l10n.referenceMissing,
       BookmarkStatus.unavailable => context.l10n.bookmarkUnavailable,
-      BookmarkStatus.unresolved => context.l10n.wsPropertyUnresolved,
+      BookmarkStatus.unresolved => context.l10n.unresolved,
     };

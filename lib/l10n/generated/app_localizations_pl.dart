@@ -17,19 +17,54 @@ class AppLocalizationsPl extends AppLocalizations {
   String get addBookmark => 'Dodaj zakładkę';
 
   @override
+  String get bookmarkListNew => 'Nowa lista zakładek';
+
+  @override
+  String get bookmarkEdit => 'Edytuj zakładkę';
+
+  @override
+  String get bookmarkList => 'Lista zakładek';
+
+  @override
+  String get bookmarkDefault => 'Domyślna lista zakładek';
+
+  @override
+  String get bookmarkGeneral => 'Ogólne';
+
+  @override
+  String get bookmarkDescription => 'Opis (opcjonalny)';
+
+  @override
+  String get addAction => 'Dodaj';
+
+  @override
+  String get bookmarkNameConflict => 'Lista o tej nazwie już istnieje.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Wiersz $line';
+  }
+
+  @override
+  String get resourceName => 'Nazwa';
+
+  @override
+  String get refreshAction => 'Odśwież';
+
+  @override
+  String get moveUp => 'Przesuń w górę';
+
+  @override
+  String get moveDown => 'Przesuń w dół';
+
+  @override
+  String get unresolved => 'Nierozwiązane';
+
+  @override
   String get bookmarkPosition => 'Zaznacz pozycję';
 
   @override
-  String get bookmarkListNew => 'Nowa lista';
-
-  @override
   String get bookmarkSetDefault => 'Ustaw jako domyślną';
-
-  @override
-  String get bookmarkDescription => 'Opis';
-
-  @override
-  String get bookmarkMnemonic => 'Klawisz skrótu';
 
   @override
   String get bookmarkLocate => 'Znajdź cel';

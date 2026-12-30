@@ -851,6 +851,15 @@ void _registerDocumentTabs(AppLocalizationsEn l10n) {
         if (selected == 5) {
           await _pumpUntilCondition(
             tester,
+            () => find.byType(BookmarkDetailsDialog).evaluate().isNotEmpty,
+          );
+          expect(
+            h.container.read(bookmarksProvider).requireValue.entries,
+            isEmpty,
+          );
+          await tester.tap(find.text(l10n.addAction).last);
+          await _pumpUntilCondition(
+            tester,
             () =>
                 h.container.read(bookmarksProvider).value?.entries.isNotEmpty ==
                 true,

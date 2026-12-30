@@ -15,6 +15,9 @@ import '../../app/localization.dart';
 import '../../local_history/local_history_controller.dart';
 import '../../local_history/local_history_models.dart';
 import '../../nextcloud_notes/application/nextcloud_connection.dart';
+import '../bookmark_icons.dart';
+import '../bookmark_indicators.dart';
+import '../../document/document_origin.dart';
 import '../recent_navigation.dart';
 import '../../workspace/workspace_controller.dart';
 import '../../workspace/workspace_glyphs.dart';
@@ -589,7 +592,7 @@ class _SearchResultListState extends ConsumerState<SearchResultList> {
             key: key,
             geometryKey: _keys.putIfAbsent(index, GlobalKey.new),
             icon: result is BookmarkSearchResult
-                ? BusyMarkGlyphs.bookmark
+                ? bookmarkIcon(result.item.target)
                 : result is RecentSearchResult
                 ? WorkspaceGlyphs.forRecent(result.resource)
                 : result is ClipboardSearchResult
@@ -643,10 +646,19 @@ class _SearchResultListState extends ConsumerState<SearchResultList> {
                         ),
                     ],
                   ),
-            trailing:
-                result is NoteSearchResult &&
-                    !result.recovery &&
-                    result.hit.start != null
+            trailing: result is RecentSearchResult
+                ? ResourceBookmarks(
+                    result.resource.accountId != null &&
+                            result.resource.localId != null
+                        ? NextcloudNoteReference(
+                            accountId: result.resource.accountId!,
+                            localId: result.resource.localId!,
+                          )
+                        : result.resource.path,
+                  )
+                : result is NoteSearchResult &&
+                      !result.recovery &&
+                      result.hit.start != null
                 ? BusyMarkCompactIconButton(
                     tooltip: context.l10n.notesSourceLocation,
                     icon: BusyMarkGlyphs.code,

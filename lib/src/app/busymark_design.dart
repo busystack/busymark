@@ -84,6 +84,13 @@ abstract final class BusyMarkSizes {
   static const double dialogNarrow = 480;
   static const double dialogCompact = 460;
   static const double dialogWide = 560;
+
+  static double compactEditorWidth(BuildContext context) {
+    final size = Theme.of(context).textTheme.titleMedium!.fontSize!;
+    final scale = MediaQuery.textScalerOf(context).scale(size) / size;
+    return (dialogCompact * scale).clamp(dialogCompact, modalMaxWidth);
+  }
+
   static const double popupMenuMinWidth = 180;
   static const double editorContextMenuWidth = 260;
   static const double languagePopupMinWidth = 220;
@@ -3337,6 +3344,60 @@ class BusyMarkSidebarContextMenuIntent extends Intent {
 
 enum BusyMarkRecordDensity { standard, compact, comfortable }
 
+class _TreePrefix extends StatelessWidget {
+  const _TreePrefix({
+    required this.depth,
+    required this.expanded,
+    required this.foreground,
+    required this.onToggle,
+  });
+  final int depth;
+  final bool? expanded;
+  final Color foreground;
+  final VoidCallback? onToggle;
+  @override
+  Widget build(BuildContext context) {
+    final direction = Directionality.of(context);
+    const expanderGap = BusyMarkSpacing.xs;
+    const expanderWidth = BusyMarkSizes.sidebarTreeControl;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width:
+              BusyMarkSizes.sidebarTreeDepthBase +
+              depth * BusyMarkSizes.sidebarTreeDepthIndent,
+        ),
+        SizedBox.square(
+          dimension: expanderWidth,
+          child: expanded != null
+              ? GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onToggle,
+                  child: AnimatedRotation(
+                    turns: expanded!
+                        ? direction == TextDirection.rtl
+                              ? -0.25
+                              : 0.25
+                        : 0,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : BusyMarkMotion.sidebarExpand,
+                    child: Icon(
+                      BusyMarkGlyphs.collapsedTreeArrowFor(direction),
+                      size: BusyMarkSizes.sidebarTreeArrow,
+                      color: foreground,
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+        SizedBox(width: expanderGap),
+      ],
+    );
+  }
+}
+
 class BusyMarkSidebarRecordRow<T> extends StatefulWidget {
   const BusyMarkSidebarRecordRow({
     super.key,
@@ -3348,6 +3409,8 @@ class BusyMarkSidebarRecordRow<T> extends StatefulWidget {
     this.content,
     this.selected = false,
     this.compact = false,
+    this.treeDepth,
+    this.expanded,
     this.density,
     this.uniformLineHeight = false,
     this.focusNode,
@@ -3377,6 +3440,8 @@ class BusyMarkSidebarRecordRow<T> extends StatefulWidget {
          'Rows with a context menu need an accessible action description.',
        );
 
+  final int? treeDepth;
+  final bool? expanded;
   final IconData icon;
   final String? title;
   final String? subtitle;
@@ -3566,7 +3631,9 @@ class _BusyMarkSidebarRecordRowState<T>
           ),
           child: Padding(
             padding: EdgeInsetsDirectional.fromSTEB(
-              comfortable
+              widget.treeDepth != null
+                  ? 0
+                  : comfortable
                   ? BusyMarkSpacing.md
                   : BusyMarkSizes.sidebarTreeDepthBase,
               vertical,
@@ -3575,6 +3642,13 @@ class _BusyMarkSidebarRecordRowState<T>
             ),
             child: Row(
               children: [
+                if (widget.treeDepth case final depth?)
+                  _TreePrefix(
+                    depth: depth,
+                    expanded: widget.expanded,
+                    foreground: colors.mutedForeground,
+                    onToggle: widget.onTap,
+                  ),
                 SizedBox.square(
                   dimension: BusyMarkSizes.sidebarTreeControl,
                   child: Icon(
@@ -3604,6 +3678,7 @@ class _BusyMarkSidebarRecordRowState<T>
     final semanticRow = Semantics(
       container: true,
       selected: widget.selected,
+      expanded: widget.expanded,
       button: true,
       label: widget.semanticsLabel,
       enabled: enabled,
@@ -4646,7 +4721,7 @@ class BusyMarkEditorHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium,
@@ -5480,7 +5555,6 @@ class BusyMarkSidebarTreeRowState extends State<BusyMarkSidebarTreeRow> {
   @override
   Widget build(BuildContext context) {
     final colors = BusyMarkSurfaceColors.of(context);
-    final direction = Directionality.of(context);
     final clickable =
         widget.enabled &&
         (widget.onTap != null || widget.onMenuRequested != null);
@@ -5502,9 +5576,6 @@ class BusyMarkSidebarTreeRowState extends State<BusyMarkSidebarTreeRow> {
     final titleStyle = Theme.of(
       context,
     ).textTheme.bodyMedium?.merge(gitStyle).copyWith(color: titleColor);
-    const depthBase = BusyMarkSizes.sidebarTreeDepthBase;
-    const expanderWidth = BusyMarkSizes.sidebarTreeControl;
-    const expanderGap = BusyMarkSpacing.xs;
     final surface = BusyMarkSidebarRowSurface(
       focusNode: widget.focusNode,
       enabled: widget.enabled,
@@ -5522,37 +5593,12 @@ class BusyMarkSidebarTreeRowState extends State<BusyMarkSidebarTreeRow> {
       onFocusChange: widget.onFocusChange,
       child: Row(
         children: [
-          SizedBox(
-            width:
-                depthBase + widget.depth * BusyMarkSizes.sidebarTreeDepthIndent,
+          _TreePrefix(
+            depth: widget.depth,
+            expanded: widget.hasChildren ? widget.expanded : null,
+            foreground: foreground,
+            onToggle: widget.enabled ? widget.onToggle ?? widget.onTap : null,
           ),
-          SizedBox.square(
-            dimension: expanderWidth,
-            child: widget.hasChildren
-                ? GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.enabled
-                        ? widget.onToggle ?? widget.onTap
-                        : null,
-                    child: AnimatedRotation(
-                      turns: widget.expanded
-                          ? direction == TextDirection.rtl
-                                ? -0.25
-                                : 0.25
-                          : 0,
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : BusyMarkMotion.sidebarExpand,
-                      child: Icon(
-                        BusyMarkGlyphs.collapsedTreeArrowFor(direction),
-                        size: BusyMarkSizes.sidebarTreeArrow,
-                        color: foreground,
-                      ),
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-          SizedBox(width: expanderGap),
           if (widget.leading != null || widget.icon != null) ...[
             SizedBox.square(
               dimension: widget.leadingExtent,

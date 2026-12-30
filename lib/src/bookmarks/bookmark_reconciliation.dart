@@ -9,7 +9,7 @@ import '../core/path_utils.dart';
 import 'bookmark.dart';
 
 /// A prepared transition only authorizes one specific bookmark binding. The
-/// name, description, mnemonic, position, order and list always come from the
+/// name, description, position, order and list always come from the
 /// authoritative catalog, never from a recovery copy.
 final class BookmarkTransition {
   BookmarkTransition._(

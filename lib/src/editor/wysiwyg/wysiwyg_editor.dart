@@ -73,6 +73,7 @@ import 'wysiwyg_block_widgets.dart';
 import '../../app/wysiwyg_commands.dart';
 import 'wysiwyg_clipboard_fragment.dart';
 import 'wysiwyg_clipboard_html.dart';
+import '../editor_markers.dart';
 import 'wysiwyg_document_controller.dart';
 import 'wysiwyg_inline_controller.dart';
 import '../../document/wysiwyg_session_state.dart';
@@ -120,6 +121,7 @@ class BusyMarkWysiwygSourceRange {
 class BusyMarkWysiwygEditor extends StatefulWidget {
   const BusyMarkWysiwygEditor({
     super.key,
+    this.markers,
     required this.document,
     required this.onSourceChanged,
     this.documentId,
@@ -190,6 +192,7 @@ class BusyMarkWysiwygEditor extends StatefulWidget {
   onInspectElement;
   final VoidCallback? onPropertiesRequested;
   final void Function(BusyDocument, String)? onVideoPropertiesRequested;
+  final EditorMarkers? markers;
   final BusyDocument document;
   final BusyMarkWysiwygSourceChanged onSourceChanged;
   final String? documentId;
@@ -1781,6 +1784,22 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             selectedBlockIds: selectedBlockIds,
             selectionRangesByBlockId: selectionRangesByBlockId,
           );
+    final marker = _blockMarker(block);
+    final decoration = marker == null
+        ? null
+        : Padding(
+            padding: EdgeInsetsDirectional.only(
+              top:
+                  busyMarkWysiwygOuterPadding(
+                    block,
+                    first: first,
+                    listRunEnd: entry.listRunEnd,
+                  ).top +
+                  busyMarkWysiwygContentPadding(block).top,
+              end: BusyMarkSpacing.xs,
+            ),
+            child: marker,
+          );
     final indentedContent = Padding(
       padding: EdgeInsetsDirectional.only(
         start: entry.depth * BusyMarkSizes.documentListIndent,
@@ -1788,9 +1807,16 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       child: content,
     );
     if (!applyDocumentFrame) {
-      return indentedContent;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(child: decoration),
+          Expanded(child: indentedContent),
+        ],
+      );
     }
     return BusyMarkDocumentContentFrame(
+      marginDecoration: decoration,
       layout: documentLayout,
       contentKey: first ? const ValueKey('wysiwyg-document-content') : null,
       child: indentedContent,
@@ -3800,16 +3826,9 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     });
   }
 
-  _WysiwygSourceTarget? _targetForSourceRange(
-    BusyMarkWysiwygSourceRange requested,
-  ) {
-    final source = _documentController.markdown;
-    final start = requested.startOffset.clamp(0, source.length).toInt();
-    final end = requested.endOffset.clamp(start, source.length).toInt();
-    final candidates = <_WysiwygSourceTarget>[];
-    BusyDocument sourceDocument;
+  BusyDocument? _parseSourceDocument(String source) {
     try {
-      sourceDocument = _documentController.document.isXmlTopic
+      return _documentController.document.isXmlTopic
           ? const WritersideEditingAdapter().parseXml(
               filePath: _documentController.document.filePath,
               source: source,
@@ -3823,8 +3842,87 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
                 )
                 .busyDocument;
     } on Object {
-      sourceDocument = _documentController.document;
+      return null;
     }
+  }
+
+  BusyDocument? _markedDocument;
+  EditorMarkers? _mappedMarkers;
+  final _markersByBlock = <String, List<int>>{};
+
+  /// Use the same authored source spans as range navigation. Edits may leave
+  /// the live block IDs intact while their source coordinates have changed.
+  /// Never apply the positions of a different serialization or a partial tree.
+  Widget? _blockMarker(BusyBlock block) {
+    final markers = widget.markers;
+    final live = _documentController.document;
+    if (markers == null && _mappedMarkers == null) return null;
+    if (!identical(markers, _mappedMarkers) ||
+        !identical(live, _markedDocument)) {
+      _markersByBlock.clear();
+      _mappedMarkers = markers;
+      _markedDocument = markers == null ? null : live;
+      if (markers != null && markers.source == _documentController.markdown) {
+        final parsed = _parseSourceDocument(markers.source);
+        if (parsed != null) _mapMarkers(markers, live, parsed);
+      }
+    }
+    final offsets = _markersByBlock[block.id];
+    return offsets == null ? null : markers?.buildForOffsets(offsets);
+  }
+
+  void _mapMarkers(
+    EditorMarkers markers,
+    BusyDocument live,
+    BusyDocument parsed,
+  ) {
+    final offsets = markers.offsets;
+    final owners = <int, String?>{};
+    void visit(
+      List<BusyBlock> blocks,
+      List<BusyBlock> authored,
+      int start,
+      int end,
+    ) {
+      if (blocks.length != authored.length) return;
+      var cursor = start;
+      for (var i = 0; i < blocks.length && cursor < end; i++) {
+        final b = blocks[i];
+        final original = authored[i];
+        final span = original.sourceSpan;
+        if (span == null || b.kind != original.kind) continue;
+        while (cursor < end && offsets[cursor] < span.startOffset) {
+          cursor++;
+        }
+        final first = cursor;
+        while (cursor < end &&
+            (offsets[cursor] < span.endOffset ||
+                offsets[cursor] == span.endOffset &&
+                    span.endOffset == markers.source.length)) {
+          owners[offsets[cursor]] = b.id;
+          cursor++;
+        }
+        if (cursor > first && b.children.isNotEmpty) {
+          visit(b.children, original.children, first, cursor);
+        }
+      }
+    }
+
+    visit(live.blocks, parsed.blocks, 0, offsets.length);
+    owners.forEach((offset, id) {
+      if (id != null) (_markersByBlock[id] ??= []).add(offset);
+    });
+  }
+
+  _WysiwygSourceTarget? _targetForSourceRange(
+    BusyMarkWysiwygSourceRange requested,
+  ) {
+    final source = _documentController.markdown;
+    final start = requested.startOffset.clamp(0, source.length).toInt();
+    final end = requested.endOffset.clamp(start, source.length).toInt();
+    final candidates = <_WysiwygSourceTarget>[];
+    final sourceDocument =
+        _parseSourceDocument(source) ?? _documentController.document;
 
     void visit(
       List<BusyBlock> liveBlocks,

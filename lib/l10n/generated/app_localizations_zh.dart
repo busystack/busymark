@@ -17,19 +17,54 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addBookmark => '添加书签';
 
   @override
+  String get bookmarkListNew => '新建书签列表';
+
+  @override
+  String get bookmarkEdit => '编辑书签';
+
+  @override
+  String get bookmarkList => '书签列表';
+
+  @override
+  String get bookmarkDefault => '默认书签列表';
+
+  @override
+  String get bookmarkGeneral => '常规';
+
+  @override
+  String get bookmarkDescription => '描述（可选）';
+
+  @override
+  String get addAction => '添加';
+
+  @override
+  String get bookmarkNameConflict => '已存在同名列表。';
+
+  @override
+  String bookmarkLine(int line) {
+    return '第 $line 行';
+  }
+
+  @override
+  String get resourceName => '名称';
+
+  @override
+  String get refreshAction => '刷新';
+
+  @override
+  String get moveUp => '上移';
+
+  @override
+  String get moveDown => '下移';
+
+  @override
+  String get unresolved => '未解析';
+
+  @override
   String get bookmarkPosition => '标记位置';
 
   @override
-  String get bookmarkListNew => '新建列表';
-
-  @override
   String get bookmarkSetDefault => '设为默认';
-
-  @override
-  String get bookmarkDescription => '描述';
-
-  @override
-  String get bookmarkMnemonic => '助记键';
 
   @override
   String get bookmarkLocate => '定位目标';
@@ -9215,19 +9250,54 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get addBookmark => '添加书签';
 
   @override
+  String get bookmarkListNew => '新建书签列表';
+
+  @override
+  String get bookmarkEdit => '编辑书签';
+
+  @override
+  String get bookmarkList => '书签列表';
+
+  @override
+  String get bookmarkDefault => '默认书签列表';
+
+  @override
+  String get bookmarkGeneral => '常规';
+
+  @override
+  String get bookmarkDescription => '描述（可选）';
+
+  @override
+  String get addAction => '添加';
+
+  @override
+  String get bookmarkNameConflict => '已存在同名列表。';
+
+  @override
+  String bookmarkLine(int line) {
+    return '第 $line 行';
+  }
+
+  @override
+  String get resourceName => '名称';
+
+  @override
+  String get refreshAction => '刷新';
+
+  @override
+  String get moveUp => '上移';
+
+  @override
+  String get moveDown => '下移';
+
+  @override
+  String get unresolved => '未解析';
+
+  @override
   String get bookmarkPosition => '标记位置';
 
   @override
-  String get bookmarkListNew => '新建列表';
-
-  @override
   String get bookmarkSetDefault => '设为默认';
-
-  @override
-  String get bookmarkDescription => '描述';
-
-  @override
-  String get bookmarkMnemonic => '助记键';
 
   @override
   String get bookmarkLocate => '定位目标';

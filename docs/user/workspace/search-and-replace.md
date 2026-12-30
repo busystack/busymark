@@ -45,7 +45,7 @@ unavailable. Commands can be run from Actions even when they have no shortcut.
   the category scope. **Document Text** within a note uses literal matching.
   Recovery has a separate search context for retained content.
 - **Recent** preserves its chronological order when filtered. **Bookmarks**
-  can match names, descriptions, lists, paths, positions or mnemonics.
+  can match names, descriptions, lists, paths, note identities or headings.
   **Clipboard History** searches full record text and reveals the selected
   item without pasting it. **Local History** can be scoped to a document.
   Clear the document context to find other retained revisions.

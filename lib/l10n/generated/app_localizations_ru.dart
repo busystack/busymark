@@ -17,19 +17,54 @@ class AppLocalizationsRu extends AppLocalizations {
   String get addBookmark => 'Добавить закладку';
 
   @override
+  String get bookmarkListNew => 'Новый список закладок';
+
+  @override
+  String get bookmarkEdit => 'Изменить закладку';
+
+  @override
+  String get bookmarkList => 'Список закладок';
+
+  @override
+  String get bookmarkDefault => 'Список закладок по умолчанию';
+
+  @override
+  String get bookmarkGeneral => 'Общие';
+
+  @override
+  String get bookmarkDescription => 'Описание (необязательно)';
+
+  @override
+  String get addAction => 'Добавить';
+
+  @override
+  String get bookmarkNameConflict => 'Список с таким именем уже существует.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Строка $line';
+  }
+
+  @override
+  String get resourceName => 'Название';
+
+  @override
+  String get refreshAction => 'Обновить';
+
+  @override
+  String get moveUp => 'Вверх';
+
+  @override
+  String get moveDown => 'Вниз';
+
+  @override
+  String get unresolved => 'Не разрешено';
+
+  @override
   String get bookmarkPosition => 'Отметить позицию';
 
   @override
-  String get bookmarkListNew => 'Новый список';
-
-  @override
   String get bookmarkSetDefault => 'Сделать основным';
-
-  @override
-  String get bookmarkDescription => 'Описание';
-
-  @override
-  String get bookmarkMnemonic => 'Клавиша быстрого доступа';
 
   @override
   String get bookmarkLocate => 'Найти цель';

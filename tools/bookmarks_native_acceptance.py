@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Check a sealed Linux bundle on a private desktop with real GTK menus."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+
+from sidebar_native_acceptance import DesktopRun, fixture, observe
+
+
+def run(binary, case, theme, locale, scale, narrow):
+    case.mkdir(parents=True)
+    root = fixture(case)
+    output = case / 'ui'
+    profile = output / 'xdg_data_home/io.busystack.busymark'
+    profile.mkdir(parents=True)
+    settings = dict(themeModePreference=theme, localeTag=locale, autoSave=False,
+                    trustedGitWorkspacePaths=[str(root)], documentViewMode='source',
+                    sidebarVisible=True)
+    (profile / 'settings.json').write_text(json.dumps(settings))
+    catalog = profile / 'bookmarks.json'
+    os.environ['BUSYSTACK_NATIVE_THEME'] = theme
+    d = DesktopRun(binary, output, root, scale, locale=locale)
+
+    def click(x, y, button=1):
+        d.send('click', x=d.width-x if d.rtl else x, y=y, button=button)
+
+    def snapshot(name):
+        d.send('move', x=d.width//2, y=d.height-50)
+        d.capture(name)
+        rows = observe(d, name)
+        general = d.catalog['bookmarkGeneral']
+        if name.startswith('add-') or name in ('new-list', 'edit'):
+            fields = [r for r in rows if r['role'] == 'text']
+            assert [r['name'] for r in fields if r['focused']] == [d.catalog['resourceName']]
+            assert len(fields) == (1 if name == 'new-list' else 2)
+            assert any(r['name'] == d.catalog['bookmarkList'] for r in rows) == name.startswith('add-')
+        if name == 'bookmarks':
+            label = general + '\n' + d.catalog['bookmarkDefault']
+            assert any(r['name'] == label for r in rows)
+        # Count the accessible controls per destination across the visible
+        # panes, including the tab, tree rows, gutter and editor margin.
+        def count(title):
+            label = d.catalog['bookmarks'] + '\n' + general + ' · ' + title
+            return sum(r['role'] == 'button' and r['name'] == label for r in rows)
+
+        if name in ('files-marked', 'toc-marked'):
+            assert count('Introduction') == 2
+        if name in ('outline-marked', 'source', 'editor', 'dual'):
+            assert count('Getting started') == 2
+        if name in ('source', 'editor', 'dual'):
+            assert count(marks()[-1]['name']) == 1
+
+    def marks():
+        if not catalog.exists():
+            return []
+        return [entry for group in json.loads(catalog.read_text())['lists']
+                for entry in group['entries']]
+
+    def accept(name):
+        count = len(marks())
+        snapshot(name)
+        d.key('Return')
+        for _ in range(40):
+            if len(marks()) == count+1:
+                break
+            d.send('wait', seconds=.25)
+        else:
+            raise AssertionError('Return failed to add '+name)
+        data = json.loads(catalog.read_text())
+        assert data['defaultId'] == data['lastUsedId'] == 'default'
+        assert data['lists'][0]['systemNamed']
+        d.send('wait', seconds=.5)
+
+    def view(letter):
+        d.key('Control_L', 'Shift_L', 'F10')
+        d.wait_accessible(lambda rows: any(row['role'] == 'check menu item'
+                          and row['showing'] for row in rows), '_view-open')
+        d.key(letter)
+        d.send('wait', seconds=.8)
+
+    try:
+        d.key('Control_L', 'p')
+        d.send('text', value='home.md')
+        d.key('Return')
+        d.send('wait', seconds=2)
+        if narrow:
+            d.send('resize', width=920, height=850)
+            d.width, d.height = 920, 850
+        d.sidebar_view('o')
+        snapshot('outline')
+        click(110, 228 if scale == 1 else 240, 3)
+        d.activate_message('addBookmark')
+        d.send('wait', seconds=.6)
+        snapshot('cancel-add')
+        d.key('Escape')
+        d.send('wait', seconds=.5)
+        assert not catalog.exists()
+        click(110, 228 if scale == 1 else 240, 3)
+        d.activate_message('addBookmark')
+        d.send('wait', seconds=.6)
+        accept('add-heading')
+        assert marks()[0]['target']['anchor']['headingText'] == 'Getting started'
+        snapshot('outline-marked')
+        if scale == 1 and not d.rtl:
+            d.sidebar_view('f')
+            click(105, 296, 3)
+            d.activate_message('addBookmark')
+            d.send('wait', seconds=.6)
+            accept('add-topic')
+            assert marks()[-1]['name'] == 'Introduction'
+            snapshot('files-marked')
+            d.sidebar_view('t')
+            snapshot('toc-marked')
+            d.sidebar_view('o')
+            click(530, 226, 3)
+            d.activate_message('bookmarkPosition')
+            d.send('wait', seconds=.6)
+            accept('add-position')
+            assert marks()[-1]['target']['anchor']['line'] == 5
+            snapshot('source')
+            view('e')
+            snapshot('editor')
+            view('d')
+            snapshot('dual')
+        d.sidebar_view('m')
+        snapshot('bookmarks')
+        if scale == 1 and not d.rtl:
+            click(200, 129)
+            snapshot('new-list')
+            d.key('Shift_L', 'r')
+            d.send('text', value='eview')
+            d.key('Return')
+            d.send('wait', seconds=.8)
+            assert json.loads(catalog.read_text())['lists'][-1]['name'] == 'Review'
+            click(114, 215, 3)
+            d.activate_message('bookmarkEdit')
+            snapshot('edit')
+            d.key('Escape')
+            d.send('wait', seconds=.5)
+            click(114, 215)
+            d.send('wait', seconds=.8)
+            snapshot('selected')
+        assert all(b['target']['path'] == str(root/'topics/home.md') for b in marks())
+        receipt = d.close()
+        assert receipt['outcome'] == 'PASS' and receipt['repositoryUnchanged']
+        assert receipt['naturalExit'] and receipt['exitCode'] == 0
+        print(case, 'PASS', flush=True)
+    finally:
+        if d.process.poll() is None:
+            d.finish()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('binary', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--matrix', action='store_true')
+    args = parser.parse_args()
+    cases = [('light', 'en', 1., False)]
+    if args.matrix:
+        cases += [('dark', 'en', 1., False), ('dark', 'ar', 1.5, True),
+                  ('light', 'de', 1.5, True)]
+    for theme, locale, scale, narrow in cases:
+        run(args.binary.resolve(), args.output.resolve()/f'{theme}-{locale}',
+            theme, locale, scale, narrow)
+
+
+if __name__ == '__main__':
+    main()

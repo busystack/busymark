@@ -17,19 +17,54 @@ class AppLocalizationsNl extends AppLocalizations {
   String get addBookmark => 'Bladwijzer toevoegen';
 
   @override
+  String get bookmarkListNew => 'Nieuwe bladwijzerlijst';
+
+  @override
+  String get bookmarkEdit => 'Bladwijzer bewerken';
+
+  @override
+  String get bookmarkList => 'Bladwijzerlijst';
+
+  @override
+  String get bookmarkDefault => 'Standaardbladwijzerlijst';
+
+  @override
+  String get bookmarkGeneral => 'Algemeen';
+
+  @override
+  String get bookmarkDescription => 'Beschrijving (optioneel)';
+
+  @override
+  String get addAction => 'Toevoegen';
+
+  @override
+  String get bookmarkNameConflict => 'Er bestaat al een lijst met deze naam.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Regel $line';
+  }
+
+  @override
+  String get resourceName => 'Naam';
+
+  @override
+  String get refreshAction => 'Vernieuwen';
+
+  @override
+  String get moveUp => 'Omhoog';
+
+  @override
+  String get moveDown => 'Omlaag';
+
+  @override
+  String get unresolved => 'Onopgelost';
+
+  @override
   String get bookmarkPosition => 'Positie markeren';
 
   @override
-  String get bookmarkListNew => 'Nieuwe lijst';
-
-  @override
   String get bookmarkSetDefault => 'Als standaard instellen';
-
-  @override
-  String get bookmarkDescription => 'Beschrijving';
-
-  @override
-  String get bookmarkMnemonic => 'Sneltoets';
 
   @override
   String get bookmarkLocate => 'Doel zoeken';

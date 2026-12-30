@@ -1416,6 +1416,7 @@ const _localeSpecificEnglishMatches = <String, Set<String>>{
   'de': {
     'wsElementSelector', // Element is also the German noun.
     'tocTemplateName', // Name and Format are also German words.
+    'resourceName',
     'tocTemplateFormat',
     'exportLayout',
     'aboutWebsite',
@@ -1454,6 +1455,7 @@ const _localeSpecificEnglishMatches = <String, Set<String>>{
   },
   'et': {'link', 'gitCommit', 'wsElementSelector'}, // Estonian: element.
   'es': {
+    'bookmarkGeneral', // General is the Spanish label as well.
     'editor',
     'gitCommit',
     'horizontal',

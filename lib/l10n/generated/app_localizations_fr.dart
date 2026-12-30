@@ -17,19 +17,54 @@ class AppLocalizationsFr extends AppLocalizations {
   String get addBookmark => 'Ajouter un signet';
 
   @override
+  String get bookmarkListNew => 'Nouvelle liste de signets';
+
+  @override
+  String get bookmarkEdit => 'Modifier le signet';
+
+  @override
+  String get bookmarkList => 'Liste de signets';
+
+  @override
+  String get bookmarkDefault => 'Liste de signets par défaut';
+
+  @override
+  String get bookmarkGeneral => 'Général';
+
+  @override
+  String get bookmarkDescription => 'Description (facultative)';
+
+  @override
+  String get addAction => 'Ajouter';
+
+  @override
+  String get bookmarkNameConflict => 'Une liste de ce nom existe déjà.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Ligne $line';
+  }
+
+  @override
+  String get resourceName => 'Nom';
+
+  @override
+  String get refreshAction => 'Actualiser';
+
+  @override
+  String get moveUp => 'Monter';
+
+  @override
+  String get moveDown => 'Descendre';
+
+  @override
+  String get unresolved => 'Non résolu';
+
+  @override
   String get bookmarkPosition => 'Marquer la position';
 
   @override
-  String get bookmarkListNew => 'Nouvelle liste';
-
-  @override
   String get bookmarkSetDefault => 'Définir par défaut';
-
-  @override
-  String get bookmarkDescription => 'Détails';
-
-  @override
-  String get bookmarkMnemonic => 'Touche de raccourci';
 
   @override
   String get bookmarkLocate => 'Localiser la cible';

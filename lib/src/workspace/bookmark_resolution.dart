@@ -13,10 +13,11 @@ import '../markup/markdown_mode.dart';
 import '../markup/writerside_editing_adapter.dart';
 import '../nextcloud_notes/application/notes_repository.dart';
 import '../nextcloud_notes/domain/notes_models.dart';
+import '../text/source_line_index.dart';
 import '../writerside/writerside_project.dart';
 import 'workspace_service.dart';
 
-BookmarkTarget workspaceTarget(
+BookmarkKind workspaceBookmarkKind(
   Workspace workspace,
   String path, {
   bool directory = false,
@@ -30,7 +31,7 @@ BookmarkTarget workspaceTarget(
               (project?.modules.any((m) => m.rootPath == path) ?? false)
         ? BookmarkKind.module
         : BookmarkKind.folder;
-    return BookmarkTarget.local(kind, path);
+    return kind;
   }
   final file = workspace.fileByPath(path);
   final topic =
@@ -41,12 +42,22 @@ BookmarkTarget workspaceTarget(
           ) ==
           true ||
       workspace.writersideModule?.topics.any((t) => t.filePath == path) == true;
+  return topic ? BookmarkKind.topic : BookmarkKind.document;
+}
+
+BookmarkTarget workspaceTarget(
+  Workspace workspace,
+  String path, {
+  bool directory = false,
+}) {
+  final kind = workspaceBookmarkKind(workspace, path, directory: directory);
   final root = workspace.filesystemRootPath;
   return BookmarkTarget.local(
-    topic ? BookmarkKind.topic : BookmarkKind.document,
+    kind,
     path,
     owner:
-        root != null &&
+        !directory &&
+            root != null &&
             workspace.kind != WorkspaceKind.singleMarkdown &&
             p.isWithin(root, path)
         ? root
@@ -81,6 +92,9 @@ bool matchesBookmark(BookmarkTarget target, DocumentBuffer buffer) =>
     target.note != null
     ? buffer.remoteNote == target.note
     : buffer.filePath == target.path;
+
+Object bookmarkResolutionKey(BookmarkTarget t) =>
+    (t.kind, t.path, t.identity, t.owner, t.ownerIdentity, t.note);
 
 class BookmarkResolver {
   BookmarkResolver(
@@ -234,18 +248,12 @@ class BookmarkResolver {
     Iterable<Bookmark> items, {
     required bool Function() isCurrent,
     bool missingOnly = false,
+    void Function(Bookmark item, int offset, int line)? onResolved,
   }) async {
     final groups = <Object, List<Bookmark>>{};
     for (final item in items) {
       final t = item.target;
-      final key = (
-        t.kind,
-        t.path,
-        t.identity,
-        t.owner,
-        t.ownerIdentity,
-        t.note,
-      );
+      final key = bookmarkResolutionKey(t);
       (groups[key] ??= []).add(item);
     }
     final result = <String, BookmarkStatus>{};
@@ -264,22 +272,14 @@ class BookmarkResolver {
       try {
         final source = await _source(t);
         if (!isCurrent()) break;
-        final digest = sourceDigest(source);
-        final headings =
-            anchored.any((b) {
-              final a = b.target.anchor!;
-              return a.headingId != null && a.digest != digest;
-            })
-            ? await outline(t, source)
-            : const <DocumentOutlineHeading>[];
+        final offsets = await resolveAnchors(
+          anchored,
+          source,
+          isCurrent: isCurrent,
+        );
         if (!isCurrent()) break;
         for (final item in anchored) {
-          if (item.target.anchor!.resolve(
-                source,
-                headings: headings,
-                currentDigest: digest,
-              ) ==
-              null) {
+          if (!offsets.containsKey(item)) {
             result[item.id] = BookmarkStatus.unresolved;
           }
         }
@@ -287,6 +287,10 @@ class BookmarkResolver {
           for (final item in group) {
             result[item.id] = BookmarkStatus.unavailable;
           }
+        } else if (isCurrent() && onResolved != null) {
+          offsets.forEach(
+            (item, offset) => onResolved(item, offset.offset, offset.line),
+          );
         }
       } on Object {
         for (final item in anchored) {
@@ -295,6 +299,71 @@ class BookmarkResolver {
       }
     }
     return result;
+  }
+
+  /// Call with anchors for the same validated source. Share the digest,
+  /// outline and line index across every destination in this revision.
+  Future<Map<Bookmark, ({int offset, int line})>> resolveAnchors(
+    Iterable<Bookmark> anchored,
+    String source, {
+    required bool Function() isCurrent,
+  }) async {
+    final digest = sourceDigest(source);
+    final headings =
+        anchored.any((b) {
+          final a = b.target.anchor!;
+          return a.headingId != null && a.digest != digest;
+        })
+        ? await outline(anchored.first.target, source)
+        : const <DocumentOutlineHeading>[];
+    final byId = <String, List<DocumentOutlineHeading>>{};
+    final byTitle = <String, List<DocumentOutlineHeading>>{};
+    for (final h in headings) {
+      final index = h.generatedId ? byTitle : byId;
+      (index[h.generatedId ? h.text : h.id] ??= []).add(h);
+    }
+    final contexts = await BookmarkAnchor.indexContexts(
+      source,
+      anchored.map((b) => b.target.anchor!).where((a) => a.digest != digest),
+      isCurrent,
+    );
+    final lines = SourceLineIndex(source);
+    final offsets = <Bookmark, ({int offset, int line})>{};
+    final byAnchor = <Object, int?>{};
+    var count = 0;
+    for (final item in anchored) {
+      if (++count % 128 == 0) await Future<void>.delayed(Duration.zero);
+      if (!isCurrent()) break;
+      final anchor = item.target.anchor!;
+      final candidates = anchor.explicitHeading
+          ? byId[anchor.headingId]
+          : byTitle[anchor.headingText];
+      final offset = byAnchor.putIfAbsent(
+        (
+          anchor.digest,
+          anchor.offset,
+          anchor.headingId,
+          anchor.headingText,
+          anchor.uniqueHeading,
+          anchor.explicitHeading,
+          anchor.left,
+          anchor.right,
+        ),
+        () => anchor.resolve(
+          source,
+          contexts: contexts,
+          headings: candidates ?? const [],
+          currentDigest: digest,
+        ),
+      );
+      if (offset != null) {
+        offsets[item] = (
+          offset: offset,
+          line: lines.lineNumberAtOffset(offset),
+        );
+      }
+    }
+    return offsets;
   }
 
   Future<List<DocumentOutlineHeading>> outline(

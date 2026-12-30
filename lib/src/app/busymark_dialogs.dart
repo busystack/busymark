@@ -355,6 +355,90 @@ Future<T?> showBusyMarkModalEditorDialog<T>(
   );
 }
 
+class BusyMarkResourceNameDialog extends StatefulWidget {
+  const BusyMarkResourceNameDialog({
+    super.key,
+    this.label,
+    this.validate,
+    this.textDirection,
+    required this.title,
+    required this.actionLabel,
+    required this.initialValue,
+  });
+
+  final String? label;
+  final TextDirection? textDirection;
+  final String? Function(String name)? validate;
+  final String title;
+  final String actionLabel;
+  final String initialValue;
+
+  @override
+  State<BusyMarkResourceNameDialog> createState() => _ResourceNameDialogState();
+}
+
+class _ResourceNameDialogState extends State<BusyMarkResourceNameDialog> {
+  late final TextEditingController _controller;
+
+  String? get _error => widget.validate?.call(_controller.text.trim());
+  bool get _canSubmit => _controller.text.trim().isNotEmpty && _error == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue)
+      ..addListener(_handleChanged);
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..removeListener(_handleChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BusyMarkModalEditorScaffold(
+      title: widget.title,
+      cancelLabel: context.l10n.cancel,
+      saveLabel: widget.actionLabel,
+      onCancel: () => Navigator.pop(context),
+      onSave: _canSubmit ? _submit : null,
+      children: [
+        BusyMarkGroupedList(
+          filled: true,
+          children: [
+            BusyMarkGroupedTextEntry(
+              label: widget.label ?? context.l10n.fileName,
+              errorText: _error,
+              controller: _controller,
+              textDirection: widget.textDirection,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ),
+        const SizedBox(height: BusyMarkSpacing.lg),
+      ],
+    );
+  }
+
+  void _submit() {
+    final value = _controller.text.trim();
+    if (!_canSubmit) {
+      return;
+    }
+    Navigator.pop(context, value);
+  }
+
+  void _handleChanged() {
+    setState(() {});
+  }
+}
+
 class BusyMarkModalEditorSurface extends StatelessWidget {
   const BusyMarkModalEditorSurface({
     super.key,

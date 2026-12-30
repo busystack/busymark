@@ -17,19 +17,54 @@ class AppLocalizationsFa extends AppLocalizations {
   String get addBookmark => 'افزودن نشانک';
 
   @override
+  String get bookmarkListNew => 'فهرست نشانک جدید';
+
+  @override
+  String get bookmarkEdit => 'ویرایش نشانک';
+
+  @override
+  String get bookmarkList => 'فهرست نشانک‌ها';
+
+  @override
+  String get bookmarkDefault => 'فهرست پیش‌فرض نشانک‌ها';
+
+  @override
+  String get bookmarkGeneral => 'عمومی';
+
+  @override
+  String get bookmarkDescription => 'توضیح (اختیاری)';
+
+  @override
+  String get addAction => 'افزودن';
+
+  @override
+  String get bookmarkNameConflict => 'فهرستی با این نام از قبل وجود دارد.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'خط $line';
+  }
+
+  @override
+  String get resourceName => 'نام';
+
+  @override
+  String get refreshAction => 'تازه‌سازی';
+
+  @override
+  String get moveUp => 'انتقال به بالا';
+
+  @override
+  String get moveDown => 'انتقال به پایین';
+
+  @override
+  String get unresolved => 'حل‌نشده';
+
+  @override
   String get bookmarkPosition => 'نشانه‌گذاری موقعیت';
 
   @override
-  String get bookmarkListNew => 'فهرست جدید';
-
-  @override
   String get bookmarkSetDefault => 'تنظیم به عنوان پیش‌فرض';
-
-  @override
-  String get bookmarkDescription => 'توضیحات';
-
-  @override
-  String get bookmarkMnemonic => 'کلید میانبر';
 
   @override
   String get bookmarkLocate => 'یافتن مقصد';

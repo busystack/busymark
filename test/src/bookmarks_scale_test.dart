@@ -110,6 +110,75 @@ void main() {
       expect(service.reads, 2);
     },
   );
+  test(
+    '1,000 distinct positions share a line index on a large live revision',
+    () async {
+      final root = await Directory.systemTemp.createTemp('bookmark-large-');
+      addTearDown(() => root.delete(recursive: true));
+      final text = List.generate(
+        5000,
+        (i) => 'Row $i with some unique surrounding text for position $i.',
+      ).join('\n');
+      final file = await File(
+        p.join(root.path, 'large.md'),
+      ).writeAsString(text);
+      final base = BookmarkTarget.local(BookmarkKind.document, file.path);
+      final service = _CountedService();
+      final resolver = _CountedResolver(service);
+      final sample = BookmarkAnchor.capture(text, 0).toJson();
+      final items = <Bookmark>[];
+      for (var i = 0; i < 1000; i++) {
+        final offset = text.indexOf('position ${i * 5}.');
+        final a = BookmarkAnchor.fromJson({
+          ...sample,
+          'offset': offset,
+          'left': text.substring(offset - 40, offset),
+          'right': text.substring(offset, offset + 40),
+        });
+        items.add(Bookmark(base.withAnchor(a), 'Destination $i'));
+      }
+      final watch = Stopwatch()..start();
+      final result = await resolver.resolveAnchors(
+        items,
+        'Preface\n$text',
+        isCurrent: () => true,
+      );
+      watch.stop();
+      // ignore: avoid_print
+      print(
+        'Resolved ${result.length} distinct positions in ${text.length} characters in ${watch.elapsedMilliseconds} ms',
+      );
+      expect(result, hasLength(items.length));
+      for (final (i, item) in items.indexed) {
+        expect(result[item]?.line, i * 5 + 2);
+      }
+      final repeated = await resolver.resolveAnchors(
+        items,
+        '$text\n$text',
+        isCurrent: () => true,
+      );
+      expect(
+        repeated,
+        isEmpty,
+        reason: 'A second exact occurrence must leave a position unresolved.',
+      );
+      final changed = text.replaceAll(
+        'unique surrounding',
+        'modified surrounding',
+      );
+      final partial = await resolver.resolveAnchors(
+        items,
+        changed,
+        isCurrent: () => true,
+      );
+      for (final item in items.take(20)) {
+        expect(partial[item]?.offset, item.target.anchor!.resolve(changed));
+      }
+      expect(service.reads, 0);
+      expect(resolver.parses, 0);
+    },
+  );
+
   testWidgets('expanded bookmarks build only the viewport and nearby rows', (
     tester,
   ) async {
@@ -197,7 +266,9 @@ void main() {
     final lastVisible =
         find.textContaining('Entry ').hitTestable().evaluate().last.widget
             as Text;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.tap(find.text(lastVisible.data!));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

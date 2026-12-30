@@ -21,37 +21,61 @@ can also copy the path or open the location in Files. In **Settings → History*
 
 ## Bookmarks
 
-On Home or in any workspace, press **Ctrl+Shift+F9**, then **M**. The same
-lists are available everywhere. Double-click a bookmark, press Enter on its
-row, or choose **Open** to go to the destination. BusyMark prompts you about
-unsaved changes when leaving a workspace.
+On Home or in a workspace, press **Ctrl+Shift+F9**, then **M**. The same
+lists are available everywhere. Click a bookmark once to open it. You can
+also move between rows with the arrow keys and press Enter to open the
+focused bookmark. BusyMark prompts you about unsaved changes when leaving
+a workspace.
 
-- Choose **Add Bookmark** from Recent, Files, a document tab, a Writerside
-  topic in Table of Contents, or a Nextcloud note. In the Bookmarks header,
-  the actions menu also lets you choose a file, folder, project, module,
-  open document or available note.
-- Choose **Add Bookmark** on an Outline heading. To remember a precise spot,
-  put the caret there and choose **Bookmark Position** in the editor context
-  menu or Actions. Save a new local document before bookmarking it.
-- Use **New List** (+) to organize destinations. Click a list to expand or
-  collapse it. Left and Right close and open the focused list. **Set as
-  Default** makes a list the destination for new bookmarks. A check marks
-  the default. Deleting a list also removes its bookmarks after confirmation.
-  At least one list remains.
-- Click to select a bookmark. Use Ctrl+click to toggle, Shift+click or
-  Shift+Up/Down to extend, and Ctrl+A to select all visible bookmarks.
-  Drag onto a list to append or onto a bookmark to insert before it. Hold
-  Ctrl while dropping to copy. You can drag lists to reorder them. The row
-  menus also offer move, copy and ordering actions.
-- Press F2 to rename a list or edit a bookmark's name, description and
-  optional mnemonic. Each letter A–Z or digit 0–9 can be assigned once.
-  Press it while a Bookmarks row has focus to jump directly, even if the
-  destination list is collapsed. Copies start without a mnemonic.
+### Add a bookmark
 
-Choose **Search Bookmarks** in Actions or use the magnifier in Bookmarks.
-Search by list, name, description, path, note identity, heading or mnemonic.
-Enter opens a result. You can assign shortcuts to **Search Bookmarks** and
-**Bookmark Position** in Keyboard Shortcuts.
+Choose **Add Bookmark** from Recent, Files, a document tab, an Outline
+heading, a Writerside Table of Contents topic or a Nextcloud note. The
+actions menu in the Bookmarks header also lets you choose a destination,
+including a project or module. To remember a spot in a document, place
+the caret there and choose **Bookmark Position** in the editor context
+menu or Actions. Save a new local document before bookmarking it.
+
+Review the suggested name, add an optional description and choose a
+bookmark list. Press Enter or choose **Add**. Escape or **Cancel** leaves
+your lists and preferences unchanged. If the source changes during review,
+check the destination again before adding it.
+
+The first list is **General**. Its name follows the application language
+until you rename it. The check mark identifies the **Default bookmark list**.
+Choosing **Set as Default** also selects that list for your next bookmark.
+After a successful addition, BusyMark remembers the list you chose, even
+after a restart or a rename. This leaves the default unchanged. Deleting
+the remembered list restores the default choice.
+
+### Organize and find destinations
+
+- Use **New Bookmark List** (+) to organize destinations. Click a list to
+  expand or collapse it. Press F2 to rename a list or edit a bookmark’s
+  name and description. Deleting a list also removes its bookmarks after
+  confirmation. At least one list remains.
+- Use Ctrl+click to toggle a bookmark, Shift+click or Shift+Up/Down to
+  extend the selection, and Ctrl+A to select all visible bookmarks. Drag
+  onto a list to append or onto a bookmark to insert before it. Hold Ctrl
+  while dropping to copy. Drag lists to reorder them. Row menus also offer
+  move, copy and ordering actions.
+- Choose **Search Bookmarks** in Actions or use the magnifier in Bookmarks.
+  Search by list, name, description, path, note identity or heading. Enter
+  opens a result. You can assign shortcuts to **Search Bookmarks** and
+  **Bookmark Position** in Keyboard Shortcuts.
+
+### Bookmark indicators
+
+Look for the bookmark icon in Recent, Files, Table of Contents, Nextcloud
+Notes, document tabs and Outline. Source and Dual show markers beside the
+line numbers. Editor shows them beside the corresponding content block.
+Markers follow resolved positions in the current text, including unsaved
+edits. A position's line number also appears in the Bookmarks sidebar.
+
+Hover over a marker to see the associated names and lists. Activate it
+to edit or remove a bookmark. If several bookmarks share the marker,
+choose the one you want from its menu. Markers are view controls. They
+stay out of the document, copied text, Git and exported PDFs.
 
 ### When a destination changes
 
@@ -76,7 +100,7 @@ BusyMark needs a file birth time or a persistent file handle to create a
 local bookmark. Some filesystems provide neither.
 
 **Locate Target** keeps an existing heading or position. **Change Target**
-replaces the destination and keeps your name, description and mnemonic.
+replaces the destination and keeps your name and description.
 You can choose a heading in the active document or the current Source or Dual
 caret. **Remove Bookmark** and Delete remove the selected records.
 **Remove Missing Bookmarks** asks for confirmation and checks again before

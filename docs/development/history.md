@@ -8,8 +8,21 @@ how to manage retention.
 `BookmarkStore` owns the versioned `bookmarks.json` in application support.
 On first use a missing file represents a single localized default list.
 List and bookmark identifiers are stable across edits. The ordered list and
-entry arrays encode membership and order. Default selection, expansion,
-mnemonics, descriptions and typed references travel with the catalog.
+entry arrays encode membership and order. Version 2 stores expansion,
+descriptions, typed references, `defaultId` and `lastUsedId` in the same
+atomic snapshot. A confirmed addition writes the selected list ID with its
+entry. Setting the default resets this preference. When a list disappears,
+the selector falls back to the current default.
+
+The reserved factory list has ID `default`. Its `systemNamed` flag controls
+localized presentation of General independently of its ID and default
+status. An explicit rename clears the flag. Version 1 migration requires
+both the reserved identity and a known factory label. Preserve user-created
+lists with matching names and custom labels on the original list. Migration
+ignores obsolete assignment fields and writes the new format on the next
+successful mutation. A pending journal replays only verified target changes
+against the authoritative catalog, preserving both list preferences and
+naming provenance.
 Unknown versions, malformed data, duplicate identities and invalid defaults
 fail closed. Preserve the file on read errors and migrate explicitly before
 accepting a new format.
@@ -63,6 +76,20 @@ after a source is removed. Resolve against live buffers first. Availability
 is derived, never persisted. Search and the sidebar use the same guarded
 resource navigation as Recent, then verify the destination opening and
 revision before publishing a document match.
+
+The Add Bookmark action captures the target, opening, document revision
+and account-qualified note revision before displaying the shared dialog.
+The catalog transform revalidates them under the publication lock. Use the
+same resource naming dialog as Files for lists and the standard grouped
+editor fields and combo row for bookmark details.
+
+`bookmark_indicators.dart` indexes candidates once per catalog by path or
+account and local note ID. Mounted destinations share availability checks.
+The active revision uses `BookmarkResolver.resolveAnchors` to share the
+digest, line index and parsed headings across Source, Editor and Outline.
+Discard stale results when an opening or revision changes. Editor projects
+verified offsets onto authored block spans. Gutter and margin widgets live
+outside serialized content, clipboard and export paths.
 
 The sidebar builds rows lazily and resolves mounted destinations in groups.
 Share reads, digests and parsed outlines within one refresh only. Cleanup

@@ -1215,7 +1215,7 @@ class SearchSessionController extends Notifier<SearchSessionState> {
             for (final list in catalog.lists)
               for (final b in list.entries)
                 if (normalizeNotesSearch(
-                  '${list.name} ${b.name} ${b.description} ${b.target.location} ${b.target.anchor?.headingText ?? ''} ${b.mnemonic}',
+                  '${list.name} ${b.name} ${b.description} ${b.target.location} ${b.target.anchor?.headingText ?? ''}',
                 ).contains(query))
                   BookmarkSearchResult(list.name, b),
           ]);

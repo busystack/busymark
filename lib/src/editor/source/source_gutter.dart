@@ -7,6 +7,7 @@ import '../../app/busymark_design.dart';
 import '../../app/localization.dart';
 import '../../core/diagnostic.dart';
 import '../../app/diagnostic_localizations.dart';
+import '../editor_markers.dart';
 import '../source_highlighter.dart';
 import '../source_folding.dart';
 import 'source_diagnostics.dart';
@@ -158,7 +159,9 @@ class SourceLineViewport {
 }
 
 class BusyMarkSourceGutter extends StatelessWidget {
+  final EditorMarkers? markers;
   const BusyMarkSourceGutter({
+    this.markers,
     super.key,
     required this.viewport,
     required this.onToggleFold,
@@ -187,12 +190,26 @@ class BusyMarkSourceGutter extends StatelessWidget {
                 left: 0,
                 right: 0,
                 height: viewport.lineHeight,
-                child: _SourceGutterRow(
-                  line: layout.gutterLine,
-                  active: layout.gutterLine.fullLine == activeLine,
-                  lineHeight: viewport.lineHeight,
-                  textStyle: viewport.textStyle,
-                  onToggleFold: onToggleFold,
+                child: Row(
+                  textDirection: TextDirection.ltr,
+                  children: [
+                    if (markers case final marks?)
+                      SizedBox(
+                        width: BusyMarkSizes.sidebarTreeControl,
+                        child: marks.source == controller.fullText
+                            ? marks.byLine(layout.gutterLine.fullLine)
+                            : null,
+                      ),
+                    Expanded(
+                      child: _SourceGutterRow(
+                        line: layout.gutterLine,
+                        active: layout.gutterLine.fullLine == activeLine,
+                        lineHeight: viewport.lineHeight,
+                        textStyle: viewport.textStyle,
+                        onToggleFold: onToggleFold,
+                      ),
+                    ),
+                  ],
                 ),
               ),
           ],

@@ -17,19 +17,54 @@ class AppLocalizationsEs extends AppLocalizations {
   String get addBookmark => 'Añadir marcador';
 
   @override
+  String get bookmarkListNew => 'Nueva lista de marcadores';
+
+  @override
+  String get bookmarkEdit => 'Editar marcador';
+
+  @override
+  String get bookmarkList => 'Lista de marcadores';
+
+  @override
+  String get bookmarkDefault => 'Lista de marcadores predeterminada';
+
+  @override
+  String get bookmarkGeneral => 'General';
+
+  @override
+  String get bookmarkDescription => 'Descripción (opcional)';
+
+  @override
+  String get addAction => 'Añadir';
+
+  @override
+  String get bookmarkNameConflict => 'Ya existe una lista con este nombre.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Línea $line';
+  }
+
+  @override
+  String get resourceName => 'Nombre';
+
+  @override
+  String get refreshAction => 'Actualizar';
+
+  @override
+  String get moveUp => 'Subir';
+
+  @override
+  String get moveDown => 'Bajar';
+
+  @override
+  String get unresolved => 'Sin resolver';
+
+  @override
   String get bookmarkPosition => 'Marcar posición';
 
   @override
-  String get bookmarkListNew => 'Nueva lista';
-
-  @override
   String get bookmarkSetDefault => 'Establecer como predeterminada';
-
-  @override
-  String get bookmarkDescription => 'Descripción';
-
-  @override
-  String get bookmarkMnemonic => 'Tecla de acceso';
 
   @override
   String get bookmarkLocate => 'Localizar destino';

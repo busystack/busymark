@@ -58,6 +58,7 @@ import 'source_controller.dart';
 import 'source_autocomplete.dart';
 import 'source_diagnostics.dart';
 import '../../text/source_document.dart';
+import '../editor_markers.dart';
 import 'source_gutter.dart';
 import 'source_intrinsic_width.dart';
 import 'source_paste_engine.dart';
@@ -90,6 +91,7 @@ enum SourceSymbolAction { declaration, usages, rename }
 class BusyMarkSourceEditor extends StatefulWidget {
   const BusyMarkSourceEditor({
     super.key,
+    this.markers,
     required this.text,
     required this.language,
     required this.filePath,
@@ -144,6 +146,7 @@ class BusyMarkSourceEditor extends StatefulWidget {
     this.readSpellingMenuItems,
   });
 
+  final EditorMarkers? markers;
   final String text;
   final SourceSyntaxLanguage language;
   final String? filePath;
@@ -949,6 +952,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
         children: [
           Positioned.fill(
             child: _SourceEditorFrame(
+              markers: widget.markers,
               controller: _controller,
               focusNode: _focusNode,
               scrollController: _scrollController,
@@ -3730,6 +3734,7 @@ class BusyMarkSourceEditorState extends State<BusyMarkSourceEditor> {
 
 class _SourceEditorFrame extends StatelessWidget {
   const _SourceEditorFrame({
+    required this.markers,
     required this.controller,
     required this.focusNode,
     required this.scrollController,
@@ -3754,7 +3759,10 @@ class _SourceEditorFrame extends StatelessWidget {
       BusyMarkSourceEditorMetrics.paddingLeft;
   static const double editorPaddingRight =
       BusyMarkSourceEditorMetrics.paddingRight;
+  final EditorMarkers? markers;
   static const double _gutterWidth = BusyMarkSizes.sourceGutterWidth;
+  double get _decoratedGutterWidth =>
+      _gutterWidth + (markers == null ? 0 : BusyMarkSizes.sidebarTreeControl);
 
   final BusyMarkSourceEditingController controller;
   final FocusNode focusNode;
@@ -3782,7 +3790,9 @@ class _SourceEditorFrame extends StatelessWidget {
         final editorWidth = math
             .max(
               BusyMarkStroke.hairline,
-              constraints.maxWidth - _gutterWidth - BusyMarkStroke.hairline,
+              constraints.maxWidth -
+                  _decoratedGutterWidth -
+                  BusyMarkStroke.hairline,
             )
             .toDouble();
         final viewportTextWidth = math
@@ -3852,8 +3862,9 @@ class _SourceEditorFrame extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                width: _gutterWidth,
+                width: _decoratedGutterWidth,
                 child: BusyMarkSourceGutter(
+                  markers: markers,
                   viewport: viewport,
                   onToggleFold: onToggleFold,
                 ),

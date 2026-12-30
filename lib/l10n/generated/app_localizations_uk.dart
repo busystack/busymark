@@ -17,19 +17,54 @@ class AppLocalizationsUk extends AppLocalizations {
   String get addBookmark => 'Додати закладку';
 
   @override
+  String get bookmarkListNew => 'Новий список закладок';
+
+  @override
+  String get bookmarkEdit => 'Редагувати закладку';
+
+  @override
+  String get bookmarkList => 'Список закладок';
+
+  @override
+  String get bookmarkDefault => 'Типовий список закладок';
+
+  @override
+  String get bookmarkGeneral => 'Загальні';
+
+  @override
+  String get bookmarkDescription => 'Опис (необов’язково)';
+
+  @override
+  String get addAction => 'Додати';
+
+  @override
+  String get bookmarkNameConflict => 'Список із такою назвою вже існує.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Рядок $line';
+  }
+
+  @override
+  String get resourceName => 'Назва';
+
+  @override
+  String get refreshAction => 'Оновити';
+
+  @override
+  String get moveUp => 'Угору';
+
+  @override
+  String get moveDown => 'Униз';
+
+  @override
+  String get unresolved => 'Не визначено';
+
+  @override
   String get bookmarkPosition => 'Позначити позицію';
 
   @override
-  String get bookmarkListNew => 'Новий список';
-
-  @override
   String get bookmarkSetDefault => 'Зробити основним';
-
-  @override
-  String get bookmarkDescription => 'Опис';
-
-  @override
-  String get bookmarkMnemonic => 'Клавіша швидкого доступу';
 
   @override
   String get bookmarkLocate => 'Знайти ціль';

@@ -1,3 +1,5 @@
+import 'package:busymark/src/shell/bookmarks_panel.dart';
+import 'package:busymark/src/shell/bookmark_indicators.dart';
 import 'package:busymark/src/bookmarks/bookmark.dart';
 import 'package:busymark/src/bookmarks/bookmark_store.dart';
 import 'package:busymark/src/shell/bookmark_dialogs.dart';

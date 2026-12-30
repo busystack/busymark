@@ -67,13 +67,61 @@ void main() {
       ),
       'Marked',
       description: 'Keep',
-      mnemonic: 'G',
     );
     await store.update((c) => c.add(item));
   });
   tearDown(() => root.delete(recursive: true));
 
   Future<Bookmarks> restart() => BookmarkStore(file: catalog).read();
+
+  test(
+    'failed add never advances remembered list or publishes metadata',
+    () async {
+      final second = BookmarkList('Research');
+      final before = await store.update((c) => c.addList(second));
+      store.fail = true;
+      await expectLater(
+        store.update(
+          (c) => c.add(item.copyWith(id: 'additional'), to: second.id),
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(jsonEncode(await restart()), jsonEncode(before));
+    },
+  );
+
+  test(
+    'pending publication replays a v1 catalog and preserves list provenance',
+    () async {
+      final data = jsonDecode(await catalog.readAsString());
+      data['version'] = 1;
+      data.remove('lastUsedId');
+      final first = data['lists'][0];
+      first['name'] = 'Bookmarks';
+      first.remove('systemNamed');
+      first['entries'][0]['mnemonic'] = 'X';
+      await catalog.writeAsString(jsonEncode(data));
+      store.fail = true;
+      await WorkspaceService(
+        publish: store.publish,
+      ).saveTextReplacingPathIfUnchanged(
+        file.path,
+        'prefix\n$content',
+        expectedSnapshot: await service.fileSnapshot(file.path),
+      );
+      expect(journal.existsSync(), isTrue);
+      final recovered = await restart();
+      expect(recovered.lists.single.systemNamed, isTrue);
+      expect(recovered.lastUsedId, recovered.defaultId);
+      expect(
+        recovered.find(item.id)?.target.identity,
+        LinuxFileIdentity.durable(file.path),
+      );
+      expect(recovered.find(item.id)?.description, 'Keep');
+      expect(journal.existsSync(), isFalse);
+      expect(jsonDecode(await catalog.readAsString())['version'], 2);
+    },
+  );
 
   test(
     'failed catalog publication leaves a private replayable save, independent of history',
@@ -103,7 +151,6 @@ void main() {
       );
       final restored = (await restart()).find(item.id)!;
       expect(restored.description, 'Keep');
-      expect(restored.mnemonic, 'G');
       expect(restored.target.identity, LinuxFileIdentity.durable(file.path));
       expect(await resolver.resolve(restored.target), BookmarkStatus.available);
       expect(await journal.exists(), isFalse);

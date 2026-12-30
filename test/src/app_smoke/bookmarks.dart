@@ -1,5 +1,21 @@
 part of '../app_smoke_test.dart';
 
+class _ReviewBookmarkStore extends BookmarkStore {
+  _ReviewBookmarkStore({required super.file});
+  bool failNext = false;
+  @override
+  Future<void> saveCatalog(File target, Bookmarks next) async {
+    if (failNext) {
+      failNext = false;
+      throw FileSystemException(
+        'Simulated bookmark storage failure',
+        target.path,
+      );
+    }
+    await super.saveCatalog(target, next);
+  }
+}
+
 void _registerBookmarks(AppLocalizationsEn l10n) {
   testWidgets(
     'Bookmarks on Home manage lists, select, copy, move and navigate from Search',
@@ -23,7 +39,6 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
           BookmarkAnchor.capture(text, text.indexOf('Destination')),
         ),
         'Jump to destination',
-        mnemonic: 'A',
         description: 'needle',
       );
       final settings = _MemorySettingsStore()
@@ -73,6 +88,41 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       Bookmarks? catalog() => container.read(bookmarksProvider).value;
       await menu(find.text('guide.md'));
       await menus.choose(l10n.addBookmark);
+      await _pumpUntilCondition(
+        tester,
+        () => find.byType(BookmarkDetailsDialog).evaluate().isNotEmpty,
+      );
+      expect(find.text(l10n.bookmarkGeneral), findsOneWidget);
+      final addFields = find.descendant(
+        of: find.byType(BookmarkDetailsDialog),
+        matching: find.byType(EditableText),
+      );
+      expect(
+        tester.widget<EditableText>(addFields.first).focusNode.hasFocus,
+        isTrue,
+      );
+      expect(
+        tester.widget<EditableText>(addFields.first).controller.text,
+        'guide.md',
+      );
+      expect(
+        tester.widget<EditableText>(addFields.last).controller.text,
+        isEmpty,
+      );
+      await tester.enterText(addFields.first, '  ');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      expect(find.byType(BookmarkDetailsDialog), findsOneWidget);
+      await tester.tap(find.text(l10n.cancel).last);
+      await tester.pumpAndSettle();
+      expect(catalog()!.entries, hasLength(1));
+      await menu(find.text('guide.md'));
+      await menus.choose(l10n.addBookmark);
+      await _pumpUntilCondition(
+        tester,
+        () => find.byType(BookmarkDetailsDialog).evaluate().isNotEmpty,
+      );
+      await tester.tap(find.text(l10n.addAction).last);
       await _pumpUntilCondition(tester, () => catalog()?.entries.length == 2);
       await tester.tap(
         find.byKey(const ValueKey('workspace-sidebar-view-menu')),
@@ -81,17 +131,30 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       await menus.choose(l10n.bookmarks);
       await tester.tap(find.byTooltip(l10n.bookmarkListNew));
       await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(EditableText).last,
+        l10n.bookmarkGeneral,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.bookmarkNameConflict), findsOneWidget);
       await tester.enterText(find.byType(EditableText).last, 'Review');
       await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.create).last);
       await _pumpUntilCondition(tester, () => catalog()?.lists.length == 2);
+      final header = find.byKey(const ValueKey('bookmark-default'));
+      final child = find.byKey(ValueKey('bookmark-${pos.id}'));
+      expect(tester.getRect(header).left, tester.getRect(child).left);
+      expect(tester.getRect(header).width, tester.getRect(child).width);
+      expect(find.byTooltip(l10n.bookmarkDefault), findsOneWidget);
       await menu(find.text('Review'));
       await menus.choose(l10n.bookmarkSetDefault);
       await _pumpUntilCondition(
         tester,
         () => catalog()!.defaultId == catalog()!.lists.last.id,
       );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.tap(find.text(pos.name));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -101,10 +164,8 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       await menus.activate(l10n.bookmarkCopy);
       await menus.choose('Review');
       await _pumpUntilCondition(tester, () => catalog()!.entries.length == 4);
-      expect(
-        catalog()!.lists.last.entries.every((b) => b.mnemonic.isEmpty),
-        isTrue,
-      );
+      expect(catalog()!.lists.last.entries, hasLength(2));
+      expect(container.read(workspaceControllerProvider).activeBuffer, isNull);
       final first = find.byKey(ValueKey('bookmark-${pos.id}'));
       await tester.drag(
         first,
@@ -119,7 +180,9 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       await tester.tap(find.text(l10n.removeAction).last);
       await _pumpUntilCondition(tester, () => catalog()!.lists.length == 1);
       expect(catalog()!.lists.single.id, catalog()!.defaultId);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.tap(first);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.f2);
       await tester.pumpAndSettle();
@@ -127,14 +190,13 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         of: find.byType(BookmarkDetailsDialog),
         matching: find.byType(EditableText),
       );
-      expect(fields, findsNWidgets(3));
+      expect(fields, findsNWidgets(2));
       await tester.enterText(fields.first, 'Start here');
-      await tester.enterText(fields.last, 'z');
       await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.save).last);
       await _pumpUntilCondition(
         tester,
-        () => catalog()!.find(pos.id)?.mnemonic == 'Z',
+        () => catalog()!.find(pos.id)?.name == 'Start here',
       );
       expect(catalog()!.find(pos.id)?.name, 'Start here');
       expect(catalog()!.find(pos.id)?.description, 'needle');
@@ -161,6 +223,336 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         text.indexOf('Destination'),
       );
       expect(state.hasUnsavedChanges, isFalse);
+      final gutter = find.descendant(
+        of: find.byType(BusyMarkSourceEditor),
+        matching: find.byType(BookmarkIndicator),
+      );
+      await _pumpUntilCondition(tester, () => gutter.evaluate().isNotEmpty);
+      expect(gutter, findsOneWidget);
+      final tab = find.byKey(const ValueKey('editor-tab-strip'));
+      final tabIndicator = find.descendant(
+        of: tab,
+        matching: find.byType(BookmarkIndicator),
+      );
+      await _pumpUntilCondition(
+        tester,
+        () => tabIndicator.evaluate().isNotEmpty,
+      );
+      expect(tabIndicator, findsOneWidget);
+      final controller = container.read(workspaceControllerProvider.notifier);
+      Future<void> line(int n) async {
+        await _pumpUntilCondition(
+          tester,
+          () => container.read(editorBookmarkMarkers)?.byLine(n) != null,
+        );
+        expect(gutter, findsOneWidget);
+      }
+
+      await line(5);
+      controller.updateActiveText('Intro\n$text');
+      await line(6);
+      expect(container.read(editorBookmarkMarkers)?.byLine(5), isNull);
+      expect(controller.undoActiveBuffer(), isTrue);
+      await line(5);
+      expect(controller.redoActiveBuffer(), isTrue);
+      await line(6);
+      controller.updateActiveText('unrelated');
+      await _pumpUntilCondition(tester, () => gutter.evaluate().isEmpty);
+      expect(controller.undoActiveBuffer(), isTrue);
+      await line(6);
+      expect(controller.undoActiveBuffer(), isTrue);
+      await line(5);
+
+      Future<void> mode(DocumentViewModePreference value) async {
+        controller.updateActiveEditorMode(value);
+        await container
+            .read(appSettingsControllerProvider.notifier)
+            .setDocumentViewMode(value);
+        await tester.pumpAndSettle();
+      }
+
+      await mode(DocumentViewModePreference.editor);
+      final rich = find.descendant(
+        of: find.byType(BusyMarkWysiwygEditor),
+        matching: find.byType(BookmarkIndicator),
+      );
+      await _pumpUntilCondition(tester, () => rich.evaluate().isNotEmpty);
+      expect(rich, findsOneWidget);
+      await mode(DocumentViewModePreference.split);
+      await line(5);
+      await mode(DocumentViewModePreference.source);
+      await menu(gutter);
+      await menus.activate('2. Review · Start here');
+      await menus.choose(l10n.bookmarkRemove);
+      await tester.tap(find.text(l10n.removeAction).last);
+      await _pumpUntilCondition(tester, () => catalog()!.find(pos.id) == null);
+      await line(5);
+      await menu(gutter);
+      await menus.choose(l10n.bookmarkEdit);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.bookmarkEdit), findsOneWidget);
+      await tester.enterText(fields.first, 'Edited in gutter');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.save).last);
+      await _pumpUntilCondition(
+        tester,
+        () => catalog()!.entries.any((b) => b.name == 'Edited in gutter'),
+      );
+      expect(file.readAsStringSync(), text);
+      expect(
+        container.read(workspaceControllerProvider).hasUnsavedChanges,
+        isFalse,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
+  testWidgets(
+    'Bookmarks from tabs, Files, Outline, editor and TOC retain their reviewed destination',
+    (tester) async {
+      final menus = NativeMenuProbe(tester);
+      final root = Directory.systemTemp.createTempSync('bm-surface-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final project = Directory('test/fixtures/writerside/toc_ui').absolute;
+      final store = _ReviewBookmarkStore(
+        file: File(p.join(root.path, 'data', 'bookmarks.json')),
+      );
+      final review = BookmarkList('Review');
+      await tester.runAsync(() => store.update((c) => c.addList(review)));
+      final settings = _MemorySettingsStore()
+        ..value = AppSettings.defaults()
+            .copyWith(
+              autoSave: false,
+              sidebarVisible: true,
+              documentViewMode: DocumentViewModePreference.source,
+            )
+            .toJson();
+      final container = workspaceTestContainer(
+        overrides: [
+          ..._smokeAccentOverrides,
+          startupPathProvider.overrideWithValue(project.path),
+          localSettingsStoreProvider.overrideWithValue(settings),
+          bookmarkStoreProvider.overrideWithValue(store),
+          nextcloudNotesDatabasePathProvider.overrideWith(
+            (_) async => p.join(root.path, 'notes', 'notes.sqlite3'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const BusyMarkApp(),
+        ),
+      );
+      WorkspaceState state() => container.read(workspaceControllerProvider);
+      Bookmarks catalog() => container.read(bookmarksProvider).requireValue;
+      final dialog = find.byType(BookmarkDetailsDialog);
+      final fields = find.descendant(
+        of: dialog,
+        matching: find.byType(EditableText),
+      );
+      Future<void> wait(Finder target) => _pumpUntilCondition(
+        tester,
+        () => target.evaluate().isNotEmpty,
+        diagnostics: () => tester
+            .widgetList<Text>(find.byType(Text))
+            .map((t) => t.data)
+            .join(', '),
+      );
+      Future<void> sidebar(String name) async {
+        await tester.tap(
+          find.byKey(const ValueKey('workspace-sidebar-view-menu')),
+        );
+        await tester.pumpAndSettle();
+        await menus.choose(name);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> add(Finder row) async {
+        await tester.tap(row, buttons: kSecondaryMouseButton);
+        await tester.pumpAndSettle();
+        await menus.choose(l10n.addBookmark);
+        await wait(dialog);
+        expect(
+          tester.widget<EditableText>(fields.first).controller.text,
+          isNotEmpty,
+        );
+      }
+
+      Future<void> confirm(int expected) async {
+        await tester.tap(find.text(l10n.addAction).last);
+        await _pumpUntilCondition(
+          tester,
+          () => catalog().entries.length == expected,
+        );
+      }
+
+      await wait(find.byType(BusyMarkSourceEditor));
+      expect(state().activeBuffer?.filePath, endsWith('home.md'));
+      final tab = find.byKey(const ValueKey('editor-tab-strip'));
+      final tabName = find.descendant(
+        of: tab,
+        matching: find.textContaining('home.md'),
+      );
+      await add(tabName);
+      expect(
+        tester.widget<EditableText>(fields.first).controller.text,
+        contains('Welcome'),
+      );
+      final combo = find.byType(BusyMarkComboRow<String>);
+      expect(
+        tester.widget<BusyMarkComboRow<String>>(combo).selected,
+        'default',
+      );
+      tester.widget<BusyMarkComboRow<String>>(combo).onSelected(review.id);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.cancel).last);
+      await tester.pumpAndSettle();
+      expect(catalog().lastUsedId, 'default');
+      expect(catalog().entries, isEmpty);
+      await add(tabName);
+      tester.widget<BusyMarkComboRow<String>>(combo).onSelected(review.id);
+      await tester.pumpAndSettle();
+      store.failNext = true;
+      await tester.tap(find.text(l10n.addAction).last);
+      await wait(find.text(l10n.bookmarkFailure));
+      expect(find.text(l10n.bookmarkAdded), findsNothing);
+      expect(catalog().lastUsedId, 'default');
+      expect(catalog().entries, isEmpty);
+      await add(tabName);
+      expect(
+        tester.widget<BusyMarkComboRow<String>>(combo).selected,
+        'default',
+      );
+      tester.widget<BusyMarkComboRow<String>>(combo).onSelected(review.id);
+      await tester.pumpAndSettle();
+      await confirm(1);
+      expect(catalog().lastUsedId, review.id);
+      expect(catalog().defaultId, 'default');
+      await wait(
+        find.descendant(of: tab, matching: find.byType(BookmarkIndicator)),
+      );
+      await sidebar(l10n.files);
+      final file = find.widgetWithText(BusyMarkSidebarTreeRow, 'home.md');
+      await wait(file);
+      await wait(
+        find.descendant(of: file, matching: find.byType(BookmarkIndicator)),
+      );
+      await add(find.descendant(of: file, matching: find.text('home.md')));
+      expect(
+        tester.widget<BusyMarkComboRow<String>>(combo).selected,
+        review.id,
+      );
+      await confirm(2);
+      await sidebar(l10n.toc);
+      final tocMarker = find.descendant(
+        of: find.byType(BusyMarkSidebarTreeRow),
+        matching: find.byType(BookmarkIndicator),
+      );
+      await wait(tocMarker);
+      expect(tocMarker, findsOneWidget);
+      await add(
+        find.ancestor(
+          of: tocMarker,
+          matching: find.byType(BusyMarkSidebarTreeRow),
+        ),
+      );
+      await confirm(3);
+      await sidebar(l10n.outline);
+      final heading = find.byKey(
+        const ValueKey('workspace-sidebar-outline-row-0'),
+      );
+      await wait(heading);
+      await add(heading);
+      expect(
+        tester.widget<EditableText>(fields.first).controller.text,
+        contains('Welcome'),
+      );
+      await confirm(4);
+      await wait(
+        find.descendant(of: heading, matching: find.byType(BookmarkIndicator)),
+      );
+      final buffer = state().activeBuffer!;
+      final source = find.byType(BusyMarkSourceEditor);
+      final marks = find.descendant(
+        of: source,
+        matching: find.byType(BookmarkIndicator),
+      );
+      await wait(marks);
+      await tester.tap(source);
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.home);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      final commands = container.read(busyMarkCommandRegistryProvider);
+      await commands.execute(BusyMarkCommandIds.bookmarkPosition);
+      await wait(dialog);
+      expect(
+        tester.widget<EditableText>(fields.first).controller.text,
+        contains('Line 1'),
+      );
+      await confirm(5);
+      expect(catalog().entries.last.target.anchor?.line, 1);
+      await wait(marks);
+      expect(marks, findsOneWidget);
+      await add(tabName);
+      final controller = container.read(workspaceControllerProvider.notifier);
+      controller.updateActiveText('Before\n\n${buffer.text}');
+      await tester.tap(find.text(l10n.addAction).last);
+      await _pumpUntilCondition(
+        tester,
+        () => find.text(l10n.bookmarkFailure).evaluate().isNotEmpty,
+      );
+      expect(catalog().entries, hasLength(5));
+      expect(catalog().lastUsedId, review.id);
+      await _pumpUntilCondition(
+        tester,
+        () => container.read(editorBookmarkMarkers)?.byLine(3) != null,
+      );
+      expect(controller.undoActiveBuffer(), isTrue);
+      await _pumpUntilCondition(
+        tester,
+        () => container.read(editorBookmarkMarkers)?.byLine(1) != null,
+      );
+      await sidebar(l10n.bookmarks);
+      await tester.tap(find.byTooltip(l10n.bookmarkListNew));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(catalog().lists, hasLength(2));
+      final actions = find.descendant(
+        of: find.byType(BookmarksPanel),
+        matching: find.byTooltip(l10n.actions),
+      );
+      await tester.tap(actions.first);
+      await tester.pumpAndSettle();
+      await menus.choose(l10n.addBookmark);
+      final choice = find.widgetWithText(
+        BusyMarkActionRow,
+        p.basename(project.path),
+      );
+      await wait(choice);
+      await tester.tap(choice);
+      await wait(dialog);
+      expect(
+        tester.widget<BusyMarkComboRow<String>>(combo).selected,
+        review.id,
+      );
+      await confirm(6);
+      expect(catalog().entries.last.target.kind, BookmarkKind.module);
+      await wait(
+        find.descendant(
+          of: find.byKey(const ValueKey('workspace-sidebar-primary-row')),
+          matching: find.byType(BookmarkIndicator),
+        ),
+      );
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     },

@@ -92,11 +92,13 @@ class BusyMarkDocumentContentFrame extends StatelessWidget {
     required this.layout,
     required this.child,
     this.contentKey,
+    this.marginDecoration,
   });
 
   final BusyMarkDocumentLayoutSpec layout;
   final Widget child;
   final Key? contentKey;
+  final Widget? marginDecoration;
 
   @override
   Widget build(BuildContext context) {
@@ -122,13 +124,30 @@ class BusyMarkDocumentContentFrame extends StatelessWidget {
             .clamp(minimumLeft, maximumLeft)
             .toDouble();
         final contentRight = paneWidth - contentLeft - contentWidth;
-        return Padding(
-          padding: EdgeInsets.only(left: contentLeft, right: contentRight),
-          child: SizedBox(
-            key: contentKey,
-            width: double.infinity,
-            child: child,
-          ),
+        final rtl = Directionality.of(context) == TextDirection.rtl;
+        final margin = rtl ? contentRight : contentLeft;
+        return Stack(
+          fit: StackFit.passthrough,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(left: contentLeft, right: contentRight),
+              child: SizedBox(
+                key: contentKey,
+                width: double.infinity,
+                child: child,
+              ),
+            ),
+            if (marginDecoration != null)
+              PositionedDirectional(
+                top: 0,
+                start: 0,
+                width: margin,
+                child: Align(
+                  alignment: AlignmentDirectional.topEnd,
+                  child: marginDecoration,
+                ),
+              ),
+          ],
         );
       },
     );

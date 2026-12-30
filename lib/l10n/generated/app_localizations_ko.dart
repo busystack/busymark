@@ -17,19 +17,54 @@ class AppLocalizationsKo extends AppLocalizations {
   String get addBookmark => '북마크 추가';
 
   @override
+  String get bookmarkListNew => '새 북마크 목록';
+
+  @override
+  String get bookmarkEdit => '북마크 편집';
+
+  @override
+  String get bookmarkList => '북마크 목록';
+
+  @override
+  String get bookmarkDefault => '기본 북마크 목록';
+
+  @override
+  String get bookmarkGeneral => '일반';
+
+  @override
+  String get bookmarkDescription => '설명(선택 사항)';
+
+  @override
+  String get addAction => '추가';
+
+  @override
+  String get bookmarkNameConflict => '이 이름의 목록이 이미 있습니다.';
+
+  @override
+  String bookmarkLine(int line) {
+    return '$line행';
+  }
+
+  @override
+  String get resourceName => '이름';
+
+  @override
+  String get refreshAction => '새로 고침';
+
+  @override
+  String get moveUp => '위로 이동';
+
+  @override
+  String get moveDown => '아래로 이동';
+
+  @override
+  String get unresolved => '미해결';
+
+  @override
   String get bookmarkPosition => '위치 북마크';
 
   @override
-  String get bookmarkListNew => '새 목록';
-
-  @override
   String get bookmarkSetDefault => '기본값으로 설정';
-
-  @override
-  String get bookmarkDescription => '설명';
-
-  @override
-  String get bookmarkMnemonic => '바로 가기 키';
 
   @override
   String get bookmarkLocate => '대상 찾기';

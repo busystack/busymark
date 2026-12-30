@@ -19,6 +19,8 @@ import '../search/search_session.dart';
 import '../workspace/workspace_controller.dart';
 import 'bookmark_actions.dart';
 import 'bookmark_dialogs.dart';
+import 'bookmark_icons.dart';
+import 'bookmark_indicators.dart';
 import 'workspace/tree_selection.dart';
 
 enum _Action {
@@ -38,13 +40,6 @@ enum _Action {
 
 typedef _Drag = ({String? group, Set<String> ids});
 
-final _providerChanges = StreamProvider.autoDispose<int>((ref) async* {
-  final notes = await ref.watch(nextcloudNotesRepositoryProvider.future);
-  var revision = 0;
-  yield revision;
-  yield* notes.changes.map((_) => ++revision);
-});
-
 class BookmarksPanel extends ConsumerStatefulWidget {
   const BookmarksPanel({super.key});
   @override
@@ -58,6 +53,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
   int generation = 0;
   bool resolving = false;
   Map<String, BookmarkStatus> statuses = {};
+  Map<String, int> lines = {};
   final nodes = <String, FocusNode>{};
   final scroll = ScrollController();
   final mountedItems = <String, Bookmark>{};
@@ -106,8 +102,10 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
     if (!mounted) return;
     final request = ++generation;
     _releaseDetached();
+    final resolvedLines = <String, int>{};
     final next = await bookmarkResolver(ref.container).resolveMany(
       mountedItems.values.toList(),
+      onResolved: (item, offset, line) => resolvedLines[item.id] = line,
       isCurrent: () => mounted && request == generation,
     );
     resolving = false;
@@ -116,7 +114,12 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
       _schedule();
       return;
     }
-    if (!mapEquals(statuses, next)) setState(() => statuses = next);
+    if (!mapEquals(statuses, next) || !mapEquals(lines, resolvedLines)) {
+      setState(() {
+        statuses = next;
+        lines = resolvedLines;
+      });
+    }
   }
 
   void _schedule() {
@@ -179,33 +182,32 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
             });
           }
         case _Action.create || _Action.edit:
-          final value = await showBusyMarkModalDialog<BookmarkDetails>(
+          if (item != null) {
+            await editBookmarkDetails(ref, item);
+            return;
+          }
+          final name = await showBusyMarkModalEditorDialog<String>(
             context,
-            builder: (_) => BookmarkDetailsDialog(
-              title: action == _Action.create
-                  ? l.bookmarkListNew
-                  : item == null
-                  ? l.rename
-                  : l.gitUiEdit,
-              catalog: catalog,
-              list: item == null ? list : null,
-              item: item,
+            maxWidth: BusyMarkSizes.compactEditorWidth(context),
+            builder: (_) => BusyMarkResourceNameDialog(
+              title: list == null ? l.bookmarkListNew : l.rename,
+              label: l.resourceName,
+              actionLabel: list == null ? l.create : l.rename,
+              initialValue: list?.name ?? '',
+              validate: (name) =>
+                  catalog.lists.any(
+                    (other) => other.id != list?.id && other.name == name,
+                  )
+                  ? l.bookmarkNameConflict
+                  : null,
             ),
           );
-          if (!mounted || value == null) return;
+          if (!mounted || name == null) return;
           await _apply(
             catalog,
-            (c) => item != null
-                ? c.replace(
-                    item.copyWith(
-                      name: value.name,
-                      description: value.description,
-                      mnemonic: value.mnemonic,
-                    ),
-                  )
-                : list == null
-                ? c.addList(BookmarkList(value.name))
-                : c.updateList(list.id, (g) => g.copyWith(name: value.name)),
+            (c) => list == null
+                ? c.addList(BookmarkList(name))
+                : c.updateList(list.id, (g) => g.copyWith(name: name)),
           );
         case _Action.remove || _Action.missing:
           final deletingList = action == _Action.remove && item == null;
@@ -378,7 +380,11 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
     } else if (list != null &&
         (key == LogicalKeyboardKey.arrowLeft ||
             key == LogicalKeyboardKey.arrowRight)) {
-      final expanded = key == LogicalKeyboardKey.arrowRight;
+      final expanded =
+          key ==
+          (Directionality.of(context) == TextDirection.rtl
+              ? LogicalKeyboardKey.arrowLeft
+              : LogicalKeyboardKey.arrowRight);
       unawaited(_focusList(catalog, list, expanded));
     } else if (list != null &&
         (key == LogicalKeyboardKey.delete || key == LogicalKeyboardKey.f2)) {
@@ -395,19 +401,6 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
           ),
         );
       }
-    } else if (!keyboard.isControlPressed &&
-        !keyboard.isAltPressed &&
-        !keyboard.isMetaPressed &&
-        event is KeyDownEvent) {
-      final hit = catalog.entries
-          .where(
-            (b) =>
-                b.mnemonic.isNotEmpty &&
-                b.mnemonic == key.keyLabel.toUpperCase(),
-          )
-          .firstOrNull;
-      if (hit == null) return KeyEventResult.ignored;
-      unawaited(openBookmark(ref, hit));
     } else {
       return KeyEventResult.ignored;
     }
@@ -434,7 +427,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
       if (single)
         BusyMarkPopupMenuItem(
           value: _Action.edit,
-          label: item == null ? l.rename : l.gitUiEdit,
+          label: item == null ? l.rename : l.bookmarkEdit,
           icon: BusyMarkGlyphs.edit,
         ),
       if (item == null)
@@ -468,13 +461,13 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
       if (single) ...[
         BusyMarkPopupMenuItem(
           value: _Action.up,
-          label: l.gitUiMoveUp,
+          label: l.moveUp,
           enabled: index > 0,
           icon: BusyMarkGlyphs.upArrow,
         ),
         BusyMarkPopupMenuItem(
           value: _Action.down,
-          label: l.gitUiMoveDown,
+          label: l.moveDown,
           enabled: index < (item == null ? c.lists : list.entries).length - 1,
           icon: BusyMarkGlyphs.downArrow,
         ),
@@ -510,35 +503,34 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
             ?repo?.accountById(note.accountId)?.server.host,
             ?repo?.availableRecentNote(note.accountId, note.localId)?.title,
           ].join(' · ');
-    final detail = b == null
-        ? null
-        : [
-            if (status != BookmarkStatus.available)
-              bookmarkStatusText(context, status),
-            if (b.description.isNotEmpty) b.description,
-            if (title != t?.anchor?.headingText) ?t?.anchor?.headingText,
-            ?location,
-          ].join(' · ');
+    final line = lines[id] ?? t?.anchor?.line;
+    final details = [
+      if (line != null && t?.anchor?.headingId == null) l.bookmarkLine(line),
+      if (status != BookmarkStatus.available)
+        bookmarkStatusText(context, status),
+      if (b != null && b.description.isNotEmpty) b.description,
+      if (title != t?.anchor?.headingText) ?t?.anchor?.headingText,
+    ];
+    final owner = t?.owner;
+    final path = switch (location) {
+      null => null,
+      _ when note != null => location,
+      _ when title == p.basename(location) => p.dirname(location),
+      _ when owner != null && p.isWithin(owner, location) => p.relative(
+        location,
+        from: owner,
+      ),
+      _ => location,
+    };
+    final detail = b == null ? null : [...details, ?path].join(' · ');
     final row = BusyMarkSidebarRecordRow<Object>(
       focusNode: node,
-      icon: b == null
-          ? group.expanded
-                ? BusyMarkGlyphs.folderOpen
-                : BusyMarkGlyphs.folder
-          : switch (status) {
-              BookmarkStatus.available =>
-                t!.directory
-                    ? BusyMarkGlyphs.folder
-                    : t.anchor?.headingId != null
-                    ? BusyMarkGlyphs.heading
-                    : BusyMarkGlyphs.bookmark,
-              BookmarkStatus.missing => BusyMarkGlyphs.error,
-              BookmarkStatus.unavailable => BusyMarkGlyphs.warning,
-              BookmarkStatus.unresolved => BusyMarkGlyphs.searchUnavailable,
-            },
+      treeDepth: b == null ? 0 : 1,
+      expanded: b == null ? group.expanded : null,
+      icon: t == null ? BusyMarkGlyphs.unorderedList : bookmarkIcon(t),
       title: title,
       subtitle: detail,
-      pathSubtitle: note == null && detail != null && detail == t?.path,
+      pathSubtitle: note == null && details.isEmpty,
       onFocusChange: (focused) {
         final row = node.context;
         if (focused && row != null && row.mounted) {
@@ -556,20 +548,27 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
           );
         }
       },
-      tooltip: detail == null ? title : '$title\n$detail',
-      trailing: b == null
-          ? group.id == catalog.defaultId
-                ? Tooltip(
-                    message: l.tocTemplateDefault,
-                    child: const Icon(
-                      BusyMarkGlyphs.check,
-                      size: BusyMarkSizes.iconSm,
-                    ),
-                  )
-                : null
-          : b.mnemonic.isEmpty
+      tooltip: [title, ...details, ?location].join('\n'),
+      trailing: b == null && group.id == catalog.defaultId
+          ? Tooltip(
+              message: l.bookmarkDefault,
+              child: Icon(
+                BusyMarkGlyphs.check,
+                semanticLabel: l.bookmarkDefault,
+                size: BusyMarkSizes.iconSm,
+              ),
+            )
+          : status == BookmarkStatus.available
           ? null
-          : Text(b.mnemonic),
+          : Icon(
+              switch (status) {
+                BookmarkStatus.missing => BusyMarkGlyphs.error,
+                BookmarkStatus.unresolved => BusyMarkGlyphs.searchUnavailable,
+                _ => BusyMarkGlyphs.warning,
+              },
+              size: BusyMarkSizes.iconSm,
+              semanticLabel: bookmarkStatusText(context, status),
+            ),
       selected: b != null && selection.contains(id),
       onTap: () {
         node.requestFocus();
@@ -580,15 +579,15 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
               (c) => c.updateList(id, (g) => g.copyWith(expanded: !g.expanded)),
             ),
           );
-        } else if (HardwareKeyboard.instance.isLogicalKeyPressed(
-          LogicalKeyboardKey.enter,
-        )) {
-          unawaited(openBookmark(ref, b));
         } else {
           _select(catalog, id);
+          final keyboard = HardwareKeyboard.instance;
+          if ((!keyboard.isControlPressed && !keyboard.isShiftPressed) ||
+              keyboard.isLogicalKeyPressed(LogicalKeyboardKey.enter)) {
+            unawaited(openBookmark(ref, b));
+          }
         }
       },
-      onDoubleTap: b == null ? null : () => unawaited(openBookmark(ref, b)),
       menuTooltip: l.actions,
       menuItemsBuilder: (_) => _menu(catalog, group, b),
       onMenuOpening: () {
@@ -640,12 +639,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
               child: Text(title),
             ),
           ),
-          child: Padding(
-            padding: EdgeInsetsDirectional.only(
-              start: b == null ? 0 : BusyMarkSpacing.lg,
-            ),
-            child: row,
-          ),
+          child: row,
         ),
       ),
     );
@@ -658,12 +652,14 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
     ref.listen(bookmarksProvider, (_, latest) {
       if (latest.value case final next?) {
         selection = selection.intersection(visible(next).toSet());
+        statuses.clear();
+        lines.clear();
         if (!selection.contains(anchor)) anchor = null;
       }
       _schedule();
     });
     if (catalog?.entries.any((b) => b.target.note != null) == true) {
-      ref.listen(_providerChanges, (_, _) {
+      ref.listen(bookmarkNoteChanges, (_, _) {
         setState(_schedule);
       });
     }
@@ -709,7 +705,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                   bookmarkMenuItem(context, _Action.add),
                   BusyMarkPopupMenuItem(
                     value: _Action.refresh,
-                    label: l.gitUiRefresh,
+                    label: l.refreshAction,
                     icon: BusyMarkGlyphs.refresh,
                   ),
                   BusyMarkPopupMenuItem(

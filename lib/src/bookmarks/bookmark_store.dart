@@ -17,25 +17,33 @@ import '../core/state_file_lock.dart';
 import 'bookmark.dart';
 import 'bookmark_reconciliation.dart';
 
-final bookmarkStoreProvider = Provider((ref) {
-  final locale = ref.read(appSettingsControllerProvider).locale;
+final bookmarkStoreProvider = Provider((ref) => BookmarkStore());
+
+final _generalName = Provider((ref) {
+  final locale = ref.watch(
+    appSettingsControllerProvider.select((s) => s.locale),
+  );
   final resolved = resolveBusyMarkLocales(
     locale == null ? PlatformDispatcher.instance.locales : [locale],
     AppLocalizations.supportedLocales,
   );
-  return BookmarkStore(defaultName: lookupAppLocalizations(resolved).bookmarks);
+  return lookupAppLocalizations(resolved).bookmarkGeneral;
 });
+
 final bookmarksProvider = AsyncNotifierProvider<BookmarkController, Bookmarks>(
   BookmarkController.new,
   retry: (_, _) => null,
 );
 
 class BookmarkStore {
-  BookmarkStore({File? file, this.defaultName = 'Bookmarks'}) : _file = file;
+  BookmarkStore({File? file}) : _file = file;
   File? _file;
   bool _retryPending = false;
   bool get retryPending => _retryPending;
-  final String defaultName;
+  static final _legacyNames = {
+    for (final locale in AppLocalizations.supportedLocales)
+      lookupAppLocalizations(locale).bookmarks,
+  };
   Future<File> get file async => _file ??= File(
     p.join((await getApplicationSupportDirectory()).path, 'bookmarks.json'),
   );
@@ -44,9 +52,12 @@ class BookmarkStore {
 
   Future<Bookmarks> _catalog(File target) async {
     try {
-      return Bookmarks.fromJson(jsonDecode(await target.readAsString()));
+      return Bookmarks.fromJson(
+        jsonDecode(await target.readAsString()),
+        legacyNames: _legacyNames,
+      );
     } on PathNotFoundException {
-      return Bookmarks.initial(defaultName);
+      return Bookmarks.initial('General');
     }
   }
 
@@ -126,7 +137,7 @@ class BookmarkStore {
       for (final list in catalog.lists)
         list.copyWith(entries: list.entries.map(replay)),
     ];
-    final next = changed ? Bookmarks(lists, catalog.defaultId) : catalog;
+    final next = changed ? catalog.withLists(lists) : catalog;
     try {
       if (changed) await saveCatalog(target, next);
       if (pending.length != changes.length) await _record(target, pending);
@@ -199,17 +210,27 @@ class BookmarkStore {
 
 class BookmarkController extends AsyncNotifier<Bookmarks> {
   @override
-  Future<Bookmarks> build() => ref.watch(bookmarkStoreProvider).read();
+  Future<Bookmarks> build() {
+    final name = ref.watch(_generalName);
+    return ref
+        .watch(bookmarkStoreProvider)
+        .read()
+        .then((c) => c.localized(name));
+  }
 
   Future<void> edit(Bookmarks Function(Bookmarks) change) async {
     await future;
-    if (!ref.mounted) return;
-    final next = await ref.read(bookmarkStoreProvider).update(change);
-    if (ref.mounted) state = AsyncData(next);
+    if (!ref.mounted) throw StateError('Closed bookmark session');
+    final next = await ref
+        .read(bookmarkStoreProvider)
+        .update((c) => change(c.localized(ref.read(_generalName))));
+    reconciled(next);
   }
 
   void reconciled(Bookmarks catalog) {
-    if (ref.mounted) state = AsyncData(catalog);
+    if (ref.mounted) {
+      state = AsyncData(catalog.localized(ref.read(_generalName)));
+    }
   }
 
   /// External moves have already been committed by the time the monitor

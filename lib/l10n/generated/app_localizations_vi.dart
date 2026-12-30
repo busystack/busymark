@@ -17,19 +17,54 @@ class AppLocalizationsVi extends AppLocalizations {
   String get addBookmark => 'Thêm dấu trang';
 
   @override
+  String get bookmarkListNew => 'Danh sách dấu trang mới';
+
+  @override
+  String get bookmarkEdit => 'Chỉnh sửa dấu trang';
+
+  @override
+  String get bookmarkList => 'Danh sách dấu trang';
+
+  @override
+  String get bookmarkDefault => 'Danh sách dấu trang mặc định';
+
+  @override
+  String get bookmarkGeneral => 'Chung';
+
+  @override
+  String get bookmarkDescription => 'Mô tả (không bắt buộc)';
+
+  @override
+  String get addAction => 'Thêm';
+
+  @override
+  String get bookmarkNameConflict => 'Đã có danh sách mang tên này.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Dòng $line';
+  }
+
+  @override
+  String get resourceName => 'Tên';
+
+  @override
+  String get refreshAction => 'Làm mới';
+
+  @override
+  String get moveUp => 'Chuyển lên';
+
+  @override
+  String get moveDown => 'Chuyển xuống';
+
+  @override
+  String get unresolved => 'Chưa phân giải';
+
+  @override
   String get bookmarkPosition => 'Đánh dấu vị trí';
 
   @override
-  String get bookmarkListNew => 'Danh sách mới';
-
-  @override
   String get bookmarkSetDefault => 'Đặt làm mặc định';
-
-  @override
-  String get bookmarkDescription => 'Mô tả';
-
-  @override
-  String get bookmarkMnemonic => 'Phím tắt';
 
   @override
   String get bookmarkLocate => 'Tìm mục tiêu';

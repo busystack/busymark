@@ -17,19 +17,55 @@ class AppLocalizationsNb extends AppLocalizations {
   String get addBookmark => 'Legg til bokmerke';
 
   @override
+  String get bookmarkListNew => 'Ny bokmerkeliste';
+
+  @override
+  String get bookmarkEdit => 'Rediger bokmerke';
+
+  @override
+  String get bookmarkList => 'Bokmerkeliste';
+
+  @override
+  String get bookmarkDefault => 'Standard bokmerkeliste';
+
+  @override
+  String get bookmarkGeneral => 'Generelt';
+
+  @override
+  String get bookmarkDescription => 'Beskrivelse (valgfritt)';
+
+  @override
+  String get addAction => 'Legg til';
+
+  @override
+  String get bookmarkNameConflict =>
+      'Det finnes allerede en liste med dette navnet.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Linje $line';
+  }
+
+  @override
+  String get resourceName => 'Navn';
+
+  @override
+  String get refreshAction => 'Oppdater';
+
+  @override
+  String get moveUp => 'Flytt opp';
+
+  @override
+  String get moveDown => 'Flytt ned';
+
+  @override
+  String get unresolved => 'Uavklart';
+
+  @override
   String get bookmarkPosition => 'Merk posisjon';
 
   @override
-  String get bookmarkListNew => 'Ny liste';
-
-  @override
   String get bookmarkSetDefault => 'Angi som standard';
-
-  @override
-  String get bookmarkDescription => 'Beskrivelse';
-
-  @override
-  String get bookmarkMnemonic => 'Hurtigtast';
 
   @override
   String get bookmarkLocate => 'Finn mål';

@@ -22,133 +22,9 @@ import '../workspace/bookmark_resolution.dart';
 import '../workspace/workspace_controller.dart';
 import '../writerside/writerside_project.dart';
 import 'bookmark_actions.dart';
+import 'bookmark_icons.dart';
 
-typedef BookmarkDetails = ({String name, String description, String mnemonic});
-
-class BookmarkDetailsDialog extends StatefulWidget {
-  const BookmarkDetailsDialog({
-    super.key,
-    required this.title,
-    required this.catalog,
-    this.item,
-    this.list,
-  });
-  final String title;
-  final Bookmarks catalog;
-  final Bookmark? item;
-  final BookmarkList? list;
-  @override
-  State<BookmarkDetailsDialog> createState() => _BookmarkDetailsDialogState();
-}
-
-class _BookmarkDetailsDialogState extends State<BookmarkDetailsDialog> {
-  late final name = TextEditingController(
-    text: widget.item?.name ?? widget.list?.name,
-  );
-  late final description = TextEditingController(
-    text: widget.item?.description,
-  );
-  late final mnemonic = TextEditingController(text: widget.item?.mnemonic);
-  @override
-  void dispose() {
-    name.dispose();
-    description.dispose();
-    mnemonic.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final key = mnemonic.text.trim().toUpperCase();
-    final valid =
-        name.text.trim().isNotEmpty &&
-        (widget.item == null
-            ? !widget.catalog.lists.any(
-                (g) => g != widget.list && g.name == name.text.trim(),
-              )
-            : key.isEmpty ||
-                  RegExp(r'^[A-Z0-9]$').hasMatch(key) &&
-                      !widget.catalog.entries.any(
-                        (b) => b != widget.item && b.mnemonic == key,
-                      ));
-    void accept() {
-      if (valid) {
-        Navigator.pop(context, (
-          name: name.text.trim(),
-          description: description.text.trim(),
-          mnemonic: key,
-        ));
-      }
-    }
-
-    return BusyMarkNativeDialogShell(
-      title: widget.title,
-      maxWidth: BusyMarkSizes.dialog,
-      actions: [
-        BusyMarkNativeDialogButton(
-          label: l.cancel,
-          onPressed: () => Navigator.pop(context),
-        ),
-        BusyMarkNativeDialogButton(
-          label: widget.list == null && widget.item == null ? l.create : l.save,
-          suggested: true,
-          onPressed: valid ? accept : null,
-        ),
-      ],
-      children: [
-        BusyMarkNativeTextEntry(
-          label: l.gitAuthorName,
-          autofocus: true,
-          controller: name,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => accept(),
-        ),
-        if (widget.item != null) ...[
-          const SizedBox(height: BusyMarkSpacing.md),
-          BusyMarkNativeTextEntry(
-            label: l.bookmarkDescription,
-            controller: description,
-            maxLines: 3,
-          ),
-          const SizedBox(height: BusyMarkSpacing.md),
-          BusyMarkNativeTextEntry(
-            label: l.bookmarkMnemonic,
-            hintText: 'A–Z · 0–9',
-            controller: mnemonic,
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (_) => accept(),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-Future<bool> confirmBookmarkRemoval(
-  BuildContext context,
-  String title,
-  Iterable<String> names,
-) async =>
-    await showBusyMarkModalDialog<bool>(
-      context,
-      builder: (context) => BusyMarkNativeDialogShell(
-        title: title,
-        actions: [
-          BusyMarkNativeDialogButton(
-            label: context.l10n.cancel,
-            onPressed: () => Navigator.pop(context),
-          ),
-          BusyMarkNativeDialogButton(
-            label: context.l10n.removeAction,
-            destructive: true,
-            onPressed: () => Navigator.pop(context, true),
-          ),
-        ],
-        children: [Text(names.join('\n'))],
-      ),
-    ) ==
-    true;
+export 'bookmark_details.dart';
 
 /// All changes of identity require an explicit choice. Locating a moved
 /// document preserves its anchor. Changing the target replaces the entire reference.
@@ -210,7 +86,9 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
       choices.add((
         name: p.basename(path),
         detail: path,
-        icon: BusyMarkGlyphs.folder,
+        icon: bookmarkKindIcon(
+          workspaceBookmarkKind(workspace, path, directory: true),
+        ),
         select: () => workspaceTarget(workspace, path, directory: true),
       ));
       if (workspace.writersideProject case final project?) {
@@ -220,7 +98,7 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
             choices.add((
               name: p.basename(root),
               detail: root,
-              icon: BusyMarkGlyphs.writersideProject,
+              icon: bookmarkKindIcon(BookmarkKind.module),
               select: () => workspaceTarget(workspace, root, directory: true),
             ));
           }
@@ -228,19 +106,26 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
       }
     }
     if (state.activeBuffer case final buffer?
-        when item != null && (buffer.filePath != null || buffer.isRemote)) {
+        when buffer.filePath != null || buffer.isRemote) {
+      final origin =
+          buffer.filePath == null ||
+              FileSystemEntity.typeSync(buffer.filePath!, followLinks: false) ==
+                  FileSystemEntityType.file
+          ? bufferTarget(workspace, buffer)
+          : null;
       BookmarkTarget selected(BookmarkAnchor anchor) {
         final live = ref.read(workspaceControllerProvider).activeBuffer;
         if (!identical(live?.opening, buffer.opening) ||
             live?.revision != buffer.revision) {
           throw StateError('Document changed');
         }
-        return bufferTarget(workspace, buffer).withAnchor(anchor);
+        return origin!.withAnchor(anchor);
       }
 
       final editor = buffer.editorState;
       final caret = editor.selection.extentOffset;
-      if ((editor.mode == DocumentViewModePreference.source ||
+      if (origin != null &&
+          (editor.mode == DocumentViewModePreference.source ||
               editor.mode == DocumentViewModePreference.split) &&
           caret >= 0 &&
           caret <= buffer.text.length) {
@@ -255,14 +140,9 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
         ));
       }
       // An inaccessible open document must not block access to the file picker.
-      final headings =
-          buffer.filePath == null ||
-              FileSystemEntity.typeSync(buffer.filePath!, followLinks: false) ==
-                  FileSystemEntityType.file
-          ? await bookmarkResolver(
-              ref.container,
-            ).outline(bufferTarget(workspace, buffer), buffer.text)
-          : null;
+      final headings = origin == null
+          ? null
+          : await bookmarkResolver(ref.container).outline(origin, buffer.text);
       if (!context.mounted) return null;
       if (headings != null) {
         for (final h in headings) {
@@ -290,8 +170,20 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
         choices.add((
           name: buffer.displayName,
           detail: buffer.filePath!,
-          icon: BusyMarkGlyphs.document,
-          select: () => bufferTarget(workspace, buffer),
+          icon: bookmarkKindIcon(
+            workspaceBookmarkKind(workspace, buffer.filePath!),
+            path: buffer.filePath!,
+          ),
+          select: () {
+            final live = ref
+                .read(workspaceControllerProvider)
+                .bufferForPath(buffer.filePath!);
+            if (!identical(live?.opening, buffer.opening) ||
+                live?.revision != buffer.revision) {
+              throw StateError('Document changed');
+            }
+            return bufferTarget(workspace, buffer);
+          },
         ));
       }
     }
@@ -302,7 +194,7 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
         choices.add((
           name: b.name,
           detail: b.target.location,
-          icon: BusyMarkGlyphs.bookmark,
+          icon: bookmarkIcon(b.target),
           select: () => b.target,
         ));
       }
@@ -319,7 +211,7 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
         name: note.title,
         detail:
             '${account.loginName} · ${account.server.host} · ${note.category}',
-        icon: BusyMarkGlyphs.documentHistory,
+        icon: bookmarkKindIcon(BookmarkKind.note),
         select: () => BookmarkTarget.remote(
           NextcloudNoteReference(
             accountId: note.accountId,

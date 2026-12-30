@@ -13,8 +13,19 @@ Use a private profile. Add bookmarks from Home Recent, Files, the document
 tab menu, the editor, Outline, a Writerside Table of Contents topic and
 Nextcloud Notes. Inspect the sidebar at narrow and ordinary widths, including
 the default check, tooltips, keyboard focus and context menus. Use
-Ctrl+Shift+F9 then M, Shift+Down, F2, a mnemonic, drag and Ctrl+drop.
-Restart and verify list order, default, expansion and the restored mnemonic.
+Ctrl+Shift+F9 then M, Shift+Down, F2, single-click, drag and Ctrl+drop.
+Cancel an addition after changing lists. Restart and verify list order,
+default, expansion and the last successfully used list. Change the language
+and verify only the factory name follows it. Check one consolidated marker
+for multiple destinations sharing a line, then edit and remove a bookmark
+from its menu. Verify the Source gutter, Editor margin and Outline after
+editing, undoing and redoing. Verify unchanged copied text and export.
+
+Run `tools/bookmarks_native_acceptance.py BINARY NEW_OUTPUT --matrix` with
+system Python on an isolated X11 display. Set `BUSYSTACK_NATIVE_RECEIPT`
+to the sealed source and payload receipt for the installed standalone
+binary. The driver uses the shared Writerside fixture, GTK menus, isolated
+profiles, native captures and unchanged-repository and shutdown checks.
 Search across workspaces and open a heading after inserting text above it.
 Cancel a dirty workspace departure and verify that the original tab remains.
 

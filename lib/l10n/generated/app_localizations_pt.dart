@@ -17,19 +17,54 @@ class AppLocalizationsPt extends AppLocalizations {
   String get addBookmark => 'Adicionar marcador';
 
   @override
+  String get bookmarkListNew => 'Nova lista de marcadores';
+
+  @override
+  String get bookmarkEdit => 'Editar marcador';
+
+  @override
+  String get bookmarkList => 'Lista de marcadores';
+
+  @override
+  String get bookmarkDefault => 'Lista de marcadores predefinida';
+
+  @override
+  String get bookmarkGeneral => 'Geral';
+
+  @override
+  String get bookmarkDescription => 'Descrição (opcional)';
+
+  @override
+  String get addAction => 'Adicionar';
+
+  @override
+  String get bookmarkNameConflict => 'Já existe uma lista com este nome.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Linha $line';
+  }
+
+  @override
+  String get resourceName => 'Nome';
+
+  @override
+  String get refreshAction => 'Atualizar';
+
+  @override
+  String get moveUp => 'Subir';
+
+  @override
+  String get moveDown => 'Descer';
+
+  @override
+  String get unresolved => 'Não resolvido';
+
+  @override
   String get bookmarkPosition => 'Marcar posição';
 
   @override
-  String get bookmarkListNew => 'Nova lista';
-
-  @override
   String get bookmarkSetDefault => 'Definir como padrão';
-
-  @override
-  String get bookmarkDescription => 'Descrição';
-
-  @override
-  String get bookmarkMnemonic => 'Tecla de atalho';
 
   @override
   String get bookmarkLocate => 'Localizar destino';
@@ -9724,19 +9759,54 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get addBookmark => 'Adicionar marcador';
 
   @override
+  String get bookmarkListNew => 'Nova lista de marcadores';
+
+  @override
+  String get bookmarkEdit => 'Editar marcador';
+
+  @override
+  String get bookmarkList => 'Lista de marcadores';
+
+  @override
+  String get bookmarkDefault => 'Lista de marcadores padrão';
+
+  @override
+  String get bookmarkGeneral => 'Geral';
+
+  @override
+  String get bookmarkDescription => 'Descrição (opcional)';
+
+  @override
+  String get addAction => 'Adicionar';
+
+  @override
+  String get bookmarkNameConflict => 'Já existe uma lista com esse nome.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Linha $line';
+  }
+
+  @override
+  String get resourceName => 'Nome';
+
+  @override
+  String get refreshAction => 'Atualizar';
+
+  @override
+  String get moveUp => 'Subir';
+
+  @override
+  String get moveDown => 'Descer';
+
+  @override
+  String get unresolved => 'Não resolvido';
+
+  @override
   String get bookmarkPosition => 'Marcar posição';
 
   @override
-  String get bookmarkListNew => 'Nova lista';
-
-  @override
   String get bookmarkSetDefault => 'Definir como padrão';
-
-  @override
-  String get bookmarkDescription => 'Descrição';
-
-  @override
-  String get bookmarkMnemonic => 'Tecla de atalho';
 
   @override
   String get bookmarkLocate => 'Localizar destino';

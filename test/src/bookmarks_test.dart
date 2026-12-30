@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:busymark/src/app/app_settings.dart';
+import 'package:busymark/src/app/localization.dart';
+import 'package:busymark/src/shell/bookmark_icons.dart';
+import 'package:busymark/src/app/busymark_glyphs.dart';
 import 'package:busymark/src/bookmarks/bookmark.dart';
 import 'package:busymark/src/bookmarks/bookmark_store.dart';
 import 'package:busymark/src/bootstrap/app_router.dart';
@@ -45,14 +48,139 @@ void main() {
   );
 
   test(
+    'creation remembers a stable list independently of the default across restarts',
+    () async {
+      final second = BookmarkList('Review');
+      final third = BookmarkList('Reference');
+      final a = Bookmark(target(), 'First');
+      await store.update(
+        (s) => s.addList(second).addList(third).add(a, to: second.id),
+      );
+      final fresh = BookmarkStore(file: await store.file);
+      final restored = await fresh.read();
+      expect(restored.lastUsedId, second.id);
+      expect(restored.defaultId, 'default');
+      final again = await fresh.update(
+        (s) => s
+            .updateList(second.id, (g) => g.copyWith(name: 'My review'))
+            .add(Bookmark(target(), 'Second')),
+      );
+      expect(again.list(second.id).entries.map((b) => b.name), [
+        'First',
+        'Second',
+      ]);
+      expect(again.deleteList(second.id).lastUsedId, 'default');
+      final changed = await fresh.update((s) => s.setDefault(third.id));
+      expect(changed.lastUsedId, third.id);
+      expect((await store.read()).lastUsedId, third.id);
+      expect(changed.setDefault('default').lastUsedId, 'default');
+    },
+  );
+
+  test(
+    'v1 factory identity migrates, same labels on user lists and custom names survive',
+    () async {
+      final b = Bookmark(target(), 'Original', description: 'Untouched');
+      final data =
+          jsonDecode(
+                jsonEncode(
+                  Bookmarks.initial('Bookmarks')
+                      .add(b)
+                      .addList(BookmarkList('Bookmarks', id: 'user'))
+                      .setDefault('user'),
+                ),
+              )
+              as Map<String, dynamic>;
+      data['version'] = 1;
+      data.remove('lastUsedId');
+      for (final row in data['lists']) {
+        row.remove('systemNamed');
+      }
+      data['lists'][0]['name'] = 'Bookmarks';
+      data['lists'][0]['entries'][0]['mnemonic'] = 'Q';
+      await store.update((s) => s.add(b));
+      final file = await store.file;
+      await file.writeAsString(jsonEncode(data));
+      final migrated = await store.read();
+      expect(migrated.lastUsedId, 'user');
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l = lookupAppLocalizations(locale);
+        final display = migrated.localized(l.bookmarkGeneral);
+        expect(display.lists.first.name, l.bookmarkGeneral);
+        expect(display.lists.last.name, 'Bookmarks');
+        expect(display.find(b.id)?.description, b.description);
+      }
+      await store.update(
+        (s) => s.updateList('default', (g) => g.copyWith(name: 'General')),
+      );
+      expect(
+        (await store.read()).localized('Général').list('default').name,
+        'General',
+      );
+      expect(jsonDecode(await file.readAsString())['version'], 2);
+      expect(await file.readAsString(), isNot(contains('mnemonic')));
+      data['lists'][0]['name'] = 'Favorites';
+      expect(
+        Bookmarks.fromJson(data).localized('Général').lists.first.name,
+        'Favorites',
+      );
+    },
+  );
+
+  test(
+    'changing the application language relabels only the factory list',
+    () async {
+      final container = workspaceTestContainer(
+        overrides: [
+          localSettingsStoreProvider.overrideWithValue(_Settings()),
+          bookmarkStoreProvider.overrideWithValue(store),
+        ],
+      );
+      addTearDown(container.dispose);
+      final language = container.read(appSettingsControllerProvider.notifier);
+      await language.setLocaleTag('fr');
+      final markers = container.read(bookmarksProvider.notifier);
+      await markers.edit((c) => c.addList(BookmarkList('Research')));
+      Future<List<String>> names() async => (await container.read(
+        bookmarksProvider.future,
+      )).lists.map((l) => l.name).toList();
+      expect(await names(), ['Général', 'Research']);
+      await language.setLocaleTag('de');
+      expect(await names(), ['Allgemein', 'Research']);
+      await markers.edit(
+        (c) => c.updateList('default', (l) => l.copyWith(name: 'Allgemein')),
+      );
+      await language.setLocaleTag('fr');
+      expect(await names(), ['Allgemein', 'Research']);
+    },
+  );
+
+  test('icons preserve document format and anchor type', () {
+    expect(bookmarkIcon(target()), BusyMarkGlyphs.document);
+    expect(
+      bookmarkIcon(target().withAnchor(BookmarkAnchor.capture(text, 3))),
+      BusyMarkGlyphs.bookmark,
+    );
+    expect(
+      bookmarkKindIcon(BookmarkKind.topic, path: 'article.topic'),
+      BusyMarkGlyphs.code,
+    );
+    expect(
+      bookmarkKindIcon(BookmarkKind.topic, path: 'article.md'),
+      BusyMarkGlyphs.markdownFile,
+    );
+    expect(
+      bookmarkKindIcon(BookmarkKind.module),
+      isNot(bookmarkKindIcon(BookmarkKind.project)),
+    );
+    expect(bookmarkKindIcon(BookmarkKind.note), BusyMarkGlyphs.documentHistory);
+    expect(bookmarkKindIcon(BookmarkKind.folder), BusyMarkGlyphs.folder);
+  });
+
+  test(
     'list and item transactions, multi-copy and order survive restart',
     () async {
-      final a = Bookmark(
-        target(),
-        'a',
-        description: 'a custom description',
-        mnemonic: 'A',
-      );
+      final a = Bookmark(target(), 'a', description: 'a custom description');
       final b = Bookmark(target(), 'b');
       final c = Bookmark(target(), 'c');
       final second = BookmarkList('second');
@@ -78,17 +206,12 @@ void main() {
       expect(restored.lists.first.expanded, isFalse);
       expect(restored.entries.map((b) => b.name), ['a', 'a', 'b', 'c', 'c']);
       expect(restored.entries.map((b) => b.id).toSet(), hasLength(5));
-      expect(restored.entries.first.mnemonic, isEmpty);
-      expect(restored.find(a.id)!.mnemonic, 'A');
       expect(restored.entries.first.description, a.description);
       final reordered = restored.transfer({a.id}, second.id, index: 4);
       expect(reordered.list(second.id).entries.last.id, a.id);
       expect(reordered.remove({b.id, c.id}).entries, hasLength(3));
       expect(reordered.deleteList(second.id).entries.single.id, c.id);
-      expect(
-        () => restored.add(Bookmark(target(), 'duplicate', mnemonic: 'A')),
-        throwsFormatException,
-      );
+      expect(() => restored.add(a), throwsFormatException);
       expect((await (await store.file).stat()).mode & 0x1ff, 0x180);
     },
   );
@@ -165,12 +288,7 @@ void main() {
       );
       addTearDown(container.dispose);
       final markers = container.read(bookmarksProvider.notifier);
-      final stale = Bookmark(
-        target(),
-        'Original',
-        description: 'Keep me',
-        mnemonic: 'Z',
-      );
+      final stale = Bookmark(target(), 'Original', description: 'Keep me');
       await markers.edit((c) => c.add(stale));
       await source.rename(p.join(source.parent.path, 'original.md'));
       await source.writeAsString(text);
@@ -181,7 +299,6 @@ void main() {
       final catalog = await store.read();
       expect(catalog.find(stale.id)!.target.path, source.path);
       expect(catalog.find(stale.id)!.description, stale.description);
-      expect(catalog.find(stale.id)!.mnemonic, stale.mnemonic);
       expect(catalog.find(replacement.id)!.target.path, next.path);
       expect(
         await resolver.resolve(catalog.find(stale.id)!.target),

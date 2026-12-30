@@ -91,7 +91,6 @@ SearchResultPresentation presentSearchResult(
           if (item.description.isNotEmpty) item.description,
           if (item.target.note == null) item.target.path,
         ].join(' · '),
-        shortcut: item.mnemonic.isEmpty ? null : item.mnemonic,
       ),
     RecentSearchResult(:final resource) => SearchResultPresentation(
       recentResourceTitle(context, resource),

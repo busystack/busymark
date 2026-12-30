@@ -148,35 +148,101 @@ abstract class AppLocalizations {
   /// **'Add Bookmark'**
   String get addBookmark;
 
+  /// Label for New Bookmark List in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'New Bookmark List'**
+  String get bookmarkListNew;
+
+  /// Label for Edit Bookmark in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Bookmark'**
+  String get bookmarkEdit;
+
+  /// Label for Bookmark list in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark list'**
+  String get bookmarkList;
+
+  /// Label for Default bookmark list in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Default bookmark list'**
+  String get bookmarkDefault;
+
+  /// Label for General in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get bookmarkGeneral;
+
+  /// Label for Description (optional) in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Description (optional)'**
+  String get bookmarkDescription;
+
+  /// Label for Add in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get addAction;
+
+  /// Validation error for a duplicate bookmark list name.
+  ///
+  /// In en, this message translates to:
+  /// **'A list with this name already exists.'**
+  String get bookmarkNameConflict;
+
+  /// Bookmark destination line number.
+  ///
+  /// In en, this message translates to:
+  /// **'Line {line}'**
+  String bookmarkLine(int line);
+
+  /// Label for Name in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get resourceName;
+
+  /// Label for Refresh in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get refreshAction;
+
+  /// Label for Move up in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get moveUp;
+
+  /// Label for Move down in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get moveDown;
+
+  /// Label for Unresolved in resource and bookmark controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Unresolved'**
+  String get unresolved;
+
   /// No description provided for @bookmarkPosition.
   ///
   /// In en, this message translates to:
   /// **'Bookmark Position'**
   String get bookmarkPosition;
 
-  /// No description provided for @bookmarkListNew.
-  ///
-  /// In en, this message translates to:
-  /// **'New List'**
-  String get bookmarkListNew;
-
   /// No description provided for @bookmarkSetDefault.
   ///
   /// In en, this message translates to:
   /// **'Set as Default'**
   String get bookmarkSetDefault;
-
-  /// No description provided for @bookmarkDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Description'**
-  String get bookmarkDescription;
-
-  /// No description provided for @bookmarkMnemonic.
-  ///
-  /// In en, this message translates to:
-  /// **'Mnemonic'**
-  String get bookmarkMnemonic;
 
   /// No description provided for @bookmarkLocate.
   ///

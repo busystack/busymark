@@ -1,6 +1,7 @@
 import '../../bookmarks/bookmark.dart';
 import '../../workspace/bookmark_resolution.dart';
 import '../bookmarks_panel.dart';
+import '../bookmark_indicators.dart';
 import '../bookmark_actions.dart';
 import '../../editor/wysiwyg/writerside_reference_binding.dart';
 import 'spelling_feedback.dart';
@@ -1240,6 +1241,9 @@ class _SidebarState extends ConsumerState<_Sidebar> {
         key: const ValueKey('workspace-sidebar-primary-label'),
         icon: WorkspaceGlyphs.forKind(workspace.kind),
         text: _workspaceDisplayName(context, workspace),
+        trailing: workspace.isRemote || path.isEmpty
+            ? null
+            : ResourceBookmarks(path),
         tooltip: gitSelected ? busyMarkLtrIsolateFor(context, path) : null,
         style: Theme.of(
           context,
@@ -2187,6 +2191,7 @@ class _SidebarHeaderLine extends StatelessWidget {
   const _SidebarHeaderLine({
     super.key,
     this.icon,
+    this.trailing,
     required this.text,
     required this.style,
     this.leadingEllipsis = false,
@@ -2195,6 +2200,7 @@ class _SidebarHeaderLine extends StatelessWidget {
   });
 
   final IconData? icon;
+  final Widget? trailing;
   final String text;
   final TextStyle? style;
   final bool leadingEllipsis;
@@ -2232,6 +2238,7 @@ class _SidebarHeaderLine extends StatelessWidget {
         Expanded(
           child: Row(children: [Flexible(child: text)]),
         ),
+        ?trailing,
       ],
     );
     final secondaryTapHandler = onSecondaryTapUp;
@@ -2538,6 +2545,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                 depth: entry.depth,
                 icon: _fileTreeIcon(node, expanded: expanded),
                 gitDecoration: decoration,
+                trailing: ResourceBookmarks(menuPath),
                 tooltip: decoration?.description(context),
                 hasChildren: node.isFolder && node.children.isNotEmpty,
                 expanded: expanded,
@@ -3006,88 +3014,14 @@ Future<String?> _showFileNameDialog(
 }) {
   return showBusyMarkModalEditorDialog<String>(
     context,
-    maxWidth: BusyMarkSizes.dialogCompact,
-    builder: (context) => _FileNameDialog(
+    maxWidth: BusyMarkSizes.compactEditorWidth(context),
+    builder: (context) => BusyMarkResourceNameDialog(
+      textDirection: TextDirection.ltr,
       title: title,
       actionLabel: actionLabel,
       initialValue: initialValue,
     ),
   );
-}
-
-class _FileNameDialog extends StatefulWidget {
-  const _FileNameDialog({
-    required this.title,
-    required this.actionLabel,
-    required this.initialValue,
-  });
-
-  final String title;
-  final String actionLabel;
-  final String initialValue;
-
-  @override
-  State<_FileNameDialog> createState() => _FileNameDialogState();
-}
-
-class _FileNameDialogState extends State<_FileNameDialog> {
-  late final TextEditingController _controller;
-
-  bool get _canSubmit => _controller.text.trim().isNotEmpty;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialValue)
-      ..addListener(_handleChanged);
-  }
-
-  @override
-  void dispose() {
-    _controller
-      ..removeListener(_handleChanged)
-      ..dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return BusyMarkModalEditorScaffold(
-      title: widget.title,
-      cancelLabel: context.l10n.cancel,
-      saveLabel: widget.actionLabel,
-      onCancel: () => Navigator.pop(context),
-      onSave: _canSubmit ? _submit : null,
-      children: [
-        BusyMarkGroupedList(
-          filled: true,
-          children: [
-            BusyMarkGroupedTextEntry(
-              label: context.l10n.fileName,
-              controller: _controller,
-              textDirection: TextDirection.ltr,
-              autofocus: true,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-            ),
-          ],
-        ),
-        const SizedBox(height: BusyMarkSpacing.lg),
-      ],
-    );
-  }
-
-  void _submit() {
-    final value = _controller.text.trim();
-    if (value.isEmpty) {
-      return;
-    }
-    Navigator.pop(context, value);
-  }
-
-  void _handleChanged() {
-    setState(() {});
-  }
 }
 
 Future<bool> _confirmDeleteFileTreeEntry(
@@ -3412,6 +3346,10 @@ class _TocTabState extends ConsumerState<_TocTab> {
             itemBuilder: (context, index) {
               if (index == 0) {
                 return _TocHeader(
+                  modulePath:
+                      module.rootPath == widget.workspace.filesystemRootPath
+                      ? null
+                      : module.rootPath,
                   modules: [
                     for (final entry
                         in widget
@@ -3573,6 +3511,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (topicPath != null) ResourceBookmarks(topicPath),
                         if (presentation.home)
                           const Icon(
                             BusyMarkGlyphs.home,
@@ -4074,6 +4013,7 @@ class _TocTabState extends ConsumerState<_TocTab> {
               workspaceTarget(widget.workspace, topicPath),
               rawLabel,
             ),
+            valid: entryIsCurrent,
           );
         }
         return;
@@ -5477,7 +5417,9 @@ enum _TocCreationChoice {
 }
 
 class _TocHeader extends StatelessWidget {
+  final String? modulePath;
   const _TocHeader({
+    required this.modulePath,
     required this.modules,
     required this.activeModuleId,
     required this.instances,
@@ -5525,6 +5467,7 @@ class _TocHeader extends StatelessWidget {
               ),
             ),
             actions: [
+              if (modulePath case final path?) ResourceBookmarks(path),
               _WritersideInstanceSelector(
                 instances: instances,
                 selectedInstance: selectedInstance,
@@ -6260,6 +6203,7 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
             sourceStartOffset: target.sourceStartOffset,
             headingId: target.headingId,
           );
+    final markers = outlineBookmarkMarkers(ref);
     _scheduleActiveNodeReveal(activeRow);
     return Focus(
       focusNode: _navigationFocus,
@@ -6292,6 +6236,7 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
             key: ValueKey('workspace-sidebar-outline-row-$headingIndex'),
             child: BusyMarkSidebarTreeRow(
               title: heading.text,
+              trailing: markers(heading),
               onNavigationKeyEvent: (node, event) {
                 if (event is KeyDownEvent &&
                     {
@@ -6571,7 +6516,15 @@ class _EditorTabStrip extends ConsumerWidget {
                   ),
                   itemBuilder: (context, index) {
                     final entry = entries[index];
+                    final resource = bufferResource(
+                      state.documentBuffers
+                          .where((b) => b.id == entry.bufferId)
+                          .firstOrNull,
+                    );
                     return _WorkspaceTabButton(
+                      indicator: resource == null
+                          ? null
+                          : ResourceBookmarks(resource),
                       key: ValueKey(entry.key),
                       title: _tabTitle(context, workspace, entry),
                       icon: _tabIcon(workspace, entry),
@@ -6688,7 +6641,9 @@ enum _WorkspaceTabAction {
 }
 
 class _WorkspaceTabButton extends StatelessWidget {
+  final Widget? indicator;
   const _WorkspaceTabButton({
+    this.indicator,
     super.key,
     required this.title,
     required this.icon,
@@ -6777,6 +6732,7 @@ class _WorkspaceTabButton extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: BusyMarkSpacing.xs),
+                ?indicator,
                 BusyMarkCompactIconButton(
                   tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                   icon: BusyMarkGlyphs.clear,
@@ -7649,7 +7605,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
           } else {
             BusyMarkToastOverlay.show(
               context,
-              message: context.l10n.wsPropertyUnresolved,
+              message: context.l10n.unresolved,
             );
           }
         case BusyMarkCommandIds.insertAudio:
@@ -7684,6 +7640,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
     final sourceVisible =
         widget.viewMode != DocumentViewModePreference.preview &&
         !wysiwygVisible;
+    final markers = ref.watch(editorBookmarkMarkers);
     final activeBuffer = widget.state.activeBuffer;
     final creationFocus = ref
         .read(workspaceControllerProvider.notifier)
@@ -7880,6 +7837,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                           Expanded(
                             key: const ValueKey('document-wysiwyg-pane'),
                             child: BusyMarkWysiwygEditor(
+                              markers: markers,
                               onInspectElement: _inspectEditorElement,
                               onPropertiesRequested: _showProperties,
                               onVideoPropertiesRequested: (document, id) {
@@ -8061,6 +8019,7 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
                           Expanded(
                             key: const ValueKey('document-source-pane'),
                             child: BusyMarkSourceEditor(
+                              markers: markers,
                               onChooseLink: () =>
                                   showReferenceLinkChooser(context),
                               key: _sourceEditorKey,

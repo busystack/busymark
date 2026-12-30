@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import '../../bookmarks/bookmark.dart';
 import '../../document/document_origin.dart';
 import '../bookmark_actions.dart';
+import '../bookmark_indicators.dart';
 import '../../app/busymark_design.dart';
 import '../../app/busymark_dialogs.dart';
 import '../../app/busymark_glyphs.dart';
@@ -460,6 +461,7 @@ class NextcloudNotesSidebarState extends ConsumerState<NextcloudNotesSidebar> {
           ),
           note.title.isEmpty ? context.l10n.nextcloudNotes : note.title,
         ),
+        valid: () => widget.accountId == note.accountId,
       );
       return;
     }
@@ -933,6 +935,12 @@ class NextcloudNotesSidebarState extends ConsumerState<NextcloudNotesSidebar> {
                               ? YaruIcons.star_filled
                               : YaruIcons.document,
                           title: note.title,
+                          trailing: ResourceBookmarks(
+                            NextcloudNoteReference(
+                              accountId: note.accountId,
+                              localId: note.localId,
+                            ),
+                          ),
                           subtitle: nextcloudMetadataNeedsReview(note)
                               ? context.l10n.gitConflicts
                               : note.syncState != NoteSyncState.synced

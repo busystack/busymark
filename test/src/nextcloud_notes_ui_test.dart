@@ -2,6 +2,7 @@ import '../support/workspace_providers.dart';
 import 'package:busymark/src/bookmarks/bookmark.dart';
 import 'package:busymark/src/bookmarks/bookmark_store.dart';
 import 'package:busymark/src/shell/bookmarks_panel.dart';
+import 'package:busymark/src/shell/bookmark_indicators.dart';
 import 'package:busymark/src/clipboard/clipboard_history_controller.dart';
 import 'package:busymark/src/clipboard/clipboard_models.dart';
 import '../support/widget_async.dart';
@@ -1003,39 +1004,29 @@ void main() {
       final local = Bookmark(
         BookmarkTarget.local(BookmarkKind.topic, topic, owner: project.path),
         'Open XML',
-        mnemonic: 'X',
       );
-      Bookmark remote(String account, String id, String name, String key) =>
-          Bookmark(
-            BookmarkTarget.remote(
-              NextcloudNoteReference(accountId: account, localId: id),
-            ),
-            name,
-            mnemonic: key,
-          );
+      Bookmark remote(String account, String id, String name) => Bookmark(
+        BookmarkTarget.remote(
+          NextcloudNoteReference(accountId: account, localId: id),
+        ),
+        name,
+      );
       final live = remote(
         accountId,
         '223e4567-e89b-42d3-a456-426614174000',
         'Open cached',
-        'P',
       );
       final unavailable = remote(
         '923e4567-e89b-42d3-a456-426614174000',
         live.target.note!.localId,
         'Disconnected',
-        'D',
       );
       final missing = remote(
         accountId,
         '423e4567-e89b-42d3-a456-426614174000',
         'Gone',
-        'G',
       );
-      final hidden = missing.copyWith(
-        id: 'hidden',
-        name: 'Collapsed',
-        mnemonic: '',
-      );
+      final hidden = missing.copyWith(id: 'hidden', name: 'Collapsed');
       try {
         await tester.runAsync(
           () => store.update(
@@ -1049,6 +1040,7 @@ void main() {
                 ),
           ),
         );
+        container.invalidate(bookmarksProvider);
         Future<void> showBookmarks() async {
           await tester.tap(
             find.byKey(const ValueKey('workspace-sidebar-view-menu')),
@@ -1083,10 +1075,9 @@ void main() {
         );
         expect(catalog()!.find(missing.id), isNull);
         expect(catalog()!.find(hidden.id), isNull);
-        expect(catalog()!.find(unavailable.id)?.mnemonic, 'D');
+        expect(catalog()!.find(unavailable.id)?.name, 'Disconnected');
         await tester.tap(find.text('Open cached'));
         await tester.pumpAndSettle();
-        await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
         await settleStorage(
           tester,
           until: () => state().activeBuffer?.remoteNote == live.target.note,
@@ -1100,16 +1091,47 @@ void main() {
         await menus.choose('Add Bookmark');
         await settleStorage(
           tester,
+          until: () => find.text('Add').evaluate().isNotEmpty,
+        );
+        await tester.tap(find.text('Add').last);
+        await settleStorage(
+          tester,
           until: () => catalog()?.entries.length == 4,
         );
         expect(catalog()!.entries.last.target.note?.accountId, accountId);
         expect(catalog()!.entries.last.name, 'Shared note');
+        Finder markerFor(Bookmark item) => find.descendant(
+          of: find.descendant(
+            of: find.byKey(
+              ValueKey('nextcloud-note-${item.target.note!.localId}'),
+            ),
+            matching: find.byType(BookmarkIndicator),
+          ),
+          matching: find.byType(BusyMarkCompactIconButton),
+        );
+        final shared = markerFor(catalog()!.entries.last);
+        final personal = markerFor(live);
+        await settleStorage(
+          tester,
+          until: () =>
+              shared.evaluate().isNotEmpty && personal.evaluate().isNotEmpty,
+        );
+        expect(personal, findsOneWidget);
+        expect(shared, findsOneWidget);
+        final label = tester
+            .widget<BusyMarkCompactIconButton>(personal)
+            .tooltip;
+        expect(label, contains('Open cached'));
+        expect(label, isNot(contains('Shared note')));
+        expect(label, isNot(contains('Disconnected')));
+        final second = tester.widget<BusyMarkCompactIconButton>(shared).tooltip;
+        expect(second, contains('Shared note'));
+        expect(second, isNot(contains('Open cached')));
         await showBookmarks();
         controller.updateActiveText('pending note changes');
         await settleStorage(tester);
         await tester.tap(find.text('Open XML'));
         await tester.pumpAndSettle();
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await settleStorage(
           tester,
           until: () => find.text('Discard').evaluate().isNotEmpty,

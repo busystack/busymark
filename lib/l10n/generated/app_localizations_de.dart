@@ -17,19 +17,55 @@ class AppLocalizationsDe extends AppLocalizations {
   String get addBookmark => 'Lesezeichen hinzufügen';
 
   @override
+  String get bookmarkListNew => 'Neue Lesezeichenliste';
+
+  @override
+  String get bookmarkEdit => 'Lesezeichen bearbeiten';
+
+  @override
+  String get bookmarkList => 'Lesezeichenliste';
+
+  @override
+  String get bookmarkDefault => 'Standardliste für Lesezeichen';
+
+  @override
+  String get bookmarkGeneral => 'Allgemein';
+
+  @override
+  String get bookmarkDescription => 'Beschreibung (optional)';
+
+  @override
+  String get addAction => 'Hinzufügen';
+
+  @override
+  String get bookmarkNameConflict =>
+      'Eine Liste mit diesem Namen ist bereits vorhanden.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Zeile $line';
+  }
+
+  @override
+  String get resourceName => 'Name';
+
+  @override
+  String get refreshAction => 'Aktualisieren';
+
+  @override
+  String get moveUp => 'Nach oben';
+
+  @override
+  String get moveDown => 'Nach unten';
+
+  @override
+  String get unresolved => 'Nicht aufgelöst';
+
+  @override
   String get bookmarkPosition => 'Position markieren';
 
   @override
-  String get bookmarkListNew => 'Neue Liste';
-
-  @override
   String get bookmarkSetDefault => 'Als Standard festlegen';
-
-  @override
-  String get bookmarkDescription => 'Beschreibung';
-
-  @override
-  String get bookmarkMnemonic => 'Tastenkürzel';
 
   @override
   String get bookmarkLocate => 'Ziel suchen';

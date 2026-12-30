@@ -2665,7 +2665,6 @@ void main() {
       final item = Bookmark(
         BookmarkTarget.local(BookmarkKind.document, source),
         'My document',
-        mnemonic: '7',
       );
       await store.update((catalog) => catalog.add(item));
       final monitor = _FailingStopFileMonitor();
@@ -2684,7 +2683,6 @@ void main() {
       final restored = (await store.read()).find(item.id)!;
       expect(restored.target.path, destination);
       expect(restored.target.identity, item.target.identity);
-      expect(restored.mnemonic, '7');
     },
   );
 

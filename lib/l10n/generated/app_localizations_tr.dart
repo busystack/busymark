@@ -17,19 +17,54 @@ class AppLocalizationsTr extends AppLocalizations {
   String get addBookmark => 'Yer imi ekle';
 
   @override
+  String get bookmarkListNew => 'Yeni Yer İmi Listesi';
+
+  @override
+  String get bookmarkEdit => 'Yer İmini Düzenle';
+
+  @override
+  String get bookmarkList => 'Yer imi listesi';
+
+  @override
+  String get bookmarkDefault => 'Varsayılan yer imi listesi';
+
+  @override
+  String get bookmarkGeneral => 'Genel';
+
+  @override
+  String get bookmarkDescription => 'Açıklama (isteğe bağlı)';
+
+  @override
+  String get addAction => 'Ekle';
+
+  @override
+  String get bookmarkNameConflict => 'Bu adda bir liste zaten var.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Satır $line';
+  }
+
+  @override
+  String get resourceName => 'İsim';
+
+  @override
+  String get refreshAction => 'Yenile';
+
+  @override
+  String get moveUp => 'Yukarı taşı';
+
+  @override
+  String get moveDown => 'Aşağı taşı';
+
+  @override
+  String get unresolved => 'Çözümlenmedi';
+
+  @override
   String get bookmarkPosition => 'Konumu işaretle';
 
   @override
-  String get bookmarkListNew => 'Yeni liste';
-
-  @override
   String get bookmarkSetDefault => 'Varsayılan olarak ayarla';
-
-  @override
-  String get bookmarkDescription => 'Açıklama';
-
-  @override
-  String get bookmarkMnemonic => 'Erişim tuşu';
 
   @override
   String get bookmarkLocate => 'Hedefi bul';

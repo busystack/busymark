@@ -17,19 +17,54 @@ class AppLocalizationsJa extends AppLocalizations {
   String get addBookmark => 'ブックマークを追加';
 
   @override
+  String get bookmarkListNew => '新しいブックマークリスト';
+
+  @override
+  String get bookmarkEdit => 'ブックマークを編集';
+
+  @override
+  String get bookmarkList => 'ブックマークリスト';
+
+  @override
+  String get bookmarkDefault => '既定のブックマークリスト';
+
+  @override
+  String get bookmarkGeneral => '一般';
+
+  @override
+  String get bookmarkDescription => '説明（任意）';
+
+  @override
+  String get addAction => '追加';
+
+  @override
+  String get bookmarkNameConflict => 'この名前のリストはすでに存在します。';
+
+  @override
+  String bookmarkLine(int line) {
+    return '$line 行目';
+  }
+
+  @override
+  String get resourceName => '名前';
+
+  @override
+  String get refreshAction => '更新';
+
+  @override
+  String get moveUp => '上へ移動';
+
+  @override
+  String get moveDown => '下へ移動';
+
+  @override
+  String get unresolved => '未解決';
+
+  @override
   String get bookmarkPosition => '位置をブックマーク';
 
   @override
-  String get bookmarkListNew => '新しいリスト';
-
-  @override
   String get bookmarkSetDefault => 'デフォルトに設定';
-
-  @override
-  String get bookmarkDescription => '説明';
-
-  @override
-  String get bookmarkMnemonic => 'アクセスキー';
 
   @override
   String get bookmarkLocate => '対象を探す';

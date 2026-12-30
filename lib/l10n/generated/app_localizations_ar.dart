@@ -17,19 +17,54 @@ class AppLocalizationsAr extends AppLocalizations {
   String get addBookmark => 'إضافة إشارة مرجعية';
 
   @override
+  String get bookmarkListNew => 'قائمة إشارات مرجعية جديدة';
+
+  @override
+  String get bookmarkEdit => 'تعديل الإشارة المرجعية';
+
+  @override
+  String get bookmarkList => 'قائمة الإشارات المرجعية';
+
+  @override
+  String get bookmarkDefault => 'قائمة الإشارات المرجعية الافتراضية';
+
+  @override
+  String get bookmarkGeneral => 'عام';
+
+  @override
+  String get bookmarkDescription => 'الوصف (اختياري)';
+
+  @override
+  String get addAction => 'إضافة';
+
+  @override
+  String get bookmarkNameConflict => 'توجد قائمة بهذا الاسم بالفعل.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'السطر $line';
+  }
+
+  @override
+  String get resourceName => 'الاسم';
+
+  @override
+  String get refreshAction => 'تحديث';
+
+  @override
+  String get moveUp => 'نقل لأعلى';
+
+  @override
+  String get moveDown => 'نقل لأسفل';
+
+  @override
+  String get unresolved => 'غير محلول';
+
+  @override
   String get bookmarkPosition => 'تحديد الموضع';
 
   @override
-  String get bookmarkListNew => 'قائمة جديدة';
-
-  @override
   String get bookmarkSetDefault => 'تعيين كافتراضية';
-
-  @override
-  String get bookmarkDescription => 'الوصف';
-
-  @override
-  String get bookmarkMnemonic => 'مفتاح الاختصار';
 
   @override
   String get bookmarkLocate => 'تحديد موقع الهدف';

@@ -17,19 +17,54 @@ class AppLocalizationsEt extends AppLocalizations {
   String get addBookmark => 'Lisa järjehoidja';
 
   @override
+  String get bookmarkListNew => 'Uus järjehoidjate loend';
+
+  @override
+  String get bookmarkEdit => 'Muuda järjehoidjat';
+
+  @override
+  String get bookmarkList => 'Järjehoidjate loend';
+
+  @override
+  String get bookmarkDefault => 'Järjehoidjate vaikeloend';
+
+  @override
+  String get bookmarkGeneral => 'Üldine';
+
+  @override
+  String get bookmarkDescription => 'Kirjeldus (valikuline)';
+
+  @override
+  String get addAction => 'Lisa';
+
+  @override
+  String get bookmarkNameConflict => 'Selle nimega loend on juba olemas.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Rida $line';
+  }
+
+  @override
+  String get resourceName => 'Nimi';
+
+  @override
+  String get refreshAction => 'Värskenda';
+
+  @override
+  String get moveUp => 'Liiguta üles';
+
+  @override
+  String get moveDown => 'Liiguta alla';
+
+  @override
+  String get unresolved => 'Lahendamata';
+
+  @override
   String get bookmarkPosition => 'Märgi asukoht';
 
   @override
-  String get bookmarkListNew => 'Uus loend';
-
-  @override
   String get bookmarkSetDefault => 'Määra vaikeloendiks';
-
-  @override
-  String get bookmarkDescription => 'Kirjeldus';
-
-  @override
-  String get bookmarkMnemonic => 'Kiirklahv';
 
   @override
   String get bookmarkLocate => 'Otsi sihtkohta';

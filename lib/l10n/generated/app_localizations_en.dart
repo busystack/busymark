@@ -17,19 +17,54 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addBookmark => 'Add Bookmark';
 
   @override
+  String get bookmarkListNew => 'New Bookmark List';
+
+  @override
+  String get bookmarkEdit => 'Edit Bookmark';
+
+  @override
+  String get bookmarkList => 'Bookmark list';
+
+  @override
+  String get bookmarkDefault => 'Default bookmark list';
+
+  @override
+  String get bookmarkGeneral => 'General';
+
+  @override
+  String get bookmarkDescription => 'Description (optional)';
+
+  @override
+  String get addAction => 'Add';
+
+  @override
+  String get bookmarkNameConflict => 'A list with this name already exists.';
+
+  @override
+  String bookmarkLine(int line) {
+    return 'Line $line';
+  }
+
+  @override
+  String get resourceName => 'Name';
+
+  @override
+  String get refreshAction => 'Refresh';
+
+  @override
+  String get moveUp => 'Move up';
+
+  @override
+  String get moveDown => 'Move down';
+
+  @override
+  String get unresolved => 'Unresolved';
+
+  @override
   String get bookmarkPosition => 'Bookmark Position';
 
   @override
-  String get bookmarkListNew => 'New List';
-
-  @override
   String get bookmarkSetDefault => 'Set as Default';
-
-  @override
-  String get bookmarkDescription => 'Description';
-
-  @override
-  String get bookmarkMnemonic => 'Mnemonic';
 
   @override
   String get bookmarkLocate => 'Locate Target';
