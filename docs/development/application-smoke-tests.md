@@ -22,8 +22,10 @@ the gutter, tab and sidebar ribbons. Confirm a transparent background at
 rest, a subtle rounded fill on hover, a stronger fill while pressed and a
 keyboard focus outline on Tab. Check that the line numbers and text stay
 aligned throughout. Put two bookmarks on the same destination and click
-the shared indicator. Verify the anchored popover shows their names and
-lists. Check keyboard activation, Escape and outside-click dismissal, and
+the shared indicator. Give the bookmarks and their lists long names with
+shared prefixes. At increased text size, check that the popover wraps both
+labels and the distinguishing suffixes are readable. Check keyboard scrolling
+and activation through the last row, Escape and outside-click dismissal, and
 verify focus returns to the indicator. Open details and verify long names,
 descriptions and lists wrap, dates use local time, and the title bar closes
 the dialog. Click Edit, move the pointer into Description, click the field

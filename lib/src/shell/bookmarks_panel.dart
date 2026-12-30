@@ -605,7 +605,8 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
       },
       tooltip: [title, ...details, ?location].join('\n'),
       trailing: b == null && group.id == catalog.defaultId
-          ? Tooltip(
+          ? BusyMarkTooltipStyle.wrap(
+              context,
               message: l.bookmarkDefault,
               child: Icon(
                 BusyMarkGlyphs.check,
@@ -687,11 +688,11 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
             group: b == null ? id : null,
             ids: b == null ? <String>{} : targets(id),
           ),
-          feedback: Material(
-            elevation: 2,
+          feedback: BusyMarkSurface(
+            color: BusyMarkSurfaceColors.of(context).popover,
             child: Padding(
               padding: const EdgeInsets.all(BusyMarkSpacing.sm),
-              child: Text(title),
+              child: Text(title, style: Theme.of(context).textTheme.bodyMedium),
             ),
           ),
           child: row,

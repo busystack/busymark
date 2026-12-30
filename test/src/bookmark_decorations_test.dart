@@ -286,18 +286,94 @@ void main() {
         expect(focus.hasPrimaryFocus, isTrue);
 
         await press(LogicalKeyboardKey.enter);
+        for (var i = 0; i < count; i++) {
+          await press(LogicalKeyboardKey.arrowDown);
+          final row = FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<BusyMarkActionRow>();
+          expect(row?.title, 'Bookmark $i');
+          expect(find.text('Bookmark $i').hitTestable(), findsOneWidget);
+        }
         final last = find.text('Bookmark ${count - 1}');
-        await tester.scrollUntilVisible(
-          last,
-          120,
-          scrollable: find.byType(Scrollable),
-        );
-        await tester.tap(last);
-        await tester.pumpAndSettle();
+        await press(LogicalKeyboardKey.enter);
         expect(chooser, findsNothing);
         expect(find.descendant(of: details, matching: last), findsOneWidget);
       },
     );
+
+    testWidgets('Bookmark chooser wraps similar long labels ($language)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(290, 570);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final target = BookmarkTarget.remote(
+        NextcloudNoteReference(accountId: 'work', localId: 'memo'),
+      );
+      const names = [
+        'Documentation release checklist for publication · Approved',
+        'Documentation release checklist for publication · Needs revision',
+      ];
+      const lists = [
+        'Technical writing team review queue · Active',
+        'Technical writing team review queue · Archived',
+      ];
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            locale: Locale(language),
+            localizationsDelegates: busyMarkLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Center(
+                child: BookmarkIndicator([
+                  for (var i = 0; i < names.length; i++)
+                    (list: lists[i], item: Bookmark(target, names[i])),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(BookmarkIndicator));
+      await tester.pumpAndSettle();
+
+      final chooser = find.byType(ListView);
+      final scrollable = find.descendant(
+        of: chooser,
+        matching: find.byType(Scrollable),
+      );
+      for (final label in [names.first, lists.first, names.last, lists.last]) {
+        final text = find.descendant(of: chooser, matching: find.text(label));
+        await tester.scrollUntilVisible(text, 45, scrollable: scrollable);
+        await tester.pumpAndSettle();
+        expect(text.hitTestable(), findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(text);
+        expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: label.length),
+        );
+        expect(boxes.map((box) => box.top).toSet(), hasLength(greaterThan(1)));
+      }
+      await tester.ensureVisible(find.text(names.last));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(names.last));
+      await tester.pumpAndSettle();
+      final details = find.byType(BusyMarkDialogShell);
+      expect(
+        find.descendant(of: details, matching: find.text(names.last)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: details, matching: find.text(lists.last)),
+        findsOneWidget,
+      );
+    });
 
     testWidgets(
       'Bookmark Details wraps long values and has a native close button ($language)',

@@ -393,7 +393,8 @@ class _BookmarkChoices extends StatelessWidget {
             final match = matches[index];
             return BusyMarkActionRow(
               title: match.item.name,
-              subtitle: match.list,
+              titleWidget: Text(match.item.name),
+              subtitleWidget: Text(match.list),
               trailing: Icon(
                 BusyMarkGlyphs.forwardFor(direction),
                 size: BusyMarkSizes.iconSm,
