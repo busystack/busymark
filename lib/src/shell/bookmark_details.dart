@@ -124,8 +124,11 @@ class _BookmarkDetailsDialogState extends State<BookmarkDetailsDialog> {
             BusyMarkGroupedTextEntry(
               label: l.bookmarkDescription,
               controller: description,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => accept(),
+              minLines: 3,
+              maxLines: 10,
+              alignLabelWithHint: true,
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
             ),
             BusyMarkComboRow<String>(
               title: l.bookmarkList,

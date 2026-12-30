@@ -575,6 +575,24 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         );
       }
 
+      Future<void> enterDescription(String text) async {
+        final field = tester.widget<EditableText>(fields.last);
+        expect(field.minLines, greaterThan(1));
+        expect(field.keyboardType, TextInputType.multiline);
+        expect(field.textInputAction, TextInputAction.newline);
+        await tester.tap(fields.last);
+        await tester.pump();
+        expect(field.focusNode.hasFocus, isTrue);
+        await tester.enterText(fields.last, text.split('\n').first);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.testTextInput.receiveAction(TextInputAction.newline);
+        await tester.pumpAndSettle();
+        expect(dialog, findsOneWidget);
+        expect(field.focusNode.hasFocus, isTrue);
+        await tester.enterText(fields.last, text);
+        await tester.pumpAndSettle();
+      }
+
       await wait(find.byType(BusyMarkSourceEditor));
       expect(state().activeBuffer?.filePath, endsWith('home.md'));
       final tab = find.byKey(const ValueKey('editor-tab-strip'));
@@ -739,9 +757,12 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         tester.widget<BusyMarkComboRow<String>>(combo).selected,
         review.id,
       );
+      const description = 'Review the module\n\nCheck the heading';
+      await enterDescription(description);
       await confirm(6);
       expect(catalog().entries.last.target.kind, BookmarkKind.module);
       final module = catalog().entries.last;
+      expect(module.description, description);
       await wait(
         find.descendant(
           of: find.byKey(const ValueKey('workspace-sidebar-primary-row')),
@@ -806,11 +827,9 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         findsNothing,
       );
       await tester.pumpAndSettle();
-      await tester.tap(fields.last);
-      await tester.pump();
       expect(
-        tester.widget<EditableText>(fields.last).focusNode.hasFocus,
-        isTrue,
+        tester.widget<EditableText>(fields.last).controller.text,
+        description,
       );
       expect(
         tester.widget<BusyMarkComboRow<String>>(combo).selected,
@@ -818,15 +837,17 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       );
       tester.widget<BusyMarkComboRow<String>>(combo).onSelected(custom.id);
       await tester.enterText(fields.first, 'New title');
-      await tester.enterText(fields.last, 'In another list');
-      await tester.pumpAndSettle();
+      const revised = 'In another list\nSecond line';
+      await enterDescription(revised);
       await tester.tap(find.text(l10n.save).last);
       await _pumpUntilCondition(
         tester,
         () => catalog().listContaining(module.id)?.id == custom.id,
       );
       expect(catalog().find(module.id)?.name, 'New title');
-      expect(catalog().find(module.id)?.description, 'In another list');
+      expect(catalog().find(module.id)?.description, revised);
+      final saved = await tester.runAsync(store.read);
+      expect(saved!.find(module.id)?.description, revised);
       expect(catalog().lastUsedId, review.id);
       expect(catalog().defaultId, 'default');
       await tester.pumpWidget(const SizedBox());

@@ -37,7 +37,8 @@ the caret there and choose **Bookmark Position** in the editor context
 menu or Actions. Save a new local document before bookmarking it.
 
 Review the suggested name, add an optional description and choose a
-bookmark list. Press Enter or choose **Add**. Escape or **Cancel** leaves
+bookmark list. In **Description**, Enter starts a new line. Choose **Add**
+or press Enter in **Name** to create the bookmark. Escape or **Cancel** leaves
 your lists and preferences unchanged. If the source changes during review,
 check the destination again before adding it.
 

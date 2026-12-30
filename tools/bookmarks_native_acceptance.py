@@ -73,6 +73,14 @@ def run(binary, case, theme, locale, scale, narrow):
     def accept(name):
         count = len(marks())
         snapshot(name)
+        if name == 'add-heading':
+            # Physical Return inserts a line break in Description. Return
+            # in Name still confirms the dialog.
+            d.key('Tab')
+            d.send('text', value='review')
+            d.key('Return')
+            d.send('text', value='links')
+            d.key('Shift_L', 'Tab')
         d.key('Return')
         for _ in range(40):
             if len(marks()) == count+1:
@@ -116,6 +124,7 @@ def run(binary, case, theme, locale, scale, narrow):
         d.send('wait', seconds=.6)
         accept('add-heading')
         assert marks()[0]['target']['anchor']['headingText'] == 'Getting started'
+        assert marks()[0]['description'] == 'review\nlinks'
         snapshot('outline-marked')
         if narrow:
             click(284, 236)
