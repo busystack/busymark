@@ -281,6 +281,21 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         tester.widget<BusyMarkCompactIconButton>(button).foregroundColor,
         Theme.of(tester.element(button)).colorScheme.primary,
       );
+      final ribbon = find.descendant(
+        of: button,
+        matching: find.byIcon(BusyMarkGlyphs.bookmarked),
+      );
+      final glyph = tester.renderObject<RenderBox>(ribbon);
+      final painted = MatrixUtils.transformRect(
+        glyph.getTransformTo(null),
+        Offset.zero & glyph.size,
+      );
+      // The button padding must not shrink the icon to the gutter slot width.
+      expect(painted.height, BusyMarkSizes.sidebarTreeControl);
+      final gutterLeft = tester
+          .getTopLeft(find.byType(BusyMarkSourceGutter))
+          .dx;
+      expect(painted.center.dx, gutterLeft + BusyMarkSizes.compactIcon / 2);
       await tester.tap(gutter);
       await tester.pumpAndSettle();
       expect(menus.isOpen, isFalse);

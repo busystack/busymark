@@ -187,6 +187,8 @@ void main() {
       ).allMatches(glyphs).map((match) => match.group(0)),
       orderedEquals(<String>[
         'Icons'
+            '.bookmark',
+        'Icons'
             '.functions',
       ]),
     );

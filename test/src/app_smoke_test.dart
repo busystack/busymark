@@ -70,6 +70,7 @@ import 'package:busymark/src/editor/document_thematic_break.dart';
 import 'package:busymark/src/editor/markdown_image_view.dart';
 import 'package:busymark/src/editor/markdown_image_permission_scope.dart';
 import 'package:busymark/src/editor/source/source_editor.dart';
+import 'package:busymark/src/editor/source/source_gutter.dart';
 import 'package:busymark/src/editor/source_highlighter.dart'
     show BusyMarkSourceEditingController;
 import 'package:busymark/src/editor/wysiwyg/wysiwyg_clipboard_html.dart';

@@ -166,7 +166,7 @@ class _Resolved {
       source: source,
       offsets: _offsets.keys.toList()..sort(),
       positionsByLine: _positions,
-      byLine: (line) => _marker(_lines[line]),
+      byLine: (line) => _gutterMarker(_lines[line]),
       buildForOffsets: (offsets) =>
           BookmarkIndicator([for (final at in offsets) ..._offsets[at]!]),
     );
@@ -187,6 +187,22 @@ final editorBookmarkMarkers = Provider.autoDispose(
 
 Widget? _marker(List<_Match>? hits) =>
     hits == null || hits.isEmpty ? null : BookmarkIndicator(hits);
+
+Widget? _gutterMarker(List<_Match>? hits) {
+  final marker = _marker(hits);
+  if (marker == null) return null;
+  // Trim only the square button's horizontal padding. The gutter can still
+  // scale the whole stack down when a diagnostic shares this line.
+  return SizedBox(
+    width: BusyMarkSizes.compactIcon,
+    height: BusyMarkSizes.sidebarTreeControl,
+    child: FittedBox(
+      fit: BoxFit.none,
+      clipBehavior: Clip.hardEdge,
+      child: marker,
+    ),
+  );
+}
 
 Widget? Function(DocumentOutlineHeading) outlineBookmarkMarkers(WidgetRef ref) {
   final active = ref.watch(_active);
@@ -326,7 +342,7 @@ class BookmarkIndicator extends ConsumerWidget {
         onSecondaryTapUp: (details) => menu(details.globalPosition),
         child: BusyMarkCompactIconButton(
           size: BusyMarkSizes.sidebarTreeControl,
-          glyphSize: BusyMarkSizes.iconSm,
+          glyphSize: BusyMarkSizes.sidebarTreeControl,
           tooltip: label,
           semanticLabel: label,
           icon: BusyMarkGlyphs.bookmarked,

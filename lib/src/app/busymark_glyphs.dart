@@ -6,7 +6,9 @@ abstract final class BusyMarkGlyphs {
   const BusyMarkGlyphs._();
 
   static const IconData bookmark = YaruIcons.bookmark;
-  static const IconData bookmarked = YaruIcons.bookmark_filled;
+  // The Yaru bookmark depicts an open book. Use the single notched ribbon
+  // for indicators so its silhouette stays legible in the source gutter.
+  static const IconData bookmarked = Icons.bookmark;
   static const IconData about = YaruIcons.information;
   static const IconData add = YaruIcons.plus;
   static const IconData ai = YaruIcons.star_filled;
