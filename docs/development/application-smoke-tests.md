@@ -17,8 +17,11 @@ Ctrl+Shift+F9 then M, Shift+Down, F2, single-click, drag and Ctrl+drop.
 Cancel an addition after changing lists. Restart and verify list order,
 default, expansion and the last successfully used list. Change the language
 and verify only the factory name follows it. Check one accent-colored marker
-for multiple destinations sharing a line. Verify that hovering keeps the
-ribbon clear of a circular overlay. Open details and verify long names,
+for multiple destinations sharing a line. In light and dark themes, check
+the gutter, tab and sidebar ribbons. Confirm a transparent background at
+rest, a subtle rounded fill on hover, a stronger fill while pressed and a
+keyboard focus outline on Tab. Check that the line numbers and text stay
+aligned throughout. Open details and verify long names,
 descriptions and lists wrap, dates use local time, and the title bar closes
 the dialog. Click Edit, move the pointer into Description, click the field
 and cancel with Escape. Repeat and confirm pointer input remains available.

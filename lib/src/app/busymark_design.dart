@@ -1185,7 +1185,7 @@ class BusyMarkHeaderIconButton extends StatelessWidget {
       color: foreground,
     );
     final button = applyHeaderStateColors
-        ? _BusyMarkHeaderStateButton(
+        ? _BusyMarkStateIconButton(
             focusNode: focusNode,
             isSelected: selected,
             tooltip: label,
@@ -1229,23 +1229,21 @@ class BusyMarkHeaderIconButton extends StatelessWidget {
   }
 }
 
-class _BusyMarkHeaderStateButton extends YaruIconButton {
-  const _BusyMarkHeaderStateButton({
+class _BusyMarkStateIconButton extends YaruIconButton {
+  const _BusyMarkStateIconButton({
     required super.focusNode,
-    required super.isSelected,
+    super.isSelected,
+    super.iconSize = BusyMarkSizes.iconButton,
+    super.constraints,
     required super.tooltip,
     required super.icon,
     required super.style,
     required super.onPressed,
-  }) : super(
-         iconSize: BusyMarkSizes.iconButton,
-         padding: EdgeInsets.zero,
-         hasFocusBorder: false,
-       );
+  }) : super(padding: EdgeInsets.zero, hasFocusBorder: false);
 
   @override
-  // Yaru merges its default style first. Give the native header layers
-  // precedence while retaining Yaru's size and input behavior.
+  // Yaru's default-first merge fills only missing properties. Give explicit
+  // state colors precedence while retaining Yaru's size and input behavior.
   ButtonStyle defaultStyleOf(BuildContext context) =>
       style!.merge(super.defaultStyleOf(context));
 }
@@ -1263,7 +1261,7 @@ class BusyMarkCompactIconButton extends StatelessWidget {
     this.size = BusyMarkSizes.compactIconButton,
     this.glyphSize = BusyMarkSizes.compactIcon,
     this.foregroundColor,
-    this.overlayColor,
+    this.flat = false,
     this.focusNode,
     this.selected,
     this.semanticLabel,
@@ -1275,7 +1273,7 @@ class BusyMarkCompactIconButton extends StatelessWidget {
   final double size;
   final double glyphSize;
   final Color? foregroundColor;
-  final WidgetStateProperty<Color?>? overlayColor;
+  final bool flat;
   final FocusNode? focusNode;
   final bool? selected;
   final String? semanticLabel;
@@ -1284,13 +1282,20 @@ class BusyMarkCompactIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = BusyMarkSurfaceColors.of(context);
     final semanticStyle = ButtonStyle(
-      overlayColor: overlayColor,
-      backgroundColor: selected == true
-          ? WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.disabled)
-                  ? colors.disabledControl
-                  : colors.controlActive,
-            )
+      backgroundColor: flat || selected == true
+          ? WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.disabled)) {
+                return selected == true
+                    ? colors.disabledControl
+                    : BusyMarkLinuxPalette.transparent;
+              }
+              if (selected == true || states.contains(WidgetState.pressed)) {
+                return colors.controlActive;
+              }
+              return states.contains(WidgetState.hovered)
+                  ? colors.controlHover
+                  : BusyMarkLinuxPalette.transparent;
+            })
           : null,
       foregroundColor: foregroundColor == null
           ? null
@@ -1301,30 +1306,55 @@ class BusyMarkCompactIconButton extends StatelessWidget {
               return foregroundColor;
             }),
     );
-    Widget button = YaruIconButton(
-      tooltip: tooltip,
-      icon: Icon(
-        icon,
-        semanticLabel: semanticLabel,
-        size: glyphSize,
-        color: onPressed == null ? colors.disabledForeground : foregroundColor,
-      ),
-      iconSize: size,
-      constraints: BoxConstraints.tightFor(width: size, height: size),
-      padding: EdgeInsets.zero,
-      style: semanticStyle,
-      hasFocusBorder: false,
-      focusNode: focusNode,
-      onPressed: onPressed,
+    final artwork = Icon(
+      icon,
+      semanticLabel: semanticLabel,
+      size: glyphSize,
+      color: onPressed == null ? colors.disabledForeground : foregroundColor,
     );
+    final constraints = BoxConstraints.tightFor(width: size, height: size);
+    final radius = BorderRadius.circular(
+      flat ? BusyMarkRadius.sm : BusyMarkRadius.pill,
+    );
+    Widget button = flat
+        ? _BusyMarkStateIconButton(
+            tooltip: tooltip,
+            // Center the glyph's ink in narrow slots without clipping the
+            // button's rounded state background or its focus indicator.
+            icon: FittedBox(fit: BoxFit.none, child: artwork),
+            iconSize: size,
+            constraints: constraints,
+            style: semanticStyle.copyWith(
+              shape: WidgetStatePropertyAll(
+                RoundedRectangleBorder(borderRadius: radius),
+              ),
+              overlayColor: const WidgetStatePropertyAll(
+                BusyMarkLinuxPalette.transparent,
+              ),
+              splashFactory: NoSplash.splashFactory,
+            ),
+            focusNode: focusNode,
+            onPressed: onPressed,
+          )
+        : YaruIconButton(
+            tooltip: tooltip,
+            icon: artwork,
+            iconSize: size,
+            constraints: constraints,
+            padding: EdgeInsets.zero,
+            style: semanticStyle,
+            hasFocusBorder: false,
+            focusNode: focusNode,
+            onPressed: onPressed,
+          );
     if (selected != null) {
       button = Semantics(selected: selected, child: button);
     }
-    return YaruTheme.maybeOf(context)?.focusBorders == true
-        ? BusyMarkFocusIndicator(
-            borderRadius: BorderRadius.circular(BusyMarkRadius.pill),
-            child: button,
-          )
+    // Flat buttons suppress the ink overlay, including its focus state.
+    // Supply the standard outline even without an explicit YaruTheme.
+    final focusBorders = YaruTheme.maybeOf(context)?.focusBorders ?? flat;
+    return focusBorders
+        ? BusyMarkFocusIndicator(borderRadius: radius, child: button)
         : button;
   }
 }

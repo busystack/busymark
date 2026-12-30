@@ -282,10 +282,8 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         Theme.of(tester.element(button)).colorScheme.primary,
       );
       expect(
-        tester.widget<BusyMarkCompactIconButton>(button).overlayColor!.resolve({
-          WidgetState.hovered,
-        }),
-        BusyMarkLinuxPalette.transparent,
+        tester.getSize(button),
+        const Size(BusyMarkSizes.compactIcon, BusyMarkSizes.sidebarTreeControl),
       );
       final ribbon = find.descendant(
         of: button,
@@ -297,7 +295,7 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         Offset.zero & glyph.size,
       );
       // The button padding must not shrink the icon to the gutter slot width.
-      expect(painted.height, BusyMarkSizes.sidebarTreeControl);
+      expect(painted.height, BusyMarkSizes.iconSm);
       final gutterLeft = tester
           .getTopLeft(find.byType(BusyMarkSourceGutter))
           .dx;

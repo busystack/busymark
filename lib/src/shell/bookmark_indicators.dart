@@ -191,16 +191,11 @@ Widget? _marker(List<_Match>? hits) =>
 Widget? _gutterMarker(List<_Match>? hits) {
   final marker = _marker(hits);
   if (marker == null) return null;
-  // Trim only the square button's horizontal padding. The gutter can still
-  // scale the whole stack down when a diagnostic shares this line.
+  // Constrain the control itself so the full state background fits the slot.
   return SizedBox(
     width: BusyMarkSizes.compactIcon,
     height: BusyMarkSizes.sidebarTreeControl,
-    child: FittedBox(
-      fit: BoxFit.none,
-      clipBehavior: Clip.hardEdge,
-      child: marker,
-    ),
+    child: marker,
   );
 }
 
@@ -346,17 +341,13 @@ class BookmarkIndicator extends ConsumerWidget {
       child: GestureDetector(
         onSecondaryTapUp: (details) => menu(details.globalPosition),
         child: BusyMarkCompactIconButton(
+          flat: true,
           size: BusyMarkSizes.sidebarTreeControl,
-          glyphSize: BusyMarkSizes.sidebarTreeControl,
+          glyphSize: BusyMarkSizes.iconSm,
           tooltip: label,
           semanticLabel: label,
           icon: BusyMarkGlyphs.bookmarked,
           foregroundColor: Theme.of(context).colorScheme.primary,
-          overlayColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.hovered)
-                ? BusyMarkLinuxPalette.transparent
-                : null,
-          ),
           onPressed: () async => apply(await _inspect(context)),
         ),
       ),

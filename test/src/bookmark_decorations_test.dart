@@ -1,3 +1,4 @@
+import 'package:busymark/src/app/app_theme.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/src/bookmarks/bookmark.dart';
@@ -13,7 +14,9 @@ import 'package:busymark/src/markdown/markdown_parser.dart';
 import 'package:busymark/src/markup/writerside_editing_adapter.dart';
 import 'package:busymark/src/shell/bookmark_indicators.dart';
 import 'package:busymark/src/text/source_search.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -67,6 +70,87 @@ List<Offset> _pointers(WidgetTester tester, {required bool source}) {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'Bookmark indicator paints flat pointer and keyboard states ($brightness)',
+      (tester) async {
+        final item = Bookmark(
+          BookmarkTarget.remote(
+            NextcloudNoteReference(accountId: 'work', localId: 'memo'),
+          ),
+          'Plan',
+        );
+        final theme = buildBusyMarkTheme(
+          brightness: brightness,
+          accentColor: ThemeData().colorScheme.primary,
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: theme,
+              localizationsDelegates: busyMarkLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: Center(
+                  child: BookmarkIndicator([(list: 'General', item: item)]),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final marker = find.byType(BookmarkIndicator);
+        expect(Theme.of(tester.element(marker)).brightness, brightness);
+        final rect = tester.getRect(marker);
+        expect(rect.size, const Size.square(BusyMarkSizes.sidebarTreeControl));
+        final colors = BusyMarkSurfaceColors.of(tester.element(marker));
+        // Inspect the button surface after Yaru has merged its default style.
+        Material surface() => tester.widget<Material>(
+          find.descendant(of: marker, matching: find.byType(Material)),
+        );
+        Color? focusColor() => tester
+            .widget<YaruFocusBorder>(
+              find.descendant(
+                of: marker,
+                matching: find.byType(YaruFocusBorder),
+              ),
+            )
+            .borderColor;
+        final button = tester.widget<IconButton>(
+          find.descendant(of: marker, matching: find.byType(IconButton)),
+        );
+        expect(button.tooltip, contains(item.name));
+        expect(button.style!.splashFactory, NoSplash.splashFactory);
+        expect(surface().color, BusyMarkLinuxPalette.transparent);
+        expect(
+          surface().shape,
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BusyMarkRadius.sm),
+          ),
+        );
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(rect.center);
+        await tester.pumpAndSettle();
+        expect(surface().color, colors.controlHover);
+        await mouse.down(rect.center);
+        await tester.pumpAndSettle();
+        expect(surface().color, colors.controlActive);
+        expect(focusColor()!.a, 0);
+        expect(tester.getRect(marker), rect);
+        await mouse.cancel();
+        await mouse.moveTo(Offset.zero);
+        await tester.pumpAndSettle();
+        expect(surface().color, BusyMarkLinuxPalette.transparent);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        expect(focusColor(), BusyMarkFocusStyle.color(theme.colorScheme));
+        expect(tester.getRect(marker), rect);
+      },
+    );
+  }
+
   for (final language in ['en', 'ar']) {
     testWidgets(
       'Bookmark Details wraps long values and has a native close button ($language)',
