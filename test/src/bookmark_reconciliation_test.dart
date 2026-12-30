@@ -4,11 +4,14 @@ import 'dart:isolate';
 
 import 'package:busymark/src/bookmarks/bookmark.dart';
 import 'package:busymark/src/bookmarks/bookmark_store.dart';
+import 'package:busymark/src/core/anchored_path_guard.dart';
+import 'package:busymark/src/core/busymark_exception.dart';
 import 'package:busymark/src/core/file_publication.dart';
 import 'package:busymark/src/core/linux_file_identity.dart';
 import 'package:busymark/src/document/text_format_metadata.dart';
 import 'package:busymark/src/workspace/bookmark_resolution.dart';
 import 'package:busymark/src/workspace/workspace_service.dart';
+import 'package:busymark/src/writerside/writerside_file_publication.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -166,6 +169,132 @@ void main() {
       final stale = (await restart()).find(item.id)!;
       expect(stale.target.identity, item.target.identity);
       expect(await resolver.resolve(stale.target), BookmarkStatus.missing);
+    },
+  );
+
+  test(
+    'Writerside rejects a same-byte replacement after journal preparation',
+    () async {
+      final anchor = await captureCanonicalDirectoryAnchor(folder.path);
+      final moved = p.join(folder.path, 'original.md');
+      String? replacement;
+      await expectLater(
+        WritersideFileUpdate.topicRename.replace(
+          anchor,
+          file.path,
+          'updated reference',
+          expectedCurrentSource: content,
+          publish: store.publish,
+          beforePublish: (path) async {
+            expect(await journal.exists(), isTrue);
+            await File(path).rename(moved);
+            await file.writeAsString(content);
+            replacement = LinuxFileIdentity.durable(path);
+          },
+        ),
+        throwsA(
+          isA<BusyMarkException>().having(
+            (e) => e.code,
+            'code',
+            'writerside.topic-file.tree-changed',
+          ),
+        ),
+      );
+      expect(replacement, isNotNull);
+      expect(LinuxFileIdentity.durable(file.path), replacement);
+      expect(LinuxFileIdentity.durable(moved), item.target.identity);
+      expect(await file.readAsString(), content);
+      final stale = (await restart()).find(item.id)!;
+      expect(jsonEncode(stale), jsonEncode(item));
+      expect(await resolver.resolve(stale.target), BookmarkStatus.missing);
+      expect(await journal.exists(), isFalse);
+    },
+  );
+
+  test(
+    'Writerside retains the reviewed inode until bookmark reconciliation',
+    () async {
+      final anchor = await captureCanonicalDirectoryAnchor(folder.path);
+      late String displaced;
+      await WritersideFileUpdate.topicRename.replace(
+        anchor,
+        file.path,
+        'updated reference',
+        expectedCurrentSource: content,
+        publish: <T>(changes, operation) => store.publish<T>(changes, () async {
+          final result = await operation();
+          displaced = changes.single.staged!;
+          expect(LinuxFileIdentity.durable(displaced), item.target.identity);
+          expect(await File(displaced).readAsString(), content);
+          return result;
+        }),
+      );
+      expect(await File(displaced).exists(), isFalse);
+      expect(await file.readAsString(), 'updated reference');
+      final updated = (await restart()).find(item.id)!;
+      expect(updated.target.identity, LinuxFileIdentity.durable(file.path));
+      expect(updated.target.identity, isNot(item.target.identity));
+      expect(await journal.exists(), isFalse);
+    },
+  );
+
+  test(
+    'publication waits for the first bookmark still being committed',
+    () async {
+      final fresh = File(p.join(root.path, 'fresh', 'bookmarks.json'));
+      final creator = BookmarkStore(file: fresh);
+      final publisher = BookmarkStore(file: fresh);
+      final destination = p.join(folder.path, 'moved.md');
+      late Future<File> publication;
+      await creator.update((c) {
+        // The creator holds the state lock but no catalog has appeared yet.
+        expect(fresh.existsSync(), isFalse);
+        publication = publisher.publish([
+          FilePublication.move(file.path, destination),
+        ], () => file.rename(destination));
+        return c.add(item);
+      });
+      await publication;
+      final saved = (await creator.read()).find(item.id)!;
+      expect(saved.target.path, destination);
+      expect(await resolver.resolve(saved.target), BookmarkStatus.available);
+    },
+  );
+
+  test(
+    'first bookmark creation rechecks the target after a racing save',
+    () async {
+      final fresh = File(p.join(root.path, 'fresh', 'bookmarks.json'));
+      final creator = BookmarkStore(file: fresh);
+      final publisher = BookmarkStore(file: fresh);
+      late Future<Bookmarks> creation;
+      final racing = WorkspaceService(
+        publish: publisher.publish,
+        beforeNewFilePublish: (_) async {
+          expect(await fresh.exists(), isFalse);
+          creation = creator.update((c) {
+            // The same guard used by the Add Bookmark action under the lock.
+            return resolver.current(item.target) ? c.add(item) : c;
+          });
+          await Future.any<void>([
+            creation.then<void>((_) {}),
+            Future<void>.delayed(const Duration(milliseconds: 100)),
+          ]);
+        },
+      );
+      await racing.saveTextReplacingPathIfUnchanged(
+        file.path,
+        'changed',
+        expectedSnapshot: await racing.fileSnapshot(file.path),
+      );
+      expect((await creation).entries, isEmpty);
+      expect(await fresh.exists(), isFalse);
+      final current = Bookmark(
+        BookmarkTarget.local(BookmarkKind.document, file.path),
+        'Current',
+      );
+      await creator.update((c) => c.add(current));
+      expect((await publisher.read()).entries.single.id, current.id);
     },
   );
 

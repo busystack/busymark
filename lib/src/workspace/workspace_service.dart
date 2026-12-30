@@ -1349,13 +1349,13 @@ class WorkspaceService {
       final expectedLinkResolvedPath = targetType == FileSystemEntityType.link
           ? await Link(path).resolveSymbolicLinks()
           : null;
-      final reviewed =
-          authorization ??
-          (expectedSnapshot != null &&
-                  Platform.isLinux &&
-                  targetType == FileSystemEntityType.file
-              ? SaveDestination.inspect(path)
-              : null);
+      final fallbackReview =
+          authorization == null &&
+              expectedSnapshot != null &&
+              Platform.isLinux &&
+              targetType == FileSystemEntityType.file
+          ? SaveDestination.inspect(path)
+          : null;
       if (targetType == FileSystemEntityType.file) {
         await _copyFileMode(await File(path).stat(), staged.file);
       }
@@ -1366,77 +1366,36 @@ class WorkspaceService {
         if (stillCurrent?.call() == false) {
           throw AtomicFileChangedException(path);
         }
-        authorization?.requireCurrent(path);
         if (expectedSnapshot != null) {
-          final atomicApi = LinuxAtomicFileApi.instance;
-          if (!Platform.isLinux) {
-            throw UnsupportedError(
-              'Conflict-safe replacement requires Linux renameat2.',
-            );
-          }
-          final exchangeError = atomicApi.exchange(
-            staged.file.absolute.path,
-            target.absolute.path,
-          );
-          if (exchangeError != null) {
-            if (exchangeError == LinuxAtomicFileApi.fileMissingError) {
-              throw AtomicFileChangedException(path);
-            }
-            if (reviewed != null &&
-                atomicApi.exchangeUnsupported(
-                  exchangeError,
-                  p.dirname(target.path),
-                )) {
-              await replaceFileWithoutExchange(
-                staged: staged.file,
-                destination: reviewed,
-                acceptDisplaced: (displaced) => _displacedEntryMatchesExpected(
-                  displaced,
-                  targetPath: target.path,
-                  expectedType: targetType,
-                  expectedLinkTarget: expectedLinkTarget,
-                  expectedLinkResolvedPath: expectedLinkResolvedPath,
-                  expectedSnapshot: expectedSnapshot,
-                ),
-                checkBeforeCommit: () {
-                  if (stillCurrent?.call() == false) {
-                    throw AtomicFileChangedException(path);
-                  }
-                },
-              );
-              return;
-            }
-            throw FileSystemException(
-              'Could not commit conditional file replacement',
-              path,
-              OSError('atomic exchange failed', exchangeError),
-            );
-          }
-          // Retain displaced state even if an injected or real validation fails.
-          preserveStagedFile = true;
-          if (authorization?.acceptsDisplaced(staged.file.path) == false ||
-              !await _displacedEntryMatchesExpected(
-                staged.file.path,
+          try {
+            await replaceStagedFile(
+              staged: staged.file,
+              target: path,
+              authorization: authorization,
+              fallbackReview: fallbackReview,
+              acceptDisplaced: (displaced) => _displacedEntryMatchesExpected(
+                displaced,
                 targetPath: target.path,
                 expectedType: targetType,
                 expectedLinkTarget: expectedLinkTarget,
                 expectedLinkResolvedPath: expectedLinkResolvedPath,
                 expectedSnapshot: expectedSnapshot,
-              )) {
-            preserveStagedFile = !await _rollbackConditionalReplacement(
-              staged: staged.file,
-              target: target,
-              publishedBytes: bytes,
+              ),
+              ownsPublished: (candidate) =>
+                  _fileMatchesBytes(File(candidate), bytes),
+              checkBeforeCommit: () {
+                if (stillCurrent?.call() == false) {
+                  throw AtomicFileChangedException(path);
+                }
+              },
             );
-            throw AtomicFileChangedException(
-              path,
-              recoveryPath: preserveStagedFile ? staged.file.path : null,
-            );
+          } on AtomicFileChangedException catch (error) {
+            preserveStagedFile = error.recoveryPath == staged.file.path;
+            rethrow;
           }
         } else {
           await staged.file.rename(target.path);
         }
-        preserveStagedFile = false;
       }
 
       if (expectedSnapshot != null &&
@@ -1486,26 +1445,6 @@ class WorkspaceService {
     } on Object {
       return false;
     }
-  }
-
-  Future<bool> _rollbackConditionalReplacement({
-    required File staged,
-    required File target,
-    required List<int> publishedBytes,
-  }) async {
-    if (!await _fileMatchesBytes(target, publishedBytes)) return false;
-    final atomicApi = LinuxAtomicFileApi.instance;
-    final rollbackError = atomicApi.exchange(
-      staged.absolute.path,
-      target.absolute.path,
-    );
-    if (rollbackError != null) return false;
-    if (await _fileMatchesBytes(staged, publishedBytes)) return true;
-
-    // A third writer changed the target after validation but before rollback.
-    // Restore that latest entry and retain the originally displaced one.
-    atomicApi.exchange(staged.absolute.path, target.absolute.path);
-    return false;
   }
 
   Future<WorkspaceFileSnapshot> saveText(String path, String text) {

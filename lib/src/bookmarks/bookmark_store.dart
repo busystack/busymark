@@ -160,9 +160,8 @@ class BookmarkStore {
     void Function(Bookmarks)? onReconciled,
   }) async {
     final target = await file;
-    if (!await target.exists() && !await _journal(target).exists()) {
-      return operation();
-    }
+    // The first add validates its target under this lock. An absent catalog
+    // can also mean that a creator is about to publish the first snapshot.
     return withStateFileLock(target, () async {
       final recovering = await _journal(target).exists();
       final prior = await _recover(target);

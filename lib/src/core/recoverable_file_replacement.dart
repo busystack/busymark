@@ -8,6 +8,82 @@ import 'linux_atomic_file_api.dart';
 import 'linux_file_identity.dart';
 import 'save_destination.dart';
 
+/// Publish a staged edit and leave the displaced entry in staging until the
+/// caller has reconciled the operation. A [fallbackReview] authorizes only
+/// the no-exchange protocol. An [authorization] binds both protocols to the
+/// reviewed entry. Never clean up a staging path returned for recovery.
+Future<void> replaceStagedFile({
+  required File staged,
+  required String target,
+  required FutureOr<bool> Function(String) acceptDisplaced,
+  required FutureOr<bool> Function(String) ownsPublished,
+  SaveDestination? authorization,
+  SaveDestination? fallbackReview,
+  void Function()? checkBeforeCommit,
+}) async {
+  if (!Platform.isLinux) {
+    throw UnsupportedError(
+      'Conflict-safe replacement requires Linux renameat2.',
+    );
+  }
+  final api = LinuxAtomicFileApi.instance;
+  final candidate = staged.absolute.path;
+  final destination = p.absolute(target);
+  authorization?.requireCurrent(destination);
+  final error = api.exchange(candidate, destination);
+  if (error != null) {
+    if (error == LinuxAtomicFileApi.fileMissingError) {
+      throw AtomicFileChangedException(target);
+    }
+    final reviewed = authorization ?? fallbackReview;
+    if (reviewed != null &&
+        api.exchangeUnsupported(error, p.dirname(destination))) {
+      return replaceFileWithoutExchange(
+        staged: staged,
+        destination: reviewed,
+        acceptDisplaced: acceptDisplaced,
+        checkBeforeCommit: checkBeforeCommit,
+      );
+    }
+    throw FileSystemException(
+      'Could not commit conditional file replacement',
+      target,
+      OSError('atomic exchange failed', error),
+    );
+  }
+
+  // The candidate name now holds user data. Verify the actual displaced
+  // entry, even when the destination was checked immediately before exchange.
+  Object? cause;
+  try {
+    if (authorization?.acceptsDisplaced(candidate) != false &&
+        await acceptDisplaced(candidate)) {
+      return;
+    }
+  } on Object catch (error) {
+    cause = error;
+  }
+  var restored = false;
+  try {
+    if (await ownsPublished(destination) &&
+        api.exchange(candidate, destination) == null) {
+      restored = await ownsPublished(candidate);
+      if (!restored) {
+        // A third writer won the race with rollback. Restore its entry and
+        // retain the displaced version for explicit recovery.
+        api.exchange(candidate, destination);
+      }
+    }
+  } on Object catch (error) {
+    cause ??= error;
+  }
+  throw AtomicFileChangedException(
+    target,
+    recoveryPath: restored ? null : candidate,
+    cause: cause,
+  );
+}
+
 /// Replacement for filesystems that offer no-replace rename but no exchange.
 /// The original is recoverable by name during the gap between the renames.
 Future<void> replaceFileWithoutExchange({

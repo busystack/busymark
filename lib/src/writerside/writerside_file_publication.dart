@@ -3,9 +3,13 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../core/anchored_path_guard.dart';
-import '../core/file_publication.dart';
+import '../core/atomic_file_exceptions.dart';
 import '../core/busymark_exception.dart';
+import '../core/file_publication.dart';
+import '../core/linux_atomic_file_api.dart';
 import '../core/path_utils.dart';
+import '../core/recoverable_file_replacement.dart';
+import '../core/save_destination.dart';
 
 Future<AnchoredPathResolution> resolveWritersideEditPath(
   CanonicalPathAnchor anchor,
@@ -74,6 +78,13 @@ enum WritersideFileUpdate {
     }
 
     final target = await checkedTarget();
+    final reviewed = SaveDestination.inspect(target.path);
+    if (!reviewed.replacesRegularFile) {
+      throw BusyMarkException(
+        '$_errors.tree-changed',
+        args: {'path': target.path},
+      );
+    }
     final initialStat = this == topicRename ? null : await target.stat();
     final temporary = await createWritersideStagingFile(
       target.path,
@@ -86,6 +97,10 @@ enum WritersideFileUpdate {
         args: {'path': target.path},
       );
     }
+    final api = LinuxAtomicFileApi.instance;
+    int? pinned;
+    SaveDestination? cleanup;
+    var preserveStaging = false;
     try {
       await temporary.writeAsString(source, flush: true);
       // Rename may update references in several modules. Recheck each
@@ -95,17 +110,48 @@ enum WritersideFileUpdate {
         initialStat ?? await checked.stat(),
         temporary,
       );
+      final candidate = SaveDestination.inspect(temporary.path);
+      cleanup = candidate;
+      // Keep the reviewed inode alive through reconciliation, including on
+      // filesystems where statx cannot distinguish reused inode numbers.
+      pinned = api.pinEntry(checked.path);
+      reviewed.requireCurrent(checked.path);
       await publish(
         [FilePublication.replace(checked.path, temporary.path)],
         () async {
           await beforePublish?.call(checked.path);
           await validateBeforePublish?.call();
           final current = await checkedTarget();
-          await temporary.rename(current.path);
+          candidate.requireCurrent(temporary.path);
+          await replaceStagedFile(
+            staged: temporary,
+            target: current.path,
+            authorization: reviewed,
+            acceptDisplaced: (path) async =>
+                await File(path).readAsString() == expectedCurrentSource,
+            ownsPublished: candidate.acceptsDisplaced,
+          );
+          cleanup = reviewed;
         },
       );
+    } on AtomicFileChangedException catch (error) {
+      preserveStaging = error.recoveryPath == temporary.path;
+      if (error.recoveryPath != null) rethrow;
+      throw BusyMarkException(
+        '$_errors.tree-changed',
+        args: {'path': target.path},
+      );
     } finally {
-      if (await temporary.exists()) await temporary.delete();
+      try {
+        if (!preserveStaging &&
+            cleanup?.acceptsDisplaced(temporary.path) != false) {
+          await temporary.delete();
+        }
+      } on FileSystemException {
+        // Cleanup cannot undo publication or hide the original conflict.
+      } finally {
+        if (pinned != null) api.closeDescriptor(pinned);
+      }
     }
   }
 }

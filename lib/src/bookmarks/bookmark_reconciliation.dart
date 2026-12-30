@@ -123,6 +123,11 @@ final class BookmarkTransition {
       // Never published, or rolled back to the last verified identity.
       return confirmed == null ? item : adopt(original);
     }
+    if (displaced case final path? when inspect(path) == after.identity) {
+      // The candidate is still in staging. Publication was rejected or
+      // rolled back, even if another writer now owns the destination.
+      return confirmed == null ? item : adopt(original);
+    }
     if (present(after)) {
       // Atomic exchange leaves the original in staging until cleanup. If a
       // different inode was displaced, the reviewed file was replaced first.

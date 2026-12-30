@@ -27,7 +27,17 @@ renames, Markdown move recovery and Writerside topic rewrites. When a
 bookmark is affected, the guard flushes a private `bookmarks.json.pending`
 intent before publication. The state-file lock spans preparation, publication
 and reconciliation so another process cannot act on a tentative batch.
+Take the lock even before the first catalog exists. If the first add wins,
+publication must see that bookmark. If publication wins, the add must check
+its captured target under the lock against the resulting filesystem state.
 An external move can only be recorded after the file monitor reports it.
+
+Writerside reference edits pin the reviewed inode and use the same staged
+replacement protocol as document saves. Verify the destination before
+exchange and the displaced entry after exchange. Keep the displaced file
+until bookmark reconciliation has run. On filesystems without exchange,
+the recoverable replacement protocol verifies the original before installing
+the candidate. Matching text alone cannot establish identity continuity.
 
 The journal binds bookmark IDs to the original and proposed file identities.
 A later operation can retain a verified intermediate identity if the catalog
