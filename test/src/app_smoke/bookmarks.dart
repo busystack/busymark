@@ -260,6 +260,34 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       controller.updateActiveText('Intro\n$text');
       await line(6);
       expect(container.read(editorBookmarkMarkers)?.byLine(5), isNull);
+      // Flutter retains snapshots and editor state across hot reload. Only
+      // the presentation objects should be regenerated, using the live text.
+      final previousMarkers = container.read(editorBookmarkMarkers)!;
+      final previousCatalog = catalog()!;
+      final dirty = container.read(workspaceControllerProvider).activeBuffer!;
+      final reassembling = tester.binding.reassembleApplication();
+      // The binding waits for the frame following the warm-up frame.
+      await tester.pumpAndSettle();
+      await reassembling;
+      await _pumpUntilCondition(tester, () {
+        final markers = container.read(editorBookmarkMarkers);
+        return markers != null && !identical(markers, previousMarkers);
+      });
+      expect(catalog(), same(previousCatalog));
+      final restored = container
+          .read(workspaceControllerProvider)
+          .activeBuffer!;
+      expect(restored.opening, same(dirty.opening));
+      expect(restored.text, dirty.text);
+      expect(restored.revision, dirty.revision);
+      expect(
+        container.read(workspaceControllerProvider).hasUnsavedChanges,
+        isTrue,
+      );
+      expect(container.read(editorBookmarkMarkers)!.positionsByLine, {
+        6: {match.start + 'Intro\n'.length},
+      });
+      await line(6);
       expect(controller.undoActiveBuffer(), isTrue);
       await line(5);
       expect(controller.redoActiveBuffer(), isTrue);

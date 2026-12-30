@@ -47,6 +47,10 @@ final _index = Provider((ref) {
 Object? bufferResource(DocumentBuffer? buffer) =>
     buffer?.remoteNote ?? buffer?.filePath;
 
+/// Discard derived labels, resolved markers and their widget builders.
+/// Rebuild them from the existing catalog and current (possibly dirty) text.
+void refreshBookmarkIndicators(WidgetRef ref) => ref.invalidate(_index);
+
 /// One subscription per mounted destination, shared by all its representations.
 /// Periodic checks only test availability. Resolve text once per revision or
 /// when a previously inaccessible destination comes back.

@@ -1,4 +1,5 @@
 import '../shell/workspace_resource_actions.dart';
+import '../shell/bookmark_indicators.dart';
 import '../shell/busymark_resource_menu.dart';
 import '../git/application/shared_git_tabs.dart';
 import '../shell/search/welcome_notes_action.dart';
@@ -685,6 +686,12 @@ class _BusyMarkWindowLifecycleState
   late final VoidCallback _unregisterMessageGuard;
   late final NativeCloseFrameDrain _closeFrameDrain;
   bool _closing = false;
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    refreshBookmarkIndicators(ref);
+  }
 
   @override
   void initState() {
