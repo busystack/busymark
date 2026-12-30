@@ -67,7 +67,16 @@ class AppLocalizationsId extends AppLocalizations {
   String get bookmarkSetDefault => 'Jadikan bawaan';
 
   @override
-  String get bookmarkLocate => 'Temukan tujuan';
+  String get bookmarkGoTo => 'Ke markah';
+
+  @override
+  String get bookmarkDetails => 'Detail markah';
+
+  @override
+  String get bookmarkTarget => 'Tujuan';
+
+  @override
+  String get editAction => 'Sunting';
 
   @override
   String get bookmarkChange => 'Ubah tujuan';
@@ -80,9 +89,6 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Tidak tersedia';
-
-  @override
-  String get bookmarkMove => 'Pindahkan ke daftar';
 
   @override
   String get bookmarkCopy => 'Salin ke daftar';

@@ -67,7 +67,16 @@ class AppLocalizationsTr extends AppLocalizations {
   String get bookmarkSetDefault => 'Varsayılan olarak ayarla';
 
   @override
-  String get bookmarkLocate => 'Hedefi bul';
+  String get bookmarkGoTo => 'Yer imine git';
+
+  @override
+  String get bookmarkDetails => 'Yer imi ayrıntıları';
+
+  @override
+  String get bookmarkTarget => 'Hedef';
+
+  @override
+  String get editAction => 'Düzenle';
 
   @override
   String get bookmarkChange => 'Hedefi değiştir';
@@ -80,9 +89,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Kullanılamıyor';
-
-  @override
-  String get bookmarkMove => 'Listeye taşı';
 
   @override
   String get bookmarkCopy => 'Listeye kopyala';

@@ -67,7 +67,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get bookmarkSetDefault => 'تنظیم به عنوان پیش‌فرض';
 
   @override
-  String get bookmarkLocate => 'یافتن مقصد';
+  String get bookmarkGoTo => 'رفتن به نشانک';
+
+  @override
+  String get bookmarkDetails => 'جزئیات نشانک';
+
+  @override
+  String get bookmarkTarget => 'مقصد';
+
+  @override
+  String get editAction => 'ویرایش';
 
   @override
   String get bookmarkChange => 'تغییر مقصد';
@@ -80,9 +89,6 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'در دسترس نیست';
-
-  @override
-  String get bookmarkMove => 'انتقال به فهرست';
 
   @override
   String get bookmarkCopy => 'کپی به فهرست';

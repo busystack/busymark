@@ -67,7 +67,16 @@ class AppLocalizationsHi extends AppLocalizations {
   String get bookmarkSetDefault => 'डिफ़ॉल्ट बनाएँ';
 
   @override
-  String get bookmarkLocate => 'लक्ष्य खोजें';
+  String get bookmarkGoTo => 'बुकमार्क पर जाएँ';
+
+  @override
+  String get bookmarkDetails => 'बुकमार्क का विवरण';
+
+  @override
+  String get bookmarkTarget => 'लक्ष्य';
+
+  @override
+  String get editAction => 'संपादित करें';
 
   @override
   String get bookmarkChange => 'लक्ष्य बदलें';
@@ -80,9 +89,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'अनुपलब्ध';
-
-  @override
-  String get bookmarkMove => 'सूची में ले जाएँ';
 
   @override
   String get bookmarkCopy => 'सूची में कॉपी करें';

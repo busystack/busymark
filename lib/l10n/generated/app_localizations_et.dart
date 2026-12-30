@@ -67,7 +67,16 @@ class AppLocalizationsEt extends AppLocalizations {
   String get bookmarkSetDefault => 'Määra vaikeloendiks';
 
   @override
-  String get bookmarkLocate => 'Otsi sihtkohta';
+  String get bookmarkGoTo => 'Mine järjehoidja juurde';
+
+  @override
+  String get bookmarkDetails => 'Järjehoidja üksikasjad';
+
+  @override
+  String get bookmarkTarget => 'Sihtkoht';
+
+  @override
+  String get editAction => 'Muuda';
 
   @override
   String get bookmarkChange => 'Muuda sihtkohta';
@@ -80,9 +89,6 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Pole saadaval';
-
-  @override
-  String get bookmarkMove => 'Teisalda loendisse';
 
   @override
   String get bookmarkCopy => 'Kopeeri loendisse';

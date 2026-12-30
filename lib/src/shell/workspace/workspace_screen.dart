@@ -1019,13 +1019,11 @@ Future<void> _showWorkspacePathMenu(
   required String name,
   required String path,
   required Offset position,
-  String? copyNameLabel,
   bool pathActionsEnabled = true,
 }) async {
   final action = await _showSidebarPathMenu(
     context,
     position,
-    copyNameLabel: copyNameLabel,
     pathActionsEnabled: pathActionsEnabled,
   );
   if (action == null || !context.mounted) {
@@ -1069,14 +1067,13 @@ enum _OutlineDocumentAction { copyName, copyPath, openInFiles, refineWithAi }
 
 List<PopupMenuEntry<_PathMenuAction>> _sidebarPathMenuItems(
   BuildContext context, {
-  String? copyNameLabel,
   bool pathActionsEnabled = true,
   bool showRefineWithAi = false,
 }) {
   return [
     BusyMarkPopupMenuItem(
       value: _PathMenuAction.copyName,
-      label: copyNameLabel ?? context.l10n.copyName,
+      label: context.l10n.copyFileName,
       icon: BusyMarkGlyphs.copy,
     ),
     BusyMarkPopupMenuItem(
@@ -1138,7 +1135,6 @@ List<PopupMenuEntry<_OutlineDocumentAction>> _outlineDocumentMenuItems(
 Future<_PathMenuAction?> _showSidebarPathMenu(
   BuildContext context,
   Offset position, {
-  String? copyNameLabel,
   bool pathActionsEnabled = true,
 }) {
   return showBusyMarkContextMenu<_PathMenuAction>(
@@ -1146,7 +1142,6 @@ Future<_PathMenuAction?> _showSidebarPathMenu(
     position,
     items: _sidebarPathMenuItems(
       context,
-      copyNameLabel: copyNameLabel,
       pathActionsEnabled: pathActionsEnabled,
     ),
   );
@@ -2096,7 +2091,6 @@ class _SidebarHeader extends ConsumerWidget {
                       name: activeDocumentName,
                       path: activeDocumentPath,
                       position: details.globalPosition,
-                      copyNameLabel: lineContext.l10n.copyFileName,
                       pathActionsEnabled: hasActiveDocumentPath,
                     ),
             ),
@@ -2933,7 +2927,7 @@ Future<_FileTreeAction?> _showFileTreeMenu(
       const PopupMenuDivider(height: BusyMarkSpacing.sm),
       BusyMarkPopupMenuItem(
         value: _FileTreeAction.copyName,
-        label: context.l10n.copyName,
+        label: context.l10n.copyFileName,
         icon: BusyMarkGlyphs.copy,
       ),
       BusyMarkPopupMenuItem(

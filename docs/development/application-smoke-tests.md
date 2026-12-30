@@ -16,10 +16,15 @@ the default check, tooltips, keyboard focus and context menus. Use
 Ctrl+Shift+F9 then M, Shift+Down, F2, single-click, drag and Ctrl+drop.
 Cancel an addition after changing lists. Restart and verify list order,
 default, expansion and the last successfully used list. Change the language
-and verify only the factory name follows it. Check one consolidated marker
-for multiple destinations sharing a line, then edit and remove a bookmark
-from its menu. Verify the Source gutter, Editor margin and Outline after
-editing, undoing and redoing. Verify unchanged copied text and export.
+and verify only the factory name follows it. Check one accent-colored marker
+for multiple destinations sharing a line. Click the marker, select one
+bookmark and edit its name and list together. Verify that the next addition
+still selects the last list used for creation. Right-click the marker and
+remove just one bookmark. Check the Copy to List icon on the GTK submenu
+and compare Copy File Name and Copy path with Files. Change the target to
+a heading, then cancel a second target change. Verify the Source gutter,
+Editor margin and Outline after editing, undoing and redoing. Verify
+unchanged copied text and export.
 
 Run `tools/bookmarks_native_acceptance.py BINARY NEW_OUTPUT --matrix` with
 system Python on an isolated X11 display. Set `BUSYSTACK_NATIVE_RECEIPT`

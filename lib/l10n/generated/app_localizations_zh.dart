@@ -67,7 +67,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bookmarkSetDefault => '设为默认';
 
   @override
-  String get bookmarkLocate => '定位目标';
+  String get bookmarkGoTo => '转到书签';
+
+  @override
+  String get bookmarkDetails => '书签详情';
+
+  @override
+  String get bookmarkTarget => '目标';
+
+  @override
+  String get editAction => '编辑';
 
   @override
   String get bookmarkChange => '更改目标';
@@ -80,9 +89,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => '不可用';
-
-  @override
-  String get bookmarkMove => '移动到列表';
 
   @override
   String get bookmarkCopy => '复制到列表';
@@ -9300,7 +9306,16 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get bookmarkSetDefault => '设为默认';
 
   @override
-  String get bookmarkLocate => '定位目标';
+  String get bookmarkGoTo => '转到书签';
+
+  @override
+  String get bookmarkDetails => '书签详情';
+
+  @override
+  String get bookmarkTarget => '目标';
+
+  @override
+  String get editAction => '编辑';
 
   @override
   String get bookmarkChange => '更改目标';
@@ -9313,9 +9328,6 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get bookmarkUnavailable => '不可用';
-
-  @override
-  String get bookmarkMove => '移动到列表';
 
   @override
   String get bookmarkCopy => '复制到列表';

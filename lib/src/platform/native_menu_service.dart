@@ -38,9 +38,9 @@ final class NativeMenuEntry {
   const NativeMenuEntry.submenu({
     required this.label,
     required List<NativeMenuEntry> this.children,
+    this.iconName,
     this.enabled = true,
-  }) : iconName = null,
-       iconColorArgb = null,
+  }) : iconColorArgb = null,
        shortcut = null,
        gtkAccelerator = null,
        mnemonic = null,

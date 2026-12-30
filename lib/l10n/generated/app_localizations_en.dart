@@ -67,7 +67,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bookmarkSetDefault => 'Set as Default';
 
   @override
-  String get bookmarkLocate => 'Locate Target';
+  String get bookmarkGoTo => 'Go to Bookmark';
+
+  @override
+  String get bookmarkDetails => 'Bookmark Details';
+
+  @override
+  String get bookmarkTarget => 'Target';
+
+  @override
+  String get editAction => 'Edit';
 
   @override
   String get bookmarkChange => 'Change Target';
@@ -80,9 +89,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Unavailable';
-
-  @override
-  String get bookmarkMove => 'Move to List';
 
   @override
   String get bookmarkCopy => 'Copy to List';
@@ -832,7 +838,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyName => 'Copy name';
 
   @override
-  String get copyFileName => 'Copy file name';
+  String get copyFileName => 'Copy File Name';
 
   @override
   String get copyPath => 'Copy path';

@@ -70,7 +70,8 @@ retargeting. If preparation cannot be recorded, fail before publication.
 require device and inode numbers plus birth time or an opaque Linux file
 handle. A legacy bare inode, different device number or lost identity
 capability means Unavailable. Do not infer continuity from the path or bytes.
-Explicit relocation captures a new identity. Notes use account and local
+Change Target captures a new identity and replaces the complete reference,
+including any anchor. Notes use account and local
 note identifiers and the repository's eligibility checks.
 
 Offsets are UTF-16 source coordinates bound to a digest. Changed revisions
@@ -85,10 +86,16 @@ The Add Bookmark action captures the target, opening, document revision
 and account-qualified note revision before displaying the shared dialog.
 The catalog transform revalidates them under the publication lock. Use the
 same resource naming dialog as Files for lists and the standard grouped
-editor fields and combo row for bookmark details.
+editor fields and combo row for both Add and Edit. Edit selects the current
+parent list. Check the reviewed record and parent at publication, then
+commit the fields and any move in one catalog update. Keep same-list edits
+in place and preserve both the default and last-used IDs.
 
 `bookmark_indicators.dart` indexes candidates once per catalog by path or
 account and local note ID. Mounted destinations share availability checks.
+Primary activation opens bookmark details and secondary activation opens
+the context menu. Both use the same edit and removal flows. A sidebar row
+continues to navigate on primary activation.
 The active revision uses `BookmarkResolver.resolveAnchors` to share the
 digest, line index and parsed headings across Source, Editor and Outline.
 Discard stale results when an opening or revision changes. Editor projects

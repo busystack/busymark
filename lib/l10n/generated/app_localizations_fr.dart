@@ -67,7 +67,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get bookmarkSetDefault => 'Définir par défaut';
 
   @override
-  String get bookmarkLocate => 'Localiser la cible';
+  String get bookmarkGoTo => 'Aller au signet';
+
+  @override
+  String get bookmarkDetails => 'Détails du signet';
+
+  @override
+  String get bookmarkTarget => 'Cible';
+
+  @override
+  String get editAction => 'Modifier';
 
   @override
   String get bookmarkChange => 'Modifier la cible';
@@ -80,9 +89,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Indisponible';
-
-  @override
-  String get bookmarkMove => 'Déplacer vers une liste';
 
   @override
   String get bookmarkCopy => 'Copier vers une liste';

@@ -1060,6 +1060,22 @@ void main() {
           until: () => find.textContaining('Missing').evaluate().isNotEmpty,
         );
         expect(find.textContaining('Unavailable'), findsWidgets);
+        await tester.tap(find.text('Open cached'), buttons: kSecondaryButton);
+        await tester.pumpAndSettle();
+        final labels = AppLocalizationsEn();
+        expect(menus.contains(labels.bookmarkGoTo), isTrue);
+        expect(menus.contains(labels.openInFiles), isFalse);
+        expect(menus.contains(labels.copyFileName), isFalse);
+        expect(menus.contains(labels.copyPath), isFalse);
+        await menus.choose(labels.bookmarkChange);
+        await settleStorage(
+          tester,
+          until: () => find.text(labels.bookmarkTarget).evaluate().isNotEmpty,
+        );
+        expect(find.text(labels.nextcloudNotes), findsWidgets);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(catalog()!.find(live.id)?.target.note, live.target.note);
         await tester.tap(actions.first);
         await tester.pumpAndSettle();
         await menus.choose('Remove Missing Bookmarks');

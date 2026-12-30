@@ -54,21 +54,31 @@ Future<void> runRecentNavigationAction(
     case RecentNavigationAction.copyPath:
       await Clipboard.setData(ClipboardData(text: resource.path));
     case RecentNavigationAction.openInFiles:
-      final type = await FileSystemEntity.type(resource.path);
-      if (!context.mounted) return;
-      if (type == FileSystemEntityType.notFound) {
-        BusyMarkToastOverlay.show(
-          context,
-          message: context.l10n.searchResourceUnavailable,
-        );
-        return;
-      }
-      await launchUrl(
-        Uri.directory(
-          type == FileSystemEntityType.directory
-              ? resource.path
-              : p.dirname(resource.path),
-        ),
-      );
+      await openResourceInFiles(context, resource.path);
+  }
+}
+
+Future<void> openResourceInFiles(
+  BuildContext context,
+  String path, {
+  bool Function()? isCurrent,
+}) async {
+  final type = await FileSystemEntity.type(path);
+  if (!context.mounted) return;
+  if (type == FileSystemEntityType.notFound || isCurrent?.call() == false) {
+    BusyMarkToastOverlay.show(
+      context,
+      message: context.l10n.searchResourceUnavailable,
+    );
+    return;
+  }
+  final directory = type == FileSystemEntityType.directory
+      ? path
+      : p.dirname(path);
+  if (!await launchUrl(Uri.directory(directory)) && context.mounted) {
+    BusyMarkToastOverlay.show(
+      context,
+      message: context.l10n.couldNotOpenTarget(directory),
+    );
   }
 }

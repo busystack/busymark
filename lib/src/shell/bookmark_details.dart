@@ -32,22 +32,33 @@ Future<bool> confirmBookmarkRemoval(
     ) ==
     true;
 
-typedef BookmarkDetails = ({String name, String description, String? listId});
+typedef BookmarkDetails = ({String name, String description, String listId});
 
 Future<BookmarkDetails?> showBookmarkDetails(
   BuildContext context,
-  Bookmark item, {
-  Bookmarks? addingTo,
+  Bookmark item,
+  Bookmarks catalog, {
+  String? currentListId,
 }) => showBusyMarkModalEditorDialog<BookmarkDetails>(
   context,
   maxWidth: BusyMarkSizes.compactEditorWidth(context),
-  builder: (_) => BookmarkDetailsDialog(item: item, catalog: addingTo),
+  builder: (_) => BookmarkDetailsDialog(
+    item: item,
+    catalog: catalog,
+    currentListId: currentListId,
+  ),
 );
 
 class BookmarkDetailsDialog extends StatefulWidget {
-  const BookmarkDetailsDialog({super.key, required this.item, this.catalog});
+  const BookmarkDetailsDialog({
+    super.key,
+    required this.item,
+    required this.catalog,
+    this.currentListId,
+  });
   final Bookmark item;
-  final Bookmarks? catalog;
+  final Bookmarks catalog;
+  final String? currentListId;
 
   @override
   State<BookmarkDetailsDialog> createState() => _BookmarkDetailsDialogState();
@@ -60,7 +71,7 @@ class _BookmarkDetailsDialogState extends State<BookmarkDetailsDialog> {
       extentOffset: widget.item.name.length,
     );
   late final description = TextEditingController(text: widget.item.description);
-  late String? listId = widget.catalog?.lastUsedId;
+  late String listId = widget.currentListId ?? widget.catalog.lastUsedId;
 
   @override
   void dispose() {
@@ -81,7 +92,8 @@ class _BookmarkDetailsDialogState extends State<BookmarkDetailsDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final adding = widget.catalog != null;
+    final adding = widget.currentListId == null;
+    final catalog = widget.catalog;
     return BusyMarkModalEditorScaffold(
       title: adding ? l.addBookmark : l.bookmarkEdit,
       cancelLabel: l.cancel,
@@ -106,14 +118,13 @@ class _BookmarkDetailsDialogState extends State<BookmarkDetailsDialog> {
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => accept(),
             ),
-            if (widget.catalog case final catalog?)
-              BusyMarkComboRow<String>(
-                title: l.bookmarkList,
-                values: catalog.lists.map((g) => g.id).toList(),
-                selected: listId!,
-                labelFor: (id) => catalog.listLabel(catalog.list(id)),
-                onSelected: (id) => setState(() => listId = id),
-              ),
+            BusyMarkComboRow<String>(
+              title: l.bookmarkList,
+              values: catalog.lists.map((g) => g.id).toList(),
+              selected: listId,
+              labelFor: (id) => catalog.listLabel(catalog.list(id)),
+              onSelected: (id) => setState(() => listId = id),
+            ),
           ],
         ),
         const SizedBox(height: BusyMarkSpacing.lg),

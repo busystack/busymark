@@ -146,6 +146,49 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       expect(tester.getRect(header).left, tester.getRect(child).left);
       expect(tester.getRect(header).width, tester.getRect(child).width);
       expect(find.byTooltip(l10n.bookmarkDefault), findsOneWidget);
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await menu(child);
+      final rows = (menus.packets.last['entries'] as List).cast<Map>();
+      expect(rows.map((row) => row['label']), [
+        l10n.bookmarkGoTo,
+        l10n.openInFiles,
+        '',
+        l10n.bookmarkEdit,
+        l10n.bookmarkChange,
+        l10n.bookmarkCopy,
+        '',
+        l10n.copyFileName,
+        l10n.copyPath,
+        '',
+        l10n.moveUp,
+        l10n.moveDown,
+        '',
+        l10n.bookmarkRemove,
+      ]);
+      expect(
+        rows[5]['icon'],
+        BusyMarkGlyphs.nativeMenuIconName(BusyMarkGlyphs.copy),
+      );
+      await menus.choose(l10n.copyFileName);
+      expect(copied, 'guide.md');
+      await menu(find.text('guide.md'));
+      await menus.choose(l10n.copyPath);
+      expect(copied, file.path);
       await menu(find.text('Review'));
       await menus.choose(l10n.bookmarkSetDefault);
       await _pumpUntilCondition(
@@ -160,7 +203,8 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       await tester.pumpAndSettle();
       await menu(find.text('guide.md'));
-      expect(menus.contains(l10n.bookmarkLocate), isFalse);
+      expect(menus.contains(l10n.bookmarkChange), isFalse);
+      expect(menus.contains(l10n.copyPath), isFalse);
       await menus.activate(l10n.bookmarkCopy);
       await menus.choose('Review');
       await _pumpUntilCondition(tester, () => catalog()!.entries.length == 4);
@@ -229,6 +273,33 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       );
       await _pumpUntilCondition(tester, () => gutter.evaluate().isNotEmpty);
       expect(gutter, findsOneWidget);
+      final button = find.descendant(
+        of: gutter,
+        matching: find.byType(BusyMarkCompactIconButton),
+      );
+      expect(
+        tester.widget<BusyMarkCompactIconButton>(button).foregroundColor,
+        Theme.of(tester.element(button)).colorScheme.primary,
+      );
+      await tester.tap(gutter);
+      await tester.pumpAndSettle();
+      expect(menus.isOpen, isFalse);
+      expect(find.text(l10n.bookmarkDetails), findsOneWidget);
+      final matches = tester.widget<BusyMarkComboRow<int>>(
+        find.byType(BusyMarkComboRow<int>),
+      );
+      expect(matches.values, [0, 1]);
+      expect(matches.labelFor(1), '2. Review · Start here');
+      matches.onSelected(1);
+      await tester.pumpAndSettle();
+      expect(find.text('needle'), findsOneWidget);
+      await tester.tap(find.text(l10n.delete).last);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.bookmarkRemove), findsOneWidget);
+      expect(find.text('Start here'), findsOneWidget);
+      await tester.tap(find.text(l10n.cancel).last);
+      await tester.pumpAndSettle();
+      expect(catalog()!.find(pos.id), isNotNull);
       final match = container.read(documentMatchProvider)!;
       expect(match.exactCaret, isTrue);
       await _pumpUntilCondition(
@@ -520,6 +591,8 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         find.descendant(of: file, matching: find.byType(BookmarkIndicator)),
       );
       await add(find.descendant(of: file, matching: find.text('home.md')));
+      expect(menus.contains(l10n.copyFileName), isTrue);
+      expect(menus.contains(l10n.copyName), isFalse);
       expect(
         tester.widget<BusyMarkComboRow<String>>(combo).selected,
         review.id,
@@ -609,12 +682,19 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       await tester.tap(actions.first);
       await tester.pumpAndSettle();
       await menus.choose(l10n.addBookmark);
+      await wait(find.text(l10n.bookmarkTarget));
+      await tester.tap(find.text(l10n.bookmarkTarget));
+      await tester.pumpAndSettle();
+      await menus.activate(l10n.searchCurrentWorkspace);
+      await tester.pumpAndSettle();
       final choice = find.widgetWithText(
-        BusyMarkActionRow,
+        BusyMarkSidebarRecordRow<void>,
         p.basename(project.path),
       );
       await wait(choice);
       await tester.tap(choice);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.choose).last);
       await wait(dialog);
       expect(
         tester.widget<BusyMarkComboRow<String>>(combo).selected,
@@ -622,12 +702,77 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       );
       await confirm(6);
       expect(catalog().entries.last.target.kind, BookmarkKind.module);
+      final module = catalog().entries.last;
       await wait(
         find.descendant(
           of: find.byKey(const ValueKey('workspace-sidebar-primary-row')),
           matching: find.byType(BookmarkIndicator),
         ),
       );
+      final row = find.byKey(ValueKey('bookmark-${module.id}'));
+      await tester.ensureVisible(row);
+      await tester.tap(row, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await menus.choose(l10n.bookmarkChange);
+      await wait(find.text(l10n.bookmarkTarget));
+      expect(
+        find.descendant(
+          of: find.byType(BusyMarkModalEditorScaffold),
+          matching: find.byType(EditableText),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.text(l10n.bookmarkTarget));
+      await tester.pumpAndSettle();
+      await menus.activate(l10n.searchHeadingsCategory);
+      await tester.pumpAndSettle();
+      final destination = find.descendant(
+        of: find.byType(BusyMarkModalEditorScaffold),
+        matching: find.byType(BusyMarkSidebarRecordRow<void>),
+      );
+      await wait(destination.first);
+      await tester.tap(destination.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.save).last);
+      await _pumpUntilCondition(
+        tester,
+        () => catalog().find(module.id)?.target.anchor?.headingText != null,
+      );
+      expect(catalog().find(module.id)?.name, module.name);
+      expect(catalog().find(module.id)?.target.path, buffer.filePath);
+      expect(catalog().listContaining(module.id)?.id, review.id);
+      // Open the details via a destination and edit the selected record.
+      await wait(marks);
+      await tester.tap(marks.first);
+      await wait(find.text(l10n.bookmarkDetails));
+      final selectorForMark = tester.widget<BusyMarkComboRow<int>>(
+        find.byType(BusyMarkComboRow<int>),
+      );
+      selectorForMark.onSelected(
+        selectorForMark.values.singleWhere(
+          (i) => selectorForMark.labelFor(i).endsWith(' · ${module.name}'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.editAction).last);
+      await wait(dialog);
+      expect(
+        tester.widget<BusyMarkComboRow<String>>(combo).selected,
+        review.id,
+      );
+      tester.widget<BusyMarkComboRow<String>>(combo).onSelected(custom.id);
+      await tester.enterText(fields.first, 'New title');
+      await tester.enterText(fields.last, 'In another list');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.save).last);
+      await _pumpUntilCondition(
+        tester,
+        () => catalog().listContaining(module.id)?.id == custom.id,
+      );
+      expect(catalog().find(module.id)?.name, 'New title');
+      expect(catalog().find(module.id)?.description, 'In another list');
+      expect(catalog().lastUsedId, review.id);
+      expect(catalog().defaultId, 'default');
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     },

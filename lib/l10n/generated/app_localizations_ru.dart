@@ -67,7 +67,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get bookmarkSetDefault => 'Сделать основным';
 
   @override
-  String get bookmarkLocate => 'Найти цель';
+  String get bookmarkGoTo => 'Перейти к закладке';
+
+  @override
+  String get bookmarkDetails => 'Сведения о закладке';
+
+  @override
+  String get bookmarkTarget => 'Назначение';
+
+  @override
+  String get editAction => 'Изменить';
 
   @override
   String get bookmarkChange => 'Изменить цель';
@@ -80,9 +89,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Недоступно';
-
-  @override
-  String get bookmarkMove => 'Переместить в список';
 
   @override
   String get bookmarkCopy => 'Копировать в список';

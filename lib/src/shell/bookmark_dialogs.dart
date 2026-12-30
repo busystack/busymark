@@ -9,14 +9,12 @@ import '../app/app_settings.dart';
 import '../app/busymark_design.dart';
 import '../app/busymark_dialogs.dart';
 import '../app/busymark_glyphs.dart';
-import '../app/busymark_native_controls.dart';
+import '../app/busymark_toast.dart';
 import '../app/localization.dart';
 import '../bookmarks/bookmark.dart';
-import '../bookmarks/bookmark_store.dart';
-import '../document/document_origin.dart';
+import '../document/document_buffer.dart';
 import '../document/workspace_model.dart';
 import '../nextcloud_notes/application/nextcloud_connection.dart';
-import '../nextcloud_notes/domain/notes_search.dart';
 import '../search/search_session.dart';
 import '../workspace/bookmark_resolution.dart';
 import '../workspace/workspace_controller.dart';
@@ -26,12 +24,22 @@ import 'bookmark_icons.dart';
 
 export 'bookmark_details.dart';
 
-/// All changes of identity require an explicit choice. Locating a moved
-/// document preserves its anchor. Changing the target replaces the entire reference.
-Future<BookmarkTarget?> chooseBookmarkTarget(
+typedef BookmarkTargetSelection = BookmarkTarget Function();
+typedef _Choice = ({
+  String name,
+  String detail,
+  IconData icon,
+  BookmarkTargetSelection select,
+});
+
+enum _Source { files, workspace, position, headings, notes, bookmarks }
+
+/// Capture the destination before review. A selection can recheck its opening
+/// and revision when the catalog transaction runs.
+Future<BookmarkTargetSelection?> chooseBookmarkTarget(
   WidgetRef ref, {
   Bookmark? item,
-  bool locate = false,
+  required Bookmarks catalog,
 }) async {
   final context = ref.context;
   final l = context.l10n;
@@ -40,10 +48,9 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
   final workspace = ref.read(searchSessionProvider.notifier).workspaceVisible
       ? state.workspace
       : null;
-  final service = ref.read(workspaceServiceProvider);
   // Failure to open the optional Notes cache must leave local choices usable.
   final notes = ref.read(nextcloudNotesRepositoryProvider);
-  if (notes.isLoading && (!locate || old?.note != null)) {
+  if (notes.isLoading) {
     try {
       await ref.read(nextcloudNotesRepositoryProvider.future);
     } on Object {
@@ -52,84 +59,63 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
     if (!context.mounted) return null;
   }
   final repository = ref.read(nextcloudNotesRepositoryProvider).value;
-  final choices =
-      <
-        ({
-          String name,
-          String detail,
-          IconData icon,
-          BookmarkTarget? Function() select,
-        })
-      >[];
-  if (!locate || old?.note == null) {
-    if (!locate || old?.directory == false) {
-      choices.add((
-        name: l.openMarkdownFile,
-        detail: '',
-        icon: BusyMarkGlyphs.document,
-        select: () => null,
-      ));
-    }
-    if (!locate || old?.directory == true) {
-      choices.add((
-        name: l.openFolderOrWritersideProject,
-        detail: '',
-        icon: BusyMarkGlyphs.folder,
-        select: () => null,
-      ));
-    }
-  }
-  if (!locate && workspace != null) {
+  final groups = <_Source, List<_Choice>>{_Source.files: []};
+  void add(_Source group, _Choice choice) => (groups[group] ??= []).add(choice);
+  if (workspace != null) {
+    // Snapshot local identities once. A missing or inaccessible resource
+    // must never prevent the native file chooser from being used.
     if (workspace.filesystemRootPath case final path?
         when path.isNotEmpty &&
             workspace.kind != WorkspaceKind.singleMarkdown) {
-      choices.add((
-        name: p.basename(path),
-        detail: path,
-        icon: bookmarkKindIcon(
-          workspaceBookmarkKind(workspace, path, directory: true),
-        ),
-        select: () => workspaceTarget(workspace, path, directory: true),
-      ));
-      if (workspace.writersideProject case final project?) {
-        for (final module in project.modules) {
-          final root = module.rootPath;
-          if (root != path) {
-            choices.add((
-              name: p.basename(root),
-              detail: root,
-              icon: bookmarkKindIcon(BookmarkKind.module),
-              select: () => workspaceTarget(workspace, root, directory: true),
-            ));
-          }
-        }
+      final roots = {
+        path,
+        ...?workspace.writersideProject?.modules.map((m) => m.rootPath),
+      };
+      for (final root in roots) {
+        final target = _capture(
+          () => workspaceTarget(workspace, root, directory: true),
+        );
+        if (target == null) continue;
+        add(_Source.workspace, (
+          name: p.basename(root),
+          detail: root,
+          icon: bookmarkIcon(target),
+          select: () => target,
+        ));
       }
     }
-    if (state.activeBuffer case final buffer?
-        when buffer.filePath != null || buffer.isRemote) {
-      final origin =
-          buffer.filePath == null ||
-              FileSystemEntity.typeSync(buffer.filePath!, followLinks: false) ==
-                  FileSystemEntityType.file
-          ? bufferTarget(workspace, buffer)
-          : null;
-      BookmarkTarget selected(BookmarkAnchor anchor) {
-        final live = ref.read(workspaceControllerProvider).activeBuffer;
-        if (!identical(live?.opening, buffer.opening) ||
-            live?.revision != buffer.revision) {
+    for (final buffer in state.documentBuffers) {
+      if (buffer.filePath == null && !buffer.isRemote) continue;
+      final origin = _capture(() => bufferTarget(workspace, buffer));
+      if (origin == null) continue;
+      BookmarkTarget selected([BookmarkAnchor? anchor]) {
+        final current = ref.read(workspaceControllerProvider);
+        final live = anchor != null
+            ? current.activeBuffer
+            : current.bufferForPath(buffer.filePath!);
+        if (current.workspace?.id != workspace.id ||
+            !_sameRevision(live, buffer)) {
           throw StateError('Document changed');
         }
-        return origin!.withAnchor(anchor);
+        return origin.withAnchor(anchor);
       }
 
+      if (buffer.filePath case final path?) {
+        add(_Source.workspace, (
+          name: buffer.displayName,
+          detail: path,
+          icon: bookmarkIcon(origin),
+          select: selected,
+        ));
+      }
+      if (!identical(buffer.opening, state.activeBuffer?.opening)) continue;
       final editor = buffer.editorState;
       final caret = editor.selection.extentOffset;
-      if (origin != null &&
-          (editor.mode == DocumentViewModePreference.source ||
+      if ((editor.mode == DocumentViewModePreference.source ||
               editor.mode == DocumentViewModePreference.split) &&
           caret >= 0 &&
           caret <= buffer.text.length) {
-        choices.add((
+        add(_Source.position, (
           name: l.bookmarkPosition,
           detail: l.searchResultLine(
             buffer.displayName,
@@ -139,17 +125,18 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
           select: () => selected(BookmarkAnchor.capture(buffer.text, caret)),
         ));
       }
-      // An inaccessible open document must not block access to the file picker.
-      final headings = origin == null
-          ? null
-          : await bookmarkResolver(ref.container).outline(origin, buffer.text);
+      final headings = await bookmarkResolver(
+        ref.container,
+      ).outline(origin, buffer.text);
       if (!context.mounted) return null;
-      if (headings != null) {
+      if (headings.isNotEmpty) {
         for (final h in headings) {
           if (h.sourceStartOffset case final offset?) {
-            choices.add((
+            add(_Source.headings, (
               name: h.text,
-              detail: buffer.displayName,
+              detail: h.sourceStartLine == null
+                  ? buffer.displayName
+                  : l.searchResultLine(buffer.displayName, h.sourceStartLine!),
               icon: BusyMarkGlyphs.heading,
               select: () => selected(
                 BookmarkAnchor.capture(
@@ -165,49 +152,32 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
         }
       }
     }
-    for (final buffer in state.documentBuffers) {
-      if (buffer.filePath != null) {
-        choices.add((
-          name: buffer.displayName,
-          detail: buffer.filePath!,
-          icon: bookmarkKindIcon(
-            workspaceBookmarkKind(workspace, buffer.filePath!),
-            path: buffer.filePath!,
-          ),
-          select: () {
-            final live = ref
-                .read(workspaceControllerProvider)
-                .bufferForPath(buffer.filePath!);
-            if (!identical(live?.opening, buffer.opening) ||
-                live?.revision != buffer.revision) {
-              throw StateError('Document changed');
-            }
-            return bufferTarget(workspace, buffer);
-          },
-        ));
-      }
-    }
   }
-  if (!locate && item != null) {
-    for (final b in ref.read(bookmarksProvider).requireValue.entries) {
-      if (b != item && b.target.anchor != null) {
-        choices.add((
+  if (item != null) {
+    for (final list in catalog.lists) {
+      for (final b in list.entries) {
+        if (b.id == item.id || b.target.anchor == null) continue;
+        add(_Source.bookmarks, (
           name: b.name,
-          detail: b.target.location,
+          detail: [
+            catalog.listLabel(list),
+            if (b.target.note == null) p.basename(b.target.path),
+            if (b.target.anchor!.line case final line?) l.bookmarkLine(line),
+          ].join(' · '),
           icon: bookmarkIcon(b.target),
           select: () => b.target,
         ));
       }
     }
   }
-  if (repository != null && (!locate || old?.note != null)) {
+  if (repository != null) {
     for (final note in repository.notes) {
       if (repository.availableRecentNote(note.accountId, note.localId) ==
           null) {
         continue;
       }
       final account = repository.accountById(note.accountId)!;
-      choices.add((
+      add(_Source.notes, (
         name: note.title,
         detail:
             '${account.loginName} · ${account.server.host} · ${note.category}',
@@ -221,119 +191,203 @@ Future<BookmarkTarget?> chooseBookmarkTarget(
       ));
     }
   }
-  final title = locate
-      ? l.bookmarkLocate
-      : item == null
-      ? l.addBookmark
-      : l.bookmarkChange;
-  var filter = '';
-  final index = await showBusyMarkModalDialog<int>(
+  return _showTargetPicker(
     context,
-    builder: (context) => StatefulBuilder(
+    old,
+    groups,
+    (folder) => _browse(ref, old, folder),
+  );
+}
+
+BookmarkTarget? _capture(BookmarkTargetSelection read) {
+  try {
+    return read();
+  } on FileSystemException {
+    return null;
+  }
+}
+
+bool _sameRevision(DocumentBuffer? live, DocumentBuffer reviewed) =>
+    live != null &&
+    identical(live.opening, reviewed.opening) &&
+    live.identity == reviewed.identity &&
+    live.revision == reviewed.revision;
+
+Future<BookmarkTarget?> _browse(
+  WidgetRef ref,
+  BookmarkTarget? old,
+  bool folder,
+) async {
+  final context = ref.context;
+  final l = context.l10n;
+  final service = ref.read(workspaceServiceProvider);
+  final path = folder
+      ? await getDirectoryPath(
+          confirmButtonText: l.choose,
+          canCreateDirectories: false,
+        )
+      : (await openFile(
+          acceptedTypeGroups: [
+            XTypeGroup(
+              label: l.files,
+              extensions: const ['md', 'markdown', 'topic'],
+            ),
+          ],
+          confirmButtonText: l.choose,
+        ))?.path;
+  if (path == null || !context.mounted) return null;
+  final canonical = await File(path).resolveSymbolicLinks();
+  if (folder) {
+    final opened = await service.openPath(canonical);
+    return workspaceTarget(opened, canonical, directory: true);
+  }
+  String? root;
+  if (old?.owner != null && p.isWithin(old!.owner!, canonical)) {
+    root = old.owner;
+  }
+  var parent = p.dirname(canonical);
+  while (parent != p.dirname(parent)) {
+    if (WritersideProjectService.isModuleRoot(parent)) {
+      root ??= parent;
+      break;
+    }
+    parent = p.dirname(parent);
+  }
+  final topic =
+      p.extension(canonical) == '.topic' || parent != p.dirname(parent);
+  if (topic && root == null) throw StateError('No Writerside module');
+  return BookmarkTarget.local(
+    topic ? BookmarkKind.topic : BookmarkKind.document,
+    canonical,
+    owner: root,
+  );
+}
+
+Future<BookmarkTargetSelection?> _showTargetPicker(
+  BuildContext context,
+  BookmarkTarget? old,
+  Map<_Source, List<_Choice>> groups,
+  Future<BookmarkTarget?> Function(bool) browse,
+) {
+  final l = context.l10n;
+  final initial = switch (old) {
+    BookmarkTarget(anchor: final anchor?) =>
+      anchor.headingId == null ? _Source.position : _Source.headings,
+    BookmarkTarget(note: _?) => _Source.notes,
+    _ => _Source.files,
+  };
+  var source = groups.containsKey(initial) ? initial : _Source.files;
+  _Choice? selected;
+  BookmarkTarget? picked;
+  String label(_Source source) => switch (source) {
+    _Source.files => l.files,
+    _Source.workspace => l.searchCurrentWorkspace,
+    _Source.position => l.bookmarkPosition,
+    _Source.headings => l.searchHeadingsCategory,
+    _Source.notes => l.nextcloudNotes,
+    _Source.bookmarks => l.bookmarks,
+  };
+
+  return showBusyMarkModalEditorDialog<BookmarkTargetSelection>(
+    context,
+    maxWidth: BusyMarkSizes.compactEditorWidth(context),
+    builder: (_) => StatefulBuilder(
       builder: (context, setState) {
-        final shown = choices.indexed.where((entry) {
-          final choice = entry.$2;
-          return filter.isEmpty ||
-              normalizeNotesSearch(
-                '${choice.name} ${choice.detail}',
-              ).contains(filter);
-        }).toList();
-        Widget row(int index) {
-          final (i, choice) = shown[index];
+        final choices = groups[source]!;
+        final choice = source == _Source.position ? choices.single : selected;
+        final file = picked;
+        final pick = source == _Source.files && file != null
+            ? () => file
+            : choice?.select;
+        Widget browseRow({required bool folder}) {
+          final path = file?.directory == folder ? file!.path : null;
           return BusyMarkActionRow(
-            title: choice.name,
-            subtitle: choice.detail.isEmpty ? null : choice.detail,
-            leading: Icon(choice.icon),
-            onTap: () => Navigator.pop(context, i),
+            leading: Icon(
+              folder ? BusyMarkGlyphs.folderOpen : BusyMarkGlyphs.documentOpen,
+            ),
+            title: folder
+                ? l.openFolderOrWritersideProject
+                : l.openMarkdownFile,
+            subtitle: path,
+            onTap: () async {
+              try {
+                final target = await browse(folder);
+                if (context.mounted && target != null) {
+                  setState(() => picked = target);
+                }
+              } on Object {
+                if (context.mounted) {
+                  BusyMarkToastOverlay.show(
+                    context,
+                    message: l.searchResourceUnavailable,
+                  );
+                }
+              }
+            },
           );
         }
 
-        return BusyMarkNativeDialogShell(
-          title: title,
-          actions: [
-            BusyMarkNativeDialogButton(
-              label: l.cancel,
-              onPressed: () => Navigator.pop(context),
-            ),
-          ],
+        return BusyMarkModalEditorScaffold(
+          title: old == null ? l.addBookmark : l.bookmarkChange,
+          cancelLabel: l.cancel,
+          saveLabel: old == null ? l.choose : l.save,
+          onCancel: () => Navigator.pop(context),
+          onSave: pick == null ? null : () => Navigator.pop(context, pick),
           children: [
-            if (old != null) Text(old.location),
-            if (choices.length > 8) ...[
-              BusyMarkNativeTextEntry(
-                label: l.search,
-                autofocus: true,
-                onChanged: (query) =>
-                    setState(() => filter = normalizeNotesSearch(query.trim())),
-                onSubmitted: (_) {
-                  if (shown.length == 1) {
-                    Navigator.pop(context, shown.single.$1);
-                  }
-                },
-              ),
+            BusyMarkGroupedList(
+              filled: true,
+              children: [
+                if (groups.length > 1)
+                  BusyMarkComboRow<_Source>(
+                    title: l.bookmarkTarget,
+                    values: groups.keys.toList(),
+                    labelFor: label,
+                    selected: source,
+                    onSelected: (value) => setState(() {
+                      source = value;
+                      selected = null;
+                    }),
+                  ),
+                if (source == _Source.files) ...[
+                  browseRow(folder: false),
+                  browseRow(folder: true),
+                ] else if (source == _Source.position)
+                  BusyMarkActionRow(
+                    leading: Icon(choice!.icon),
+                    title: choice.detail,
+                  ),
+              ],
+            ),
+            if (choices.isNotEmpty && source != _Source.position) ...[
               const SizedBox(height: BusyMarkSpacing.md),
-            ],
-            if (shown.isEmpty)
-              Text(choices.isEmpty ? l.searchAccountUnavailable : l.noResults)
-            else if (choices.length > 8)
-              SizedBox(
-                height: BusyMarkSizes.sidebarComfortableRecordHeight * 6,
-                child: ListView.builder(
-                  key: ValueKey(filter),
-                  primary: false,
-                  itemCount: shown.length,
-                  itemBuilder: (_, i) => row(i),
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxHeight: BusyMarkSizes.sidebarComfortableRecordHeight * 5,
                 ),
-              )
-            else
-              for (var i = 0; i < shown.length; i++) row(i),
+                child: ListView.builder(
+                  key: ValueKey(source),
+                  primary: false,
+                  shrinkWrap: true,
+                  itemCount: choices.length,
+                  itemBuilder: (context, index) {
+                    final row = choices[index];
+                    return BusyMarkSidebarRecordRow<void>(
+                      icon: row.icon,
+                      title: row.name,
+                      subtitle: row.detail,
+                      tooltip: [row.name, row.detail].join('\n'),
+                      pathSubtitle: source == _Source.workspace,
+                      selected: row == selected,
+                      onTap: () => setState(() => selected = row),
+                    );
+                  },
+                ),
+              ),
+            ],
+            const SizedBox(height: BusyMarkSpacing.lg),
           ],
         );
       },
     ),
   );
-  if (index == null || !context.mounted) return null;
-  final choice = choices[index];
-  var next = choice.select();
-  if (next == null) {
-    final folder = choice.icon == BusyMarkGlyphs.folder;
-    final path = folder
-        ? await getDirectoryPath(confirmButtonText: l.open)
-        : (await openFile(
-            acceptedTypeGroups: [
-              XTypeGroup(
-                label: l.files,
-                extensions: const ['md', 'markdown', 'topic'],
-              ),
-            ],
-            confirmButtonText: l.open,
-          ))?.path;
-    if (path == null || !context.mounted) return null;
-    final canonical = await File(path).resolveSymbolicLinks();
-    if (folder) {
-      final opened = await service.openPath(canonical);
-      next = workspaceTarget(opened, canonical, directory: true);
-    } else {
-      String? root;
-      if (old?.owner != null && p.isWithin(old!.owner!, canonical)) {
-        root = old.owner;
-      }
-      var parent = p.dirname(canonical);
-      while (parent != p.dirname(parent)) {
-        if (WritersideProjectService.isModuleRoot(parent)) {
-          root ??= parent;
-          break;
-        }
-        parent = p.dirname(parent);
-      }
-      final topic =
-          p.extension(canonical) == '.topic' || parent != p.dirname(parent);
-      if (topic && root == null) throw StateError('No Writerside module');
-      next = BookmarkTarget.local(
-        topic ? BookmarkKind.topic : BookmarkKind.document,
-        canonical,
-        owner: root,
-      );
-    }
-  }
-  return locate ? next.withAnchor(old!.anchor) : next;
 }

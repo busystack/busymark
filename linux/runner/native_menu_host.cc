@@ -686,7 +686,6 @@ static void build_native_menu_model(FlValue* entries,
     // labels are literal presentation text, so double every underscore only at
     // this native boundary; action indexes and clipboard payloads stay intact.
     g_autofree gchar* literal_label = escape_native_menu_label(label);
-    const gchar* icon_name = fl_lookup_string_arg(entry, "icon");
     // Accelerator metadata is generated from logical keys in Dart. GMenu uses
     // it for display; Flutter remains the single command dispatch mechanism.
     const gchar* shortcut = fl_lookup_string_arg(entry, "gtkAccelerator");
@@ -738,6 +737,7 @@ static void build_native_menu_model(FlValue* entries,
         g_strdup_printf("%s.%s", kNativeMenuActionNamespace, action_name);
     g_autoptr(GMenuItem) item =
         g_menu_item_new(literal_label, detailed_action);
+    const gchar* icon_name = fl_lookup_string_arg(entry, "icon");
     if (icon_name != nullptr && icon_name[0] != '\0') {
       g_autoptr(GIcon) icon = create_native_menu_icon(icon_name, entry);
       g_menu_item_set_icon(item, icon);
@@ -760,10 +760,10 @@ static void build_native_menu_model(FlValue* entries,
 }
 
 
-// GtkMenu's model adapter does not bind submenu-heading sensitivity to an
-// action. Apply availability to those actual GTK widgets, in model order.
+// GTK 3 binds icons and action sensitivity only for command rows. Apply
+// both to the generated submenu headings in the same model order.
 // Sections can coalesce separators, so separators never consume a command row.
-static gboolean set_native_submenu_availability(GtkWidget* menu,
+static gboolean configure_native_submenus(GtkWidget* menu,
                                                 FlValue* entries,
                                                 gboolean ancestors_enabled) {
   GList* rows = gtk_container_get_children(GTK_CONTAINER(menu));
@@ -785,8 +785,18 @@ static gboolean set_native_submenu_availability(GtkWidget* menu,
     if (children != nullptr) {
       GtkWidget* submenu = gtk_menu_item_get_submenu(GTK_MENU_ITEM(row->data));
       gtk_widget_set_sensitive(GTK_WIDGET(row->data), ancestors_enabled && enabled);
+      const gchar* icon_name = fl_lookup_string_arg(entry, "icon");
+      if (icon_name != nullptr && icon_name[0] != '\0') {
+        GParamSpec* property = g_object_class_find_property(
+            G_OBJECT_GET_CLASS(row->data), "icon");
+        if (property != nullptr && (property->flags & G_PARAM_WRITABLE) &&
+            G_PARAM_SPEC_VALUE_TYPE(property) == G_TYPE_ICON) {
+          g_autoptr(GIcon) icon = create_native_menu_icon(icon_name, entry);
+          g_object_set(row->data, "icon", icon, nullptr);
+        }
+      }
       if (submenu == nullptr || !GTK_IS_MENU(submenu) ||
-          !set_native_submenu_availability(submenu, children, ancestors_enabled && enabled)) {
+          !configure_native_submenus(submenu, children, ancestors_enabled && enabled)) {
         valid = FALSE;
         break;
       }
@@ -954,9 +964,7 @@ static void show_native_menu(NativeMenuHandlerData* data,
                    G_CALLBACK(native_menu_mnemonic_key_cb), session);
   gtk_menu_attach_to_widget(GTK_MENU(session->menu), data->view, nullptr);
   NativeMenuSetup setup{direction, data};
-  configure_native_menu(session->menu, &setup);
-  gtk_widget_show_all(session->menu);
-  if (!set_native_submenu_availability(session->menu, entries, TRUE)) {
+  if (!configure_native_submenus(session->menu, entries, TRUE)) {
     fl_method_call_respond_error(method_call, "invalid-menu",
                                  "GTK menu rows do not match the menu model.",
                                  nullptr, nullptr);
@@ -964,6 +972,8 @@ static void show_native_menu(NativeMenuHandlerData* data,
     native_menu_session_dispose(session);
     return;
   }
+  configure_native_menu(session->menu, &setup);
+  gtk_widget_show_all(session->menu);
   session->deactivate_signal_id = g_signal_connect(
       session->menu, "deactivate", G_CALLBACK(native_menu_deactivate_cb),
       session);

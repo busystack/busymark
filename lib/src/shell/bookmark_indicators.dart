@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show Theme;
 
 import '../app/busymark_design.dart';
+import '../app/busymark_dialogs.dart';
 import '../app/busymark_glyphs.dart';
+import '../app/busymark_native_controls.dart';
 import '../app/localization.dart';
 import '../bookmarks/bookmark.dart';
 import '../bookmarks/bookmark_store.dart';
@@ -16,6 +19,7 @@ import '../nextcloud_notes/application/nextcloud_connection.dart';
 import '../workspace/bookmark_resolution.dart';
 import '../workspace/workspace_controller.dart';
 import 'bookmark_actions.dart';
+import 'bookmark_icons.dart';
 
 typedef _Match = ({String list, Bookmark item});
 typedef _Destination = ({Object resource, bool anchored});
@@ -208,6 +212,67 @@ class BookmarkIndicator extends ConsumerWidget {
   const BookmarkIndicator(this._matches, {super.key});
   final List<_Match> _matches;
   String _label(_Match match) => '${match.list} · ${match.item.name}';
+  String _choiceLabel(int index) => '${index + 1}. ${_label(_matches[index])}';
+
+  Future<_Choice?> _inspect(BuildContext context) {
+    var index = 0;
+    return showBusyMarkModalDialog<_Choice>(
+      context,
+      builder: (_) => StatefulBuilder(
+        builder: (context, setState) {
+          final l = context.l10n;
+          final match = _matches[index];
+          final item = match.item;
+          return BusyMarkNativeDialogShell(
+            title: l.bookmarkDetails,
+            maxWidth: BusyMarkSizes.compactEditorWidth(context),
+            actions: [
+              BusyMarkNativeDialogButton(
+                label: l.delete,
+                destructive: true,
+                onPressed: () =>
+                    Navigator.pop(context, (item: item, remove: true)),
+              ),
+              BusyMarkNativeDialogButton(
+                label: l.editAction,
+                suggested: true,
+                onPressed: () =>
+                    Navigator.pop(context, (item: item, remove: false)),
+              ),
+            ],
+            children: [
+              BusyMarkGroupedList(
+                filled: true,
+                children: [
+                  if (_matches.length > 1)
+                    BusyMarkComboRow<int>(
+                      title: l.bookmarks,
+                      values: [for (final (i, _) in _matches.indexed) i],
+                      labelFor: _choiceLabel,
+                      selected: index,
+                      onSelected: (i) => setState(() => index = i),
+                    ),
+                  BusyMarkActionRow(
+                    leading: Icon(bookmarkIcon(item.target)),
+                    title: item.name,
+                    subtitle: item.description.isEmpty
+                        ? null
+                        : item.description,
+                  ),
+                  BusyMarkActionRow(
+                    title: l.bookmarkList,
+                    subtitle: match.list,
+                    leading: const Icon(BusyMarkGlyphs.unorderedList),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
@@ -227,7 +292,13 @@ class BookmarkIndicator extends ConsumerWidget {
         icon: BusyMarkGlyphs.delete,
       ),
     ];
-    Future<void> open([Offset? position]) async {
+    Future<void> apply(_Choice? choice) async {
+      if (choice != null && context.mounted) {
+        await editBookmarkDetails(ref, choice.item, remove: choice.remove);
+      }
+    }
+
+    Future<void> menu([Offset? position]) async {
       final choice = await showBusyMarkNativeContextMenu<_Choice>(
         context,
         position,
@@ -237,30 +308,30 @@ class BookmarkIndicator extends ConsumerWidget {
           else
             for (final (i, m) in _matches.indexed)
               BusyMarkSubmenuItem<_Choice>(
-                label: '${i + 1}. ${_label(m)}',
+                label: _choiceLabel(i),
+                icon: bookmarkIcon(m.item.target),
                 items: actions(m.item),
               ),
         ],
       );
-      if (choice != null && context.mounted) {
-        await editBookmarkDetails(ref, choice.item, remove: choice.remove);
-      }
+      await apply(choice);
     }
 
     return Focus(
       canRequestFocus: false,
-      onKeyEvent: (_, event) => handleBusyMarkContextMenuKey(event, open)
+      onKeyEvent: (_, event) => handleBusyMarkContextMenuKey(event, menu)
           ? KeyEventResult.handled
           : KeyEventResult.ignored,
       child: GestureDetector(
-        onSecondaryTapUp: (details) => open(details.globalPosition),
+        onSecondaryTapUp: (details) => menu(details.globalPosition),
         child: BusyMarkCompactIconButton(
           size: BusyMarkSizes.sidebarTreeControl,
           glyphSize: BusyMarkSizes.iconSm,
           tooltip: label,
           semanticLabel: label,
-          icon: BusyMarkGlyphs.bookmark,
-          onPressed: open,
+          icon: BusyMarkGlyphs.bookmarked,
+          foregroundColor: Theme.of(context).colorScheme.primary,
+          onPressed: () async => apply(await _inspect(context)),
         ),
       ),
     );

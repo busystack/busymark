@@ -67,7 +67,16 @@ class AppLocalizationsVi extends AppLocalizations {
   String get bookmarkSetDefault => 'Đặt làm mặc định';
 
   @override
-  String get bookmarkLocate => 'Tìm mục tiêu';
+  String get bookmarkGoTo => 'Đi tới dấu trang';
+
+  @override
+  String get bookmarkDetails => 'Chi tiết dấu trang';
+
+  @override
+  String get bookmarkTarget => 'Mục tiêu';
+
+  @override
+  String get editAction => 'Chỉnh sửa';
 
   @override
   String get bookmarkChange => 'Đổi mục tiêu';
@@ -80,9 +89,6 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Không khả dụng';
-
-  @override
-  String get bookmarkMove => 'Chuyển đến danh sách';
 
   @override
   String get bookmarkCopy => 'Sao chép vào danh sách';

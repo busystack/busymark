@@ -21,6 +21,7 @@ import 'bookmark_actions.dart';
 import 'bookmark_dialogs.dart';
 import 'bookmark_icons.dart';
 import 'bookmark_indicators.dart';
+import 'recent_navigation.dart';
 import 'workspace/tree_selection.dart';
 
 enum _Action {
@@ -31,8 +32,10 @@ enum _Action {
   up,
   down,
   makeDefault,
-  open,
-  locate,
+  goTo,
+  openInFiles,
+  copyFileName,
+  copyPath,
   change,
   missing,
   refresh,
@@ -153,34 +156,58 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
           _schedule();
         case _Action.makeDefault:
           await _apply(catalog, (c) => c.setDefault(list!.id));
-        case _Action.open:
+        case _Action.goTo:
           await openBookmark(ref, item!);
-        case _Action.add || _Action.locate || _Action.change:
-          final target = await chooseBookmarkTarget(
+        case _Action.openInFiles:
+          final target = item!.target;
+          await openResourceInFiles(
+            context,
+            target.path,
+            isCurrent: () => bookmarkResolver(ref.container).current(target),
+          );
+        case _Action.copyFileName || _Action.copyPath:
+          final path = item!.target.path;
+          await Clipboard.setData(
+            ClipboardData(
+              text: action == _Action.copyFileName ? p.basename(path) : path,
+            ),
+          );
+        case _Action.add || _Action.change:
+          final select = await chooseBookmarkTarget(
             ref,
             item: item,
-            locate: action == _Action.locate,
+            catalog: catalog,
           );
-          if (!mounted || target == null) return;
-          final resolver = bookmarkResolver(ref.container);
-          if (!resolver.current(target)) throw StateError('Unavailable');
-          if (item == null) {
-            final title = target.note == null
-                ? p.basename(target.path)
-                : resolver.repository?.noteById(target.note!.localId)?.title;
-            await addBookmark(
-              ref,
-              () => Bookmark(
-                target,
-                title == null || title.isEmpty ? l.nextcloudNotes : title,
-              ),
-            );
-          } else {
+          if (!mounted || select == null) return;
+          if (item != null) {
             await _apply(catalog, (c) {
-              if (!resolver.current(target)) throw StateError('Target changed');
+              if (!mounted) throw StateError('Closed panel');
+              final target = select();
+              if (!bookmarkResolver(ref.container).current(target)) {
+                throw StateError('Target changed');
+              }
               return c.replace(item.copyWith(target: target));
             });
+            return;
           }
+          final target = select();
+          final resolver = bookmarkResolver(ref.container);
+          if (!resolver.current(target)) throw StateError('Unavailable');
+          final title = target.note == null
+              ? p.basename(target.path)
+              : resolver.repository
+                    ?.availableRecentNote(
+                      target.note!.accountId,
+                      target.note!.localId,
+                    )
+                    ?.title;
+          await addBookmark(
+            ref,
+            () => Bookmark(
+              target,
+              title == null || title.isEmpty ? l.nextcloudNotes : title,
+            ),
+          );
         case _Action.create || _Action.edit:
           if (item != null) {
             await editBookmarkDetails(ref, item);
@@ -271,8 +298,8 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
                   c.transfer({item.id}, list.id, index: index + (up ? -1 : 2)),
             );
           }
-        case (String target, bool copy):
-          await _apply(catalog, (c) => c.transfer(ids, target, copy: copy));
+        case (copyTo: String target):
+          await _apply(catalog, (c) => c.transfer(ids, target, copy: true));
       }
     } on Object {
       if (mounted) {
@@ -420,13 +447,23 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
     final index = item == null
         ? c.lists.indexOf(list)
         : list.entries.indexOf(item);
+    const divider = PopupMenuDivider(height: BusyMarkSpacing.sm);
+    final local = item != null && item.target.note == null;
     return [
-      if (item != null && single)
+      if (item != null && single) ...[
         BusyMarkPopupMenuItem(
-          value: _Action.open,
-          label: l.open,
-          icon: BusyMarkGlyphs.documentOpen,
+          value: _Action.goTo,
+          label: l.bookmarkGoTo,
+          icon: BusyMarkGlyphs.bookmark,
         ),
+        if (local)
+          BusyMarkPopupMenuItem(
+            value: _Action.openInFiles,
+            label: l.openInFiles,
+            icon: BusyMarkGlyphs.folderOpen,
+          ),
+        divider,
+      ],
       if (single)
         BusyMarkPopupMenuItem(
           value: _Action.edit,
@@ -437,34 +474,44 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
         BusyMarkPopupMenuItem(
           value: _Action.makeDefault,
           label: l.bookmarkSetDefault,
+          icon: BusyMarkGlyphs.check,
           enabled: list.id != c.defaultId,
-        ),
-      if (item != null) ...[
-        for (final copy in [false, true])
-          BusyMarkSubmenuItem(
-            label: copy ? l.bookmarkCopy : l.bookmarkMove,
-            items: [
-              for (final dest in c.lists)
-                BusyMarkPopupMenuItem(
-                  value: (dest.id, copy),
-                  label: c.listLabel(dest),
-                ),
-            ],
-          ),
-        if (single) ...[
-          BusyMarkPopupMenuItem(
-            value: _Action.locate,
-            label: l.bookmarkLocate,
-            icon: BusyMarkGlyphs.search,
-          ),
+        )
+      else ...[
+        if (single)
           BusyMarkPopupMenuItem(
             value: _Action.change,
             label: l.bookmarkChange,
             icon: BusyMarkGlyphs.link,
           ),
-        ],
+        BusyMarkSubmenuItem(
+          label: l.bookmarkCopy,
+          icon: BusyMarkGlyphs.copy,
+          items: [
+            for (final dest in c.lists)
+              BusyMarkPopupMenuItem(
+                value: (copyTo: dest.id),
+                label: c.listLabel(dest),
+                icon: BusyMarkGlyphs.unorderedList,
+              ),
+          ],
+        ),
+      ],
+      if (single && local) ...[
+        divider,
+        BusyMarkPopupMenuItem(
+          value: _Action.copyFileName,
+          label: l.copyFileName,
+          icon: BusyMarkGlyphs.copy,
+        ),
+        BusyMarkPopupMenuItem(
+          value: _Action.copyPath,
+          label: l.copyPath,
+          icon: BusyMarkGlyphs.copy,
+        ),
       ],
       if (single) ...[
+        divider,
         BusyMarkPopupMenuItem(
           value: _Action.up,
           label: l.moveUp,
@@ -478,6 +525,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
           icon: BusyMarkGlyphs.downArrow,
         ),
       ],
+      divider,
       BusyMarkPopupMenuItem(
         value: _Action.remove,
         label: item == null ? l.delete : l.bookmarkRemove,

@@ -67,7 +67,16 @@ class AppLocalizationsIt extends AppLocalizations {
   String get bookmarkSetDefault => 'Imposta come predefinito';
 
   @override
-  String get bookmarkLocate => 'Individua destinazione';
+  String get bookmarkGoTo => 'Vai al segnalibro';
+
+  @override
+  String get bookmarkDetails => 'Dettagli del segnalibro';
+
+  @override
+  String get bookmarkTarget => 'Destinazione';
+
+  @override
+  String get editAction => 'Modifica';
 
   @override
   String get bookmarkChange => 'Cambia destinazione';
@@ -80,9 +89,6 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Non disponibile';
-
-  @override
-  String get bookmarkMove => 'Sposta in un elenco';
 
   @override
   String get bookmarkCopy => 'Copia in un elenco';

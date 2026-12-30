@@ -67,7 +67,16 @@ class AppLocalizationsNl extends AppLocalizations {
   String get bookmarkSetDefault => 'Als standaard instellen';
 
   @override
-  String get bookmarkLocate => 'Doel zoeken';
+  String get bookmarkGoTo => 'Ga naar bladwijzer';
+
+  @override
+  String get bookmarkDetails => 'Bladwijzerdetails';
+
+  @override
+  String get bookmarkTarget => 'Doel';
+
+  @override
+  String get editAction => 'Bewerken';
 
   @override
   String get bookmarkChange => 'Doel wijzigen';
@@ -80,9 +89,6 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Niet beschikbaar';
-
-  @override
-  String get bookmarkMove => 'Naar lijst verplaatsen';
 
   @override
   String get bookmarkCopy => 'Naar lijst kopiëren';

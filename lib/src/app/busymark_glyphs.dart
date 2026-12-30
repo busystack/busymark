@@ -6,6 +6,7 @@ abstract final class BusyMarkGlyphs {
   const BusyMarkGlyphs._();
 
   static const IconData bookmark = YaruIcons.bookmark;
+  static const IconData bookmarked = YaruIcons.bookmark_filled;
   static const IconData about = YaruIcons.information;
   static const IconData add = YaruIcons.plus;
   static const IconData ai = YaruIcons.star_filled;
@@ -165,6 +166,7 @@ abstract final class BusyMarkGlyphs {
     if (icon == category || icon == tag) {
       return 'tag-symbolic';
     }
+    if (icon == check) return 'object-select-symbolic';
     if (icon == checkedBox) {
       return 'checkbox-checked-symbolic';
     }

@@ -67,7 +67,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get bookmarkSetDefault => 'デフォルトに設定';
 
   @override
-  String get bookmarkLocate => '対象を探す';
+  String get bookmarkGoTo => 'ブックマークに移動';
+
+  @override
+  String get bookmarkDetails => 'ブックマークの詳細';
+
+  @override
+  String get bookmarkTarget => '対象';
+
+  @override
+  String get editAction => '編集';
 
   @override
   String get bookmarkChange => '対象を変更';
@@ -80,9 +89,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => '利用不可';
-
-  @override
-  String get bookmarkMove => 'リストに移動';
 
   @override
   String get bookmarkCopy => 'リストにコピー';

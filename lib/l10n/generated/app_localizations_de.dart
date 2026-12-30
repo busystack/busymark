@@ -68,7 +68,16 @@ class AppLocalizationsDe extends AppLocalizations {
   String get bookmarkSetDefault => 'Als Standard festlegen';
 
   @override
-  String get bookmarkLocate => 'Ziel suchen';
+  String get bookmarkGoTo => 'Zum Lesezeichen springen';
+
+  @override
+  String get bookmarkDetails => 'Lesezeichendetails';
+
+  @override
+  String get bookmarkTarget => 'Ziel';
+
+  @override
+  String get editAction => 'Bearbeiten';
 
   @override
   String get bookmarkChange => 'Ziel ändern';
@@ -81,9 +90,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Nicht verfügbar';
-
-  @override
-  String get bookmarkMove => 'In Liste verschieben';
 
   @override
   String get bookmarkCopy => 'In Liste kopieren';

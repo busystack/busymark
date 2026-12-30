@@ -11,7 +11,7 @@ focused row to see available operations.
 | **Rename** | Change the name. Writerside topics use the [topic refactoring workflow](../writerside/topics.md#rename-and-remove-topics). |
 | **Cut**, **Paste** | Move an entry to a different folder. Choose the destination folder or a file in it before pasting. |
 | **Delete** | Review the confirmation before removing an entry. Writerside topics offer **Refactor → Safe Delete**. |
-| **Copy name**, **Copy path**, **Open in Files** | Copy the item name or path, or reveal the item in the desktop file manager. |
+| **Copy File Name**, **Copy path**, **Open in Files** | Copy the item name or path, or reveal the item in the desktop file manager. |
 | **Add Bookmark**, **Local History…** | Keep a destination or inspect stored revisions. |
 | **Add to Git**, **File History** | Use repository actions where available. [Git repositories and trust](../git/repositories-and-trust.md) |
 

@@ -37,10 +37,17 @@ def run(binary, case, theme, locale, scale, narrow):
             fields = [r for r in rows if r['role'] == 'text']
             assert [r['name'] for r in fields if r['focused']] == [d.catalog['resourceName']]
             assert len(fields) == (1 if name == 'new-list' else 2)
-            assert any(r['name'] == d.catalog['bookmarkList'] for r in rows) == name.startswith('add-')
+            assert any(r['name'] == d.catalog['bookmarkList'] for r in rows) == (name != 'new-list')
         if name == 'bookmarks':
             label = general + '\n' + d.catalog['bookmarkDefault']
             assert any(r['name'] == label for r in rows)
+        if name == 'details':
+            for key in ('bookmarkDetails', 'editAction', 'delete'):
+                assert any(r['name'] == d.catalog[key] for r in rows), key
+            assert not any(r['role'] == 'menu item' for r in rows)
+        if name == 'change-target':
+            assert any(r['name'] == d.catalog['bookmarkTarget'] for r in rows)
+            assert not any(r['role'] == 'text' for r in rows)
         # Count the accessible controls per destination across the visible
         # panes, including the tab, tree rows, gutter and editor margin.
         def count(title):
@@ -124,7 +131,7 @@ def run(binary, case, theme, locale, scale, narrow):
             d.sidebar_view('t')
             snapshot('toc-marked')
             d.sidebar_view('o')
-            click(464, 226, 3)
+            click(446, 226, 3)
             d.activate_message('bookmarkPosition')
             d.send('wait', seconds=.6)
             accept('add-position')
@@ -136,6 +143,19 @@ def run(binary, case, theme, locale, scale, narrow):
             assert start < anchor['offset'] < start + len('Review guide')
             snapshot('source')
             assert ImageChops.difference(before, geometry('source')).getbbox() is None
+            click(311, 225)
+            snapshot('details')
+            d.activate_message('editAction')
+            snapshot('edit')
+            d.key('Escape')
+            d.send('wait', seconds=.5)
+            click(311, 225, 3)
+            d.wait_accessible(lambda rows: any(
+                r['name'] == d.catalog['bookmarkRemove'] and r['role'] == 'menu item'
+                for r in rows), 'indicator-menu')
+            d.capture('indicator-menu')
+            d.key('Escape')
+            d.send('wait', seconds=.5)
             view('e')
             snapshot('editor')
             view('d')
@@ -150,6 +170,17 @@ def run(binary, case, theme, locale, scale, narrow):
             d.key('Return')
             d.send('wait', seconds=.8)
             assert json.loads(catalog.read_text())['lists'][-1]['name'] == 'Review'
+            click(114, 215, 3)
+            rows = d.wait_accessible(lambda rows: any(
+                r['name'] == d.catalog['bookmarkGoTo'] and r['showing']
+                for r in rows), 'bookmark-menu')
+            for key in ('openInFiles', 'copyFileName', 'copyPath', 'bookmarkCopy'):
+                assert any(r['name'] == d.catalog[key] and r['showing'] for r in rows), key
+            d.capture('bookmark-menu')
+            d.activate_message('bookmarkChange')
+            snapshot('change-target')
+            d.key('Escape')
+            d.send('wait', seconds=.5)
             click(114, 215, 3)
             d.activate_message('bookmarkEdit')
             snapshot('edit')

@@ -495,15 +495,20 @@ class Bookmarks {
     );
   }
 
-  Bookmarks replace(Bookmark item) {
-    final parent = lists.singleWhere(
-      (l) => l.entries.any((b) => b.id == item.id),
-    );
-    return updateList(
+  BookmarkList? listContaining(String id) =>
+      lists.where((l) => l.entries.any((b) => b.id == id)).firstOrNull;
+
+  Bookmarks replace(Bookmark item, {String? to}) {
+    final parent = listContaining(item.id);
+    if (parent == null) throw StateError('Bookmark removed');
+    final edited = updateList(
       parent.id,
       (l) =>
           l.copyWith(entries: l.entries.map((b) => b.id == item.id ? item : b)),
     );
+    return to == null || to == parent.id
+        ? edited
+        : edited.transfer({item.id}, to);
   }
 
   Bookmarks remove(Set<String> ids) => withLists(

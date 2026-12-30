@@ -48,6 +48,44 @@ void main() {
   );
 
   test(
+    'editing and moving publishes one bookmark and preserves list preferences',
+    () async {
+      final review = BookmarkList('Review');
+      final archived = BookmarkList('Archive', expanded: false);
+      final first = Bookmark(target(), 'First');
+      final second = Bookmark(target(), 'Second');
+      final renamed = first.copyWith(name: 'Read', description: 'Chapter 1');
+      await store.update(
+        (c) => c
+            .addList(review)
+            .addList(archived)
+            .add(first, to: review.id)
+            .add(second),
+      );
+      final edited = await store.update(
+        (c) => c.replace(renamed, to: review.id),
+      );
+      expect(edited.entries.map((b) => b.id), [first.id, second.id]);
+      final moved = renamed.copyWith(name: 'Read again');
+      await store.update((c) => c.replace(moved, to: archived.id));
+      final after = await BookmarkStore(file: await store.file).read();
+      expect(after.list(review.id).entries.single.id, second.id);
+      expect(after.list(archived.id).expanded, isTrue);
+      expect(
+        jsonEncode(after.list(archived.id).entries.single),
+        jsonEncode(moved),
+      );
+      expect(after.lastUsedId, review.id);
+      expect(after.defaultId, 'default');
+      await expectLater(
+        store.update((c) => c.replace(first, to: 'deleted')),
+        throwsStateError,
+      );
+      expect(jsonEncode(await store.read()), jsonEncode(after));
+    },
+  );
+
+  test(
     'creation remembers a stable list independently of the default across restarts',
     () async {
       final second = BookmarkList('Review');

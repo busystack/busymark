@@ -74,6 +74,12 @@ Future<void> editBookmarkDetails(
   bool remove = false,
 }) async {
   final context = ref.context;
+  final reviewed = ref.read(bookmarksProvider).value;
+  final origin = reviewed?.listContaining(item.id);
+  if (reviewed == null || origin == null) {
+    BusyMarkToastOverlay.show(context, message: context.l10n.bookmarkFailure);
+    return;
+  }
   BookmarkDetails? value;
   if (remove) {
     if (!await confirmBookmarkRemoval(context, context.l10n.bookmarkRemove, [
@@ -82,18 +88,29 @@ Future<void> editBookmarkDetails(
       return;
     }
   } else {
-    value = await showBookmarkDetails(context, item);
+    value = await showBookmarkDetails(
+      context,
+      item,
+      reviewed,
+      currentListId: origin.id,
+    );
     if (value == null) return;
   }
   if (!context.mounted) return;
   await editBookmarks(ref, (catalog) {
-    if (jsonEncode(catalog.find(item.id)) != jsonEncode(item)) {
+    final current = catalog
+        .list(origin.id)
+        .entries
+        .where((b) => b.id == item.id)
+        .firstOrNull;
+    if (jsonEncode(current) != jsonEncode(item)) {
       throw StateError('Bookmark changed');
     }
     return remove
         ? catalog.remove({item.id})
         : catalog.replace(
             item.copyWith(name: value!.name, description: value.description),
+            to: value.listId,
           );
   });
 }
@@ -217,14 +234,14 @@ Future<void> addBookmark(
     final value = await showBookmarkDetails(
       context,
       item.copyWith(name: title ?? name),
-      addingTo: catalog,
+      catalog,
     );
     if (!context.mounted || value == null) return;
     await editBookmarks(ref, (catalog) {
       if (!current()) throw StateError('Bookmark target changed');
       return catalog.add(
         item.copyWith(name: value.name, description: value.description),
-        to: value.listId!,
+        to: value.listId,
       );
     }, adding: true);
   } on Object catch (error, stack) {

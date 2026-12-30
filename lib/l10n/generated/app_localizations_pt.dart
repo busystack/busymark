@@ -67,7 +67,16 @@ class AppLocalizationsPt extends AppLocalizations {
   String get bookmarkSetDefault => 'Definir como padrão';
 
   @override
-  String get bookmarkLocate => 'Localizar destino';
+  String get bookmarkGoTo => 'Ir para o marcador';
+
+  @override
+  String get bookmarkDetails => 'Detalhes do marcador';
+
+  @override
+  String get bookmarkTarget => 'Destino';
+
+  @override
+  String get editAction => 'Editar';
 
   @override
   String get bookmarkChange => 'Alterar destino';
@@ -80,9 +89,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Indisponível';
-
-  @override
-  String get bookmarkMove => 'Mover para lista';
 
   @override
   String get bookmarkCopy => 'Copiar para lista';
@@ -9809,7 +9815,16 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get bookmarkSetDefault => 'Definir como padrão';
 
   @override
-  String get bookmarkLocate => 'Localizar destino';
+  String get bookmarkGoTo => 'Ir para o marcador';
+
+  @override
+  String get bookmarkDetails => 'Detalhes do marcador';
+
+  @override
+  String get bookmarkTarget => 'Destino';
+
+  @override
+  String get editAction => 'Editar';
 
   @override
   String get bookmarkChange => 'Alterar destino';
@@ -9822,9 +9837,6 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get bookmarkUnavailable => 'Indisponível';
-
-  @override
-  String get bookmarkMove => 'Mover para lista';
 
   @override
   String get bookmarkCopy => 'Copiar para lista';

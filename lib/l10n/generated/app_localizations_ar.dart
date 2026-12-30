@@ -67,7 +67,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get bookmarkSetDefault => 'تعيين كافتراضية';
 
   @override
-  String get bookmarkLocate => 'تحديد موقع الهدف';
+  String get bookmarkGoTo => 'انتقل إلى الإشارة المرجعية';
+
+  @override
+  String get bookmarkDetails => 'تفاصيل الإشارة المرجعية';
+
+  @override
+  String get bookmarkTarget => 'الهدف';
+
+  @override
+  String get editAction => 'تعديل';
 
   @override
   String get bookmarkChange => 'تغيير الهدف';
@@ -80,9 +89,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'غير متاح';
-
-  @override
-  String get bookmarkMove => 'نقل إلى قائمة';
 
   @override
   String get bookmarkCopy => 'نسخ إلى قائمة';

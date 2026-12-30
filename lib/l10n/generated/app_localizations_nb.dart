@@ -68,7 +68,16 @@ class AppLocalizationsNb extends AppLocalizations {
   String get bookmarkSetDefault => 'Angi som standard';
 
   @override
-  String get bookmarkLocate => 'Finn mål';
+  String get bookmarkGoTo => 'Gå til bokmerke';
+
+  @override
+  String get bookmarkDetails => 'Bokmerkedetaljer';
+
+  @override
+  String get bookmarkTarget => 'Mål';
+
+  @override
+  String get editAction => 'Rediger';
 
   @override
   String get bookmarkChange => 'Endre mål';
@@ -81,9 +90,6 @@ class AppLocalizationsNb extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => 'Utilgjengelig';
-
-  @override
-  String get bookmarkMove => 'Flytt til liste';
 
   @override
   String get bookmarkCopy => 'Kopier til liste';

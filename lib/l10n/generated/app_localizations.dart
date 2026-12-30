@@ -244,11 +244,29 @@ abstract class AppLocalizations {
   /// **'Set as Default'**
   String get bookmarkSetDefault;
 
-  /// No description provided for @bookmarkLocate.
+  /// Navigate to the destination of a bookmark.
   ///
   /// In en, this message translates to:
-  /// **'Locate Target'**
-  String get bookmarkLocate;
+  /// **'Go to Bookmark'**
+  String get bookmarkGoTo;
+
+  /// Title of the bookmark indicator details dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmark Details'**
+  String get bookmarkDetails;
+
+  /// Kind of destination for a bookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'Target'**
+  String get bookmarkTarget;
+
+  /// Edit the selected item.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get editAction;
 
   /// No description provided for @bookmarkChange.
   ///
@@ -273,12 +291,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unavailable'**
   String get bookmarkUnavailable;
-
-  /// No description provided for @bookmarkMove.
-  ///
-  /// In en, this message translates to:
-  /// **'Move to List'**
-  String get bookmarkMove;
 
   /// No description provided for @bookmarkCopy.
   ///
@@ -1612,10 +1624,10 @@ abstract class AppLocalizations {
   /// **'Copy name'**
   String get copyName;
 
-  /// Menu action that copies the active document file name.
+  /// Menu action that copies a resource name without its path.
   ///
   /// In en, this message translates to:
-  /// **'Copy file name'**
+  /// **'Copy File Name'**
   String get copyFileName;
 
   /// Menu action that copies the selected file, folder, or workspace path.

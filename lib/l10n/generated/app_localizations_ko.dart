@@ -67,7 +67,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get bookmarkSetDefault => '기본값으로 설정';
 
   @override
-  String get bookmarkLocate => '대상 찾기';
+  String get bookmarkGoTo => '북마크로 이동';
+
+  @override
+  String get bookmarkDetails => '북마크 세부 정보';
+
+  @override
+  String get bookmarkTarget => '대상';
+
+  @override
+  String get editAction => '편집';
 
   @override
   String get bookmarkChange => '대상 변경';
@@ -80,9 +89,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get bookmarkUnavailable => '사용할 수 없음';
-
-  @override
-  String get bookmarkMove => '목록으로 이동';
 
   @override
   String get bookmarkCopy => '목록으로 복사';

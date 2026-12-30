@@ -1878,6 +1878,7 @@ List<NativeMenuEntry>? _busyMarkNativeMenuEntries<T>(
       entries.add(
         NativeMenuEntry.submenu(
           label: item.label,
+          iconName: BusyMarkGlyphs.nativeMenuIconName(item.icon),
           enabled: item.enabled,
           children: children,
         ),
@@ -2126,9 +2127,11 @@ class BusyMarkSubmenuItem<T> extends PopupMenuEntry<T> {
     super.key,
     required this.label,
     required this.items,
+    this.icon,
     this.enabled = true,
   });
   final String label;
+  final IconData? icon;
   final List<PopupMenuEntry<T>> items;
   final bool enabled;
   @override
@@ -2219,6 +2222,9 @@ class _BusyMarkNestedMenuState<T> extends State<_BusyMarkNestedMenu<T>> {
       if (item is BusyMarkSubmenuItem<T>)
         SubmenuButton(
           focusNode: root && identical(item, items.first) ? _firstFocus : null,
+          leadingIcon: item.icon == null
+              ? null
+              : Icon(item.icon, size: BusyMarkSizes.iconSm),
           menuChildren: item.enabled ? _children(item.items) : const [],
           child: Text(item.label),
         )

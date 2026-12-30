@@ -56,13 +56,19 @@ the remembered list restores the default choice.
 
 - Use **New Bookmark List** (+) to organize destinations. Click a list to
   expand or collapse it. Press F2 to rename a list or edit a bookmark’s
-  name and description. Deleting a list also removes its bookmarks after
+  name, description and list. Choose another list in **Edit Bookmark**
+  to move the bookmark. This keeps the list remembered for new bookmarks
+  unchanged. Deleting a list also removes its bookmarks after
   confirmation. At least one list remains.
 - Use Ctrl+click to toggle a bookmark, Shift+click or Shift+Up/Down to
   extend the selection, and Ctrl+A to select all visible bookmarks. Drag
   onto a list to append or onto a bookmark to insert before it. Hold Ctrl
-  while dropping to copy. Drag lists to reorder them. Row menus also offer
-  move, copy and ordering actions.
+  while dropping to copy. Drag lists to reorder them. Right-click for
+  **Copy to List**, **Move up** and **Move down**.
+- Click a bookmark or choose **Go to Bookmark** to navigate. For local
+  destinations, **Open in Files** opens the folder in your file manager.
+  **Copy File Name** and **Copy path** copy the destination’s actual name
+  or path, even if you gave the bookmark another name.
 - Choose **Search Bookmarks** in Actions or use the magnifier in Bookmarks.
   Search by list, name, description, path, note identity or heading. Enter
   opens a result. You can assign shortcuts to **Search Bookmarks** and
@@ -82,9 +88,10 @@ BusyMark opens Source for positions inside hidden markup or when viewing
 only a preview. Markers follow resolved positions in the current text,
 including unsaved edits. The Bookmarks sidebar also shows the line number.
 
-Hover over a bookmark icon to see the associated names and lists. Activate
-the icon to edit or remove a bookmark. If several bookmarks share the icon,
-choose the one you want from its menu. Markers are view controls. They
+Hover over a colored bookmark icon to see the associated names and lists.
+Click it to open **Bookmark Details**. Select a bookmark if several share
+the icon, then choose **Edit** or **Delete**. Right-click the icon for the
+same actions in a shortcut menu. Markers are view controls. They
 stay out of the document, copied text, Git and exported PDFs.
 
 ### When a destination changes
@@ -99,20 +106,22 @@ actions menu to retry.
 | --- | --- |
 | Ordinary row | The target is available. Cached notes can open offline. |
 | Unavailable | Check storage access or the Notes account and try again. |
-| Missing | The original item is gone or a different item occupies its path. Use **Locate Target** to identify it explicitly. |
+| Missing | The original item is gone or a different item occupies its path. Use **Change Target** to choose the destination again. |
 | Unresolved | The document exists, but the heading or surrounding text changed or became ambiguous. Use **Change Target** to choose another destination. |
 
 After reconnecting a drive, Linux may assign a different device number.
 If the original bookmark stays **Unavailable**, verify the drive and use
-**Locate Target**. The same applies to older bookmarks that recorded only
+**Change Target**. The same applies to older bookmarks that recorded only
 a device and inode number. Linux can reuse an inode after a deletion.
 BusyMark needs a file birth time or a persistent file handle to create a
 local bookmark. Some filesystems provide neither.
 
-**Locate Target** keeps an existing heading or position. **Change Target**
-replaces the destination and keeps your name and description.
-You can choose a heading in the active document or the current Source or Dual
-caret. **Remove Bookmark** and Delete remove the selected records.
+**Change Target** replaces the entire destination and keeps your name,
+description and list. Choose a file or folder, a workspace item, a note
+or a bookmarked location, then choose **Save**. For a heading or exact
+position, open the document first and choose **Headings** or place the
+caret in Source or Dual and choose **Bookmark Position**.
+**Remove Bookmark** and Delete remove the selected records.
 **Remove Missing Bookmarks** asks for confirmation and checks again before
 removing missing records across lists. Unavailable and unresolved bookmarks
 remain. These actions leave documents and notes intact.
