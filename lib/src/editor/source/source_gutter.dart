@@ -159,6 +159,8 @@ class SourceLineViewport {
 }
 
 class BusyMarkSourceGutter extends StatelessWidget {
+  static const decorationWidth = BusyMarkSizes.sidebarTreeControl;
+
   final EditorMarkers? markers;
   const BusyMarkSourceGutter({
     this.markers,
@@ -193,13 +195,12 @@ class BusyMarkSourceGutter extends StatelessWidget {
                 child: Row(
                   textDirection: TextDirection.ltr,
                   children: [
-                    if (markers case final marks?)
-                      SizedBox(
-                        width: BusyMarkSizes.sidebarTreeControl,
-                        child: marks.source == controller.fullText
-                            ? marks.byLine(layout.gutterLine.fullLine)
-                            : null,
-                      ),
+                    SizedBox(
+                      width: decorationWidth,
+                      child: markers?.source == controller.fullText
+                          ? markers?.byLine(layout.gutterLine.fullLine)
+                          : null,
+                    ),
                     Expanded(
                       child: _SourceGutterRow(
                         line: layout.gutterLine,

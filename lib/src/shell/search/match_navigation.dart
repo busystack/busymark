@@ -7,8 +7,13 @@ import '../../text/source_line_index.dart';
 /// A verified source range from Search or References. A new request is a new
 /// object, even when the user selects the same occurrence again.
 final class DocumentMatch {
-  DocumentMatch._(DocumentBuffer buffer, this.start, this.end, this.digest)
-    : opening = buffer.opening,
+  DocumentMatch._(
+    DocumentBuffer buffer,
+    this.start,
+    this.end,
+    this.digest,
+    this.exactCaret,
+  ) : opening = buffer.opening,
       revision = buffer.revision,
       documentId = buffer.identity {
     final lines = SourceLineIndex(buffer.text);
@@ -25,6 +30,7 @@ final class DocumentMatch {
   final int revision;
   final String documentId, digest;
   final int start, end;
+  final bool exactCaret;
   late final int line;
   late final String lineText;
   late final int lineCount;
@@ -45,8 +51,14 @@ class DocumentMatchController extends Notifier<DocumentMatch?> {
   @override
   DocumentMatch? build() => null;
 
-  void navigate(DocumentBuffer buffer, int start, int end, String digest) {
+  void navigate(
+    DocumentBuffer buffer,
+    int start,
+    int end,
+    String digest, {
+    bool exactCaret = false,
+  }) {
     if (start < 0 || end < start || end > buffer.text.length) return;
-    state = DocumentMatch._(buffer, start, end, digest);
+    state = DocumentMatch._(buffer, start, end, digest, exactCaret);
   }
 }

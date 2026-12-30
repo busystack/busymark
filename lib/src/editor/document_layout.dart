@@ -141,6 +141,7 @@ class BusyMarkDocumentContentFrame extends StatelessWidget {
               PositionedDirectional(
                 top: 0,
                 start: 0,
+                bottom: 0,
                 width: margin,
                 child: Align(
                   alignment: AlignmentDirectional.topEnd,

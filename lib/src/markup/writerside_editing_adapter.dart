@@ -726,6 +726,23 @@ class WritersideEditingAdapter {
     int textOffset, {
     required bool endBoundary,
   }) {
+    final mapping = xmlTextSourceRanges(document, block);
+    if (mapping == null) return null;
+    final ranges = mapping.ranges;
+    if (ranges.isEmpty) return mapping.start;
+    final offset = textOffset.clamp(0, ranges.length);
+    return offset == ranges.length
+        ? ranges.last.end
+        : endBoundary && offset > 0
+        ? ranges[offset - 1].end
+        : ranges[offset].start;
+  }
+
+  /// The same XML projection for a batch of boundaries within one field.
+  ({int start, List<({int start, int end})> ranges})? xmlTextSourceRanges(
+    BusyDocument document,
+    BusyBlock block,
+  ) {
     final authored = document.authoredXml;
     final binding = block.attributes[busyMarkXmlBindingAttribute];
     if (authored == null || binding == null) return null;
@@ -772,7 +789,7 @@ class WritersideEditingAdapter {
 
     if (node is WritersideElementNode && titleElements.contains(node.name)) {
       final span = node.attributeSpans['title'];
-      if (span == null) return node.span.startOffset;
+      if (span == null) return (start: node.span.startOffset, ranges: const []);
       append(
         authored.source.substring(span.startOffset, span.endOffset),
         span.startOffset,
@@ -790,13 +807,7 @@ class WritersideEditingAdapter {
         );
       }
     }
-    if (ranges.isEmpty) return node.span.startOffset;
-    final offset = textOffset.clamp(0, ranges.length);
-    return offset == ranges.length
-        ? ranges.last.end
-        : endBoundary && offset > 0
-        ? ranges[offset - 1].end
-        : ranges[offset].start;
+    return (start: node.span.startOffset, ranges: ranges);
   }
 
   static bool hasDirtyContent(BusyBlock block) =>

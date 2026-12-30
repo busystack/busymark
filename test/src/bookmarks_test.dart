@@ -155,6 +155,53 @@ void main() {
     },
   );
 
+  test(
+    'a language collision qualifies only the system label and survives a restart',
+    () async {
+      final custom = BookmarkList('General');
+      final reserved = BookmarkList('BusyMark · General');
+      await store.update(
+        (c) => c
+            .localized('Général')
+            .addList(custom)
+            .addList(reserved)
+            .setDefault(custom.id),
+      );
+      final current = await BookmarkStore(file: await store.file).read();
+      List<String> labels(Bookmarks c) => c.lists.map(c.listLabel).toList();
+      expect(labels(current.localized('Général')), [
+        'Général',
+        'General',
+        'BusyMark · General',
+      ]);
+      final english = current.localized('General');
+      expect(labels(english), [
+        'BusyMark 2 · General',
+        'General',
+        'BusyMark · General',
+      ]);
+      expect(english.list('default').name, 'General');
+      expect(english.defaultId, custom.id);
+      expect(english.lastUsedId, custom.id);
+      expect(labels(english.deleteList(reserved.id)), [
+        'BusyMark · General',
+        'General',
+      ]);
+      expect(labels(english.deleteList(custom.id)), [
+        'General',
+        'BusyMark · General',
+      ]);
+      expect(
+        labels(english.localized('Général')),
+        labels(current.localized('Général')),
+      );
+      expect(
+        await (await store.file).readAsString(),
+        isNot(contains('BusyMark 2')),
+      );
+    },
+  );
+
   test('icons preserve document format and anchor type', () {
     expect(bookmarkIcon(target()), BusyMarkGlyphs.document);
     expect(

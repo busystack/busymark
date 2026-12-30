@@ -395,12 +395,15 @@ class Bookmarks {
       }
     }
 
+    String? factoryName;
     for (final list in lists) {
       check(list.id, list.name);
       if (list.systemNamed && list.id != 'default') {
         throw const FormatException('Invalid system list');
       }
-      if (!list.systemNamed && !names.add(list.name)) {
+      if (list.systemNamed) {
+        factoryName = list.name;
+      } else if (!names.add(list.name)) {
         throw const FormatException('Duplicate list name');
       }
       for (final item in list.entries) {
@@ -408,6 +411,17 @@ class Bookmarks {
       }
     }
     list(defaultId);
+    // A language change can make the factory name match a custom list.
+    // Qualify only its presentation, even when the user has already chosen
+    // the qualified name. The default designation is independent of this.
+    var label = factoryName;
+    if (names.contains(label)) {
+      label = 'BusyMark · $factoryName';
+      for (var i = 2; names.contains(label); i++) {
+        label = 'BusyMark $i · $factoryName';
+      }
+    }
+    _factoryLabel = label;
   }
 
   factory Bookmarks.initial(String name) => Bookmarks([
@@ -416,6 +430,9 @@ class Bookmarks {
   final List<BookmarkList> lists;
   final String defaultId;
   late final String lastUsedId;
+  late final String? _factoryLabel;
+  String listLabel(BookmarkList group) =>
+      group.systemNamed ? _factoryLabel! : group.name;
 
   Bookmarks withLists(Iterable<BookmarkList> groups) =>
       Bookmarks(groups, defaultId, lastUsedId: lastUsedId);

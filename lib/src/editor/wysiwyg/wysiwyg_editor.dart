@@ -1746,6 +1746,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     required Map<String, BusyMarkWysiwygSelectionRange>
     selectionRangesByBlockId,
   }) {
+    _syncMarkers();
     final block = entry.block;
     final blockTextDirection = busyMarkWysiwygBlockTextDirection(
       block,
@@ -1784,10 +1785,35 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             selectedBlockIds: selectedBlockIds,
             selectionRangesByBlockId: selectionRangesByBlockId,
           );
-    final marker = _blockMarker(block);
-    final decoration = marker == null
-        ? null
-        : Padding(
+    final indentedContent = Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: entry.depth * BusyMarkSizes.documentListIndent,
+      ).resolve(blockTextDirection),
+      child: content,
+    );
+    if (!applyDocumentFrame) return indentedContent;
+    return BusyMarkDocumentContentFrame(
+      marginDecoration: _marginMarkers(entry, first: first),
+      layout: documentLayout,
+      contentKey: first ? const ValueKey('wysiwyg-document-content') : null,
+      child: indentedContent,
+    );
+  }
+
+  /// A nested field can begin anywhere inside a quote or a Writerside
+  /// container. Its button belongs in the outer document margin too.
+  Widget? _marginMarkers(_EditorRenderEntry root, {required bool first}) {
+    final marks = widget.markers;
+    if (marks == null || _markersByBlock.isEmpty) return null;
+    final anchors = <GlobalKey?>[];
+    final buttons = <Widget>[];
+    void visit(_EditorRenderEntry entry, bool first) {
+      final block = entry.block;
+      final offsets = _markersByBlock[block.id];
+      if (offsets != null) {
+        anchors.add(entry == root ? null : _blockKeyFor(block.id));
+        buttons.add(
+          Padding(
             padding: EdgeInsetsDirectional.only(
               top:
                   busyMarkWysiwygOuterPadding(
@@ -1798,28 +1824,25 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
                   busyMarkWysiwygContentPadding(block).top,
               end: BusyMarkSpacing.xs,
             ),
-            child: marker,
-          );
-    final indentedContent = Padding(
-      padding: EdgeInsetsDirectional.only(
-        start: entry.depth * BusyMarkSizes.documentListIndent,
-      ).resolve(blockTextDirection),
-      child: content,
-    );
-    if (!applyDocumentFrame) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(child: decoration),
-          Expanded(child: indentedContent),
-        ],
-      );
+            child: marks.buildForOffsets(offsets),
+          ),
+        );
+      }
+      if (entry.children case final children?) {
+        for (final (index, child) in children.indexed) {
+          visit(child, index == 0 && !busyMarkIsWritersideContainer(block));
+        }
+      }
     }
-    return BusyMarkDocumentContentFrame(
-      marginDecoration: decoration,
-      layout: documentLayout,
-      contentKey: first ? const ValueKey('wysiwyg-document-content') : null,
-      child: indentedContent,
+
+    visit(root, first);
+    if (buttons.isEmpty) return null;
+    if (buttons.length == 1 && anchors.single == null) return buttons.single;
+    return Builder(
+      builder: (context) => Flow(
+        delegate: _MarginMarkers(context, anchors, Directionality.of(context)),
+        children: buttons,
+      ),
     );
   }
 
@@ -2062,6 +2085,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           tableCellUndoController: _textUndoControllerFor,
           tableCellFocusNode: (cell) => _tableCellFocusNodeFor(block.id, cell),
           tableCellKey: _tableCellKeyFor,
+          positionMarkers: (id) => _positionsByBlock[id],
           spellingRanges: _spellingRangesForBlock(block.id),
           spellingEditableKey: _spellingEditableKeyFor(block.id),
           tableCellSpellingRanges: _spellingRangesForCell,
@@ -3849,69 +3873,221 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
   BusyDocument? _markedDocument;
   EditorMarkers? _mappedMarkers;
   final _markersByBlock = <String, List<int>>{};
+  final _positionsByBlock = <String, FieldPositions>{};
+  final _positionTargets = <int, _WysiwygSourceTarget>{};
 
-  /// Use the same authored source spans as range navigation. Edits may leave
-  /// the live block IDs intact while their source coordinates have changed.
-  /// Never apply the positions of a different serialization or a partial tree.
-  Widget? _blockMarker(BusyBlock block) {
+  void _syncMarkers() {
     final markers = widget.markers;
     final live = _documentController.document;
-    if (markers == null && _mappedMarkers == null) return null;
-    if (!identical(markers, _mappedMarkers) ||
-        !identical(live, _markedDocument)) {
-      _markersByBlock.clear();
-      _mappedMarkers = markers;
-      _markedDocument = markers == null ? null : live;
-      if (markers != null && markers.source == _documentController.markdown) {
-        final parsed = _parseSourceDocument(markers.source);
-        if (parsed != null) _mapMarkers(markers, live, parsed);
+    if (markers == null && _mappedMarkers == null) return;
+    if (identical(markers, _mappedMarkers) &&
+        identical(live, _markedDocument)) {
+      return;
+    }
+    _markersByBlock.clear();
+    _positionsByBlock.clear();
+    _positionTargets.clear();
+    _mappedMarkers = markers;
+    _markedDocument = markers == null ? null : live;
+    if (markers == null || markers.source != _documentController.markdown) {
+      return;
+    }
+    final owners = <int, String>{};
+    _positionTargets.addAll(
+      _projectPositions(
+        markers.source,
+        markers.offsets,
+        markers.positions,
+        owners: owners,
+      ),
+    );
+    owners.forEach((offset, id) => (_markersByBlock[id] ??= []).add(offset));
+    for (final target in _positionTargets.values) {
+      final field = _positionsByBlock.putIfAbsent(
+        target.block.id,
+        () =>
+            (text: busyMarkWysiwygEditableText(target.block), offsets: <int>[]),
+      );
+      if (field.offsets.lastOrNull != target.visibleStart) {
+        field.offsets.add(target.visibleStart);
       }
     }
-    final offsets = _markersByBlock[block.id];
-    return offsets == null ? null : markers?.buildForOffsets(offsets);
   }
 
-  void _mapMarkers(
-    EditorMarkers markers,
-    BusyDocument live,
-    BusyDocument parsed,
-  ) {
-    final offsets = markers.offsets;
-    final owners = <int, String?>{};
+  /// A position inside hidden markup has no caret in Editor. In that case
+  /// the workspace can reveal the original, exact boundary in Source.
+  bool revealPosition(int offset, {required bool Function() current}) {
+    _syncMarkers();
+    final source = _documentController.markdown;
+    final target =
+        _positionTargets[offset] ??
+        _projectPositions(source, [offset], {offset})[offset];
+    if (target == null) return false;
+    _navigateToSourceTarget(
+      target,
+      current: () => current() && _documentController.markdown == source,
+    );
+    return true;
+  }
+
+  /// Visit only marked spans. Parse the current serialization once and
+  /// project each field once, even when many bookmarks share a paragraph.
+  Map<int, _WysiwygSourceTarget> _projectPositions(
+    String source,
+    List<int> offsets,
+    Set<int> positions, {
+    Map<int, String>? owners,
+  }) {
+    final live = _documentController.document;
+    final parsed = _parseSourceDocument(source);
+    if (parsed == null) return const {};
+    final result = <int, _WysiwygSourceTarget>{};
+    final ambiguous = <int>{};
+
+    void project(
+      BusyBlock block,
+      BusyBlock original,
+      SourceSpan span,
+      int first,
+      int end, {
+      String? tableId,
+    }) {
+      if (block.isSourceOnly ||
+          block.isAtomicSelectionBlock ||
+          block.kind == BusyBlockKind.frontMatter ||
+          block.preserveRaw) {
+        return;
+      }
+      final wanted = <int>{
+        for (var i = first; i < end; i++)
+          if (positions.contains(offsets[i])) offsets[i],
+      };
+      if (wanted.isEmpty) return;
+      final text = busyMarkWysiwygEditableText(block);
+      if (text != busyMarkWysiwygEditableText(original)) return;
+      final characters = parsed.isXmlTopic
+          ? const WritersideEditingAdapter()
+                .xmlTextSourceRanges(parsed, original)
+                ?.ranges
+          : _markdownCharacterRanges(
+              source,
+              original,
+              span,
+              text,
+              requiredCharacters: text.length,
+            );
+      if (characters == null || characters.length != text.length) return;
+
+      void map(int sourceOffset, int visible) {
+        if (!wanted.contains(sourceOffset) ||
+            ambiguous.contains(sourceOffset)) {
+          return;
+        }
+        final previous = result[sourceOffset];
+        if (previous != null) {
+          if (previous.block.id != block.id ||
+              previous.visibleStart != visible) {
+            result.remove(sourceOffset);
+            ambiguous.add(sourceOffset);
+          }
+          return;
+        }
+        result[sourceOffset] = _WysiwygSourceTarget(
+          block: block,
+          outerBlockId: tableId ?? block.id,
+          cellId: tableId == null ? null : block.id,
+          span: span,
+          visibleStart: visible,
+          visibleEnd: visible,
+        );
+      }
+
+      if (characters.isEmpty && span.startOffset == span.endOffset) {
+        map(span.startOffset, 0);
+      }
+      for (var i = 0; i < characters.length; i++) {
+        final ch = characters[i];
+        // Several units can come from one entity. Only its outer edges
+        // correspond to authored character boundaries.
+        if (i == 0 || ch.start != characters[i - 1].start) map(ch.start, i);
+        if (i + 1 == characters.length || ch.end != characters[i + 1].end) {
+          map(ch.end, i + 1);
+        }
+      }
+    }
+
     void visit(
       List<BusyBlock> blocks,
       List<BusyBlock> authored,
       int start,
-      int end,
-    ) {
+      int end, [
+      SourceSpan? inheritedSpan,
+    ]) {
       if (blocks.length != authored.length) return;
       var cursor = start;
       for (var i = 0; i < blocks.length && cursor < end; i++) {
         final b = blocks[i];
         final original = authored[i];
-        final span = original.sourceSpan;
+        // A sole child of a Markdown quote may share the quote's span.
+        // Never assign one inherited range to multiple sibling paragraphs.
+        final span = original.sourceSpan ?? inheritedSpan;
         if (span == null || b.kind != original.kind) continue;
         while (cursor < end && offsets[cursor] < span.startOffset) {
           cursor++;
         }
         final first = cursor;
-        while (cursor < end &&
-            (offsets[cursor] < span.endOffset ||
-                offsets[cursor] == span.endOffset &&
-                    span.endOffset == markers.source.length)) {
-          owners[offsets[cursor]] = b.id;
+        while (cursor < end && offsets[cursor] <= span.endOffset) {
+          owners?[offsets[cursor]] = b.id;
           cursor++;
         }
-        if (cursor > first && b.children.isNotEmpty) {
-          visit(b.children, original.children, first, cursor);
+        if (first == cursor) continue;
+        if (b.kind == BusyBlockKind.table) {
+          var cellStart = first;
+          for (final region in busyMarkMarkdownTableCellRegions(
+            source: source,
+            table: original,
+          )) {
+            if (cellStart >= cursor) break;
+            while (cellStart < cursor &&
+                offsets[cellStart] < region.span.startOffset) {
+              cellStart++;
+            }
+            final from = cellStart;
+            while (cellStart < cursor &&
+                offsets[cellStart] <= region.span.endOffset) {
+              cellStart++;
+            }
+            if (from == cellStart || region.row >= b.children.length) continue;
+            final cells = b.children[region.row].children;
+            if (region.column >= cells.length) continue;
+            project(
+              cells[region.column],
+              region.cell,
+              region.span,
+              from,
+              cellStart,
+              tableId: b.id,
+            );
+          }
+        } else {
+          project(b, original, span, first, cursor);
+          if (b.children.isNotEmpty) {
+            visit(
+              b.children,
+              original.children,
+              first,
+              cursor,
+              b.kind == BusyBlockKind.blockquote && b.children.length == 1
+                  ? span
+                  : null,
+            );
+          }
         }
       }
     }
 
     visit(live.blocks, parsed.blocks, 0, offsets.length);
-    owners.forEach((offset, id) {
-      if (id != null) (_markersByBlock[id] ??= []).add(offset);
-    });
+    return result;
   }
 
   _WysiwygSourceTarget? _targetForSourceRange(
@@ -4092,11 +4268,15 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     return (start: offset, end: offset);
   }
 
-  void _navigateToSourceTarget(_WysiwygSourceTarget target) {
+  void _navigateToSourceTarget(
+    _WysiwygSourceTarget target, {
+    bool Function()? current,
+  }) {
     _revealBlockThen(target.outerBlockId, () {
+      if (!mounted || current?.call() == false) return;
       _jumpToBlockAndAlign(target.outerBlockId, alignment: 0.04);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
+        if (!mounted || current?.call() == false) {
           return;
         }
         final cellId = target.cellId;
@@ -8208,16 +8388,11 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
       return null;
     }
     final liveBlocks = editableBlocks(_documentController.document.blocks);
-    final parsedDocument = busyMarkWysiwygBindMarkdownReferences(
-      const MarkdownParser()
-          .parse(
-            filePath: _documentController.document.filePath,
-            source: source,
-            mode: _documentController.document.mode,
-            validateLocalReferences: false,
-          )
-          .busyDocument,
-    );
+    final parsed = _parseSourceDocument(source);
+    if (parsed == null) return null;
+    final parsedDocument = parsed.isXmlTopic
+        ? parsed
+        : busyMarkWysiwygBindMarkdownReferences(parsed);
     final parsedBlocks = editableBlocks(parsedDocument.blocks);
     final ranges = _currentSelectionRanges();
     if (ranges.isEmpty && !narration) {
@@ -8484,6 +8659,34 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     final requiredCharacters = endBoundary
         ? safeOffset
         : math.min(plainText.length, safeOffset + 1);
+    final characters = _markdownCharacterRanges(
+      source,
+      block,
+      span,
+      plainText,
+      requiredCharacters: requiredCharacters,
+      linkSyntax: linkSyntax,
+    );
+    if (characters == null) return null;
+    if (characters.isEmpty) return span.startOffset;
+    if (safeOffset == 0) return characters.first.start;
+    if (safeOffset >= characters.length) return characters.last.end;
+    return endBoundary
+        ? characters[safeOffset - 1].end
+        : characters[safeOffset].start;
+  }
+
+  /// Each editable UTF-16 unit has an authored start and end. These can be
+  /// separated by invisible formatting, or coincide across a decoded entity.
+  List<({int start, int end})>? _markdownCharacterRanges(
+    String source,
+    BusyBlock block,
+    SourceSpan span,
+    String plainText, {
+    required int requiredCharacters,
+    List<({int start, int end})>? linkSyntax,
+  }) {
+    if (span.startOffset < 0 || span.endOffset > source.length) return null;
     final raw = source.substring(span.startOffset, span.endOffset);
     final syntax = linkSyntax ?? _positionedLinkSyntax(source, block, span);
     if (syntax == null) return null;
@@ -8498,8 +8701,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
     }
 
     final inlineAudio = busyMarkWysiwygInlineAudio(block.inlines);
-    final sourceStarts = <int>[];
-    final sourceEnds = <int>[];
+    final characters = <({int start, int end})>[];
     var rawOffset = _aiBlockContentStart(raw);
     var textOffset = 0;
     while (textOffset < requiredCharacters) {
@@ -8510,8 +8712,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             position.endOffset > span.endOffset) {
           return null;
         }
-        sourceStarts.add(position.startOffset);
-        sourceEnds.add(position.endOffset);
+        characters.add((start: position.startOffset, end: position.endOffset));
         rawOffset = position.endOffset - span.startOffset;
         textOffset++;
         continue;
@@ -8553,11 +8754,15 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         final rawRunLength = rawRunEnd - rawRunStart;
         for (var index = 0; index < visibleRunLength; index += 1) {
           if (rawRunLength == visibleRunLength) {
-            sourceStarts.add(span.startOffset + rawRunStart + index);
-            sourceEnds.add(span.startOffset + rawRunStart + index + 1);
+            characters.add((
+              start: span.startOffset + rawRunStart + index,
+              end: span.startOffset + rawRunStart + index + 1,
+            ));
           } else {
-            sourceStarts.add(span.startOffset + rawRunStart);
-            sourceEnds.add(span.startOffset + rawRunEnd);
+            characters.add((
+              start: span.startOffset + rawRunStart,
+              end: span.startOffset + rawRunEnd,
+            ));
           }
         }
         rawOffset = rawRunEnd;
@@ -8578,8 +8783,10 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
             !plainText.startsWith(entity.raw, textOffset) &&
             plainText.startsWith(entity.decoded, textOffset)) {
           for (var index = 0; index < entity.decoded.length; index += 1) {
-            sourceStarts.add(span.startOffset + rawOffset);
-            sourceEnds.add(span.startOffset + entity.end);
+            characters.add((
+              start: span.startOffset + rawOffset,
+              end: span.startOffset + entity.end,
+            ));
           }
           textOffset += entity.decoded.length;
           rawOffset = entity.end;
@@ -8587,9 +8794,11 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
           break;
         }
         if (raw.codeUnitAt(rawOffset) == codeUnit) {
-          sourceStarts.add(span.startOffset + rawOffset);
+          characters.add((
+            start: span.startOffset + rawOffset,
+            end: span.startOffset + rawOffset + 1,
+          ));
           rawOffset += 1;
-          sourceEnds.add(span.startOffset + rawOffset);
           textOffset += 1;
           matched = true;
           break;
@@ -8600,16 +8809,7 @@ class BusyMarkWysiwygEditorState extends State<BusyMarkWysiwygEditor> {
         return null;
       }
     }
-    if (sourceStarts.isEmpty) {
-      return span.startOffset;
-    }
-    if (safeOffset == 0) {
-      return sourceStarts.first;
-    }
-    if (safeOffset >= sourceStarts.length) {
-      return sourceEnds.last;
-    }
-    return endBoundary ? sourceEnds[safeOffset - 1] : sourceStarts[safeOffset];
+    return characters;
   }
 
   int _aiBlockContentStart(String raw) {
@@ -10085,6 +10285,39 @@ class _ContinuousTextEdit {
 }
 
 enum _WysiwygTextEditOrigin { userTyping, paste }
+
+/// Only the document determines layout. Flow transforms the hit regions
+/// together with the buttons after the nested editable fields have laid out.
+class _MarginMarkers extends FlowDelegate {
+  _MarginMarkers(this.context, this.anchors, this.direction);
+  final BuildContext context;
+  final List<GlobalKey?> anchors;
+  final TextDirection direction;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  void paintChildren(FlowPaintingContext flow) {
+    final margin = context.findRenderObject() as RenderBox;
+    for (final (i, anchor) in anchors.indexed) {
+      var top = 0.0;
+      if (anchor != null) {
+        final field = anchor.currentContext?.findRenderObject();
+        if (field is! RenderBox || !field.attached || !field.hasSize) continue;
+        top = margin.globalToLocal(field.localToGlobal(Offset.zero)).dy;
+      }
+      final left = direction == TextDirection.rtl
+          ? 0.0
+          : flow.size.width - flow.getChildSize(i)!.width;
+      flow.paintChild(i, transform: Matrix4.translationValues(left, top, 0));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarginMarkers oldDelegate) => true;
+}
 
 class _WysiwygSourceTarget {
   const _WysiwygSourceTarget({

@@ -111,7 +111,7 @@ class _BookmarkDetailsDialogState extends State<BookmarkDetailsDialog> {
                 title: l.bookmarkList,
                 values: catalog.lists.map((g) => g.id).toList(),
                 selected: listId!,
-                labelFor: (id) => catalog.list(id).name,
+                labelFor: (id) => catalog.listLabel(catalog.list(id)),
                 onSelected: (id) => setState(() => listId = id),
               ),
           ],

@@ -196,7 +196,10 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
               initialValue: list?.name ?? '',
               validate: (name) =>
                   catalog.lists.any(
-                    (other) => other.id != list?.id && other.name == name,
+                    (other) =>
+                        other.id != list?.id &&
+                        (other.name == name ||
+                            catalog.listLabel(other) == name),
                   )
                   ? l.bookmarkNameConflict
                   : null,
@@ -223,7 +226,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
             return;
           }
           final names = deletingList
-              ? [list!.name, ...list.entries.map((b) => b.name)]
+              ? [catalog.listLabel(list!), ...list.entries.map((b) => b.name)]
               : [
                   for (final b in catalog.entries)
                     if (removing.contains(b.id)) b.name,
@@ -442,7 +445,10 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
             label: copy ? l.bookmarkCopy : l.bookmarkMove,
             items: [
               for (final dest in c.lists)
-                BusyMarkPopupMenuItem(value: (dest.id, copy), label: dest.name),
+                BusyMarkPopupMenuItem(
+                  value: (dest.id, copy),
+                  label: c.listLabel(dest),
+                ),
             ],
           ),
         if (single) ...[
@@ -491,7 +497,7 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
     if (b != null) mountedItems[id] = b;
     final t = b?.target;
     final l = context.l10n;
-    final title = b?.name ?? group.name;
+    final title = b?.name ?? catalog.listLabel(group);
     final note = t?.note;
     final repo = note == null
         ? null

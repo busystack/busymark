@@ -42,7 +42,11 @@ your lists and preferences unchanged. If the source changes during review,
 check the destination again before adding it.
 
 The first list is **General**. Its name follows the application language
-until you rename it. The check mark identifies the **Default bookmark list**.
+until you rename it. If the translation matches a list you named **General**,
+the original list appears as **BusyMark · General** in English. Your list
+names stay as you entered them.
+
+The check mark identifies the **Default bookmark list**.
 Choosing **Set as Default** also selects that list for your next bookmark.
 After a successful addition, BusyMark remembers the list you chose, even
 after a restart or a rename. This leaves the default unchanged. Deleting
@@ -69,11 +73,17 @@ the remembered list restores the default choice.
 Look for the bookmark icon in Recent, Files, Table of Contents, Nextcloud
 Notes, document tabs and Outline. Source and Dual show markers beside the
 line numbers. Editor shows them beside the corresponding content block.
-Markers follow resolved positions in the current text, including unsaved
-edits. A position's line number also appears in the Bookmarks sidebar.
+A small pointer above the text marks each exact position, even when
+several bookmarks share one line. Adding or removing a bookmark keeps
+the line numbers, text wrapping and scroll position in place.
 
-Hover over a marker to see the associated names and lists. Activate it
-to edit or remove a bookmark. If several bookmarks share the marker,
+Opening a position bookmark puts the caret at the saved boundary.
+BusyMark opens Source for positions inside hidden markup or when viewing
+only a preview. Markers follow resolved positions in the current text,
+including unsaved edits. The Bookmarks sidebar also shows the line number.
+
+Hover over a bookmark icon to see the associated names and lists. Activate
+the icon to edit or remove a bookmark. If several bookmarks share the icon,
 choose the one you want from its menu. Markers are view controls. They
 stay out of the document, copied text, Git and exported PDFs.
 

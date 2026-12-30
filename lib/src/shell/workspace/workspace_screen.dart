@@ -10519,6 +10519,35 @@ class _EditorPreviewSplitState extends ConsumerState<_EditorPreviewSplit> {
           widget.viewMode != DocumentViewModePreference.source &&
           !editorVisible;
 
+      if (target.exactCaret && !sourceVisible) {
+        if (wysiwygVisible &&
+            _wysiwygEditorKey.currentState?.revealPosition(
+                  target.start,
+                  current: () => _isCurrentMatch(target),
+                ) ==
+                true) {
+          return;
+        }
+        // Preview has no caret. An offset inside hidden markup has no
+        // equivalent caret in Editor either. Reveal the authored boundary.
+        if (ref
+            .read(workspaceControllerProvider.notifier)
+            .updateActiveEditorMode(DocumentViewModePreference.source)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (_isCurrentMatch(target)) {
+              _sourceEditorKey.currentState?.scrollToSearchRange(
+                line: target.line,
+                startOffset: target.start,
+                endOffset: target.end,
+              );
+            }
+          });
+          WidgetsBinding.instance.ensureVisualUpdate();
+        } else if (_isCurrentMatch(target)) {
+          BusyMarkToastOverlay.show(context, message: context.l10n.unresolved);
+        }
+        return;
+      }
       if (wysiwygVisible) {
         setState(() {
           _wysiwygScrollHeadingId = null;

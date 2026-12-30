@@ -36,7 +36,7 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       );
       final pos = Bookmark(
         target.withAnchor(
-          BookmarkAnchor.capture(text, text.indexOf('Destination')),
+          BookmarkAnchor.capture(text, text.indexOf('Destination') + 4),
         ),
         'Jump to destination',
         description: 'needle',
@@ -220,7 +220,7 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       expect(state.activeBuffer?.filePath, file.path);
       expect(
         container.read(documentMatchProvider)?.start,
-        text.indexOf('Destination'),
+        text.indexOf('Destination') + 4,
       );
       expect(state.hasUnsavedChanges, isFalse);
       final gutter = find.descendant(
@@ -229,6 +229,14 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       );
       await _pumpUntilCondition(tester, () => gutter.evaluate().isNotEmpty);
       expect(gutter, findsOneWidget);
+      final match = container.read(documentMatchProvider)!;
+      expect(match.exactCaret, isTrue);
+      await _pumpUntilCondition(
+        tester,
+        () =>
+            _searchSourceController(tester).fullSelection ==
+            TextSelection.collapsed(offset: match.start),
+      );
       final tab = find.byKey(const ValueKey('editor-tab-strip'));
       final tabIndicator = find.descendant(
         of: tab,
@@ -278,6 +286,37 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       );
       await _pumpUntilCondition(tester, () => rich.evaluate().isNotEmpty);
       expect(rich, findsOneWidget);
+      void reveal(int offset) => container
+          .read(documentMatchProvider.notifier)
+          .navigate(
+            container.read(workspaceControllerProvider).activeBuffer!,
+            offset,
+            offset,
+            match.digest,
+            exactCaret: true,
+          );
+      reveal(match.start);
+      await _pumpUntilCondition(
+        tester,
+        () => tester
+            .widgetList<EditableText>(find.byType(EditableText))
+            .any(
+              (w) =>
+                  w.controller.text == 'Destination' &&
+                  w.controller.selection ==
+                      const TextSelection.collapsed(offset: 4),
+            ),
+      );
+      // The offset inside the heading prefix exists only in Source.
+      final insideSyntax = text.indexOf('##') + 1;
+      reveal(insideSyntax);
+      await _pumpUntilCondition(
+        tester,
+        () =>
+            find.byType(BusyMarkSourceEditor).evaluate().isNotEmpty &&
+            _searchSourceController(tester).fullSelection ==
+                TextSelection.collapsed(offset: insideSyntax),
+      );
       await mode(DocumentViewModePreference.split);
       await line(5);
       await mode(DocumentViewModePreference.source);
@@ -319,7 +358,12 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         file: File(p.join(root.path, 'data', 'bookmarks.json')),
       );
       final review = BookmarkList('Review');
-      await tester.runAsync(() => store.update((c) => c.addList(review)));
+      final custom = BookmarkList('General');
+      await tester.runAsync(
+        () => store.update(
+          (c) => c.localized('Général').addList(custom).addList(review),
+        ),
+      );
       final settings = _MemorySettingsStore()
         ..value = AppSettings.defaults()
             .copyWith(
@@ -406,6 +450,9 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
         contains('Welcome'),
       );
       final combo = find.byType(BusyMarkComboRow<String>);
+      final selector = tester.widget<BusyMarkComboRow<String>>(combo);
+      expect(selector.labelFor('default'), 'BusyMark · General');
+      expect(selector.labelFor(custom.id), 'General');
       expect(
         tester.widget<BusyMarkComboRow<String>>(combo).selected,
         'default',
@@ -526,7 +573,7 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-      expect(catalog().lists, hasLength(2));
+      expect(catalog().lists, hasLength(3));
       final actions = find.descendant(
         of: find.byType(BookmarksPanel),
         matching: find.byTooltip(l10n.actions),

@@ -9,7 +9,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show setEquals, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show listEquals, setEquals, visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/busymark_deferred_editor_focus.dart';
@@ -3761,8 +3762,8 @@ class _SourceEditorFrame extends StatelessWidget {
       BusyMarkSourceEditorMetrics.paddingRight;
   final EditorMarkers? markers;
   static const double _gutterWidth = BusyMarkSizes.sourceGutterWidth;
-  double get _decoratedGutterWidth =>
-      _gutterWidth + (markers == null ? 0 : BusyMarkSizes.sidebarTreeControl);
+  static const double _decoratedGutterWidth =
+      _gutterWidth + BusyMarkSourceGutter.decorationWidth;
 
   final BusyMarkSourceEditingController controller;
   final FocusNode focusNode;
@@ -3896,17 +3897,15 @@ class _SourceEditorFrame extends StatelessWidget {
                               Positioned.fill(
                                 child: _CollapsedSourceLineOverlay(
                                   viewport: viewport,
+                                  markers: markers,
                                   spellingAnnotations: spellingAnnotations,
                                 ),
                               ),
                             Positioned.fill(
                               child: _SourceRenderedTextLayer(
-                                controller: controller,
+                                viewport: viewport,
+                                markers: markers,
                                 focusNode: focusNode,
-                                scrollController: scrollController,
-                                textStyle: textStyle,
-                                strutStyle: strutStyle,
-                                textWidth: textWidth,
                                 spellingAnnotations: spellingAnnotations,
                               ),
                             ),
@@ -3956,21 +3955,15 @@ RenderEditable? _findSourceRenderEditable(RenderObject root) {
 
 class _SourceRenderedTextLayer extends StatefulWidget {
   const _SourceRenderedTextLayer({
-    required this.controller,
+    required this.viewport,
+    required this.markers,
     required this.focusNode,
-    required this.scrollController,
-    required this.textStyle,
-    required this.strutStyle,
-    required this.textWidth,
     required this.spellingAnnotations,
   });
 
-  final BusyMarkSourceEditingController controller;
+  final SourceLineViewport viewport;
+  final EditorMarkers? markers;
   final FocusNode focusNode;
-  final ScrollController scrollController;
-  final TextStyle textStyle;
-  final StrutStyle? strutStyle;
-  final double textWidth;
   final List<SpellingAnnotation> spellingAnnotations;
 
   @override
@@ -3983,62 +3976,64 @@ class _SourceRenderedTextLayerState extends State<_SourceRenderedTextLayer> {
 
   @override
   Widget build(BuildContext context) {
+    final viewport = widget.viewport;
+    final controller = viewport.controller;
     final renderedText = RichText(
       key: _paragraphKey,
       textDirection: TextDirection.ltr,
-      text: widget.controller.buildSourceTextSpan(
+      text: controller.buildSourceTextSpan(
         context: context,
-        style: widget.textStyle,
+        style: viewport.textStyle,
         hideCollapsedStartLines: true,
       ),
-      strutStyle: widget.strutStyle,
+      strutStyle: viewport.strutStyle,
       textHeightBehavior: sourceTextHeightBehavior,
       textScaler: MediaQuery.textScalerOf(context),
       textWidthBasis: TextWidthBasis.parent,
     );
     return IgnorePointer(
-      child: ClipRect(
-        child: AnimatedBuilder(
-          animation: Listenable.merge([
-            widget.controller,
-            widget.scrollController,
-          ]),
-          child: renderedText,
-          builder: (context, child) {
-            final scrollOffset = safeScrollOffset(widget.scrollController);
-            return Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  top: _SourceEditorFrame.editorPaddingTop - scrollOffset,
-                  left: _SourceEditorFrame.editorPaddingLeft,
-                  width: widget.textWidth,
-                  child: CustomPaint(
-                    foregroundPainter: _SourceTextPainter(
-                      paragraphKey: _paragraphKey,
-                      controller: widget.controller,
-                      focusNode: widget.focusNode,
-                      selectionColor:
-                          DefaultSelectionStyle.of(context).selectionColor ??
-                          Theme.of(context).colorScheme.primary.withValues(
-                            alpha: BusyMarkDocumentTextGeometry
-                                .fallbackSelectionAlpha,
-                          ),
-                      document: widget.controller.document,
-                      annotations: widget.spellingAnnotations,
-                      color: busyMarkStatusColor(
-                        context,
-                        BusyMarkStatusKind.error,
+      child: viewport.buildLayer((lines, scrollOffset) {
+        final document = controller.document;
+        final marks = widget.markers;
+        final positions = [
+          if (marks != null && marks.source == document.fullText)
+            for (final entry in lines)
+              if (!entry.gutterLine.collapsed)
+                for (final offset
+                    in marks.positionsByLine[entry.gutterLine.fullLine] ??
+                        const <int>{})
+                  document.fullOffsetToVisibleOffset(offset),
+        ];
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              top: _SourceEditorFrame.editorPaddingTop - scrollOffset,
+              left: _SourceEditorFrame.editorPaddingLeft,
+              width: viewport.textWidth,
+              child: CustomPaint(
+                foregroundPainter: _SourceTextPainter(
+                  paragraphKey: _paragraphKey,
+                  controller: controller,
+                  positions: positions,
+                  markerColor: Theme.of(context).colorScheme.primary,
+                  focusNode: widget.focusNode,
+                  selectionColor:
+                      DefaultSelectionStyle.of(context).selectionColor ??
+                      Theme.of(context).colorScheme.primary.withValues(
+                        alpha:
+                            BusyMarkDocumentTextGeometry.fallbackSelectionAlpha,
                       ),
-                    ),
-                    child: child!,
-                  ),
+                  document: document,
+                  annotations: widget.spellingAnnotations,
+                  color: busyMarkStatusColor(context, BusyMarkStatusKind.error),
                 ),
-              ],
-            );
-          },
-        ),
-      ),
+                child: renderedText,
+              ),
+            ),
+          ],
+        );
+      }),
     );
   }
 }
@@ -4046,10 +4041,12 @@ class _SourceRenderedTextLayerState extends State<_SourceRenderedTextLayer> {
 class _CollapsedSourceLineOverlay extends StatelessWidget {
   const _CollapsedSourceLineOverlay({
     required this.viewport,
+    required this.markers,
     required this.spellingAnnotations,
   });
 
   final SourceLineViewport viewport;
+  final EditorMarkers? markers;
   final List<SpellingAnnotation> spellingAnnotations;
 
   @override
@@ -4079,6 +4076,9 @@ class _CollapsedSourceLineOverlay extends StatelessWidget {
                 text: _collapsedLineText(fullLine.text),
                 authoredLength: fullLine.text.trimRight().length,
                 sourceStart: fullLine.startOffset,
+                positions: markers?.source == controller.fullText
+                    ? markers?.positionsByLine[line.fullLine] ?? const {}
+                    : const {},
                 spellingAnnotations: spellingAnnotations,
                 height: viewport.lineHeight,
                 textStyle: viewport.textStyle,
@@ -4094,6 +4094,8 @@ class _CollapsedSourceLineOverlay extends StatelessWidget {
 
 class _SourceTextPainter extends CustomPainter {
   _SourceTextPainter({
+    required this.positions,
+    required this.markerColor,
     required this.paragraphKey,
     required this.controller,
     required this.focusNode,
@@ -4104,6 +4106,8 @@ class _SourceTextPainter extends CustomPainter {
   }) : super(repaint: Listenable.merge([controller, focusNode]));
 
   final GlobalKey paragraphKey;
+  final List<int> positions;
+  final Color markerColor;
   final BusyMarkSourceEditingController controller;
   final FocusNode focusNode;
   final Color selectionColor;
@@ -4115,6 +4119,13 @@ class _SourceTextPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paragraph = paragraphKey.currentContext?.findRenderObject();
     if (paragraph is! RenderParagraph) return;
+    for (final offset in positions) {
+      paintBookmarkBoundary(
+        canvas,
+        paragraph.getOffsetForCaret(TextPosition(offset: offset), Rect.zero),
+        markerColor,
+      );
+    }
     final paint = Paint()
       ..color = color
       ..strokeWidth = BusyMarkStroke.hairline
@@ -4165,6 +4176,8 @@ class _SourceTextPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SourceTextPainter oldDelegate) =>
+      oldDelegate.markerColor != markerColor ||
+      !listEquals(oldDelegate.positions, positions) ||
       oldDelegate.document != document ||
       oldDelegate.annotations != annotations ||
       oldDelegate.controller != controller ||
@@ -4202,6 +4215,7 @@ void _paintSpellingWave(Canvas canvas, Rect rect, Paint paint) {
 
 class _CollapsedSourceLine extends StatelessWidget {
   const _CollapsedSourceLine({
+    required this.positions,
     required this.text,
     required this.height,
     required this.textStyle,
@@ -4214,6 +4228,7 @@ class _CollapsedSourceLine extends StatelessWidget {
   final double height;
   final TextStyle textStyle;
   final int authoredLength;
+  final Set<int> positions;
   final int sourceStart;
   final List<SpellingAnnotation> spellingAnnotations;
 
@@ -4239,6 +4254,8 @@ class _CollapsedSourceLine extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: CustomPaint(
                 foregroundPainter: _CollapsedSpellingPainter(
+                  positions: positions,
+                  markerColor: Theme.of(context).colorScheme.primary,
                   text: text,
                   authoredLength: authoredLength,
                   sourceStart: sourceStart,
@@ -4265,6 +4282,8 @@ class _CollapsedSourceLine extends StatelessWidget {
 
 class _CollapsedSpellingPainter extends CustomPainter {
   const _CollapsedSpellingPainter({
+    required this.positions,
+    required this.markerColor,
     required this.text,
     required this.authoredLength,
     required this.sourceStart,
@@ -4281,6 +4300,8 @@ class _CollapsedSpellingPainter extends CustomPainter {
   final TextStyle style;
   final Color color;
   final TextScaler textScaler;
+  final Set<int> positions;
+  final Color markerColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -4292,6 +4313,23 @@ class _CollapsedSpellingPainter extends CustomPainter {
       maxLines: 1,
       ellipsis: '…',
     )..layout(maxWidth: size.width);
+    for (final offset in positions) {
+      final local = offset - sourceStart;
+      if (local < 0 || local > authoredLength) continue;
+      if (painter.didExceedMaxLines &&
+          painter
+              .getBoxesForSelection(
+                TextSelection(baseOffset: local, extentOffset: local + 1),
+              )
+              .isEmpty) {
+        continue;
+      }
+      paintBookmarkBoundary(
+        canvas,
+        painter.getOffsetForCaret(TextPosition(offset: local), Rect.zero),
+        markerColor,
+      );
+    }
     final wave = Paint()
       ..color = color
       ..strokeWidth = BusyMarkStroke.hairline
@@ -4317,6 +4355,8 @@ class _CollapsedSpellingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CollapsedSpellingPainter oldDelegate) =>
+      oldDelegate.positions != positions ||
+      oldDelegate.markerColor != markerColor ||
       oldDelegate.text != text ||
       oldDelegate.authoredLength != authoredLength ||
       oldDelegate.sourceStart != sourceStart ||

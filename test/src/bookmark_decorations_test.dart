@@ -1,0 +1,244 @@
+import 'package:busymark/src/app/localization.dart';
+import 'package:busymark/src/editor/editor_markers.dart';
+import 'package:busymark/src/editor/source/source_editor.dart';
+import 'package:busymark/src/editor/source/source_gutter.dart';
+import 'package:busymark/src/editor/source_highlighter.dart';
+import 'package:busymark/src/editor/wysiwyg/wysiwyg_editor.dart';
+import 'package:busymark/src/markdown/markdown_parser.dart';
+import 'package:busymark/src/markup/writerside_editing_adapter.dart';
+import 'package:busymark/src/text/source_search.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+Widget _app(Widget child) => MaterialApp(
+  localizationsDelegates: busyMarkLocalizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(body: SizedBox(width: 480, height: 550, child: child)),
+);
+
+EditorMarkers _markers(String text, List<int> offsets) {
+  final lines = <int, Set<int>>{};
+  for (final offset in offsets) {
+    final n = '\n'.allMatches(text.substring(0, offset)).length + 1;
+    (lines[n] ??= {}).add(offset);
+  }
+  Widget button(int n) => SizedBox.square(
+    key: ValueKey('mark-$n'),
+    dimension: 14,
+    child: const ColoredBox(color: Color(0xff4080a0)),
+  );
+  return EditorMarkers(
+    source: text,
+    offsets: offsets,
+    positionsByLine: lines,
+    byLine: (n) => lines.containsKey(n) ? button(n) : null,
+    buildForOffsets: (items) => button(items.first),
+  );
+}
+
+// Inspect the actual canvas commands in global coordinates. Checking only
+// the model offsets misses both misplaced and absent painted markers.
+List<Offset> _pointers(WidgetTester tester, {required bool source}) {
+  final result = <Offset>[];
+  for (final element in find.byType(CustomPaint).evaluate()) {
+    final widget = element.widget as CustomPaint;
+    final painter = source ? widget.foregroundPainter : widget.painter;
+    final type = source ? '_SourceTextPainter' : '_SpellingUnderlinePainter';
+    if (painter == null || painter.runtimeType.toString() != type) continue;
+    final box = element.renderObject! as RenderBox;
+    final canvas = TestRecordingCanvas();
+    painter.paint(canvas, box.size);
+    for (final call in canvas.invocations) {
+      if (call.invocation.memberName != #drawPath) continue;
+      final path = call.invocation.positionalArguments.first as Path;
+      result.add(box.localToGlobal(path.getBounds().topCenter));
+    }
+  }
+  return result;
+}
+
+void main() {
+  for (final wrap in [false, true]) {
+    testWidgets(
+      'Source keeps gutter, wrap and scroll geometry when marks change (wrap=$wrap)',
+      (tester) async {
+        final source = 'Start ${'long line ' * 7}end\nSecond';
+        final marks = _markers(source, [13, 18, 18]);
+        Future<void> render(EditorMarkers? value) async {
+          await tester.pumpWidget(
+            _app(
+              BusyMarkSourceEditor(
+                text: source,
+                language: SourceSyntaxLanguage.markdown,
+                filePath: '/doc.md',
+                diagnostics: const [],
+                editorFontSize: 14,
+                wordWrap: wrap,
+                searchActive: false,
+                searchOptions: const SourceSearchOptions(),
+                onChanged: (_, _) {},
+                onOpenSearch: () {},
+                onCloseSearch: () {},
+                markers: value,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await render(null);
+        final controller =
+            tester.widget<TextField>(find.byType(TextField)).controller!
+                as BusyMarkSourceEditingController;
+        final scroll = tester
+            .widget<SingleChildScrollView>(
+              find.byKey(const ValueKey('source-horizontal-scroll-view')),
+            )
+            .controller!;
+        if (!wrap) {
+          scroll.jumpTo(90);
+          await tester.pumpAndSettle();
+          expect(scroll.offset, 90);
+        }
+        final gutter = find.byType(BusyMarkSourceGutter);
+        final text = find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText() == controller.text,
+        );
+        List<Object> geometry() => [
+          tester.getRect(gutter),
+          for (final n in ['1', '2'])
+            tester.getRect(find.descendant(of: gutter, matching: find.text(n))),
+          tester.getRect(text),
+          tester.getRect(find.byType(EditableText)),
+          scroll.offset,
+          scroll.position.maxScrollExtent,
+        ];
+        final before = geometry();
+        await render(marks);
+        expect(geometry(), before);
+        expect(find.byKey(const ValueKey('mark-1')), findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(text);
+        expect(_pointers(tester, source: true), [
+          for (final index in [13, 18])
+            paragraph.localToGlobal(
+              paragraph.getOffsetForCaret(
+                TextPosition(offset: index),
+                Rect.zero,
+              ),
+            ),
+        ]);
+        expect(controller.fullText, source);
+        await render(null);
+        expect(geometry(), before);
+        expect(_pointers(tester, source: true), isEmpty);
+      },
+    );
+  }
+
+  for (final (name, source, visible, hidden) in [
+    (
+      'inline Markdown',
+      'First **bravo** and [link](https://example.org).\n',
+      'First bravo and link.',
+      'example',
+    ),
+    ('link label', '[bravo](https://example.org)\n', 'bravo', 'example'),
+    ('heading text', '## bravo\n', 'bravo', '##'),
+    ('list item', '- first\n- bravo\n', 'bravo', null),
+    ('Unicode', '🦊 bravo!\n', '🦊 bravo!', null),
+    ('nested quote', '> First **bravo** here.\n', 'First bravo here.', null),
+    (
+      'table cell',
+      '| Item | Count |\n| --- | --- |\n| bravo | 1 |\n',
+      'bravo',
+      null,
+    ),
+    (
+      'XML entity',
+      '<topic id="guide" title="Title"><p>First &amp; bravo.</p></topic>',
+      'First & bravo.',
+      'amp',
+    ),
+  ]) {
+    testWidgets('Editor paints and navigates to the exact boundary in $name', (
+      tester,
+    ) async {
+      final doc = source.startsWith('<')
+          ? const WritersideEditingAdapter().parseXml(
+              filePath: '/guide.topic',
+              source: source,
+            )!
+          : const MarkdownParser()
+                .parse(filePath: '/guide.md', source: source)
+                .busyDocument;
+      final key = GlobalKey<BusyMarkWysiwygEditorState>();
+      final offset = source.indexOf('bravo') + 2;
+      final expected = visible.indexOf('bravo') + 2;
+      Future<void> render(EditorMarkers? marks) async {
+        await tester.pumpWidget(
+          _app(
+            BusyMarkWysiwygEditor(
+              key: key,
+              document: doc,
+              documentId: 'example',
+              contentRevision: 1,
+              markers: marks,
+              onDocumentChanged: (_) {},
+              onSourceChanged: (_, _) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await render(null);
+      final field = find.byWidgetPredicate(
+        (w) => w is EditableText && w.controller.text == visible,
+      );
+      expect(field, findsOneWidget);
+      final before = tester.getRect(field);
+      await render(_markers(source, [offset]));
+      expect(tester.getRect(field), before);
+      expect(
+        find.byKey(ValueKey('mark-$offset')).hitTestable(),
+        findsOneWidget,
+      );
+      final editable = tester.state<EditableTextState>(field).renderEditable;
+      final caret = editable.getLocalRectForCaret(
+        TextPosition(offset: expected),
+      );
+      expect(
+        _pointers(tester, source: false).single,
+        offsetMoreOrLessEquals(
+          editable.localToGlobal(caret.topLeft),
+          epsilon: 0.001,
+        ),
+      );
+      expect(
+        key.currentState!.revealPosition(offset, current: () => true),
+        isTrue,
+      );
+      await tester.pumpAndSettle();
+      final controller = tester.widget<EditableText>(field).controller;
+      expect(controller.selection, TextSelection.collapsed(offset: expected));
+      expect(controller.text, visible);
+      expect(key.currentState!.serializedSource, source);
+      expect(key.currentState!.narrationSelection()?.anchorOffset, offset);
+      if (hidden != null) {
+        await render(_markers(source, [source.indexOf(hidden) + 1]));
+        expect(_pointers(tester, source: false), isEmpty);
+        expect(
+          key.currentState!.revealPosition(
+            source.indexOf(hidden) + 1,
+            current: () => true,
+          ),
+          isFalse,
+        );
+      }
+      await render(null);
+      expect(_pointers(tester, source: false), isEmpty);
+      expect(tester.getRect(field).size, before.size);
+    });
+  }
+}

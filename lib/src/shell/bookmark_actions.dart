@@ -415,7 +415,13 @@ Future<void> openBookmark(WidgetRef ref, Bookmark item) {
           }
           container
               .read(documentMatchProvider.notifier)
-              .navigate(buffer, offset, offset, sourceDigest(buffer.text));
+              .navigate(
+                buffer,
+                offset,
+                offset,
+                sourceDigest(buffer.text),
+                exactCaret: target.anchor!.headingId == null,
+              );
         },
       );
     } on Object catch (error, stack) {

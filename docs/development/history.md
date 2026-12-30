@@ -17,7 +17,11 @@ the selector falls back to the current default.
 The reserved factory list has ID `default`. Its `systemNamed` flag controls
 localized presentation of General independently of its ID and default
 status. An explicit rename clears the flag. Version 1 migration requires
-both the reserved identity and a known factory label. Preserve user-created
+both the reserved identity and a known factory label. Version 1 recorded
+no rename history, so an explicit rename back to a factory label is
+indistinguishable from the original name. `Bookmarks.listLabel` qualifies
+only a colliding system label for display. Neither the prefix nor any
+disambiguating number becomes part of the stored name. Preserve user-created
 lists with matching names and custom labels on the original list. Migration
 ignores obsolete assignment fields and writes the new format on the next
 successful mutation. A pending journal replays only verified target changes
@@ -88,8 +92,14 @@ account and local note ID. Mounted destinations share availability checks.
 The active revision uses `BookmarkResolver.resolveAnchors` to share the
 digest, line index and parsed headings across Source, Editor and Outline.
 Discard stale results when an opening or revision changes. Editor projects
-verified offsets onto authored block spans. Gutter and margin widgets live
-outside serialized content, clipboard and export paths.
+verified offsets onto authored block spans. Position markers and caret
+navigation share the Markdown and XML character ranges for each field.
+Only authored boundaries with a corresponding editable caret are drawn.
+For hidden syntax, navigation reveals the exact offset in Source. Source
+reserves a fixed gutter lane and paints visible positions using its
+rendered paragraph. Editor paints over editable fields and positions
+nested buttons in the outer margin. Decorations stay outside text layout,
+serialized content, clipboard and export paths.
 
 The sidebar builds rows lazily and resolves mounted destinations in groups.
 Share reads, digests and parsed outlines within one refresh only. Cleanup

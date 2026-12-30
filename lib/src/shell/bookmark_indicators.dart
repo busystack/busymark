@@ -37,7 +37,7 @@ final _index = Provider((ref) {
       for (final item in list.entries) {
         final t = item.target;
         final key = (resource: t.note ?? t.path, anchored: t.anchor != null);
-        (index[key] ??= []).add((list: list.name, item: item));
+        (index[key] ??= []).add((list: catalog.listLabel(list), item: item));
       }
     }
   }
@@ -140,12 +140,15 @@ class _Resolved {
   final _lines = <int, List<_Match>>{};
   final _offsets = <int, List<_Match>>{};
   final _headings = <int, List<_Match>>{};
+  final _positions = <int, Set<int>>{};
   EditorMarkers? editor;
   void add(_Match match, int offset, int line) {
     (_lines[line] ??= []).add(match);
     (_offsets[offset] ??= []).add(match);
     if (match.item.target.anchor?.headingId != null) {
       (_headings[offset] ??= []).add(match);
+    } else {
+      (_positions[line] ??= {}).add(offset);
     }
   }
 
@@ -154,6 +157,7 @@ class _Resolved {
     editor = EditorMarkers(
       source: source,
       offsets: _offsets.keys.toList()..sort(),
+      positionsByLine: _positions,
       byLine: (line) => _marker(_lines[line]),
       buildForOffsets: (offsets) =>
           BookmarkIndicator([for (final at in offsets) ..._offsets[at]!]),

@@ -10,6 +10,7 @@ import '../../app/busymark_toast.dart';
 import '../../app/localization.dart';
 import '../../core/source_span.dart';
 import '../document_callout.dart';
+import '../editor_markers.dart';
 import '../document_code_block.dart';
 import '../document_html_inline.dart';
 import '../document_list_marker.dart';
@@ -197,6 +198,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
     this.onTableCellFocused,
     this.spellingRanges = const [],
     this.spellingEditableKey,
+    this.positionMarkers,
     this.tableCellSpellingRanges,
     this.tableCellSpellingEditableKey,
     this.spellingMenuReader,
@@ -256,6 +258,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
   final ValueChanged<String>? onTableCellFocused;
   final List<TextRange> spellingRanges;
   final GlobalKey? spellingEditableKey;
+  final FieldPositions? Function(String id)? positionMarkers;
   final List<TextRange> Function(String cellId)? tableCellSpellingRanges;
   final GlobalKey Function(String cellId)? tableCellSpellingEditableKey;
   final BusyMarkEditorSpellingMenuReader? spellingMenuReader;
@@ -429,6 +432,7 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
           cellFocusNode: tableCellFocusNode,
           cellKey: tableCellKey,
           onCellFocused: onTableCellFocused,
+          positionMarkers: positionMarkers,
           cellSpellingRanges: tableCellSpellingRanges,
           cellSpellingEditableKey: tableCellSpellingEditableKey,
           cellSpellingMenuReader: tableCellSpellingMenuReader,
@@ -619,12 +623,14 @@ class BusyMarkWysiwygBlockField extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (spellingRanges.isNotEmpty &&
+                          if ((spellingRanges.isNotEmpty ||
+                                  positionMarkers?.call(block.id) != null) &&
                               spellingEditableKey != null)
                             Positioned.fill(
-                              child: _SpellingUnderlineOverlay(
+                              child: _EditableDecorationOverlay(
                                 editableKey: spellingEditableKey!,
                                 controller: controller,
+                                positions: positionMarkers?.call(block.id),
                                 ranges: spellingRanges,
                               ),
                             ),
@@ -1498,6 +1504,7 @@ class _TableBlockEditor extends StatefulWidget {
     this.onPastePlainText,
     this.readPasteAvailability,
     this.onCopyPlainText,
+    this.positionMarkers,
     this.cellSpellingRanges,
     this.cellSpellingEditableKey,
     this.cellSpellingMenuReader,
@@ -1532,6 +1539,7 @@ class _TableBlockEditor extends StatefulWidget {
   final VoidCallback? onPastePlainText;
   final BusyMarkEditorTextPasteAvailabilityReader? readPasteAvailability;
   final VoidCallback? onCopyPlainText;
+  final FieldPositions? Function(String id)? positionMarkers;
   final List<TextRange> Function(String cellId)? cellSpellingRanges;
   final GlobalKey Function(String cellId)? cellSpellingEditableKey;
   final BusyMarkEditorSpellingMenuReader Function(String cellId)?
@@ -1708,6 +1716,7 @@ class _TableBlockEditorState extends State<_TableBlockEditor> {
                   onCellFocused(cellId);
                 }
               },
+        positions: cell == null ? null : widget.positionMarkers?.call(cell.id),
         spellingRanges: cell == null
             ? const []
             : widget.cellSpellingRanges?.call(cell.id) ?? const [],
@@ -2097,6 +2106,7 @@ class _TableCellEditor extends StatefulWidget {
     this.onPastePlainText,
     this.readPasteAvailability,
     this.onCopyPlainText,
+    this.positions,
     this.spellingRanges = const [],
     this.spellingEditableKey,
     this.spellingMenuReader,
@@ -2127,6 +2137,7 @@ class _TableCellEditor extends StatefulWidget {
   final VoidCallback? onPastePlainText;
   final BusyMarkEditorTextPasteAvailabilityReader? readPasteAvailability;
   final VoidCallback? onCopyPlainText;
+  final FieldPositions? positions;
   final List<TextRange> spellingRanges;
   final GlobalKey? spellingEditableKey;
   final BusyMarkEditorSpellingMenuReader? spellingMenuReader;
@@ -2366,12 +2377,14 @@ class _TableCellEditorState extends State<_TableCellEditor> {
                 ),
               ),
             ),
-            if (widget.spellingRanges.isNotEmpty &&
+            if ((widget.spellingRanges.isNotEmpty ||
+                    !_sourceEditing && widget.positions != null) &&
                 widget.spellingEditableKey != null)
               Positioned.fill(
-                child: _SpellingUnderlineOverlay(
+                child: _EditableDecorationOverlay(
                   editableKey: widget.spellingEditableKey!,
                   controller: _controller,
+                  positions: _sourceEditing ? null : widget.positions,
                   ranges: widget.spellingRanges,
                 ),
               ),
@@ -2382,23 +2395,26 @@ class _TableCellEditorState extends State<_TableCellEditor> {
   }
 }
 
-class _SpellingUnderlineOverlay extends StatefulWidget {
-  const _SpellingUnderlineOverlay({
+class _EditableDecorationOverlay extends StatefulWidget {
+  const _EditableDecorationOverlay({
     required this.editableKey,
     required this.controller,
+    required this.positions,
     required this.ranges,
   });
 
   final GlobalKey editableKey;
   final TextEditingController controller;
+  final FieldPositions? positions;
   final List<TextRange> ranges;
 
   @override
-  State<_SpellingUnderlineOverlay> createState() =>
-      _SpellingUnderlineOverlayState();
+  State<_EditableDecorationOverlay> createState() =>
+      _EditableDecorationOverlayState();
 }
 
-class _SpellingUnderlineOverlayState extends State<_SpellingUnderlineOverlay> {
+class _EditableDecorationOverlayState
+    extends State<_EditableDecorationOverlay> {
   final _overlayKey = GlobalKey();
   final _repaint = ValueNotifier<int>(0);
   ViewportOffset? _editableOffset;
@@ -2411,7 +2427,7 @@ class _SpellingUnderlineOverlayState extends State<_SpellingUnderlineOverlay> {
   }
 
   @override
-  void didUpdateWidget(covariant _SpellingUnderlineOverlay oldWidget) {
+  void didUpdateWidget(covariant _EditableDecorationOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.controller, widget.controller)) {
       oldWidget.controller.removeListener(_requestRepaint);
@@ -2455,6 +2471,8 @@ class _SpellingUnderlineOverlayState extends State<_SpellingUnderlineOverlay> {
           editableKey: widget.editableKey,
           overlayKey: _overlayKey,
           controller: widget.controller,
+          positions: widget.positions,
+          markerColor: Theme.of(context).colorScheme.primary,
           ranges: widget.ranges,
           color: Theme.of(context).colorScheme.error,
           repaint: _repaint,
@@ -2469,7 +2487,9 @@ class _SpellingUnderlinePainter extends CustomPainter {
     required this.editableKey,
     required this.overlayKey,
     required this.controller,
+    required this.positions,
     required this.ranges,
+    required this.markerColor,
     required this.color,
     required Listenable repaint,
   }) : super(repaint: repaint);
@@ -2477,8 +2497,10 @@ class _SpellingUnderlinePainter extends CustomPainter {
   final GlobalKey editableKey;
   final GlobalKey overlayKey;
   final TextEditingController controller;
+  final FieldPositions? positions;
   final List<TextRange> ranges;
   final Color color;
+  final Color markerColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2489,6 +2511,21 @@ class _SpellingUnderlinePainter extends CustomPainter {
     if (editable == null || overlay is! RenderBox || !overlay.hasSize) return;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
+    final marks = positions;
+    if (marks != null && marks.text == controller.text) {
+      for (final offset in marks.offsets) {
+        final selection = _editableSelection(
+          controller,
+          TextSelection.collapsed(offset: offset),
+        );
+        final caret = editable.getLocalRectForCaret(selection.extent);
+        paintBookmarkBoundary(
+          canvas,
+          overlay.globalToLocal(editable.localToGlobal(caret.topLeft)),
+          markerColor,
+        );
+      }
+    }
     final paint = Paint()
       ..color = color
       ..strokeWidth = 1.2
@@ -2549,6 +2586,8 @@ class _SpellingUnderlinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SpellingUnderlinePainter oldDelegate) =>
+      oldDelegate.positions != positions ||
+      oldDelegate.markerColor != markerColor ||
       oldDelegate.ranges != ranges ||
       oldDelegate.controller != controller ||
       oldDelegate.color != color ||

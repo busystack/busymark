@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 
+from PIL import Image, ImageChops
+
 from sidebar_native_acceptance import DesktopRun, fixture, observe
 
 
@@ -104,6 +106,14 @@ def run(binary, case, theme, locale, scale, narrow):
         assert marks()[0]['target']['anchor']['headingText'] == 'Getting started'
         snapshot('outline-marked')
         if scale == 1 and not d.rtl:
+            # A line below the edited area includes the number, gutter
+            # divider and text, clear of the caret and active line highlight.
+            def geometry(name):
+                with Image.open(output / (name + '.png')) as image:
+                    return image.convert('RGB').crop((324, 348, 606, 381))
+
+            before = geometry('outline')
+            assert ImageChops.difference(before, geometry('outline-marked')).getbbox() is None
             d.sidebar_view('f')
             click(105, 296, 3)
             d.activate_message('addBookmark')
@@ -114,12 +124,18 @@ def run(binary, case, theme, locale, scale, narrow):
             d.sidebar_view('t')
             snapshot('toc-marked')
             d.sidebar_view('o')
-            click(530, 226, 3)
+            click(464, 226, 3)
             d.activate_message('bookmarkPosition')
             d.send('wait', seconds=.6)
             accept('add-position')
-            assert marks()[-1]['target']['anchor']['line'] == 5
+            anchor = marks()[-1]['target']['anchor']
+            assert anchor['line'] == 5
+            # Inside visible link text, so Editor also has an exact caret.
+            text = (root / 'topics/home.md').read_text()
+            start = text.index('Review guide')
+            assert start < anchor['offset'] < start + len('Review guide')
             snapshot('source')
+            assert ImageChops.difference(before, geometry('source')).getbbox() is None
             view('e')
             snapshot('editor')
             view('d')
