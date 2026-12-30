@@ -58,7 +58,15 @@ class EntryAudit extends RecursiveAstVisitor<void> {
       final trailing = values['trailing'];
       if (trailing != null && trailing is! NullLiteral) {
         if (name.startsWith('BusyMarkSidebar')) {
-          final actions = _ActionControls();
+          final actions = _ActionControls(
+            allowBookmarkIndicator:
+                treeMenus &&
+                name == 'BusyMarkSidebarTreeRow' &&
+                const {
+                  '_FilesTabState',
+                  '_TocTabState',
+                }.contains(enclosingClass(node)),
+          );
           trailing.accept(actions);
           if (actions.found) {
             errors.add('${node.offset}: entry action control in $name');
@@ -95,6 +103,9 @@ class EntryAudit extends RecursiveAstVisitor<void> {
 }
 
 class _ActionControls extends RecursiveAstVisitor<void> {
+  _ActionControls({required this.allowBookmarkIndicator});
+
+  final bool allowBookmarkIndicator;
   bool found = false;
   static const metadata = {
     'Row',
@@ -112,7 +123,15 @@ class _ActionControls extends RecursiveAstVisitor<void> {
   };
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    if (!metadata.contains(constructed(node))) found = true;
+    final name = constructed(node);
+    // Files and the TOC expose the bookmark status control on their resources.
+    // Match its resolved declaration and still inspect its arguments.
+    final bookmarkIndicator =
+        allowBookmarkIndicator &&
+        name == 'ResourceBookmarks' &&
+        node.constructorName.element?.library.uri.toString() ==
+            'package:busymark/src/shell/bookmark_indicators.dart';
+    if (!metadata.contains(name) && !bookmarkIndicator) found = true;
     super.visitInstanceCreationExpression(node);
   }
 
@@ -211,6 +230,11 @@ Future<ResolvedUnitResult> resolve(
 Future<void> selfTest(Directory mark) async {
   final directory = Directory('${mark.path}/build/sidebar-audit-fixtures')
     ..createSync(recursive: true);
+  const tree =
+      "native.BusyMarkSidebarTreeRow(title:'entry', depth:0, "
+      'onMenuRequested:(_,__) {}, trailing: ';
+  const bookmark = "bookmarks.ResourceBookmarks('/document.md')";
+  const action = "Action(tooltip:'bad', icon: nativeIcon, onPressed:(){})";
   final fixtures = <String, (String, bool)>{
     'native': (
       "native.BusyMarkSidebarTreeRow(title:'entry', depth:0, onTap:(){}, onMenuRequested:(_,__) {})",
@@ -224,6 +248,17 @@ Future<void> selfTest(Directory mark) async {
       "native.BusyMarkSidebarTreeRow(title:'entry', depth:0, onMenuRequested:(_,__) {}, trailing: Action(tooltip:'bad', icon: nativeIcon, onPressed:(){}))",
       true,
     ),
+    'files_bookmark': ('$tree$bookmark)', false),
+    'toc_bookmark_and_status': (
+      "${tree}Row(children: [$bookmark, const Text('status')]))",
+      false,
+    ),
+    'files_bookmark_and_action': (
+      '${tree}Row(children: [$bookmark, $action]))',
+      true,
+    ),
+    'files_lookalike': ("${tree}ResourceBookmarks('/document.md'))", true),
+    'bookmark_outside_files_and_toc': ('$tree$bookmark)', true),
     'missing_context': (
       "native.BusyMarkSidebarTreeRow(title:'entry', depth:0)",
       true,
@@ -245,11 +280,20 @@ Future<void> selfTest(Directory mark) async {
   try {
     for (final entry in fixtures.entries) {
       final file = File('${directory.path}/${entry.key}.dart');
-      final declaration = entry.key == 'automatic_record_menu'
-          ? 'class _BusyMarkSidebarRecordRowState extends StatelessWidget { @override Widget build(BuildContext context) => ${entry.value.$1}; }'
-          : 'Widget probe(BuildContext context) => ${entry.value.$1};';
+      final host = switch (entry.key.split('_').first) {
+        'automatic' => '_BusyMarkSidebarRecordRowState',
+        'files' => '_FilesTabState',
+        'toc' => '_TocTabState',
+        _ => null,
+      };
+      final declaration = host == null
+          ? 'Widget probe(BuildContext context) => ${entry.value.$1};'
+          : 'class $host extends StatelessWidget { @override Widget build(BuildContext context) => ${entry.value.$1}; }';
+      final lookalike = entry.key == 'files_lookalike'
+          ? 'class ResourceBookmarks extends SizedBox { const ResourceBookmarks(String path); }'
+          : '';
       file.writeAsStringSync(
-        "import 'package:material_ui/material_ui.dart' show PopupMenuEntry; import 'package:flutter/widgets.dart'; import 'package:busymark/src/app/busymark_design.dart' as native; import 'package:busystack_git_flutter/busystack_git_flutter.dart' as git; typedef Action = native.BusyMarkCompactIconButton; const nativeIcon = IconData(1,fontFamily:'YaruIcons'); $declaration",
+        "import 'package:material_ui/material_ui.dart' show PopupMenuEntry; import 'package:flutter/widgets.dart'; import 'package:busymark/src/app/busymark_design.dart' as native; import 'package:busymark/src/shell/bookmark_indicators.dart' as bookmarks; import 'package:busystack_git_flutter/busystack_git_flutter.dart' as git; typedef Action = native.BusyMarkCompactIconButton; const nativeIcon = IconData(1,fontFamily:'YaruIcons'); $lookalike $declaration",
       );
       files.add(file);
     }
