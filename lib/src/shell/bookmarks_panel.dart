@@ -579,7 +579,8 @@ class _BookmarksPanelState extends ConsumerState<BookmarksPanel> {
     final detail = b == null ? null : [...details, ?path].join(' · ');
     final row = BusyMarkSidebarRecordRow<Object>(
       focusNode: node,
-      treeDepth: b == null ? 0 : 1,
+      // Reserve the same disclosure space on both rows to align their icons.
+      treeDepth: 0,
       expanded: b == null ? group.expanded : null,
       icon: t == null ? BusyMarkGlyphs.unorderedList : bookmarkIcon(t),
       title: title,

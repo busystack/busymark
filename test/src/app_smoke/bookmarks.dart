@@ -145,6 +145,15 @@ void _registerBookmarks(AppLocalizationsEn l10n) {
       final child = find.byKey(ValueKey('bookmark-${pos.id}'));
       expect(tester.getRect(header).left, tester.getRect(child).left);
       expect(tester.getRect(header).width, tester.getRect(child).width);
+      final listIcon = find.descendant(
+        of: header,
+        matching: find.byIcon(BusyMarkGlyphs.unorderedList),
+      );
+      final bookmarkIcon = find.descendant(
+        of: child,
+        matching: find.byIcon(BusyMarkGlyphs.bookmark),
+      );
+      expect(tester.getCenter(bookmarkIcon).dx, tester.getCenter(listIcon).dx);
       expect(find.byTooltip(l10n.bookmarkDefault), findsOneWidget);
       String? copied;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
