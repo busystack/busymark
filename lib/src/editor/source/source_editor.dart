@@ -3762,8 +3762,6 @@ class _SourceEditorFrame extends StatelessWidget {
       BusyMarkSourceEditorMetrics.paddingRight;
   final EditorMarkers? markers;
   static const double _gutterWidth = BusyMarkSizes.sourceGutterWidth;
-  static const double _decoratedGutterWidth =
-      _gutterWidth + BusyMarkSourceGutter.decorationWidth;
 
   final BusyMarkSourceEditingController controller;
   final FocusNode focusNode;
@@ -3791,9 +3789,7 @@ class _SourceEditorFrame extends StatelessWidget {
         final editorWidth = math
             .max(
               BusyMarkStroke.hairline,
-              constraints.maxWidth -
-                  _decoratedGutterWidth -
-                  BusyMarkStroke.hairline,
+              constraints.maxWidth - _gutterWidth - BusyMarkStroke.hairline,
             )
             .toDouble();
         final viewportTextWidth = math
@@ -3863,7 +3859,7 @@ class _SourceEditorFrame extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                width: _decoratedGutterWidth,
+                width: _gutterWidth,
                 child: BusyMarkSourceGutter(
                   markers: markers,
                   viewport: viewport,

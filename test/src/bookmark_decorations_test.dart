@@ -1,4 +1,7 @@
+import 'package:busymark/src/app/busymark_design.dart';
 import 'package:busymark/src/app/localization.dart';
+import 'package:busymark/src/core/diagnostic.dart';
+import 'package:busymark/src/core/source_span.dart';
 import 'package:busymark/src/editor/editor_markers.dart';
 import 'package:busymark/src/editor/source/source_editor.dart';
 import 'package:busymark/src/editor/source/source_gutter.dart';
@@ -102,6 +105,14 @@ void main() {
           expect(scroll.offset, 90);
         }
         final gutter = find.byType(BusyMarkSourceGutter);
+        final original = tester.getRect(gutter);
+        expect(original.width, BusyMarkSizes.sourceGutterWidth);
+        expect(
+          tester
+              .getCenter(find.descendant(of: gutter, matching: find.text('1')))
+              .dx,
+          original.center.dx,
+        );
         final text = find.byWidgetPredicate(
           (w) => w is RichText && w.text.toPlainText() == controller.text,
         );
@@ -135,6 +146,76 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Source fits bookmarks, diagnostics and folding around a centered line number',
+    (tester) async {
+      const filePath = '/doc.md';
+      final prefix = 'line\n' * 99;
+      final source = '$prefix# Intro\nBody\n';
+      final start = prefix.length;
+      final diagnostic = Diagnostic(
+        code: 'markdown.heading.duplicate-id',
+        severity: DiagnosticSeverity.warning,
+        filePath: filePath,
+        args: const {'id': 'intro'},
+        sourceSpan: SourceSpan.fromOffsets(
+          filePath: filePath,
+          source: source,
+          startOffset: start,
+          endOffset: start + 7,
+        ),
+      );
+      await tester.pumpWidget(
+        _app(
+          BusyMarkSourceEditor(
+            text: source,
+            language: SourceSyntaxLanguage.markdown,
+            filePath: filePath,
+            diagnostics: [diagnostic],
+            editorFontSize: 14,
+            wordWrap: true,
+            searchActive: false,
+            searchOptions: const SourceSearchOptions(),
+            onChanged: (_, _) {},
+            onOpenSearch: () {},
+            onCloseSearch: () {},
+            markers: _markers(source, [start + 4]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scroll =
+          tester
+                  .state<EditableTextState>(find.byType(EditableText))
+                  .renderEditable
+                  .offset
+              as ScrollPosition;
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final gutter = find.byType(BusyMarkSourceGutter);
+      final marker = find.byKey(const ValueKey('mark-100'));
+      final dot = find.byTooltip('Duplicate heading ID "intro".');
+      final fold = find.descendant(
+        of: gutter,
+        matching: find.byType(BusyMarkCompactIconButton),
+      );
+      final number = find.descendant(of: gutter, matching: find.text('100'));
+      Rect bounds(Finder f) {
+        final box = tester.renderObject<RenderBox>(f);
+        return MatrixUtils.transformRect(
+          box.getTransformTo(null),
+          Offset.zero & box.size,
+        );
+      }
+
+      expect(marker.hitTestable(), findsOneWidget);
+      expect(bounds(number).center.dx, bounds(gutter).center.dx);
+      expect(bounds(marker).overlaps(bounds(dot)), isFalse);
+      expect(bounds(marker).right, lessThanOrEqualTo(bounds(number).left));
+      expect(bounds(number).right, lessThanOrEqualTo(bounds(fold).center.dx));
+    },
+  );
 
   for (final (name, source, visible, hidden) in [
     (

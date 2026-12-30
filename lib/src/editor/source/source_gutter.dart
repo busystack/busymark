@@ -159,8 +159,6 @@ class SourceLineViewport {
 }
 
 class BusyMarkSourceGutter extends StatelessWidget {
-  static const decorationWidth = BusyMarkSizes.sidebarTreeControl;
-
   final EditorMarkers? markers;
   const BusyMarkSourceGutter({
     this.markers,
@@ -192,25 +190,15 @@ class BusyMarkSourceGutter extends StatelessWidget {
                 left: 0,
                 right: 0,
                 height: viewport.lineHeight,
-                child: Row(
-                  textDirection: TextDirection.ltr,
-                  children: [
-                    SizedBox(
-                      width: decorationWidth,
-                      child: markers?.source == controller.fullText
-                          ? markers?.byLine(layout.gutterLine.fullLine)
-                          : null,
-                    ),
-                    Expanded(
-                      child: _SourceGutterRow(
-                        line: layout.gutterLine,
-                        active: layout.gutterLine.fullLine == activeLine,
-                        lineHeight: viewport.lineHeight,
-                        textStyle: viewport.textStyle,
-                        onToggleFold: onToggleFold,
-                      ),
-                    ),
-                  ],
+                child: _SourceGutterRow(
+                  line: layout.gutterLine,
+                  bookmark: markers?.source == controller.fullText
+                      ? markers?.byLine(layout.gutterLine.fullLine)
+                      : null,
+                  active: layout.gutterLine.fullLine == activeLine,
+                  lineHeight: viewport.lineHeight,
+                  textStyle: viewport.textStyle,
+                  onToggleFold: onToggleFold,
                 ),
               ),
           ],
@@ -223,6 +211,7 @@ class BusyMarkSourceGutter extends StatelessWidget {
 class _SourceGutterRow extends StatelessWidget {
   const _SourceGutterRow({
     required this.line,
+    required this.bookmark,
     required this.active,
     required this.lineHeight,
     required this.textStyle,
@@ -234,6 +223,7 @@ class _SourceGutterRow extends StatelessWidget {
       BusyMarkSizes.sourceFoldButtonRightInset;
 
   final SourceGutterLine line;
+  final Widget? bookmark;
   final bool active;
   final double lineHeight;
   final TextStyle textStyle;
@@ -261,24 +251,40 @@ class _SourceGutterRow extends StatelessWidget {
         height: lineHeight,
         child: Stack(
           children: [
+            // Keep the number centered in the original gutter, independent
+            // of which controls are present on either side.
             Positioned.fill(
-              child: Align(
+              left: BusyMarkSizes.compactIcon,
+              right: BusyMarkSizes.compactIcon,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
                 alignment: Alignment.center,
                 child: Text(
                   '${line.fullLine}',
                   textDirection: TextDirection.ltr,
+                  maxLines: 1,
+                  softWrap: false,
                   style: numberStyle,
                 ),
               ),
             ),
-            if (line.diagnostics.isNotEmpty)
+            if (bookmark != null || line.diagnostics.isNotEmpty)
               Positioned(
-                left: BusyMarkSpacing.xxs,
+                left: 0,
+                width: BusyMarkSizes.compactIcon,
                 top: 0,
                 bottom: 0,
-                child: Center(
-                  child: _SourceDiagnosticMarkerDot(
-                    diagnostics: line.diagnostics,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (line.diagnostics.isNotEmpty)
+                        _SourceDiagnosticMarkerDot(
+                          diagnostics: line.diagnostics,
+                        ),
+                      ?bookmark,
+                    ],
                   ),
                 ),
               ),
