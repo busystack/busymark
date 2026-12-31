@@ -37,8 +37,17 @@ typedef BusyMarkGitClientFactory =
     });
 final sharedGitClientFactoryProvider = Provider<BusyMarkGitClientFactory>(
   (_) =>
-      ({required authorize, prompts}) =>
-          shared.BackgroundGitClient(authorize: authorize, prompts: prompts),
+      ({required authorize, prompts}) => shared.BackgroundGitClient(
+        authorize: authorize,
+        prompts: prompts,
+        executable:
+            Platform.environment['BUSYSTACK_GIT_EXECUTABLE'] ??
+            p.join(
+              Platform.environment['SNAP'] ??
+                  p.dirname(Platform.resolvedExecutable),
+              'libexec/git-runtime/bin/git',
+            ),
+      ),
 );
 final sharedGitDraftStoreProvider = Provider<shared.GitDraftStore>(
   (_) => _drafts,

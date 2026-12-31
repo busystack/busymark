@@ -170,6 +170,7 @@ jobs:
           python3 tools/git_native_build_receipt.py capture "$evidence/build-receipt.json"
           flutter build linux --release --no-pub --target lib/main.dart
           bundle=build/linux/x64/release/bundle
+          bash tools/verify_git_runtime.sh "$bundle"
           bash tools/install_piper_runtime.sh "$bundle"
           "$bundle/bin/busymark-piper-python" -c 'import onnxruntime, piper; from importlib.metadata import version; assert version("piper-tts") == "1.8.0"'
           test ! -e "$bundle/lib/libdartjni.so"
@@ -197,6 +198,8 @@ jobs:
           unpacked="$(mktemp -d)"
           trap 'rm -rf -- "$unpacked"' EXIT
           tar -xf "$evidence"/busymark-*-ubuntu26.04-amd64.tar.gz -C "$unpacked"
+          bash tools/verify_git_runtime.sh "$unpacked"
+          test "$("$unpacked/libexec/git-runtime/bin/git" --version)" = 'git version 2.56.0'
           PYTHONPATH=tools /usr/bin/python3 - "$evidence/build-receipt.json" "$unpacked/busymark" <<'PY'
           import json
           from pathlib import Path
@@ -581,14 +584,22 @@ jobs:
             for helper in WebKitWebProcess WebKitNetworkProcess WebKitGPUProcess; do
               test -x "$SNAP_DESKTOP_RUNTIME/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/webkit2gtk-4.1/$helper"
             done
-            test -x "$SNAP/usr/bin/git"
+            test ! -e "$SNAP/usr/bin/git"
+            test ! -e "$SNAP/usr/lib/git-core"
             test -x "$SNAP/usr/bin/ssh"
             test -x "$SNAP/usr/bin/setsid"
-            inspect_dependencies "$SNAP/usr/lib/git-core/git-remote-http"
-            require_resolution libcurl-gnutls.so.4 \
-              "$SNAP_DESKTOP_RUNTIME/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/libcurl-gnutls.so.4"
-            GIT_EXEC_PATH="$SNAP/usr/lib/git-core" \
-              "$SNAP/usr/bin/git" --exec-path | grep -Fx "$SNAP/usr/lib/git-core"
+            runtime="$SNAP/libexec/git-runtime"
+            core="$runtime/libexec/git-core"
+            inspect_dependencies "$runtime/bin/git"
+            inspect_dependencies "$core/git-remote-https"
+            require_resolution libcurl.so.4 \
+              "$SNAP_DESKTOP_RUNTIME/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/libcurl.so.4"
+            inspect_dependencies "$core/git-credential-libsecret"
+            require_resolution libsecret-1.so.0 \
+              "$SNAP_DESKTOP_RUNTIME/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/libsecret-1.so.0"
+            inspect_dependencies "$SNAP/libexec/busymark/busystack-git-helper"
+            test "$("$runtime/bin/git" --version)" = "git version 2.56.0"
+            test "$(env -u GIT_EXEC_PATH "$runtime/bin/git" --exec-path)" = "$core"
             "$SNAP/usr/bin/ssh" -V
             provider_plugins="$SNAP_DESKTOP_RUNTIME/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/gstreamer-1.0"
             for plugin in libgstavi.so libgstisomp4.so libgstmatroska.so \
@@ -903,7 +914,7 @@ jobs:
         id: linux-dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y apparmor-profiles bubblewrap clang cmake ninja-build pkg-config curl xz-utils \
+          sudo apt-get install -y apparmor-profiles binutils bubblewrap clang cmake ninja-build pkg-config curl xz-utils \
             libgtk-3-dev libhandy-1-dev libsecret-1-dev libwebkit2gtk-4.1-dev libcurl4-openssl-dev libssl-dev libexpat1-dev zlib1g-dev \
             libgstreamer1.0-dev gstreamer1.0-libav gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly espeak-ng \
             fonts-noto-core fonts-noto-mono gsettings-desktop-schemas dconf-cli python3-gi gir1.2-webkit2-4.1 xvfb dbus-daemon

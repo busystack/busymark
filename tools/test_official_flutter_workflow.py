@@ -68,7 +68,7 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
 
     def test_core26_inspection_checks_launcher_and_rejects_recipe_drift(self):
         for defect in (None, 'base', 'provider', 'playback', 'version', 'backend',
-                       'missing-wrapper', 'wrapper'):
+                       'missing-wrapper', 'wrapper', 'duplicate-git'):
             with self.subTest(defect=defect), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 expected = {
@@ -107,7 +107,11 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
                 package_listing = root / 'package-listing.txt'
                 package_listing.write_text(
                     '-rwxr-xr-x 1 root root 128 Nov 30 00:00 squashfs-root/bin/busymark-launch\n'
+                    '-rwxr-xr-x 1 root root 128 Nov 30 00:00 squashfs-root/libexec/git-runtime/bin/git\n'
                 )
+                if defect == 'duplicate-git':
+                    with package_listing.open('a') as listing:
+                        listing.write('-rwxr-xr-x 1 root root 128 Nov 30 00:00 squashfs-root/usr/bin/git\n')
                 if defect == 'base':
                     expected['base'] = 'core24'
                 if defect == 'provider':

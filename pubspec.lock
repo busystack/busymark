@@ -84,11 +84,11 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      resolved-ref: "24467ba0911ae2dacf5004e8634ecc5bb5804d75"
+      resolved-ref: "730c60d71dc7fb73c25e3e6b2de17d367f003209"
       tag-pattern: "v{{version}}"
       url: "https://github.com/busystack/busystack_git.git"
     source: git
-    version: "0.1.1"
+    version: "0.1.2"
   busystack_git_flutter:
     dependency: "direct main"
     description:

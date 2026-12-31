@@ -119,6 +119,7 @@ parts:
     build-snaps:
       - node/24/stable
     build-packages:
+      - binutils
       - clang
       - cmake
       - ninja-build
@@ -150,7 +151,6 @@ parts:
       - gstreamer1.0-plugins-bad
       - gstreamer1.0-plugins-ugly
       - gstreamer1.0-tools
-      - git
       - fonts-dejavu-core
       - fonts-dejavu-mono
       - fonts-noto-core
@@ -176,10 +176,8 @@ parts:
       cp -r build/linux/*/release/bundle/* "$CRAFT_PART_INSTALL/"
       install -Dm755 "$CRAFT_PROJECT_DIR/snap/local/busymark-launch" \
         "$CRAFT_PART_INSTALL/bin/busymark-launch"
-      test -x "$CRAFT_PART_INSTALL/libexec/git-runtime/bin/git"
-      "$CRAFT_PART_INSTALL/libexec/git-runtime/bin/git" --version
-      test -x "$CRAFT_PART_INSTALL/libexec/git-runtime/libexec/git-core/git-credential-libsecret"
-      test -x "$CRAFT_PART_INSTALL/libexec/busymark/busystack-git-helper"
+      bash tools/verify_git_runtime.sh "$CRAFT_PART_INSTALL"
+      test "$("$CRAFT_PART_INSTALL/libexec/git-runtime/bin/git" --version)" = 'git version 2.56.0'
       # The unmodified official engine belongs to flutter-runtime so only
       # its official bytes remain separate from application build output.
       rm "$CRAFT_PART_INSTALL/lib/libflutter_linux_gtk.so"

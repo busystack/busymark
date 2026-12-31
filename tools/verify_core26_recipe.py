@@ -1,7 +1,7 @@
 """Verify the effective Snap recipe and metadata extracted from its artifact."""
 
 import argparse
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import yaml
 
@@ -40,8 +40,9 @@ def main():
             require(configuration["interface"] == "content"
                     and configuration["default-provider"] == provider,
                     f"Unexpected provider of the {plug} content plug")
+    listing = args.package_listing.read_text(encoding="utf-8").splitlines()
     wrapper_entries = [
-        line.split() for line in args.package_listing.read_text(encoding="utf-8").splitlines()
+        line.split() for line in listing
         if line.split() and line.split()[-1] == "squashfs-root/bin/busymark-launch"
     ]
     require(len(wrapper_entries) == 1
@@ -49,6 +50,22 @@ def main():
             and wrapper_entries[0][0][0] == "-"
             and "x" in wrapper_entries[0][0][1:],
             "The packed bin/busymark-launch wrapper is missing or not executable")
+    runtime = PurePosixPath("libexec/git-runtime")
+    paths = {}
+    for line in listing:
+        mode = line.split(maxsplit=1)[0] if line.strip() else ""
+        _, separator, relative = line.partition(" squashfs-root/")
+        if separator:
+            paths[PurePosixPath(relative.partition(" -> ")[0])] = mode
+    require("x" in paths.get(runtime / "bin/git", ""),
+            "Packed Snap is missing the controlled Git executable")
+    for path, mode in paths.items():
+        if path.is_relative_to(runtime):
+            continue
+        is_tool = mode.startswith("l") or (mode.startswith("-") and "x" in mode)
+        require(path.name != "git-core" and not (is_tool and (
+            path.name in ("git", "scalar") or path.name.startswith("git-"))),
+            f"Packed Snap contains a second Git distribution: {path}")
     require(expanded["version"] == metadata["version"], "Snap version differs from recipe")
     require(expanded["platforms"] == {"amd64": {"build-on": ["amd64"], "build-for": ["amd64"]}},
             "Unexpected build platform")

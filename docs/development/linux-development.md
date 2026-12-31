@@ -11,7 +11,7 @@ Install the native build tools and headers on Ubuntu 26.04:
 
 ```sh
 sudo apt-get update
-sudo apt-get install clang cmake curl make ninja-build pkg-config python3 xz-utils \
+sudo apt-get install binutils clang cmake curl git make ninja-build pkg-config python3 xz-utils \
   libgtk-3-dev libhandy-1-dev libsecret-1-dev libwebkit2gtk-4.1-dev \
   libgstreamer1.0-dev libcurl4-openssl-dev libexpat1-dev libssl-dev zlib1g-dev \
   fonts-noto-core fonts-noto-mono
@@ -39,6 +39,13 @@ CMake and the Git audit tools locate the locked Git releases through
 development only. Remove overrides and restore the committed resolution before
 qualification. Use [application smoke tests](application-smoke-tests.md) for
 native test setup and CI references.
+
+The released busystack_git v0.1.2 builds Git 2.56.0 and uses GNU `objcopy`
+and `readelf` to separate debug information. Keep symbol sidecars with
+build evidence. The package includes Git's helpers, templates, license and
+the BusyStack native process supervisor. BusyMark uses the bundle-relative
+Git path for application operations. `BUSYSTACK_GIT_EXECUTABLE` explicitly
+selects an executable for development and qualification.
 
 ## GTK and runtime ownership
 
@@ -99,6 +106,15 @@ loading and the official mapped Flutter engine in the installed environment.
 The packaged GnuPG configuration keeps agent sockets under the confined runtime
 directory and uses the packaged pinentry. Keep Git’s configured credential
 helpers and normal TLS and SSH host verification.
+
+Keep Ubuntu Git available for building the Snap and resolving the locked
+Git tags. The Snap ships the controlled distribution under
+`libexec/git-runtime`. OpenSSH supplies SSH transport and SSH signing.
+GnuPG and pinentry handle OpenPGP signing. Git's HTTPS helper links to
+OpenSSL libcurl and uses the base's CA trust. The GNOME content snap supplies
+libcurl and libsecret. Standalone bundles use the corresponding Ubuntu
+runtime libraries and tools. The recipe, packed filesystem and installed
+checks enforce this layout and exercise dependency resolution.
 [Snapcraft GNOME extension](https://ubuntu.com/docs/snapcraft/9/reference/extensions/gnome-extension/)
 
 `tools/build_install_snap_local.sh` can repack a matching installed Snap

@@ -2,6 +2,8 @@
 
 ## 0.9.0
 
+- Use the smaller Git 2.56.0 runtime from busystack_git v0.1.2 in Linux
+  packages. The strict Snap ships one Git distribution.
 - Show shared BusyStack library versions from the dependency lockfile bundled
   with the application.
 

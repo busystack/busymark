@@ -25,7 +25,7 @@ Options:
   --snap-name NAME     Override the snap name.
   --binary-name NAME   Override the Linux executable name.
   --app-id ID          Override the desktop/application id.
-  --skip-bundled-git   Do not stage host Git/OpenSSH tools into the local snap.
+  --skip-bundled-git   Skip adding SSH and setsid from the host.
   --dart-define K=V    Pass a compile-time Flutter define. Repeatable.
   --dart-define-from-file FILE
                        Pass Flutter compile-time defines from FILE.
@@ -88,14 +88,6 @@ copy_into_snap_root() {
   install -Dm755 "$source" "$target"
 }
 
-copy_tree_into_snap_root() {
-  local source="$1"
-  local target="$SNAP_ROOT/${source#/}"
-  rm -rf "$target"
-  mkdir -p "$(dirname "$target")"
-  cp -a "$source" "$target"
-}
-
 is_core_runtime_library() {
   local path="$1"
   case "$(basename "$path")" in
@@ -127,59 +119,14 @@ stage_ldd_dependencies() {
   done <<<"$ldd_output"
 }
 
-stage_bundled_git_tools() {
-  local git_bin
-  git_bin="$(command -v git || true)"
-  [[ -n "$git_bin" && -x "$git_bin" ]] || fail "git is required to stage bundled Git tools"
-
-  local setsid_bin
-  setsid_bin="$(command -v setsid || true)"
-  [[ -n "$setsid_bin" && -x "$setsid_bin" ]] || \
-    fail "setsid from util-linux is required to run bundled Git commands"
-
-  echo "== Stage bundled Git tools =="
-  echo "Git:      $git_bin"
-  copy_into_snap_root "$git_bin"
-  stage_ldd_dependencies "$git_bin"
-
-  echo "setsid:   $setsid_bin"
-  install -Dm755 "$setsid_bin" "$SNAP_ROOT/usr/bin/setsid"
-  stage_ldd_dependencies "$setsid_bin"
-
-  local git_exec_path
-  git_exec_path="$(git --exec-path)"
-  if [[ -d "$git_exec_path" ]]; then
-    echo "Git core: $git_exec_path"
-    copy_tree_into_snap_root "$git_exec_path"
-    while IFS= read -r helper; do
-      stage_ldd_dependencies "$helper"
-    done < <(find "$git_exec_path" -maxdepth 1 -type f -perm -111 | sort)
-  fi
-
-  if [[ -d /usr/share/git-core ]]; then
-    copy_tree_into_snap_root /usr/share/git-core
-  fi
-
-  local tool
-  for tool in ssh scp sftp ssh-keyscan; do
-    local tool_path
+stage_git_transport_tools() {
+  local tool tool_path
+  for tool in setsid ssh scp sftp ssh-keyscan; do
+    [[ ! -x "$SNAP_ROOT/usr/bin/$tool" ]] || continue
     tool_path="$(command -v "$tool" || true)"
-    if [[ -n "$tool_path" && -x "$tool_path" ]]; then
-      echo "OpenSSH:  $tool_path"
-      copy_into_snap_root "$tool_path"
-      stage_ldd_dependencies "$tool_path"
-    fi
-  done
-
-  test -x "$SNAP_ROOT/usr/bin/git" || fail "failed to stage $SNAP_ROOT/usr/bin/git"
-  test -x "$SNAP_ROOT/usr/bin/setsid" || \
-    fail "failed to stage $SNAP_ROOT/usr/bin/setsid"
-}
-
-scaffold_has_bundled_git_tools() {
-  local tool
-  for tool in git setsid ssh scp sftp ssh-keyscan; do
-    [[ -x "$SNAP_ROOT/usr/bin/$tool" ]] || return 1
+    [[ -n "$tool_path" && -x "$tool_path" ]] || fail "missing required transport tool: $tool"
+    install -Dm755 "$tool_path" "$SNAP_ROOT/usr/bin/$tool"
+    stage_ldd_dependencies "$tool_path"
   done
 }
 
@@ -381,7 +328,8 @@ echo "== Align GTK SVG runtime =="
 rm -f "$SNAP_ROOT/usr/lib/x86_64-linux-gnu/librsvg-2.so.2"*
 
 echo "== Replace Flutter payload =="
-rm -rf "$SNAP_ROOT/$BINARY_NAME" "$SNAP_ROOT/data" "$SNAP_ROOT/lib"
+rm -rf "$SNAP_ROOT/$BINARY_NAME" "$SNAP_ROOT/data" "$SNAP_ROOT/lib" \
+  "$SNAP_ROOT/libexec/git-runtime"
 # A clean Snap scaffold links this path to its staged Noto packages. Replace
 # the link itself so this development repack uses the newly built bundle fonts.
 if [[ -d "$BUNDLE_DIR/share/busymark/fonts" ]]; then
@@ -430,16 +378,20 @@ if [[ -f "$METAINFO_SOURCE" ]]; then
     "$SNAP_ROOT/share/metainfo/${APP_ID}.metainfo.xml"
 fi
 
+echo "== Remove legacy Ubuntu Git files from the scaffold =="
+rm -rf -- "$SNAP_ROOT/usr/lib/git-core" "$SNAP_ROOT/usr/share/git-core" \
+  "$SNAP_ROOT/usr/share/doc/git" "$SNAP_ROOT/usr/share/doc/git-man"
+rm -f -- "$SNAP_ROOT/usr/bin/git" "$SNAP_ROOT/usr/bin/git-"* "$SNAP_ROOT/usr/bin/scalar" \
+  "$SNAP_ROOT/etc/bash_completion.d/git-prompt" \
+  "$SNAP_ROOT/usr/share/bash-completion/completions/git" \
+  "$SNAP_ROOT/usr/share/bash-completion/completions/gitk"
+if [[ -d "$SNAP_ROOT/usr/share" ]]; then
+  find "$SNAP_ROOT/usr/share" -type f \
+    \( -path '*/man*/git*.gz' -o -path '*/man*/scalar.*.gz' -o -name git.mo \) -delete
+fi
+bash tools/verify_git_runtime.sh "$SNAP_ROOT"
 if [[ "$BUNDLE_GIT" == "1" ]]; then
-  if scaffold_has_bundled_git_tools; then
-    echo "== Stage bundled Git tools =="
-    echo "Retaining $scaffold_base Git and OpenSSH tools from the snap scaffold"
-  else
-    stage_bundled_git_tools
-  fi
-else
-  echo "== Stage bundled Git tools =="
-  echo "Skipping bundled Git tools because BUNDLE_GIT=0"
+  stage_git_transport_tools
 fi
 
 echo "== Patch staged snap metadata =="
@@ -732,7 +684,6 @@ PACKED_DESKTOP_MANIFEST="$(
 [[ "$PACKED_DESKTOP_MANIFEST" == "${SNAP_NAME}.desktop" ]] ||
   fail "expected exactly one packed launcher: ${SNAP_NAME}.desktop"
 if [[ "$BUNDLE_GIT" == "1" ]]; then
-  unsquashfs -ll "$OUT" usr/bin/git
   unsquashfs -ll "$OUT" usr/bin/setsid
 fi
 if [[ -d "$BUNDLE_DIR/lib" ]]; then

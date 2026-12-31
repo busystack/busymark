@@ -186,38 +186,14 @@ void main() {
     expect(workflow, contains('icon.symbolic.png'));
   });
 
-  test('local snap builder stages bundled Git tools', () {
+  test('local snap builder keeps transport tools and excludes Ubuntu Git', () {
     final script = File('tools/build_install_snap_local.sh').readAsStringSync();
-
-    expect(script, contains('stage_bundled_git_tools'));
-    expect(script, contains('git --exec-path'));
-    expect(script, contains(r'copy_tree_into_snap_root "$git_exec_path"'));
-    expect(script, contains('copy_tree_into_snap_root /usr/share/git-core'));
-    expect(script, contains('for tool in ssh scp sftp ssh-keyscan'));
-    expect(script, contains(r'stage_ldd_dependencies "$git_bin"'));
-    expect(script, contains(r'setsid_bin="$(command -v setsid || true)"'));
-    expect(
-      script,
-      contains(
-        'setsid from util-linux is required to run bundled Git commands',
-      ),
-    );
-    expect(
-      script,
-      contains(r'install -Dm755 "$setsid_bin" "$SNAP_ROOT/usr/bin/setsid"'),
-    );
-    expect(script, contains(r'stage_ldd_dependencies "$setsid_bin"'));
-    expect(script, contains(r'test -x "$SNAP_ROOT/usr/bin/setsid"'));
-    expect(script, contains(r'unsquashfs -ll "$OUT" usr/bin/git'));
+    expect(script, contains('stage_git_transport_tools'));
+    expect(script, contains(r'bash tools/verify_git_runtime.sh "$SNAP_ROOT"'));
+    expect(script, contains(r'rm -f -- "$SNAP_ROOT/usr/bin/git"'));
+    expect(script, isNot(contains('git --exec-path')));
+    expect(script, contains('for tool in setsid ssh scp sftp ssh-keyscan'));
     expect(script, contains(r'unsquashfs -ll "$OUT" usr/bin/setsid'));
-    expect(script, contains('--skip-bundled-git'));
-    expect(script, contains('scaffold_has_bundled_git_tools'));
-    expect(
-      script,
-      contains(
-        r'Retaining $scaffold_base Git and OpenSSH tools from the snap scaffold',
-      ),
-    );
     expect(script, contains('--no-install'));
     expect(script, contains('item_indent = match.group(1)'));
     expect(script, contains('f"{item_indent}- {item}\\n"'));
@@ -311,11 +287,12 @@ void main() {
     }) {
       expect(stagePackages, isNot(contains(sharedPackage)));
     }
+    expect(stagePackages, isNot(contains('git')));
+    expect(stagePackages, isNot(contains('git-man')));
     for (final privatePackage in {
       'gstreamer1.0-libav',
       'gstreamer1.0-plugins-bad',
       'gstreamer1.0-plugins-ugly',
-      'git',
       'fonts-noto-core',
       'fonts-noto-mono',
       'openssh-client',
@@ -327,6 +304,8 @@ void main() {
     }
 
     for (final buildPackage in {
+      'binutils',
+      'git',
       'libhandy-1-dev',
       'libsecret-1-dev',
       'libwebkit2gtk-4.1-dev',
@@ -788,6 +767,9 @@ void _verifyLocalFontRepack({required bool linkedScaffold}) {
     File(
       'tools/build_install_snap_local.sh',
     ).copySync('$tools/build_install_snap_local.sh');
+    File(
+      'tools/verify_git_runtime.sh',
+    ).copySync('$tools/verify_git_runtime.sh');
     Directory(launcherDir).createSync(recursive: true);
     File('snap/local/busymark-launch').copySync(projectLauncher);
     _writeFixtureFile(
@@ -816,6 +798,11 @@ void _verifyLocalFontRepack({required bool linkedScaffold}) {
           '      XDG_CACHE_HOME: \$SNAP_USER_DATA/.cache\n',
     );
     _writeFixtureFile(stagedFont, 'scaffold font bytes');
+    _writeFixtureExecutable('$scaffold/usr/bin/git', '#!/bin/sh\n');
+    _writeFixtureExecutable(
+      '$scaffold/libexec/git-runtime/bin/obsolete',
+      '#!/bin/sh\n',
+    );
     if (linkedScaffold) {
       Directory('$scaffold/share/busymark').createSync(recursive: true);
       Link(fontDir).createSync('../../usr/share/fonts/truetype/noto');
@@ -834,7 +821,14 @@ case "$1" in
   build)
     test -f "$STUB_FLUTTER_VERSION_MARKER"
     bundle="$STUB_PROJECT/build/linux/x64/release/bundle"
-    mkdir -p "$bundle/share/busymark/fonts"
+    runtime="$bundle/libexec/git-runtime"
+    mkdir -p "$bundle/share/busymark/fonts" "$runtime/bin" \
+      "$runtime/libexec/git-core" "$runtime/share/git-core/templates" "$bundle/libexec/busymark"
+    for tool in "$runtime/bin/git" "$runtime/libexec/git-core/git-remote-https" \
+      "$runtime/libexec/git-core/git-credential-libsecret" "$bundle/libexec/busymark/busystack-git-helper"; do
+      printf '#!/bin/sh\nexit 0\n' > "$tool"
+      chmod +x "$tool"
+    done
     printf 'new bundle font bytes' > "$bundle/share/busymark/fonts/NotoSans-Regular.ttf"
     printf '#!/bin/sh\nexit 0\n' > "$bundle/busymark"
     exit 0 ;;
@@ -845,6 +839,8 @@ exit 1
 set -eu
 test "$1" = pack
 test -x "$STUB_SNAP_ROOT/bin/busymark-launch"
+test ! -e "$STUB_SNAP_ROOT/usr/bin/git"
+test ! -e "$STUB_SNAP_ROOT/libexec/git-runtime/bin/obsolete"
 cmp -s "$STUB_PROJECT/snap/local/busymark-launch" "$STUB_SNAP_ROOT/bin/busymark-launch"
 grep -F '    command: bin/busymark-launch' "$STUB_SNAP_ROOT/meta/snap.yaml"
 grep -F '      GDK_BACKEND: x11,wayland' "$STUB_SNAP_ROOT/meta/snap.yaml"
@@ -967,7 +963,7 @@ ProcessResult _runSharedRuntimeValidation(String mode, String shell) {
     final stubBin = '${fixture.path}/bin';
     for (final path in [
       '$snap/busymark',
-      '$snap/usr/lib/git-core/git-remote-http',
+      '$snap/libexec/git-runtime/libexec/git-core/git-remote-https',
       '$snap/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
       '$snap/usr/share/doc/fonts-noto-core/copyright',
       '$snap/usr/share/doc/fonts-noto-mono/copyright',
@@ -998,7 +994,7 @@ ProcessResult _runSharedRuntimeValidation(String mode, String shell) {
     ]) {
       _writeFixtureFile('$gnome/usr/lib/$triplet/$library', 'fixture');
     }
-    _writeFixtureFile('$gnome/usr/lib/$triplet/libcurl-gnutls.so.4', 'fixture');
+    _writeFixtureFile('$gnome/usr/lib/$triplet/libcurl.so.4', 'fixture');
     for (final helper in [
       'WebKitWebProcess',
       'WebKitNetworkProcess',
@@ -1072,18 +1068,22 @@ if [ "$object" = "$SNAP/busymark" ]; then
     printf '%s => %s (0x1234)\n' "$library" "$path"
   done
   if [ "$STUB_LDD_MODE" = missing-zero ]; then printf 'libmissing.so.1 => not found\n'; fi
-elif [ "$object" = "$SNAP/usr/lib/git-core/git-remote-http" ]; then
-  path="$SNAP_DESKTOP_RUNTIME/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/libcurl-gnutls.so.4"
-  if [ "$STUB_LDD_MODE" = wrong-curl ]; then path=/unexpected/libcurl-gnutls.so.4; fi
-  printf 'libcurl-gnutls.so.4 => %s (0x1234)\n' "$path"
+elif [ "$object" = "$SNAP/libexec/git-runtime/libexec/git-core/git-remote-https" ]; then
+  path="$SNAP_DESKTOP_RUNTIME/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/libcurl.so.4"
+  if [ "$STUB_LDD_MODE" = wrong-curl ]; then path=/unexpected/libcurl.so.4; fi
+  printf 'libcurl.so.4 => %s (0x1234)\n' "$path"
+elif [ "$object" = "$SNAP/libexec/git-runtime/libexec/git-core/git-credential-libsecret" ]; then
+  printf 'libsecret-1.so.0 => %s/usr/lib/%s/libsecret-1.so.0 (0x1234)\n' "$SNAP_DESKTOP_RUNTIME" "$SNAP_LAUNCHER_ARCH_TRIPLET"
 else
   printf 'libgstreamer-1.0.so.0 => %s/usr/lib/%s/libgstreamer-1.0.so.0 (0x1234)\n' "$SNAP_DESKTOP_RUNTIME" "$SNAP_LAUNCHER_ARCH_TRIPLET"
 fi
 ''');
-    _writeFixtureExecutable(
-      '$snap/usr/bin/git',
-      '#!/bin/sh\nprintf "%s\\n" "\$GIT_EXEC_PATH"\n',
-    );
+    _writeFixtureExecutable('$snap/libexec/git-runtime/bin/git', r'''#!/bin/sh
+case "$1" in
+  --version) echo "git version 2.56.0" ;;
+  --exec-path) echo "$SNAP/libexec/git-runtime/libexec/git-core" ;;
+esac
+''');
     _writeFixtureExecutable(
       '$snap/usr/bin/ssh',
       '#!/bin/sh\nprintf "OpenSSH fixture\\n" >&2\n',
