@@ -31,6 +31,7 @@ import 'package:busymark/src/editor/wysiwyg/writerside_properties.dart';
 import 'package:busymark/src/editor/wysiwyg/writerside_property_session.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'package:yaml/yaml.dart';
 
 import 'package:busymark/src/app/localization.dart';
 import 'package:busymark/l10n/generated/app_localizations_ar.dart';

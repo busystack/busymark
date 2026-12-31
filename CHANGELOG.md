@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- Show shared BusyStack library versions from the dependency lockfile bundled
+  with the application.
+
 ## 0.8.0
 
 - Add standard HTML audio authoring and playback for Markdown, with local files,

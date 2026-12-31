@@ -973,6 +973,19 @@ void _registerLocalesAndDialogs(AppLocalizationsEn l10n) {
   testWidgets('about dialog shows the BusyMark logo and description', (
     tester,
   ) async {
+    final lockfile =
+        loadYaml(File('pubspec.lock').readAsStringSync()) as YamlMap;
+    final lockedLibraries = (lockfile['packages'] as YamlMap).entries.where(
+      (entry) => (entry.key as String).startsWith('busystack_'),
+    );
+    expect(lockedLibraries, isNotEmpty);
+    final expectedLibraries = [
+      for (final library in lockedLibraries)
+        (
+          '${library.key} · v${(library.value as YamlMap)['version']}',
+          'https://github.com/busystack/${library.key}',
+        ),
+    ];
     await tester.pumpWidget(
       workspaceTestScope(
         overrides: [..._smokeAccentOverrides],
@@ -983,7 +996,8 @@ void _registerLocalesAndDialogs(AppLocalizationsEn l10n) {
 
     await tester.tap(find.byTooltip(l10n.mainMenu));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.aboutBusyMark));
+    await tester.runAsync(() => tester.tap(find.text(l10n.aboutBusyMark)));
+    await _pumpUntilFound(tester, find.text(expectedLibraries.first.$1));
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.appTitle), findsWidgets);
@@ -1038,17 +1052,10 @@ void _registerLocalesAndDialogs(AppLocalizationsEn l10n) {
     final appRow = sourceRows.first;
     expect(appRow.title, 'busymark · $busyMarkAppVersion');
     expect(appRow.subtitle, 'https://github.com/busystack/busymark');
-    final lockedLibraries = RegExp(
-      r'^  (busystack_\w+):\n(?:    [^\n]+\n)*?    version: "([^"]+)"$',
-      multiLine: true,
-    ).allMatches(File('pubspec.lock').readAsStringSync());
-    expect(sourceRows, hasLength(1 + lockedLibraries.length));
-    for (final library in lockedLibraries) {
-      final row = sourceRows
-          .skip(1)
-          .singleWhere((row) => row.title == '${library[1]} · v${library[2]}');
-      expect(row.subtitle, 'https://github.com/busystack/${library[1]}');
-    }
+    expect(
+      sourceRows.skip(1).map((row) => (row.title, row.subtitle)),
+      expectedLibraries,
+    );
     expect(
       find.descendant(
         of: find.byWidget(appRow),

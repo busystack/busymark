@@ -610,10 +610,14 @@ class BusyMarkModalEditorSurface extends StatelessWidget {
 }
 
 void showBusyMarkAboutDialog(BuildContext context) {
+  final dependencyVersions = loadBusyStackDependencyVersions(
+    DefaultAssetBundle.of(context),
+  );
   unawaited(
     showBusyMarkModalDialog<void>(
       context,
-      builder: (context) => const _BusyMarkAboutDialog(),
+      builder: (context) =>
+          _BusyMarkAboutDialog(dependencyVersions: dependencyVersions),
     ),
   );
 }
@@ -2178,13 +2182,9 @@ class _SyntaxReferenceValue extends StatelessWidget {
 }
 
 class _BusyMarkAboutDialog extends StatelessWidget {
-  const _BusyMarkAboutDialog();
+  const _BusyMarkAboutDialog({required this.dependencyVersions});
 
-  // The package versions are the Git releases locked in pubspec.lock.
-  static const _sharedLibraries = {
-    'busystack_git': 'v0.1.1',
-    'busystack_git_flutter': 'v0.3.0',
-  };
+  final Future<Map<String, String>> dependencyVersions;
 
   @override
   Widget build(BuildContext context) {
@@ -2231,27 +2231,31 @@ class _BusyMarkAboutDialog extends StatelessWidget {
               ),
             ],
           ),
-          BusyMarkGroupedList(
-            title: context.l10n.aboutSourceCode,
-            filled: true,
-            children: {'busymark': busyMarkAppVersion, ..._sharedLibraries}
-                .entries
-                .map((repository) {
-                  final url = 'https://github.com/busystack/${repository.key}';
-                  return BusyMarkActionRow(
-                    title: '${repository.key} · ${repository.value}',
-                    subtitle: url,
-                    leading: const Icon(BusyMarkGlyphs.code),
-                    trailing: const Icon(BusyMarkGlyphs.externalLink),
-                    onTap: () => unawaited(
-                      launchUrl(
-                        Uri.parse(url),
-                        mode: LaunchMode.externalApplication,
+          FutureBuilder<Map<String, String>>(
+            future: dependencyVersions,
+            builder: (context, snapshot) => BusyMarkGroupedList(
+              title: context.l10n.aboutSourceCode,
+              filled: true,
+              children: {'busymark': busyMarkAppVersion, ...?snapshot.data}
+                  .entries
+                  .map((repository) {
+                    final url =
+                        'https://github.com/busystack/${repository.key}';
+                    return BusyMarkActionRow(
+                      title: '${repository.key} · ${repository.value}',
+                      subtitle: url,
+                      leading: const Icon(BusyMarkGlyphs.code),
+                      trailing: const Icon(BusyMarkGlyphs.externalLink),
+                      onTap: () => unawaited(
+                        launchUrl(
+                          Uri.parse(url),
+                          mode: LaunchMode.externalApplication,
+                        ),
                       ),
-                    ),
-                  );
-                })
-                .toList(),
+                    );
+                  })
+                  .toList(),
+            ),
           ),
         ],
       ),
