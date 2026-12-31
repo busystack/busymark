@@ -179,6 +179,9 @@ resolution, credential namespace, portal and shutdown checks independently.
 Inspect offline dictionary restart and actual visual and media output. The codec
 probe verifies the eight file-container decodes and the `appsrc` streaming
 handler independently of in-app transport checks.
+The speech check closes Read Aloud with Escape through the Wayland compositor's
+seat and uses the Close button on X11. It verifies dialog dismissal, temporary
+audio cleanup, and natural application shutdown on both backends.
 
 ## Process ownership checks
 

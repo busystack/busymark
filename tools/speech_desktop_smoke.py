@@ -121,6 +121,16 @@ def choose_recording(app, destination):
     until(destination.is_file, 12, 'The selected WAV was not saved')
 
 
+def close_read_aloud(app):
+    if app.backend == 'wayland':
+        # Use the compositor seat to dismiss the focused Flutter dialog.
+        # Stopping playback can replace its accessible button subtree.
+        app.key('Escape')
+    else:
+        app.accessibility('click', 'Close', role='button')
+    app.accessibility('gone', 'Read aloud', role='panel')
+
+
 def exercise(app, document, report):
     original = document.read_bytes()
     open_read_aloud(app, palette=app.backend == 'x11')
@@ -176,8 +186,7 @@ def exercise(app, document, report):
     app.accessibility('click', 'Stop narration', role='button')
     until(lambda: not app.streams(), 8, 'Stop narration did not release playback')
     report['readAloudStopped'] = True
-    app.accessibility('click', 'Close', role='button')
-    app.accessibility('gone', 'Read aloud')
+    close_read_aloud(app)
     report['readAloudPreservedDocument'] = document.read_text(encoding='utf-8') == saved
     if not report['readAloudPreservedDocument']:
         raise RuntimeError('Read aloud changed the saved document')
@@ -198,8 +207,7 @@ def exercise_cancellation(app, document, report):
     if app.streams() or document.read_bytes() != source_before or list(document.parent.rglob('*.wav')):
         raise RuntimeError('Cancelled synthesis retained playback, modified the document or published audio')
     report['cancelledOwnedPiperWorker'] = worker
-    app.accessibility('click', 'Close', role='button')
-    app.accessibility('gone', 'Read aloud')
+    close_read_aloud(app)
 
 
 def main():
