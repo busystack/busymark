@@ -380,11 +380,13 @@ fi
 
 echo "== Remove legacy Ubuntu Git files from the scaffold =="
 rm -rf -- "$SNAP_ROOT/usr/lib/git-core" "$SNAP_ROOT/usr/share/git-core" \
-  "$SNAP_ROOT/usr/share/doc/git" "$SNAP_ROOT/usr/share/doc/git-man"
+  "$SNAP_ROOT/usr/share/doc/git" "$SNAP_ROOT/usr/share/doc/git-man" \
+  "$SNAP_ROOT/usr/share/gitweb" "$SNAP_ROOT/usr/share/perl5/Git"
 rm -f -- "$SNAP_ROOT/usr/bin/git" "$SNAP_ROOT/usr/bin/git-"* "$SNAP_ROOT/usr/bin/scalar" \
   "$SNAP_ROOT/etc/bash_completion.d/git-prompt" \
   "$SNAP_ROOT/usr/share/bash-completion/completions/git" \
-  "$SNAP_ROOT/usr/share/bash-completion/completions/gitk"
+  "$SNAP_ROOT/usr/share/bash-completion/completions/gitk" \
+  "$SNAP_ROOT/usr/share/lintian/overrides/git" "$SNAP_ROOT/usr/share/perl5/Git.pm"
 if [[ -d "$SNAP_ROOT/usr/share" ]]; then
   find "$SNAP_ROOT/usr/share" -type f \
     \( -path '*/man*/git*.gz' -o -path '*/man*/scalar.*.gz' -o -name git.mo \) -delete
