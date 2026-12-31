@@ -62,9 +62,12 @@ jobs:
             libhandy-1-dev \
             libsecret-1-dev libcurl4-openssl-dev libssl-dev libexpat1-dev zlib1g-dev \
             libwebkit2gtk-4.1-dev \
+            gir1.2-atspi-2.0 \
             python3-gi \
+            python3-pil \
             python3-venv \
             rsync \
+            strace \
             xvfb \
             xz-utils
 
@@ -210,14 +213,28 @@ jobs:
           "$unpacked/bin/busymark-piper-python" -c 'import onnxruntime, piper'
           report="$evidence/standalone-x11.json"
           timeout --signal=TERM 300s xvfb-run -a -s '-screen 0 1280x1024x24' \
-            dbus-run-session -- env GDK_BACKEND=x11 BUSYMARK_RELEASE_SMOKE=1 \
+            dbus-run-session -- env -u BUSYSTACK_GIT_EXECUTABLE -u BUSYSTACK_GIT_HELPER_PATH \
+            GDK_BACKEND=x11 BUSYMARK_RELEASE_SMOKE=1 \
             XDG_CONFIG_HOME="$unpacked/profile/config" XDG_CACHE_HOME="$unpacked/profile/cache" \
             XDG_DATA_HOME="$unpacked/profile/data" LIBGL_ALWAYS_SOFTWARE=1 \
             "$unpacked/busymark" --visualization-release-smoke="$report"
           /usr/bin/python3 -c 'import json,sys; report=json.load(open(sys.argv[1], encoding="utf-8")); assert report["ok"], report' "$report"
 
+      - name: Stage a file through the archived BusyMark and verify its Git executable
+        id: release-bundle-git
+        if: ${{ !cancelled() && steps.release-bundle.outcome == 'success' }}
+        run: |
+          evidence="${RUNNER_TEMP}/ubuntu-26.04-bundle"
+          unpacked="$(mktemp -d)"
+          trap 'rm -rf -- "$unpacked"' EXIT
+          tar -xf "$evidence"/busymark-*-ubuntu26.04-amd64.tar.gz -C "$unpacked"
+          bash tools/verify_git_runtime.sh "$unpacked"
+          timeout --signal=TERM 180s xvfb-run -a -s '-screen 0 1600x1050x24' \
+            dbus-run-session -- env -u BUSYSTACK_GIT_EXECUTABLE -u BUSYSTACK_GIT_HELPER_PATH \
+            GDK_BACKEND=x11 /usr/bin/python3 -u tools/standalone_git_smoke.py "$unpacked/busymark" "$evidence"
+
       - name: Upload Ubuntu 26.04 standalone bundle
-        if: ${{ !cancelled() && steps.release-bundle-smoke.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.release-bundle-smoke.outcome == 'success' && steps.release-bundle-git.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: busymark-ubuntu-26.04-amd64
@@ -231,6 +248,14 @@ jobs:
           path: |
             ${{ runner.temp }}/close-release
             ${{ runner.temp }}/close-live-application
+          if-no-files-found: ignore
+
+      - name: Preserve archived Git verification evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: standalone-git-acceptance
+          path: ${{ runner.temp }}/ubuntu-26.04-bundle/standalone-git*
           if-no-files-found: ignore
 
 

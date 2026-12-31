@@ -449,6 +449,18 @@ raise SystemExit(77 if sys.argv[1:] == ['pub', 'get', '--enforce-lockfile'] else
         positions = [script.index(command) for command in commands]
         self.assertEqual(positions, sorted(positions))
 
+    def test_standalone_archive_checks_git_without_development_overrides(self):
+        steps = self.native['jobs']['verify']['steps']
+        for step_id in ('release-bundle-smoke', 'release-bundle-git'):
+            script = next(step['run'] for step in steps if step.get('id') == step_id)
+            self.assertIn('tar -xf "$evidence"/busymark-*-ubuntu26.04-amd64.tar.gz', script)
+            for variable in ('BUSYSTACK_GIT_EXECUTABLE', 'BUSYSTACK_GIT_HELPER_PATH'):
+                self.assertIn(f'-u {variable}', script)
+        self.assertIn('tools/standalone_git_smoke.py "$unpacked/busymark"', script)
+        upload = next(step for step in steps
+                      if step.get('with', {}).get('name') == 'busymark-ubuntu-26.04-amd64')
+        self.assertIn("steps.release-bundle-git.outcome == 'success'", upload['if'])
+
     def test_standalone_desktop_sessions_are_scoped(self):
         steps = self._automatic_product_jobs()['verify']['steps']
         dependencies = next(s for s in steps if s.get('id') == 'linux-dependencies')

@@ -7,6 +7,21 @@ and [native acceptance workflow](../../.github/workflows/flutter-linux-native.ym
 own build, test and stress matrix configuration. Run commands from the
 repository root.
 
+## Archived standalone Git
+
+The standalone release job extracts the shipping archive and clears the
+development Git executable and helper overrides before launching BusyMark.
+On an isolated X11 desktop, the Git check opens a disposable repository in the
+Commit sidebar and stages an edited Markdown file through its context menu.
+It checks the index and records the app's Git subprocesses to verify that
+the version probe and staging use the executable inside the archive.
+The `standalone-git-acceptance` CI artifact includes the execution trace,
+application log, and JSON result. For a local run, install `strace`,
+`gir1.2-atspi-2.0`, and `python3-pil`, then pass the extracted
+BusyMark executable and an empty evidence directory to
+`tools/standalone_git_smoke.py` under Xvfb and a private D-Bus session with
+`GDK_BACKEND=x11`.
+
 ## Bookmarks
 
 Use a private profile. Add bookmarks from Home Recent, Files, the document
