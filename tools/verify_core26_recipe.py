@@ -5,6 +5,8 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
+from snap_media_payload import excluded_package, excluded_path
+
 
 def require(condition, message):
     if not condition:
@@ -16,6 +18,7 @@ def main():
     parser.add_argument("expanded", type=Path)
     parser.add_argument("metadata", type=Path)
     parser.add_argument("package_listing", type=Path)
+    parser.add_argument("manifest", type=Path)
     args = parser.parse_args()
     expanded, metadata = [
         yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -59,7 +62,15 @@ def main():
             paths[PurePosixPath(relative.partition(" -> ")[0])] = mode
     require("x" in paths.get(runtime / "bin/git", ""),
             "Packed Snap is missing the controlled Git executable")
+    require(paths.get(PurePosixPath(
+        "libexec/busymark/piper/onnxruntime/capi/libonnxruntime.so.1.32.0"
+    ), "").startswith("-"), "Packed Snap is missing Piper's ONNX Runtime 1.32.0")
+    manifest = yaml.safe_load(args.manifest.read_text(encoding="utf-8"))
+    for record in manifest["primed-stage-packages"]:
+        package = record.split("=", 1)[0].split(":", 1)[0]
+        require(not excluded_package(package), f"Inference package was primed: {record}")
     for path, mode in paths.items():
+        require(not excluded_path(path), f"Packed Snap contains an inference component: {path}")
         if path.is_relative_to(runtime):
             continue
         is_tool = mode.startswith("l") or (mode.startswith("-") and "x" in mode)

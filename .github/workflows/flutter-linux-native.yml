@@ -130,9 +130,11 @@ jobs:
 
       # Explicit status conditions keep independent checks running after a
       # native failure. Failed checks still fail the job; none is optional.
-      - name: Decode required audio formats on Ubuntu 26.04
+      - name: Decode required media formats on Ubuntu 26.04
         if: ${{ !cancelled() && steps.linux-dependencies.outcome == 'success' }}
-        run: bash tools/verify_audio_decoders.sh standalone
+        run: |
+          bash tools/verify_audio_decoders.sh standalone
+          bash tools/verify_video_decoders.sh standalone
 
       - name: Verify 100 shutdowns of the shipping release
         if: ${{ !cancelled() && steps.release-build.outcome == 'success' }}
@@ -175,7 +177,7 @@ jobs:
           bundle=build/linux/x64/release/bundle
           bash tools/verify_git_runtime.sh "$bundle"
           bash tools/install_piper_runtime.sh "$bundle"
-          "$bundle/bin/busymark-piper-python" -c 'import onnxruntime, piper; from importlib.metadata import version; assert version("piper-tts") == "1.8.0"'
+          "$bundle/bin/busymark-piper-python" -c 'import onnxruntime, piper; from importlib.metadata import version; assert version("piper-tts") == "1.8.0"; assert onnxruntime.__version__ == "1.32.0"'
           test ! -e "$bundle/lib/libdartjni.so"
           python3 tools/git_native_build_receipt.py seal "$evidence/build-receipt.json" "$bundle/busymark"
           for elf in "$bundle/busymark" "$bundle"/lib/*.so; do
@@ -210,7 +212,7 @@ jobs:
           from git_native_build_receipt import verify
           verify(json.loads(Path(sys.argv[1]).read_bytes()), Path(sys.argv[2]))
           PY
-          "$unpacked/bin/busymark-piper-python" -c 'import onnxruntime, piper'
+          "$unpacked/bin/busymark-piper-python" -c 'import onnxruntime, piper; assert onnxruntime.__version__ == "1.32.0"'
           report="$evidence/standalone-x11.json"
           timeout --signal=TERM 300s xvfb-run -a -s '-screen 0 1280x1024x24' \
             dbus-run-session -- env -u BUSYSTACK_GIT_EXECUTABLE -u BUSYSTACK_GIT_HELPER_PATH \
@@ -444,7 +446,8 @@ jobs:
           unsquashfs -cat "$SNAP_PATH" snap/manifest.yaml > "$evidence/manifest.yaml"
           unsquashfs -ll "$SNAP_PATH" > "$evidence/package-listing.txt"
           /usr/bin/python3 tools/verify_core26_recipe.py \
-            "$evidence/expanded.yaml" "$evidence/meta.yaml" "$evidence/package-listing.txt"
+            "$evidence/expanded.yaml" "$evidence/meta.yaml" "$evidence/package-listing.txt" \
+            "$evidence/manifest.yaml"
           unsquashfs -cat "$SNAP_PATH" lib/libflutter_linux_gtk.so > "$evidence/engine.so"
           # Official Flutter 3.50.4 Linux x64 release engine.
           expected_hash=9f9c5d3be95c1a87b8cea862867022bcd09e278a6fafce263ffc52aeef205124
@@ -641,6 +644,9 @@ jobs:
               test -f "$private_plugins/$plugin"
               inspect_dependencies "$private_plugins/$plugin"
             done
+            inspect_dependencies "$private_plugins/libgstlibav.so"
+            require_resolution libflite.so.1 "$app_lib/libflite.so.1"
+            require_resolution libcodec2.so.1.2 "$app_lib/libcodec2.so.1.2"
             test -L "$SNAP/share/busymark/fonts"
             test "$(readlink "$SNAP/share/busymark/fonts")" = \
               ../../usr/share/fonts/truetype/noto
@@ -670,12 +676,14 @@ jobs:
             sample="$(mktemp)"
             trap "rm -f -- \"\$sample\"" EXIT
             printf "BusyMark offline speech.\n" | "$SNAP/usr/bin/espeak-ng" --stdin -v en -w "$sample"
-            "$SNAP/bin/busymark-piper-python" -c "import onnxruntime, piper, sys, wave; from importlib.metadata import version; assert version(\"piper-tts\") == \"1.8.0\"; assert wave.open(sys.argv[1]).getnframes() > 0" "$sample"
+            "$SNAP/bin/busymark-piper-python" -c "import onnxruntime, piper, sys, wave; from importlib.metadata import version; assert version(\"piper-tts\") == \"1.8.0\"; assert onnxruntime.__version__ == \"1.32.0\"; assert wave.open(sys.argv[1]).getnframes() > 0" "$sample"
           '
 
-      - name: Decode required audio formats with the installed strict Snap
+      - name: Discover GStreamer plugins and decode media with the installed strict Snap
         if: ${{ !cancelled() && steps.strict-install.outcome == 'success' && steps.strict-session.outcome == 'success' }}
-        run: bash tools/verify_audio_decoders.sh snap
+        run: |
+          bash tools/verify_audio_decoders.sh snap
+          bash tools/verify_video_decoders.sh snap
 
       - name: Verify installed audio controls, offline narration and secure credential restart
         id: strict-media

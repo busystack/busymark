@@ -143,7 +143,8 @@ parts:
       - libwebkit2gtk-4.1-dev
       - python3
       - xz-utils
-    # GNOME core26 supplies the GStreamer base and good plugins.
+    # GNOME core26 supplies GStreamer base and good. Keep libav, bad and ugly
+    # for decoding. Ubuntu also pulls inference libraries with bad.
     stage-packages:
       - espeak-ng
       - espeak-ng-data
@@ -181,6 +182,10 @@ parts:
       # The unmodified official engine belongs to flutter-runtime so only
       # its official bytes remain separate from application build output.
       rm "$CRAFT_PART_INSTALL/lib/libflutter_linux_gtk.so"
+
+      # Prune the inference closure before staging so the build manifest's
+      # primed package list reflects the payload. Share this with local repacks.
+      python3 tools/snap_media_payload.py "$CRAFT_PART_INSTALL"
 
       # Normalize owned resources before staging so incremental clean/rebuild
       # tracks these symlinks, rather than leaving untracked prime aliases.

@@ -107,6 +107,28 @@ The packaged GnuPG configuration keeps agent sockets under the confined runtime
 directory and uses the packaged pinentry. Keep Git’s configured credential
 helpers and normal TLS and SSH host verification.
 
+BusyMark's GTK audio host uses GStreamer `playbin` for local playback and
+`appsrc` for direct HTTPS audio. WebKitGTK brokers local Writerside video files
+to its sandboxed WebProcess, where GStreamer selects demuxers, parsers and
+decoders. The GNOME content snap supplies GStreamer core, the base and good
+plugins, and the plugin scanner. The app stages libav, bad and ugly for
+decoders and parsers such as AAC, H.264 and MPEG-2. Keep Flite and Codec2 for
+the linked FFmpeg libraries. The same audio host plays narration WAVs.
+Piper synthesizes through the separately pinned ONNX Runtime 1.32.0 wheel
+and eSpeak NG uses its executable and voice data.
+
+[The Snap media payload policy](../../tools/snap_media_payload.py) excludes the
+ONNX, TFLite, tensor decoder and analytics overlay plugins and their exclusive
+Ubuntu libraries. Snapcraft applies it to the part install tree before staging.
+The build manifest still records APT's resolved inputs. Its
+`primed-stage-packages` list and the packed file listing describe the shipped
+payload. Keep the Ubuntu copyright notices for retained packages, including
+the shared GStreamer packages, and retain the speech wheel notices.
+Check both inventories and rerun confined plugin discovery and media acceptance
+after a change to the Ubuntu archive or content snap dependencies. The
+standalone archive uses the host's GStreamer packages and already ships only
+its private Piper inference runtime.
+
 Keep Ubuntu Git available for building the Snap and resolving the locked
 Git tags. The Snap ships the controlled distribution under
 `libexec/git-runtime`. OpenSSH supplies SSH transport and SSH signing.
@@ -118,10 +140,10 @@ checks enforce this layout and exercise dependency resolution.
 [Snapcraft GNOME extension](https://ubuntu.com/docs/snapcraft/9/reference/extensions/gnome-extension/)
 
 `tools/build_install_snap_local.sh` can repack a matching installed Snap
-scaffold for development. Even with `--no-install`, that path preserves
-scaffold libraries and tools and cannot qualify a release, dependency refresh
-or stage-package change. Select the pinned SDK from PATH or set
-`BUSYMARK_FLUTTER_BIN`.
+scaffold for development. It applies the same media exclusions to the copied
+payload and drops the scaffold's embedded build recipe and manifest.
+Use a clean Snapcraft build to qualify a release or refresh staged dependencies.
+Select the pinned SDK from PATH or set `BUSYMARK_FLUTTER_BIN`.
 
 The strict Snap launch wrapper clears the command chain's backend choice so
 the runner reaches its X11-first default. For an explicit Wayland installed

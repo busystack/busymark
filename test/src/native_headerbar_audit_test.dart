@@ -239,6 +239,7 @@ void main() {
         'wrong-gnome',
         'wrong-mesa',
         'wrong-curl',
+        'wrong-codec2',
       ]) {
         final failure = _runSharedRuntimeValidation(mode, shell);
         expect(failure.exitCode, isNot(0), reason: '$shell / $mode');
@@ -770,6 +771,9 @@ void _verifyLocalFontRepack({required bool linkedScaffold}) {
     File(
       'tools/verify_git_runtime.sh',
     ).copySync('$tools/verify_git_runtime.sh');
+    File(
+      'tools/snap_media_payload.py',
+    ).copySync('$tools/snap_media_payload.py');
     Directory(launcherDir).createSync(recursive: true);
     File('snap/local/busymark-launch').copySync(projectLauncher);
     _writeFixtureFile(
@@ -798,6 +802,16 @@ void _verifyLocalFontRepack({required bool linkedScaffold}) {
           '      XDG_CACHE_HOME: \$SNAP_USER_DATA/.cache\n',
     );
     _writeFixtureFile(stagedFont, 'scaffold font bytes');
+    _writeFixtureFile('$scaffold/snap/manifest.yaml', 'old build manifest');
+    _writeFixtureFile('$scaffold/snap/snapcraft.yaml', 'old build recipe');
+    _writeFixtureFile(
+      '$scaffold/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstonnx.so',
+      'legacy inference plugin',
+    );
+    _writeFixtureFile(
+      '$scaffold/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstmpeg2dec.so',
+      'retained video decoder',
+    );
     _writeFixtureExecutable('$scaffold/usr/bin/git', '#!/bin/sh\n');
     _writeFixtureExecutable(
       '$scaffold/libexec/git-runtime/bin/obsolete',
@@ -923,6 +937,14 @@ exit 1
       'scaffold font bytes',
     );
     expect(File(stagedFont).readAsStringSync(), 'scaffold font bytes');
+    expect(File('$root/snap/manifest.yaml').existsSync(), isFalse);
+    expect(File('$root/snap/snapcraft.yaml').existsSync(), isFalse);
+    final plugins = '$root/usr/lib/x86_64-linux-gnu/gstreamer-1.0';
+    expect(File('$plugins/libgstonnx.so').existsSync(), isFalse);
+    expect(
+      File('$plugins/libgstmpeg2dec.so').readAsStringSync(),
+      'retained video decoder',
+    );
     expect(File(installMarker).existsSync(), isFalse);
   } finally {
     fixture.deleteSync(recursive: true);
@@ -967,6 +989,8 @@ ProcessResult _runSharedRuntimeValidation(String mode, String shell) {
       '$snap/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
       '$snap/usr/share/doc/fonts-noto-core/copyright',
       '$snap/usr/share/doc/fonts-noto-mono/copyright',
+      '$snap/usr/lib/$triplet/libflite.so.1',
+      '$snap/usr/lib/$triplet/libcodec2.so.1.2',
     ]) {
       _writeFixtureFile(path, 'fixture');
     }
@@ -1074,6 +1098,12 @@ elif [ "$object" = "$SNAP/libexec/git-runtime/libexec/git-core/git-remote-https"
   printf 'libcurl.so.4 => %s (0x1234)\n' "$path"
 elif [ "$object" = "$SNAP/libexec/git-runtime/libexec/git-core/git-credential-libsecret" ]; then
   printf 'libsecret-1.so.0 => %s/usr/lib/%s/libsecret-1.so.0 (0x1234)\n' "$SNAP_DESKTOP_RUNTIME" "$SNAP_LAUNCHER_ARCH_TRIPLET"
+elif [ "$object" = "$SNAP/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/gstreamer-1.0/libgstlibav.so" ]; then
+  for library in libflite.so.1 libcodec2.so.1.2; do
+    path="$SNAP/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/$library"
+    if [ "$STUB_LDD_MODE" = wrong-codec2 ] && [ "$library" = libcodec2.so.1.2 ]; then path="/unexpected/$library"; fi
+    printf '%s => %s (0x1234)\n' "$library" "$path"
+  done
 else
   printf 'libgstreamer-1.0.so.0 => %s/usr/lib/%s/libgstreamer-1.0.so.0 (0x1234)\n' "$SNAP_DESKTOP_RUNTIME" "$SNAP_LAUNCHER_ARCH_TRIPLET"
 fi

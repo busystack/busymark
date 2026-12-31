@@ -176,9 +176,13 @@ The receipt binds the runner, `libapp.so` and mapped engine to the installed
 instance, including snapd's path remapping. Preserve strict confinement and
 the ordinary command chain. Run the workflow's installed media, runtime
 resolution, credential namespace, portal and shutdown checks independently.
-Inspect offline dictionary restart and actual visual and media output. The codec
-probe verifies the eight file-container decodes and the `appsrc` streaming
-handler independently of in-app transport checks.
+Inspect offline dictionary restart and actual visual and media output.
+The codec probes verify eight audio and seven video fixtures across the
+supported local container extensions and check the `appsrc` streaming handler.
+The installed video probe creates a fresh GStreamer registry with the normal
+command chain and fails on blacklisted plugins, loader errors or discovery
+of the excluded inference plugins. Keep the in-app playback and transport
+checks as separate acceptance gates.
 The speech check closes Read Aloud with Escape through the Wayland compositor's
 seat and uses the Close button on X11. It verifies dialog dismissal, temporary
 audio cleanup, and natural application shutdown on both backends.

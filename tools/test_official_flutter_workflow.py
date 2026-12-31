@@ -20,6 +20,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 from native_shutdown import RELEASE_ENGINE_SHA256
+from snap_media_payload import prune
 
 
 class OfficialFlutterWorkflowTest(unittest.TestCase):
@@ -68,7 +69,8 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
 
     def test_core26_inspection_checks_launcher_and_rejects_recipe_drift(self):
         for defect in (None, 'base', 'provider', 'playback', 'version', 'backend',
-                       'missing-wrapper', 'wrapper', 'duplicate-git'):
+                       'missing-wrapper', 'wrapper', 'duplicate-git',
+                       'inference-plugin', 'inference-package', 'missing-piper'):
             with self.subTest(defect=defect), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 expected = {
@@ -112,6 +114,21 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
                 if defect == 'duplicate-git':
                     with package_listing.open('a') as listing:
                         listing.write('-rwxr-xr-x 1 root root 128 Nov 30 00:00 squashfs-root/usr/bin/git\n')
+                with package_listing.open('a') as listing:
+                    if defect != 'missing-piper':
+                        listing.write('-rwxr-xr-x 1 root root 128 Nov 30 00:00 '
+                                      'squashfs-root/libexec/busymark/piper/onnxruntime/capi/'
+                                      'libonnxruntime.so.1.32.0\n')
+                    if defect == 'inference-plugin':
+                        listing.write('-rwxr-xr-x 1 root root 128 Nov 30 00:00 '
+                                      'squashfs-root/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstonnx.so\n')
+                manifest = root / 'manifest.yaml'
+                manifest.write_text(yaml.safe_dump({
+                    'primed-stage-packages': ['gstreamer1.0-plugins-bad:amd64=1.28'],
+                }))
+                if defect == 'inference-package':
+                    with manifest.open('a') as contents:
+                        contents.write('- libonnxruntime1.23:amd64=1.23.2\n')
                 if defect == 'base':
                     expected['base'] = 'core24'
                 if defect == 'provider':
@@ -132,9 +149,38 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
                 metadata.write_text(yaml.safe_dump(expected))
                 result = subprocess.run(
                     [sys.executable, ROOT / 'tools/verify_core26_recipe.py',
-                     source, metadata, package_listing],
+                     source, metadata, package_listing, manifest],
                     capture_output=True, text=True, check=False)
                 self.assertEqual(result.returncode == 0, defect is None, result.stderr)
+
+    def test_media_prune_preserves_decoder_and_piper_payloads(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            library = root / 'usr/lib/x86_64-linux-gnu'
+            piper = root / 'libexec/busymark/piper/onnxruntime/capi'
+            removed = [
+                library / 'gstreamer-1.0/libgsttflite.so',
+                library / 'libonnxruntime.so.1.23.2',
+                root / 'usr/share/doc/libonnxruntime1.23/copyright',
+            ]
+            retained = [
+                library / 'gstreamer-1.0/libgstlibav.so',
+                library / 'gstreamer-1.0/libgstvideoparsersbad.so',
+                library / 'libcodec2.so.1.2',
+                library / 'libflite.so.1',
+                piper / 'libonnxruntime.so.1.32.0',
+                piper / 'libonnxruntime_providers_shared.so',
+            ]
+            for path in removed + retained:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'payload')
+            alias = library / 'libonnxruntime.so.1.23'
+            alias.symlink_to(removed[1].name)
+            prune(root)
+            prune(root)
+            self.assertFalse(alias.is_symlink())
+            self.assertTrue(all(not path.exists() for path in removed))
+            self.assertTrue(all(path.read_bytes() == b'payload' for path in retained))
 
     def test_ci_runs_native_shutdown_checks_without_a_version_exception(self):
         jobs = [job for workflow in (self.workflow, self.native) for job in workflow['jobs'].values()]

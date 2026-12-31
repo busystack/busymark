@@ -322,6 +322,9 @@ cp -a "$SNAP_SCAFFOLD/." "$SNAP_ROOT/"
 
 test -f "$SNAP_ROOT/meta/snap.yaml" || fail "missing $SNAP_ROOT/meta/snap.yaml"
 
+# The scaffold's build provenance no longer describes this development repack.
+rm -f "$SNAP_ROOT/snap/manifest.yaml" "$SNAP_ROOT/snap/snapcraft.yaml"
+
 echo "== Align GTK SVG runtime =="
 # The GNOME content snap owns both its SVG pixbuf loader and matching librsvg.
 # An older copy retained from the scaffold breaks every GTK symbolic SVG icon.
@@ -395,6 +398,9 @@ bash tools/verify_git_runtime.sh "$SNAP_ROOT"
 if [[ "$BUNDLE_GIT" == "1" ]]; then
   stage_git_transport_tools
 fi
+
+echo "== Apply the Snap media payload policy =="
+python3 tools/snap_media_payload.py "$SNAP_ROOT"
 
 echo "== Patch staged snap metadata =="
 python3 - "$SNAP_ROOT/meta/snap.yaml" "snap/snapcraft.yaml" "$VERSION" "$SNAP_NAME" <<'PY'
