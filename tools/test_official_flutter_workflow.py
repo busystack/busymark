@@ -20,6 +20,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 from native_shutdown import RELEASE_ENGINE_SHA256
+from snap_graphics_payload import prune as prune_graphics
 from snap_media_payload import prune
 
 
@@ -70,7 +71,8 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
     def test_core26_inspection_checks_launcher_and_rejects_recipe_drift(self):
         for defect in (None, 'base', 'provider', 'playback', 'version', 'backend',
                        'missing-wrapper', 'wrapper', 'duplicate-git',
-                       'inference-plugin', 'inference-package', 'missing-piper'):
+                       'inference-plugin', 'inference-package', 'missing-piper',
+                       'graphics-library', 'graphics-package'):
             with self.subTest(defect=defect), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 expected = {
@@ -122,6 +124,9 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
                     if defect == 'inference-plugin':
                         listing.write('-rwxr-xr-x 1 root root 128 Nov 30 00:00 '
                                       'squashfs-root/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstonnx.so\n')
+                    if defect == 'graphics-library':
+                        listing.write('-rw-r--r-- 1 root root 128 Nov 30 00:00 '
+                                      'squashfs-root/usr/lib/x86_64-linux-gnu/libLLVM.so.22.1\n')
                 manifest = root / 'manifest.yaml'
                 manifest.write_text(yaml.safe_dump({
                     'primed-stage-packages': ['gstreamer1.0-plugins-bad:amd64=1.28'],
@@ -129,6 +134,9 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
                 if defect == 'inference-package':
                     with manifest.open('a') as contents:
                         contents.write('- libonnxruntime1.23:amd64=1.23.2\n')
+                if defect == 'graphics-package':
+                    with manifest.open('a') as contents:
+                        contents.write('- libz3-4:amd64=4.13.3-1build1\n')
                 if defect == 'base':
                     expected['base'] = 'core24'
                 if defect == 'provider':
@@ -170,6 +178,8 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
                 library / 'libflite.so.1',
                 piper / 'libonnxruntime.so.1.32.0',
                 piper / 'libonnxruntime_providers_shared.so',
+                piper / 'libonnxruntime.so.1.23.2',
+                root / 'libexec/other/gstreamer-1.0/libgsttflite.so',
             ]
             for path in removed + retained:
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -178,6 +188,33 @@ class OfficialFlutterWorkflowTest(unittest.TestCase):
             alias.symlink_to(removed[1].name)
             prune(root)
             prune(root)
+            self.assertFalse(alias.is_symlink())
+            self.assertTrue(all(not path.exists() for path in removed))
+            self.assertTrue(all(path.read_bytes() == b'payload' for path in retained))
+
+    def test_graphics_prune_preserves_provider_and_private_runtimes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            library = root / 'usr/lib/x86_64-linux-gnu'
+            removed = [
+                library / 'libLLVM.so.22.1',
+                library / 'libz3.so.4',
+                root / 'usr/share/doc/libllvm22/copyright',
+                root / 'usr/share/doc/libz3-4/copyright',
+                root / 'usr/share/lintian/overrides/libllvm22',
+            ]
+            retained = [
+                root / 'gpu-2604/mesa-2604/usr/lib/x86_64-linux-gnu/libLLVM.so.21.1',
+                root / 'libexec/busymark/libz3.so.4',
+                library / 'libgstvulkan-1.0.so.0',
+            ]
+            for path in removed + retained:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'payload')
+            alias = library / 'libLLVM-22.so'
+            alias.symlink_to(removed[0].name)
+            prune_graphics(root)
+            prune_graphics(root)
             self.assertFalse(alias.is_symlink())
             self.assertTrue(all(not path.exists() for path in removed))
             self.assertTrue(all(path.read_bytes() == b'payload' for path in retained))

@@ -187,6 +187,10 @@ parts:
       # primed package list reflects the payload. Share this with local repacks.
       python3 tools/snap_media_payload.py "$CRAFT_PART_INSTALL"
 
+      # GStreamer GL pulls Ubuntu Mesa via libgbm1. The GPU extension removes
+      # the drivers, which leaves their Ubuntu LLVM and Z3 packages unused.
+      python3 tools/snap_graphics_payload.py "$CRAFT_PART_INSTALL"
+
       # Normalize owned resources before staging so incremental clean/rebuild
       # tracks these symlinks, rather than leaving untracked prime aliases.
       # CMake installs the deterministic Typst font set at the bundle-relative

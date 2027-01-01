@@ -5,6 +5,8 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
+from snap_graphics_payload import EXCLUDED_PACKAGES as EXCLUDED_GRAPHICS_PACKAGES
+from snap_graphics_payload import EXCLUDED_PATHS as EXCLUDED_GRAPHICS_PATHS
 from snap_media_payload import excluded_package, excluded_path
 
 
@@ -69,8 +71,12 @@ def main():
     for record in manifest["primed-stage-packages"]:
         package = record.split("=", 1)[0].split(":", 1)[0]
         require(not excluded_package(package), f"Inference package was primed: {record}")
+        require(package not in EXCLUDED_GRAPHICS_PACKAGES,
+                f"Unused Ubuntu graphics dependency was primed: {record}")
     for path, mode in paths.items():
         require(not excluded_path(path), f"Packed Snap contains an inference component: {path}")
+        require(not any(path.is_relative_to(excluded) for excluded in EXCLUDED_GRAPHICS_PATHS),
+                f"Packed Snap contains an unused Ubuntu graphics dependency: {path}")
         if path.is_relative_to(runtime):
             continue
         is_tool = mode.startswith("l") or (mode.startswith("-") and "x" in mode)

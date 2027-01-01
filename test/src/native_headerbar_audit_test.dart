@@ -774,6 +774,9 @@ void _verifyLocalFontRepack({required bool linkedScaffold}) {
     File(
       'tools/snap_media_payload.py',
     ).copySync('$tools/snap_media_payload.py');
+    File(
+      'tools/snap_graphics_payload.py',
+    ).copySync('$tools/snap_graphics_payload.py');
     Directory(launcherDir).createSync(recursive: true);
     File('snap/local/busymark-launch').copySync(projectLauncher);
     _writeFixtureFile(

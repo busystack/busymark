@@ -609,6 +609,17 @@ jobs:
               test -e "$graphics_lib/$library"
               require_resolution "$library" "$graphics_lib/$library"
             done
+            # EGL and GLX load their Mesa vendors dynamically. Check the
+            # vendor objects as well as the runner-linked libraries above.
+            for library in libEGL_mesa.so.0 libGLX_mesa.so.0 libgbm.so.1; do
+              test ! -e "$app_lib/$library"
+              inspect_dependencies "$graphics_lib/$library"
+              printf "%s\n" "$dependency_output"
+              for dependency in $(printf "%s\n" "$dependency_output" | awk \
+                "\$1 ~ /^lib(LLVM|z3|gallium)/ && \$2 == \"=>\" { print \$1 }"); do
+                require_resolution "$dependency" "$graphics_lib/$dependency"
+              done
+            done
             for helper in WebKitWebProcess WebKitNetworkProcess WebKitGPUProcess; do
               test -x "$SNAP_DESKTOP_RUNTIME/usr/lib/$SNAP_LAUNCHER_ARCH_TRIPLET/webkit2gtk-4.1/$helper"
             done

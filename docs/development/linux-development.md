@@ -98,11 +98,16 @@ snapcraft pack
 
 Hash and test the exact artifact emitted by the successful pack, including its
 embedded source recipe. Use the CI Snap job for the LXD invocation and checks.
-The base and GNOME/Mesa content snaps supply platform libraries, WebKit helpers
-and graphics support. The app stages private runtime tools, speech, notices and
-fonts as defined by the recipe. Keep explicit font packages and inspect
-their payloads. Verify actual library resolution, private media plugins, icon
-loading and the official mapped Flutter engine in the installed environment.
+The `core26` base supplies the OS runtime. The GNOME extension mounts
+`gnome-core26` for GTK, WebKitGTK and its subprocesses, image loaders and
+GStreamer. It mounts `mesa-2604` for EGL, GLX, GBM, and hardware and software
+drivers. The GPU wrapper exports the provider's driver and vendor lookup paths
+before the GNOME launcher configures desktop libraries and resources.
+`gtk-common-themes` exports GTK 3 themes, icons and sounds at the extension's
+`data-dir` mount points. BusyMark supplies the official Flutter engine, its
+private runtime tools, speech, media plugins, branding, notices and fonts.
+Verify actual library resolution, icon loading and the official mapped
+Flutter engine in the installed environment.
 The packaged GnuPG configuration keeps agent sockets under the confined runtime
 directory and uses the packaged pinentry. Keep Git’s configured credential
 helpers and normal TLS and SSH host verification.
@@ -129,6 +134,25 @@ after a change to the Ubuntu archive or content snap dependencies. The
 standalone archive uses the host's GStreamer packages and already ships only
 its private Piper inference runtime.
 
+[The Snap graphics payload policy](../../tools/snap_graphics_payload.py) removes
+the Ubuntu LLVM 22 and Z3 files from the application part before staging.
+GStreamer GL pulls `libgbm1`, which brings in Ubuntu Mesa, LLVM and Z3.
+The extension removes the staged Mesa driver stack. Mesa loads its own
+LLVM ABI from the graphics content mount, and the remaining application
+libraries have no dependency on Ubuntu LLVM 22 or its Z3. Keep both the
+manifest and installed loader checks when changing the provider or codec
+packages. The manifest retains resolved build inputs and records shipped
+packages separately.
+
+The Snap retains Resolute's GTK 3 Yaru styles and icon themes. Shared themes
+provide additional choices, while their Yaru series uses different styles,
+asset layouts and icons and omits newer accents such as Warty Brown and
+Yellow. Keep the packaged cache and Yaru inheritance chain, the GNOME SVG
+loader, the application hicolor icon and the deterministic Noto PDF fonts.
+Only replace a private theme when the connected provider supplies the
+required styles, variants, icons and fallback behavior. Flutter's Yaru
+dependency is resolved through the Dart lockfile.
+
 Keep Ubuntu Git available for building the Snap and resolving the locked
 Git tags. The Snap ships the controlled distribution under
 `libexec/git-runtime`. OpenSSH supplies SSH transport and SSH signing.
@@ -140,8 +164,8 @@ checks enforce this layout and exercise dependency resolution.
 [Snapcraft GNOME extension](https://ubuntu.com/docs/snapcraft/9/reference/extensions/gnome-extension/)
 
 `tools/build_install_snap_local.sh` can repack a matching installed Snap
-scaffold for development. It applies the same media exclusions to the copied
-payload and drops the scaffold's embedded build recipe and manifest.
+scaffold for development. It applies the same media and graphics exclusions
+to the copied payload and drops the scaffold's embedded build recipe and manifest.
 Use a clean Snapcraft build to qualify a release or refresh staged dependencies.
 Select the pinned SDK from PATH or set `BUSYMARK_FLUTTER_BIN`.
 

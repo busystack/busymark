@@ -402,6 +402,9 @@ fi
 echo "== Apply the Snap media payload policy =="
 python3 tools/snap_media_payload.py "$SNAP_ROOT"
 
+echo "== Apply the Snap graphics payload policy =="
+python3 tools/snap_graphics_payload.py "$SNAP_ROOT"
+
 echo "== Patch staged snap metadata =="
 python3 - "$SNAP_ROOT/meta/snap.yaml" "snap/snapcraft.yaml" "$VERSION" "$SNAP_NAME" <<'PY'
 from pathlib import Path

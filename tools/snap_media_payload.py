@@ -21,7 +21,7 @@ _INFERENCE_LIBRARIES = re.compile(
     r"|onnxruntime(?:_providers_\w+)?|protobuf|pthreadpool|re2|tensorflow-lite|XNNPACK)"
     r"\.so(?:\..+)?"
 )
-_PIPER_WHEEL = PurePosixPath("libexec/busymark/piper/onnxruntime/capi")
+_UBUNTU_LIBRARY_DIR = PurePosixPath("usr/lib/x86_64-linux-gnu")
 
 
 def excluded_package(name):
@@ -33,13 +33,10 @@ def excluded_path(path):
         PurePosixPath("usr/share/doc"), PurePosixPath("usr/share/lintian/overrides"),
     ):
         return excluded_package(path.name)
-    if path.parent.name == "gstreamer-1.0":
+    if path.parent == _UBUNTU_LIBRARY_DIR / "gstreamer-1.0":
         return path.name in {f"libgst{name}.so" for name in INFERENCE_PLUGINS}
-    if path.parent == _PIPER_WHEEL and path.name in (
-        "libonnxruntime.so.1.32.0", "libonnxruntime_providers_shared.so",
-    ):
-        return False
-    return bool(_INFERENCE_LIBRARIES.fullmatch(path.name))
+    return (path.parent == _UBUNTU_LIBRARY_DIR
+            and bool(_INFERENCE_LIBRARIES.fullmatch(path.name)))
 
 
 def prune(root):

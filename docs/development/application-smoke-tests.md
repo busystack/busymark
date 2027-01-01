@@ -187,6 +187,22 @@ The speech check closes Read Aloud with Escape through the Wayland compositor's
 seat and uses the Close button on X11. It verifies dialog dismissal, temporary
 audio cleanup, and natural application shutdown on both backends.
 
+For desktop dependency changes, capture the four connected providers'
+revisions, artifact sizes, and hashes. Compare the same release source and
+SquashFS settings when attributing compressed savings to a staged fileset.
+Check ELF dependencies of the retained payload and the Mesa vendor objects,
+then use `LD_DEBUG=libs` and process maps from isolated installed launches to
+verify the actual graphics library paths. Run X11 and Wayland on usable hardware
+and with `LIBGL_ALWAYS_SOFTWARE=1`. Record the renderer on each backend and
+check actual visualization and media output. Report any device or backend
+that could only be exercised in software.
+
+When changing desktop themes, compare the mounted exports to the packed
+stylesheets, assets, icon indexes and caches. Exercise light, dark, each
+supported Yaru accent, multiple scale factors and theme changes across
+restarts. Observe native dialogs, menus, symbolic icons and headerbars with
+the existing GNOME launch chain and an ordinary user profile.
+
 ## Process ownership checks
 
 `tools/owned_processes.py` and `tools/run_owned_fixture.py` are also used by
