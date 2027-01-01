@@ -59,9 +59,10 @@ with `GDK_BACKEND=wayland` on a Wayland compositor.
 
 Standalone Linux bundles use system GTK 3, libhandy, WebKitGTK 4.1, libsecret,
 GStreamer, and the system desktop and keyring services. Install GStreamer
-base, good, bad, ugly and libav plugins for codec coverage. Offline speech
-uses the system eSpeak NG executable and data. Standalone bundles that include
-Piper use Ubuntu's Python 3.14 and the application-local wheel set. Install
+base, good, bad, ugly and libav plugins for codec coverage. The eSpeak NG
+speech option uses the host's `espeak-ng` and `espeak-ng-data` packages.
+The strict Snap includes the eSpeak NG CLI and voice data. Standalone bundles
+that include Piper use Ubuntu's Python 3.14 and the application-local wheel set. Install
 `python3-venv` and stage it in a source-built release as needed:
 
 ```sh
@@ -186,8 +187,8 @@ payload, backend, confinement and native shutdown gates.
 
 ## Optional resource storage
 
-BusyMark bundles the Piper, Hunspell and eSpeak NG runtimes. Piper voice packs
-and Hunspell dictionary packs are acquired through explicit Settings actions.
+BusyMark bundles the Piper and Hunspell runtimes. Piper voice packs and
+Hunspell dictionary packs are acquired through explicit Settings actions.
 Catalog entries bind stable IDs to the source revision, file URLs, sizes,
 SHA-256 digests, license and engine. Dictionary locale aliases resolve to one
 pack. The adapters own engine validation and language selection. A future
@@ -200,16 +201,21 @@ spelling packs in `$SNAP_USER_COMMON/spelling/dictionaries`. The dictionary
 `downloaded` and `imported` subdirectories and schema-1 manifests remain
 compatible. Personal and project word lists and language preferences retain
 their existing storage. The first local lookup of a legacy Snap voice copies
-and verifies the pack before adopting it. The revision-specific source remains
-readable during rollback. A migration marker prevents a later revision from
-resurrecting a removed pack and a failed copy leaves the old path usable.
+and verifies the pack before adopting it. Missing Piper provenance is
+written after the native engine loads the model and synthesizes a sample.
+It records sizes and SHA-256 checksums for the model, configuration, and
+model card. Older packs already in managed storage receive the same check.
+The revision-specific source remains readable during rollback. A migration
+marker prevents a later revision from resurrecting a removed pack. If a copy
+fails, a compatible voice can still be used from the original path.
 
 Transfers have inactivity and file deadlines, enforce HTTPS source policy, and
 stream into a private staging directory on the destination filesystem. Each
 pack passes integrity and engine checks before publication. Per-pack locks
-serialize transfers and publication across running instances. The spelling
-worker holds the pack lock while opening the affix and dictionary files from
-the same captured revision. Replacement keeps
+serialize transfers and publication across running instances. Cancellation
+ends the lock wait while the current holder finishes its transaction. The
+spelling worker holds the pack lock while opening the affix and dictionary
+files from the same captured revision. Replacement keeps
 the prior directory under a hidden recovery name until the new directory has
 been published. A reader restores the backup after an interrupted publication.
 Removal first renames the complete pack out of the inventory. The next storage

@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../ai/ai_models.dart';
+import '../core/private_state_file.dart';
 import '../resources/resource_descriptor.dart';
 import '../resources/resource_storage.dart';
 import '../resources/resource_transfer.dart';
@@ -179,7 +180,26 @@ class PiperVoiceStore {
     p.joinAll([(await getApplicationSupportDirectory()).path, ..._location]),
   );
 
-  Future<List<PiperVoiceInstallation>> inventory() async {
+  static Future<T> _withCancellation<T>(
+    AiCancellationToken? token,
+    Future<T> Function(ResourceCancellation) action,
+  ) async {
+    token?.throwIfCancelled();
+    final cancellation = ResourceCancellation();
+    final subscription = token?.onCancel.listen((_) => cancellation.cancel());
+    try {
+      return await action(cancellation);
+    } on ResourceCancelled {
+      token?.throwIfCancelled();
+      rethrow;
+    } finally {
+      await subscription?.cancel();
+    }
+  }
+
+  Future<List<PiperVoiceInstallation>> inventory({
+    AiCancellationToken? cancellationToken,
+  }) => _withCancellation(cancellationToken, (cancellation) async {
     final root = await _directory();
     final legacy = await _legacyDirectory?.call();
     final ids = <String>{
@@ -189,19 +209,33 @@ class PiperVoiceStore {
     };
     final entries = <PiperVoiceInstallation>[];
     for (final id in ids.where(_idPattern.hasMatch)) {
-      final location = await _locationFor(root, id, legacy);
+      final location = await _locationFor(
+        root,
+        id,
+        legacy,
+        cancellation: cancellation,
+        cancellationToken: cancellationToken,
+      );
       if (!await location.parent.exists()) continue;
       final entry = await _storage.inspect(
         location,
-        () => _inspect(location, id),
+        () => _inspect(
+          location,
+          id,
+          recordLegacy: _inManagedRoot(location, root),
+          cancellationToken: cancellationToken,
+        ),
+        cancellation: cancellation,
       );
       if (entry != null) entries.add(entry);
     }
     return entries..sort((a, b) => a.label.compareTo(b.label));
-  }
+  });
 
-  Future<List<SpeechChoice>> list() async => [
-    for (final voice in await inventory())
+  Future<List<SpeechChoice>> list({
+    AiCancellationToken? cancellationToken,
+  }) async => [
+    for (final voice in await inventory(cancellationToken: cancellationToken))
       if (voice.state != PiperVoiceState.incompatible)
         SpeechChoice(
           voice.id,
@@ -214,25 +248,37 @@ class PiperVoiceStore {
   Future<File> resolve(String id) => withVoice(id, (model) async => model);
 
   /// Keep the pack stable until the worker has loaded its model and config.
-  Future<T> withVoice<T>(String id, Future<T> Function(File) use) async {
+  Future<T> withVoice<T>(
+    String id,
+    Future<T> Function(File) use, {
+    AiCancellationToken? cancellationToken,
+  }) => _withCancellation(cancellationToken, (cancellation) async {
     if (_idPattern.hasMatch(id)) {
+      final root = await _directory();
       final location = await _locationFor(
-        await _directory(),
+        root,
         id,
         await _legacyDirectory?.call(),
+        cancellation: cancellation,
+        cancellationToken: cancellationToken,
       );
       if (await location.parent.exists()) {
         return _storage.inspect(location, () async {
-          final entry = await _inspect(location, id);
+          final entry = await _inspect(
+            location,
+            id,
+            recordLegacy: _inManagedRoot(location, root),
+            cancellationToken: cancellationToken,
+          );
           if (entry == null || entry.state == PiperVoiceState.incompatible) {
             throw _unavailable;
           }
           return use(File(p.join(location.path, '$id.onnx')));
-        });
+        }, cancellation: cancellation);
       }
     }
     throw _unavailable;
-  }
+  });
 
   static const _unavailable = AiException(
     AiFailureCode.invalidConfiguration,
@@ -245,20 +291,37 @@ class PiperVoiceStore {
     'MODEL_CARD',
   ];
 
+  static bool _inManagedRoot(Directory location, Directory root) =>
+      p.equals(location.parent.absolute.path, root.absolute.path);
+
+  static File _manifest(Directory location) =>
+      File(p.join(location.path, 'PROVENANCE.json'));
+
   Future<PiperVoiceInstallation?> _inspect(
     Directory location,
-    String id,
-  ) async {
+    String id, {
+    bool recordLegacy = false,
+    AiCancellationToken? cancellationToken,
+  }) async {
     if (!await location.exists()) return null;
-    final identity = await _storage.identity(location);
-    final bytes = await _storage.installedBytes(location);
-    final model = File(p.join(location.path, '$id.onnx'));
-    final manifest = File(p.join(location.path, 'PROVENANCE.json'));
+    final manifest = _manifest(location);
     var state = PiperVoiceState.installed;
     var catalogDownload = false;
     try {
-      await _validateFiles(location, id, requireCard: await manifest.exists());
-      if (await manifest.exists()) {
+      await _validateFiles(location, id);
+      final manifestType = await FileSystemEntity.type(
+        manifest.path,
+        followLinks: false,
+      );
+      if (manifestType == FileSystemEntityType.notFound) {
+        await _validateLegacy(
+          location,
+          id,
+          recordLegacy: recordLegacy,
+          cancellationToken: cancellationToken,
+        );
+      } else if (manifestType == FileSystemEntityType.file &&
+          await manifest.length() <= _limits.last) {
         final data = objectMap(jsonDecode(await manifest.readAsString()));
         final digests = objectMap(data['sha256']);
         final sizes = objectMap(data['sizes']);
@@ -284,29 +347,54 @@ class PiperVoiceStore {
             catalog.files.any((file) => digests[file.name] != file.sha256)) {
           state = PiperVoiceState.updateAvailable;
         }
-      } else if (await model.length() <= 0) {
+      } else {
         state = PiperVoiceState.incompatible;
       }
     } on Object {
+      cancellationToken?.throwIfCancelled();
       state = PiperVoiceState.incompatible;
     }
     return PiperVoiceInstallation(
       id,
       state,
-      bytes,
+      await _storage.installedBytes(location),
       location,
-      identity,
+      await _storage.identity(location),
       catalogDownload,
     );
   }
 
-  static Future<void> _validateFiles(
+  Future<void> _validateLegacy(
     Directory location,
     String id, {
-    bool requireCard = true,
+    required bool recordLegacy,
+    AiCancellationToken? cancellationToken,
   }) async {
+    final token = cancellationToken ?? AiCancellationToken();
+    try {
+      token.throwIfCancelled();
+      final original = await _storage.identity(location);
+      await _validateVoice(File(p.join(location.path, '$id.onnx')), token);
+      final files = <ResourceFile>[];
+      if (recordLegacy) {
+        for (final name in _names(id)) {
+          token.throwIfCancelled();
+          files.add(await _describeFile(File(p.join(location.path, name))));
+        }
+      }
+      if (await _storage.identity(location) != original) throw _unavailable;
+      token.throwIfCancelled();
+      if (recordLegacy) {
+        await writeAtomicJson(_manifest(location), _manifestData(files));
+      }
+    } finally {
+      if (cancellationToken == null) await token.dispose();
+    }
+  }
+
+  static Future<void> _validateFiles(Directory location, String id) async {
     final names = _names(id);
-    for (var index = 0; index < (requireCard ? names.length : 2); index++) {
+    for (var index = 0; index < names.length; index++) {
       final file = File(p.join(location.path, names[index]));
       if (await FileSystemEntity.type(file.path, followLinks: false) !=
           FileSystemEntityType.file) {
@@ -328,57 +416,95 @@ class PiperVoiceStore {
   Future<Directory> _locationFor(
     Directory root,
     String id,
-    Directory? legacy,
-  ) async {
+    Directory? legacy, {
+    required ResourceCancellation cancellation,
+    AiCancellationToken? cancellationToken,
+  }) async {
     final target = _storage.destination(root, id);
     if (legacy == null) return target;
     return _storage.migrate(
       _storage.destination(legacy, id),
       target,
-      validate: (directory) async {
-        final entry = await _inspect(directory, id);
-        return entry != null && entry.state != PiperVoiceState.incompatible;
+      cancellation: cancellation,
+      prepare: (source, stage) async {
+        try {
+          final names = _names(id);
+          for (var index = 0; index < names.length; index++) {
+            final name = names[index];
+            await _copyVoiceFile(
+              File(p.join(source.path, name)),
+              File(p.join(stage.path, name)),
+              _limits[index],
+              cancellation,
+            );
+          }
+          final manifest = _manifest(source);
+          if (await FileSystemEntity.type(manifest.path, followLinks: false) !=
+              FileSystemEntityType.notFound) {
+            await _copyVoiceFile(
+              manifest,
+              _manifest(stage),
+              _limits.last,
+              cancellation,
+            );
+          }
+          final entry = await _inspect(
+            stage,
+            id,
+            recordLegacy: true,
+            cancellationToken: cancellationToken,
+          );
+          return entry != null && entry.state != PiperVoiceState.incompatible;
+        } on FormatException {
+          return false;
+        } on AiException {
+          cancellationToken?.throwIfCancelled();
+          return false;
+        }
       },
     );
   }
 
-  Future<void> remove(PiperVoiceInstallation installation) async {
+  Future<void> remove(
+    PiperVoiceInstallation installation, {
+    AiCancellationToken? cancellationToken,
+  }) => _withCancellation(cancellationToken, (cancellation) async {
     final root = await _directory();
     final target = await _locationFor(
       root,
       installation.id,
       await _legacyDirectory?.call(),
+      cancellation: cancellation,
+      cancellationToken: cancellationToken,
     );
     if (!p.equals(installation.directory.path, target.path)) throw _unavailable;
     await _storage.remove(
       target,
+      cancellation: cancellation,
       verifyIdentity: () async {
         if (await _storage.identity(target) != installation.identity) {
           throw _unavailable;
         }
       },
     );
-  }
+  });
 
   Future<void> install(
     PiperDownload voice, {
     required AiCancellationToken cancellationToken,
     void Function(int received, int total)? onProgress,
     PiperVoiceInstallation? replacing,
-  }) async {
+  }) => _withCancellation(cancellationToken, (cancellation) async {
     if (!downloads.contains(voice)) {
       throw ArgumentError('Unrecognized Piper voice.');
     }
     final catalog = voice.descriptor;
-    final cancellation = ResourceCancellation();
-    final subscription = cancellationToken.onCancel.listen(
-      (_) => cancellation.cancel(),
-    );
     final client = _client();
     try {
       await _publish(
         voice.id,
         cancellationToken,
+        cancellation,
         replacing: replacing,
         reuseCurrentDownload: true,
         (stage) async {
@@ -403,9 +529,6 @@ class PiperVoiceStore {
           await _writeManifest(stage, catalog.files, catalog: catalog);
         },
       );
-    } on ResourceCancelled {
-      cancellationToken.throwIfCancelled();
-      rethrow;
     } on TimeoutException {
       throw const AiException(
         AiFailureCode.timeout,
@@ -413,97 +536,113 @@ class PiperVoiceStore {
         retryable: true,
       );
     } finally {
-      await subscription.cancel();
       client.close();
     }
-  }
+  });
 
   Future<void> importVoice(
     File model,
     File config,
     File modelCard, {
     required AiCancellationToken cancellationToken,
-  }) async {
+  }) => _withCancellation(cancellationToken, (cancellation) async {
     final id = p.basenameWithoutExtension(model.path);
     if (p.extension(model.path) != '.onnx' ||
         !_idPattern.hasMatch(id) ||
         p.basename(config.path) != '$id.onnx.json') {
       throw _unavailable;
     }
-    final cancellation = ResourceCancellation();
-    final subscription = cancellationToken.onCancel.listen(
-      (_) => cancellation.cancel(),
-    );
-    try {
-      await _publish(id, cancellationToken, (stage) async {
-        final files = <ResourceFile>[];
-        final names = _names(id);
-        final sources = [model, config, modelCard];
-        for (var index = 0; index < sources.length; index++) {
-          final source = sources[index];
-          if (await FileSystemEntity.type(source.path, followLinks: false) !=
-              FileSystemEntityType.file) {
-            throw _unavailable;
-          }
-          final target = File(p.join(stage.path, names[index]));
-          await receiveResourceFile(
-            bytes: source.openRead(),
-            destination: target,
-            cancellation: cancellation,
-            maximumBytes: _limits[index],
-          );
-          files.add(
-            ResourceFile(
-              names[index],
-              await target.length(),
-              await resourceFileDigest(target),
-            ),
-          );
-        }
-        await _writeManifest(stage, files);
-      });
-    } on ResourceCancelled {
-      cancellationToken.throwIfCancelled();
-      rethrow;
-    } finally {
-      await subscription.cancel();
+    await _publish(id, cancellationToken, cancellation, (stage) async {
+      final files = <ResourceFile>[];
+      final names = _names(id);
+      final sources = [model, config, modelCard];
+      for (var index = 0; index < sources.length; index++) {
+        final target = File(p.join(stage.path, names[index]));
+        await _copyVoiceFile(
+          sources[index],
+          target,
+          _limits[index],
+          cancellation,
+        );
+        files.add(await _describeFile(target));
+      }
+      await _writeManifest(stage, files);
+    });
+  });
+
+  static Future<void> _copyVoiceFile(
+    File source,
+    File target,
+    int maximumBytes,
+    ResourceCancellation cancellation,
+  ) async {
+    if (await FileSystemEntity.type(source.path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      throw _unavailable;
     }
+    await receiveResourceFile(
+      bytes: source.openRead(),
+      destination: target,
+      cancellation: cancellation,
+      maximumBytes: maximumBytes,
+    );
   }
+
+  static Future<ResourceFile> _describeFile(File file) async => ResourceFile(
+    p.basename(file.path),
+    await file.length(),
+    await resourceFileDigest(file),
+  );
 
   Future<void> _writeManifest(
     Directory stage,
     List<ResourceFile> files, {
     ResourceDescriptor? catalog,
-  }) => File(p.join(stage.path, 'PROVENANCE.json')).writeAsString(
-    jsonEncode({
-      'kind': catalog == null ? 'imported' : 'downloaded',
-      if (catalog != null) 'source': catalog.provenance.toString(),
-      if (catalog != null) 'license': catalog.license,
-      if (catalog != null) 'version': catalog.version,
-      'sha256': {for (final file in files) file.name: file.sha256},
-      'sizes': {for (final file in files) file.name: file.bytes},
-    }),
+  }) => _manifest(stage).writeAsString(
+    jsonEncode(_manifestData(files, catalog: catalog)),
     flush: true,
   );
+
+  static Map<String, Object?> _manifestData(
+    List<ResourceFile> files, {
+    ResourceDescriptor? catalog,
+  }) => {
+    'kind': catalog == null ? 'imported' : 'downloaded',
+    if (catalog != null) 'source': catalog.provenance.toString(),
+    if (catalog != null) 'license': catalog.license,
+    if (catalog != null) 'version': catalog.version,
+    'sha256': {for (final file in files) file.name: file.sha256},
+    'sizes': {for (final file in files) file.name: file.bytes},
+  };
 
   Future<void> _publish(
     String id,
     AiCancellationToken token,
+    ResourceCancellation cancellation,
     Future<void> Function(Directory) populate, {
     PiperVoiceInstallation? replacing,
     bool reuseCurrentDownload = false,
   }) async {
     token.throwIfCancelled();
     final root = await _directory();
-    await _locationFor(root, id, await _legacyDirectory?.call());
+    await _locationFor(
+      root,
+      id,
+      await _legacyDirectory?.call(),
+      cancellation: cancellation,
+      cancellationToken: token,
+    );
     final target = _storage.destination(root, id);
     await root.create(recursive: true);
     await _storage.transfer(target, () async {
       token.throwIfCancelled();
       final previous = await _storage.inspect(
         target,
-        () => _inspect(target, id),
+        () =>
+            _inspect(target, id, recordLegacy: true, cancellationToken: token),
+        cancellation: cancellation,
       );
+      token.throwIfCancelled();
       if (replacing != null && previous?.identity != replacing.identity) {
         throw _unavailable;
       }
@@ -524,6 +663,7 @@ class PiperVoiceStore {
             stage,
             target,
             guard: token.throwIfCancelled,
+            cancellation: cancellation,
             requireExisting: replacing != null,
             mayReplace: replacing == null
                 ? null
@@ -535,10 +675,10 @@ class PiperVoiceStore {
                     return true;
                   },
           );
-        });
+        }, cancellation: cancellation);
       } on FormatException catch (error) {
         throw AiException(AiFailureCode.validation, error.message);
       }
-    });
+    }, cancellation: cancellation);
   }
 }

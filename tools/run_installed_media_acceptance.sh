@@ -348,7 +348,23 @@ run_audio wayland preview
 run_speech wayland
 (
   test -f "$voice_marker"
+  test ! -e "$voice/PROVENANCE.json"
   cd -- "$managed_voice"
   sha256sum --check "$output/piper-voice.sha256"
+  /usr/bin/python3 - "$output/piper-voice.sha256" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+manifest = json.loads(Path("PROVENANCE.json").read_text())
+checksums = {}
+for line in Path(sys.argv[1]).read_text().splitlines():
+    digest, name = line.split()
+    checksums[name] = digest
+assert manifest["kind"] == "imported", manifest
+assert manifest["sha256"] == checksums, manifest
+assert manifest["sizes"] == {name: Path(name).stat().st_size for name in checksums}, manifest
+print("Migrated Piper provenance matches the real voice pack")
+PY
 ) >"$output/piper-migrated-storage.txt" 2>&1 || failed=1
 exit "$failed"

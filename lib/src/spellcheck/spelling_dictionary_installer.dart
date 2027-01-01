@@ -113,10 +113,16 @@ final class SpellingDictionaryPairInstaller {
     validateNativePair,
     required Future<void> Function(Directory) populate,
     void Function()? cancellationGuard,
+    ResourceCancellation? cancellation,
     bool replaceExisting = false,
     Future<bool> Function(Directory)? mayReplace,
   }) async {
-    cancellationGuard?.call();
+    void checkCancellation() {
+      cancellation?.throwIfCancelled();
+      cancellationGuard?.call();
+    }
+
+    checkCancellation();
     final root = Directory(destinationRoot);
     final destination = _storage.destination(
       root,
@@ -134,7 +140,7 @@ final class SpellingDictionaryPairInstaller {
         expectedAffSha256: spec.affSha256,
         expectedDicSha256: spec.dicSha256,
       );
-      cancellationGuard?.call();
+      checkCancellation();
       final encoding = (await validateNativePair(
         stagedAff.path,
         stagedDic.path,
@@ -143,7 +149,7 @@ final class SpellingDictionaryPairInstaller {
       if (encoding.isEmpty) {
         throw const FormatException('Dictionary declares no usable encoding.');
       }
-      cancellationGuard?.call();
+      checkCancellation();
       final manifest = <String, Object?>{
         'schemaVersion': 1,
         'kind': spec.kind.name,
@@ -161,12 +167,13 @@ final class SpellingDictionaryPairInstaller {
         '${const JsonEncoder.withIndent('  ').convert(manifest)}\n',
         flush: true,
       );
-      cancellationGuard?.call();
+      checkCancellation();
       final committed = await _storage.publish(
         staging,
         destination,
         mayReplace: replaceExisting ? mayReplace ?? (_) async => true : null,
         guard: cancellationGuard,
+        cancellation: cancellation,
         requireExisting: replaceExisting && mayReplace != null,
         onReplacementMoved: onReplacementMoved,
       );
@@ -185,7 +192,7 @@ final class SpellingDictionaryPairInstaller {
       );
       if (committed) onCommitted?.call(installation);
       return installation;
-    });
+    }, cancellation: cancellation);
   }
 
   Future<void> remove({

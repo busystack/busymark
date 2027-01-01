@@ -130,7 +130,9 @@ class PiperSpeechProvider implements SpeechProvider {
         cancellationToken,
         limit: 16 * 1024,
       );
-      return SpeechCatalog(voices: await voices.list());
+      return SpeechCatalog(
+        voices: await voices.list(cancellationToken: cancellationToken),
+      );
     } on AiException catch (error) {
       if (error.code == AiFailureCode.cancelled) rethrow;
       return SpeechCatalog(unavailableReason: error.message);
@@ -143,5 +145,6 @@ class PiperSpeechProvider implements SpeechProvider {
         options.voice,
         (model) =>
             PiperRuntime.open(python, model, options.speed, cancellationToken),
+        cancellationToken: cancellationToken,
       );
 }

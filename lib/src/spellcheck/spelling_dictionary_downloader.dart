@@ -64,13 +64,15 @@ final class SpellingDictionaryDownloader {
       final current = await storage.inspect(
         target,
         () => _current(target, resource),
+        cancellation: cancellation,
       );
+      cancellation.throwIfCancelled();
       if (current != null) return current;
       return installer.installStaged(
         spec: SpellingDictionaryInstallSpec.downloaded(resource),
         destinationRoot: root.path,
         validateNativePair: validateNativePair,
-        cancellationGuard: cancellation.throwIfCancelled,
+        cancellation: cancellation,
         replaceExisting: replaceExisting,
         mayReplace: mayReplace,
         populate: (stage) async {
@@ -90,7 +92,7 @@ final class SpellingDictionaryDownloader {
           }
         },
       );
-    });
+    }, cancellation: cancellation);
   }
 
   Future<SpellingDictionaryInstallation?> _current(

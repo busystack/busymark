@@ -40,13 +40,17 @@ final class ResourceCancellation {
 
   void unregister(void Function() callback) => _callbacks.remove(callback);
 
-  Future<T> wait<T>(Future<T> operation, Duration timeout) async {
-    throwIfCancelled();
+  Future<T> wait<T>(Future<T> operation, [Duration? timeout]) async {
     final cancelled = Completer<T>();
     void abort() => cancelled.completeError(const ResourceCancelled());
     register(abort);
     try {
-      return await Future.any([operation, cancelled.future]).timeout(timeout);
+      final pending = Future.any([cancelled.future, operation]);
+      final result = await (timeout == null
+          ? pending
+          : pending.timeout(timeout));
+      throwIfCancelled();
+      return result;
     } finally {
       unregister(abort);
     }

@@ -458,9 +458,10 @@ final class SpellingSessionController extends ChangeNotifier {
     _dictionaryDownloadCancellation = cancellation;
     SpellingDictionaryResource? resource;
     try {
-      await _initializeStorage(_latestInput?.workspace ?? _settingsWorkspace);
-      await _refreshCatalog();
-      cancellation.throwIfCancelled();
+      await cancellation.wait(
+        _initializeStorage(_latestInput?.workspace ?? _settingsWorkspace),
+      );
+      await cancellation.wait(_refreshCatalog());
       final catalog = _catalog;
       resource = catalog?.availableById(languageId);
       if (resource == null) {

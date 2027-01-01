@@ -182,7 +182,7 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
     SpeechOptions options,
     PiperVoiceInstallation voice,
   ) => _run(context.l10n.removeAction, (token) async {
-    await _service.piperVoices.remove(voice);
+    await _service.piperVoices.remove(voice, cancellationToken: token);
     await _refreshCatalog(options, token);
   });
 
