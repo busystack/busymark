@@ -512,6 +512,7 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
                     leading: const Icon(BusyMarkGlyphs.speaker),
                     trailing: BusyMarkCompactIconButton(
                       tooltip: l10n.removeAction,
+                      semanticLabel: l10n.removeAction,
                       icon: BusyMarkGlyphs.delete,
                       onPressed: busy
                           ? null

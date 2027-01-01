@@ -237,6 +237,19 @@ cat sample.wav
         final published = File('${installed.path}/en_US-fixture/$name');
         expect(published.readAsBytesSync(), expected.readAsBytesSync());
       }
+      final semantics = tester.ensureSemantics();
+      try {
+        final remove = find.bySemanticsLabel(l10n.removeAction);
+        expect(remove, findsOneWidget);
+        await tester.ensureVisible(remove);
+        await tester.runAsync(() => tester.tap(remove));
+        await _waitFor(
+          tester,
+          () => !Directory('${installed.path}/en_US-fixture').existsSync(),
+        );
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 

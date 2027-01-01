@@ -866,6 +866,7 @@ class _SpellingDictionaryResourceRow extends StatelessWidget {
           if (resource.licenseSource case final source?)
             BusyMarkCompactIconButton(
               tooltip: context.l10n.resourceLicenseAndSource,
+              semanticLabel: context.l10n.resourceLicenseAndSource,
               icon: BusyMarkGlyphs.info,
               onPressed: () async {
                 try {
@@ -879,11 +880,13 @@ class _SpellingDictionaryResourceRow extends StatelessWidget {
           if (update && active == null)
             BusyMarkCompactIconButton(
               tooltip: context.l10n.resourceUpdate,
+              semanticLabel: context.l10n.resourceUpdate,
               icon: BusyMarkGlyphs.refresh,
               onPressed: onInstall,
             ),
           BusyMarkCompactIconButton(
             tooltip: tooltip,
+            semanticLabel: tooltip,
             icon: icon,
             foregroundColor: installed && active == null
                 ? Theme.of(context).colorScheme.error
