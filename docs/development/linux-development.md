@@ -207,7 +207,9 @@ resurrecting a removed pack and a failed copy leaves the old path usable.
 Transfers have inactivity and file deadlines, enforce HTTPS source policy, and
 stream into a private staging directory on the destination filesystem. Each
 pack passes integrity and engine checks before publication. Per-pack locks
-serialize transfers and publication across running instances. Replacement keeps
+serialize transfers and publication across running instances. The spelling
+worker holds the pack lock while opening the affix and dictionary files from
+the same captured revision. Replacement keeps
 the prior directory under a hidden recovery name until the new directory has
 been published. A reader restores the backup after an interrupted publication.
 Removal first renames the complete pack out of the inventory. The next storage

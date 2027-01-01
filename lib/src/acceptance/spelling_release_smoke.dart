@@ -353,6 +353,7 @@ helo
       affPath: english.affPath,
       dicPath: english.dicPath,
       baseFingerprint: english.fingerprint,
+      installation: english,
       personalRevision: 0,
       projectIdentity: null,
       projectRevision: 0,

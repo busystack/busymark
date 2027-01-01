@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:isolate';
+import 'dart:io';
 
 import 'package:busymark_spellcheck_native/busymark_spellcheck_native.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
@@ -9,6 +10,7 @@ import '../markup/busymark_document.dart';
 import '../markup/markdown_model.dart';
 import '../document/workspace_model.dart';
 import 'markdown_spelling_projection.dart';
+import 'spelling_catalog.dart';
 import 'spelling_projection.dart';
 import 'writerside_spelling_projection.dart';
 import 'wysiwyg_spelling_projection.dart';
@@ -56,6 +58,7 @@ final class SpellingEngineContext {
     required this.projectIdentity,
     required this.projectRevision,
     required this.customWords,
+    this.installation,
   });
 
   final String languageId;
@@ -66,12 +69,15 @@ final class SpellingEngineContext {
   final String? projectIdentity;
   final int projectRevision;
   final List<String> customWords;
+  final SpellingDictionaryInstallation? installation;
 
   String get identity {
     final effectiveWords = [...customWords]..sort();
     return [
       languageId,
       baseFingerprint,
+      installation?.directoryPath ?? '',
+      installation?.sourceRevision ?? '',
       personalRevision,
       projectIdentity ?? '',
       projectRevision,
@@ -149,21 +155,32 @@ final class SpellingWorker {
   }) async {
     _requireOpen();
     final requestId = _nextRequest++;
-    final response = _request({
-      'type': 'check',
-      'requestId': requestId,
-      'context': context.toMessage(),
-      'runs': [
-        for (var index = 0; index < runs.length; index++)
-          {
-            'index': index,
-            'text': runs[index].text,
-            'tokenizationContext': runs[index].tokenizationContext,
-            'tokenizationContextStart': runs[index].tokenizationContextStart,
-          },
-      ],
-    });
-    final message = await response;
+    final Map<Object?, Object?> message;
+    try {
+      message = await _requestWithDictionary(context, {
+        'type': 'check',
+        'requestId': requestId,
+        'context': context.toMessage(),
+        'runs': [
+          for (var index = 0; index < runs.length; index++)
+            {
+              'index': index,
+              'text': runs[index].text,
+              'tokenizationContext': runs[index].tokenizationContext,
+              'tokenizationContextStart': runs[index].tokenizationContextStart,
+            },
+        ],
+      });
+    } on FileSystemException catch (error) {
+      return SpellingWorkerResult(
+        requestId: requestId,
+        occurrences: const [],
+        cancelled: false,
+        complete: false,
+        error: error.message,
+        dictionaryLoadFailed: true,
+      );
+    }
     final occurrences = <SpellingOccurrence>[];
     for (final value in (message['occurrences'] as List? ?? const [])) {
       if (value is! Map) continue;
@@ -225,15 +242,31 @@ final class SpellingWorker {
     required String word,
   }) async {
     _requireOpen();
-    final message = await _request({
+    final request = <String, Object?>{
       'type': 'suggest',
-      'requestId': _nextRequest++,
       'context': context.toMessage(),
       'word': word,
+    };
+    final current = await _request({
+      ...request,
+      if (context.installation != null) 'loadedOnly': true,
     });
+    final message = current['needsDictionary'] == true
+        ? await _requestWithDictionary(context, request)
+        : current;
     final values = message['suggestions'];
     if (values is! List) return const [];
     return List.unmodifiable(values.map((value) => value.toString()));
+  }
+
+  Future<Map<Object?, Object?>> _requestWithDictionary(
+    SpellingEngineContext context,
+    Map<String, Object?> message,
+  ) {
+    final installation = context.installation;
+    return installation == null
+        ? _request(message)
+        : installation.withFiles(() => _request(message));
   }
 
   Future<String> validateDictionary({
@@ -621,6 +654,16 @@ final class _WorkerRuntime {
   Future<void> _suggest(Map<Object?, Object?> request) async {
     try {
       final context = (request['context'] as Map).cast<Object?, Object?>();
+      // Context menus normally need the handle used by their completed check.
+      // Return quickly from that handle without another filesystem round trip.
+      if (request['loadedOnly'] == true &&
+          (_dictionary == null || _contextIdentity != context['identity'])) {
+        mainPort.send({
+          'requestId': request['requestId'],
+          'needsDictionary': true,
+        });
+        return;
+      }
       final dictionary = _ensureDictionary(context);
       final suggestions = dictionary.suggest(request['word'].toString());
       mainPort.send({

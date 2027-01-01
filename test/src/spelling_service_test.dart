@@ -876,6 +876,52 @@ void main() {
       },
     );
 
+    test(
+      'a captured dictionary cannot open a concurrently replaced pair',
+      () async {
+        final root = p.join(temporary.path, 'dictionary-read-replacement');
+        const installer = SpellingDictionaryPairInstaller();
+        final installed = await installer.install(
+          affSource: fixtureAff,
+          dicSource: fixtureDic,
+          spec: SpellingDictionaryInstallSpec.downloaded(resource),
+          destinationRoot: root,
+          validateNativePair: (_, _, _) async => 'UTF-8',
+        );
+        final replacement = await installer.install(
+          affSource: fixtureAff,
+          dicSource: fixtureDic,
+          destinationRoot: root,
+          validateNativePair: (_, _, _) async => 'UTF-8',
+          spec: SpellingDictionaryInstallSpec(
+            resourceId: resource.resourceId,
+            id: resource.id,
+            locales: resource.locales,
+            label: resource.label,
+            sourceRevision: 'new-revision',
+            affSha256: resource.affSha256,
+            dicSha256: resource.dicSha256,
+            affSize: resource.affSize,
+            dicSize: resource.dicSize,
+            kind: SpellingDictionaryInstallationKind.downloaded,
+          ),
+          replaceExisting: true,
+        );
+        await expectLater(
+          installed.withFiles(
+            () async => fail('The captured revision was replaced'),
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(
+          await replacement.withFiles(
+            () async => File(replacement.dicPath).length(),
+          ),
+          resource.dicSize,
+        );
+      },
+    );
+
     test('catalog waits through a replacement publication gap', () async {
       final root = p.join(temporary.path, 'catalog-publication-gap');
       final catalogRoot = Directory(p.join(temporary.path, 'gap-catalog'));

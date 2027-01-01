@@ -234,6 +234,57 @@ final class SpellingDictionaryInstallation {
   final String sourceRevision;
   final int installedBytes;
 
+  /// Keep both files on the captured revision while the native worker opens
+  /// them. A separately running BusyMark can replace a pack after discovery.
+  Future<T> withFiles<T>(Future<T> Function() read) =>
+      const ResourceStorage().inspect(Directory(directoryPath), () async {
+        final manifest = File(p.join(directoryPath, 'manifest.json'));
+        if (await FileSystemEntity.type(manifest.path, followLinks: false) !=
+            FileSystemEntityType.file) {
+          throw FileSystemException(
+            'Dictionary installation changed',
+            directoryPath,
+          );
+        }
+        final SpellingDictionaryInstallation current;
+        try {
+          current = SpellingDictionaryInstallation.fromJson(
+            (jsonDecode(await manifest.readAsString()) as Map)
+                .cast<String, Object?>(),
+            rootPath: directoryPath,
+          );
+        } on FormatException {
+          throw FileSystemException(
+            'Dictionary installation changed',
+            directoryPath,
+          );
+        } on ArgumentError {
+          throw FileSystemException(
+            'Dictionary installation changed',
+            directoryPath,
+          );
+        } on TypeError {
+          throw FileSystemException(
+            'Dictionary installation changed',
+            directoryPath,
+          );
+        }
+        if (current.resourceId != resourceId ||
+            current.id != id ||
+            current.kind != kind ||
+            current.sourceRevision != sourceRevision ||
+            current.fingerprint != fingerprint ||
+            current.affPath != affPath ||
+            current.dicPath != dicPath) {
+          throw FileSystemException(
+            'Dictionary installation changed',
+            directoryPath,
+          );
+        }
+        await _validateInstallationFiles(current, verifyChecksums: false);
+        return read();
+      });
+
   String get fingerprint => '$affSha256:$dicSha256';
   bool get imported => kind == SpellingDictionaryInstallationKind.imported;
   bool supports(String languageId) =>

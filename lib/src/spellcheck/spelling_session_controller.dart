@@ -816,6 +816,7 @@ final class SpellingSessionController extends ChangeNotifier {
         affPath: installation.affPath,
         dicPath: installation.dicPath,
         baseFingerprint: installation.fingerprint,
+        installation: installation,
         personalRevision: _personalWords.revision,
         projectIdentity: _projectRoot,
         projectRevision: _projectWords.revision,
