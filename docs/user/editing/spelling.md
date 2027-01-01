@@ -11,7 +11,10 @@ locally with an installed dictionary.
 2. Open **Spelling Dictionaries** from the Editor settings to install a
    listed dictionary. **Import spelling dictionary** accepts a matching
    Hunspell `.aff` and `.dic` pair for a selected language. Downloading a
-   listed dictionary requires a connection. Installed dictionaries work offline.
+   listed dictionary requires a connection. Each listed pack shows its download
+   size and links to its license and source. Installed packs show their local
+   size and work offline. If a newer version is offered, choose **Update** to
+   install it while keeping the current dictionary available during validation.
 3. With **Check spelling automatically** enabled, use the context menu on a
    marked word to choose a suggestion. Choose **Check Spelling** to review
    issues on demand. A missing language or dictionary appears in the spelling

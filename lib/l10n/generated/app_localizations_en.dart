@@ -9490,6 +9490,23 @@ class AppLocalizationsEn extends AppLocalizations {
       'Some selected text could not be mapped safely.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Installed · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Update';
+
+  @override
+  String get resourceRepair => 'Reinstall';
+
+  @override
+  String get resourceIncompatible => 'Invalid or incompatible installation';
+
+  @override
+  String get resourceLicenseAndSource => 'License and source';
+
+  @override
   String get speechPiperInstall => 'Install a Piper voice';
 
   @override

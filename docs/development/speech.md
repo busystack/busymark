@@ -18,12 +18,13 @@ vault. ElevenLabs uses the single purpose
 
 ## Local voices
 
-Download pinned voices in Settings → Speech. The product installs the model,
-matching JSON configuration, original `MODEL_CARD`, and provenance into
-application support storage. Each downloaded file has an independent byte count
-and SHA-256 bound. The staging directory is published only after all files pass.
-Imported voices require the matching config and an accompanying model card.
-Voice storage stays separate from document assets.
+Download pinned voices in Settings → Speech. A Piper pack contains its ONNX
+model, paired JSON configuration, original `MODEL_CARD` and provenance. BusyMark
+checks the complete pack, then loads the model and synthesizes a short sample
+through the bundled Piper runtime before publishing it. Local imports require
+the same payload files and record their own sizes and checksums. Voice IDs are
+stable across updates and migration. See [optional resource storage and
+lifecycle](linux-development.md#optional-resource-storage).
 
 The built-in catalogue pins [piper-voices revision
 cf910fb](https://huggingface.co/rhasspy/piper-voices/tree/cf910fb59f1d79ab3b625a63993a108751c6c25d).

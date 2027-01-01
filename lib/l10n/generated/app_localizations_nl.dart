@@ -9564,6 +9564,23 @@ class AppLocalizationsNl extends AppLocalizations {
       'Een deel van de geselecteerde tekst kon niet eenduidig aan de bron worden gekoppeld.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Geïnstalleerd · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Bijwerken';
+
+  @override
+  String get resourceRepair => 'Opnieuw installeren';
+
+  @override
+  String get resourceIncompatible => 'Ongeldige of incompatibele installatie';
+
+  @override
+  String get resourceLicenseAndSource => 'Licentie en bron';
+
+  @override
   String get speechPiperInstall => 'Een Piper-stem installeren';
 
   @override

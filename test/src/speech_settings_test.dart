@@ -188,7 +188,10 @@ cat sample.wav
       final license = File('${source.path}/MODEL_CARD')
         ..writeAsStringSync('Qualification fixture');
       final installed = Directory('${root.path}/installed');
-      final voices = PiperVoiceStore(directory: () async => installed);
+      final voices = PiperVoiceStore(
+        directory: () async => installed,
+        validateVoice: (_, _) async {},
+      );
       await _mount(
         tester,
         _MemoryStore({

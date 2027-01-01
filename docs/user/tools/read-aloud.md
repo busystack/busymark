@@ -59,9 +59,10 @@ or test. BusyMark keeps each provider’s settings.
   synthesis speed and pitch and exports PCM WAV.
 - **Piper** uses a local ONNX voice with its paired configuration and
   `MODEL_CARD`. Choose an available voice or explicitly install a voice listed
-  with its download size and license. Voice files live in application storage,
-  separately from document assets. Discovery and installation do not send a
-  document to a provider.
+  with its download size and license. Installed voices work offline and show
+  their local size. Use **Update** when a newer version is offered, or remove a
+  pack from the same settings page. To import a voice, choose its `.onnx` file
+  with the matching `.onnx.json` and `MODEL_CARD` in the same folder.
 - **System speech** connects to the active user's Speech Dispatcher service.
   Availability and voices depend on the installed service and its modules.
   Unverified modules may use a network service. The dialog asks before reading

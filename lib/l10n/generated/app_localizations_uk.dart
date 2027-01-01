@@ -9572,6 +9572,23 @@ class AppLocalizationsUk extends AppLocalizations {
       'Частину виділеного тексту не вдалося надійно зіставити з джерелом.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Установлено · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Оновити';
+
+  @override
+  String get resourceRepair => 'Перевстановити';
+
+  @override
+  String get resourceIncompatible => 'Недійсне або несумісне встановлення';
+
+  @override
+  String get resourceLicenseAndSource => 'Ліцензія та джерело';
+
+  @override
   String get speechPiperInstall => 'Установити голос Piper';
 
   @override

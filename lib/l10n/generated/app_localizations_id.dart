@@ -9494,6 +9494,24 @@ class AppLocalizationsId extends AppLocalizations {
       'Sebagian teks yang dipilih tidak dapat dipetakan secara aman ke sumbernya.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Terinstal · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Perbarui';
+
+  @override
+  String get resourceRepair => 'Instal ulang';
+
+  @override
+  String get resourceIncompatible =>
+      'Instalasi tidak valid atau tidak kompatibel';
+
+  @override
+  String get resourceLicenseAndSource => 'Lisensi dan sumber';
+
+  @override
   String get speechPiperInstall => 'Pasang suara Piper';
 
   @override

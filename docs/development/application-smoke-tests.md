@@ -203,6 +203,16 @@ supported Yaru accent, multiple scale factors and theme changes across
 restarts. Observe native dialogs, menus, symbolic icons and headerbars with
 the existing GNOME launch chain and an ordinary user profile.
 
+The installed media probe seeds a pinned Piper pack in revision-specific
+storage, disconnects the network plug, and exercises Piper narration and
+cancellation through the application. It verifies the pack migrated to
+`$SNAP_USER_COMMON` with its original checksums and that the original revision
+can still read it. The spelling release probe explicitly installs a pinned
+Hunspell pack into the profile and exercises it through Source and WYSIWYG.
+Use a disposable profile and keep the resulting evidence with the artifact
+identity. Run `test/src/resource_management_test.dart` for process-termination,
+restart, corruption, migration and transfer-cancellation regressions.
+
 ## Process ownership checks
 
 `tools/owned_processes.py` and `tools/run_owned_fixture.py` are also used by

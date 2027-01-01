@@ -9471,6 +9471,24 @@ class AppLocalizationsVi extends AppLocalizations {
       'Không thể đối chiếu an toàn một phần văn bản đã chọn với nguồn.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Đã cài đặt · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Cập nhật';
+
+  @override
+  String get resourceRepair => 'Cài đặt lại';
+
+  @override
+  String get resourceIncompatible =>
+      'Bản cài đặt không hợp lệ hoặc không tương thích';
+
+  @override
+  String get resourceLicenseAndSource => 'Giấy phép và nguồn';
+
+  @override
   String get speechPiperInstall => 'Cài đặt giọng Piper';
 
   @override

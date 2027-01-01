@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import '../resources/resource_transfer.dart';
 import 'spelling_catalog.dart';
 import 'spelling_dictionary_installer.dart';
 import '../preferences/spelling_language.dart';
@@ -41,16 +41,28 @@ final class SpellingDictionaryImporter {
     }
     final affStat = await aff.stat();
     final dicStat = await dic.stat();
-    final affChecksum = await sha256.bind(aff.openRead()).first;
-    final dicChecksum = await sha256.bind(dic.openRead()).first;
+    if (await FileSystemEntity.type(aff.path, followLinks: false) !=
+            FileSystemEntityType.file ||
+        await FileSystemEntity.type(dic.path, followLinks: false) !=
+            FileSystemEntityType.file ||
+        affStat.size <= 0 ||
+        affStat.size > maximumSpellingAffixBytes ||
+        dicStat.size <= 0 ||
+        dicStat.size > maximumSpellingDictionaryBytes) {
+      throw const FormatException(
+        'Dictionary import files are missing or exceed their size limits.',
+      );
+    }
+    final affChecksum = await resourceFileDigest(aff);
+    final dicChecksum = await resourceFileDigest(dic);
     final spec = SpellingDictionaryInstallSpec(
       resourceId: language,
       id: language,
       locales: [language],
       label: displayLabel.trim().isEmpty ? language : displayLabel.trim(),
       sourceRevision: 'local-import',
-      affSha256: affChecksum.toString(),
-      dicSha256: dicChecksum.toString(),
+      affSha256: affChecksum,
+      dicSha256: dicChecksum,
       affSize: affStat.size,
       dicSize: dicStat.size,
       kind: SpellingDictionaryInstallationKind.imported,

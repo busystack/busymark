@@ -7,6 +7,7 @@ import '../settings/nextcloud_settings.dart';
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:url_launcher/url_launcher.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -241,12 +242,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               for (final resource in spellingResources)
                 _SpellingDictionaryResourceRow(
                   resource: resource,
-                  installed:
-                      spellingCatalog?.installationForResource(
-                        resource.resourceId,
-                        kind: SpellingDictionaryInstallationKind.downloaded,
-                      ) !=
-                      null,
+                  installation: spellingCatalog?.installationForResource(
+                    resource.resourceId,
+                    kind: SpellingDictionaryInstallationKind.downloaded,
+                  ),
+                  invalid:
+                      spellingCatalog?.invalidInstallations.any(
+                        (entry) =>
+                            entry.kind ==
+                                SpellingDictionaryInstallationKind.downloaded &&
+                            entry.matches(resource.resourceId),
+                      ) ??
+                      false,
                   status: spelling.dictionaryInstallStatus,
                   onInstall: () => unawaited(
                     _installSpellingDictionary(context, spelling, resource.id),
@@ -278,7 +285,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               for (final entry in importedDictionaries)
                 BusyMarkActionRow(
                   title: entry.label,
-                  subtitle: entry.id,
+                  subtitle:
+                      '${entry.id} · ${l10n.resourceInstalledSize(formatDictionarySize(entry.installedBytes))}',
                   leading: const Icon(BusyMarkGlyphs.symbols),
                   trailing: BusyMarkCompactIconButton(
                     tooltip: l10n.removeAction,
@@ -766,7 +774,8 @@ class _SpellingLanguageRowState extends State<_SpellingLanguageRow> {
 class _SpellingDictionaryResourceRow extends StatelessWidget {
   const _SpellingDictionaryResourceRow({
     required this.resource,
-    required this.installed,
+    required this.installation,
+    required this.invalid,
     required this.status,
     required this.onInstall,
     required this.onRemove,
@@ -775,7 +784,8 @@ class _SpellingDictionaryResourceRow extends StatelessWidget {
   });
 
   final SpellingDictionaryResource resource;
-  final bool installed;
+  final SpellingDictionaryInstallation? installation;
+  final bool invalid;
   final SpellingDictionaryInstallStatus? status;
   final VoidCallback onInstall;
   final VoidCallback onRemove;
@@ -784,6 +794,9 @@ class _SpellingDictionaryResourceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final installed = installation != null;
+    final update =
+        installation != null && resource.updateAvailableFor(installation!);
     final active = status?.resourceId == resource.resourceId ? status : null;
     final size = formatDictionarySize(resource.downloadSize);
     final subtitle = switch (active?.phase) {
@@ -796,6 +809,8 @@ class _SpellingDictionaryResourceRow extends StatelessWidget {
       null =>
         installed
             ? context.l10n.spellingDictionaryInstalled
+            : invalid
+            ? '${context.l10n.resourceIncompatible} · $size'
             : context.l10n.spellingDictionaryNotInstalledWithSize(size),
     };
     final progress = active?.phase == SpellingDictionaryInstallPhase.downloading
@@ -822,6 +837,8 @@ class _SpellingDictionaryResourceRow extends StatelessWidget {
       null =>
         installed
             ? context.l10n.removeSpellingDictionary
+            : invalid
+            ? context.l10n.resourceRepair
             : context.l10n.installSpellingDictionary,
     };
     return BusyMarkActionRow(
@@ -831,6 +848,9 @@ class _SpellingDictionaryResourceRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (installation case final pack?)
+            Text(formatDictionarySize(pack.installedBytes)),
+          if (update) Text('${context.l10n.resourceUpdate} · $size'),
           if (active != null &&
               active.phase != SpellingDictionaryInstallPhase.failed)
             Padding(
@@ -840,13 +860,37 @@ class _SpellingDictionaryResourceRow extends StatelessWidget {
         ],
       ),
       leading: const Icon(BusyMarkGlyphs.symbols),
-      trailing: BusyMarkCompactIconButton(
-        tooltip: tooltip,
-        icon: icon,
-        foregroundColor: installed && active == null
-            ? Theme.of(context).colorScheme.error
-            : null,
-        onPressed: action,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (resource.licenseSource case final source?)
+            BusyMarkCompactIconButton(
+              tooltip: context.l10n.resourceLicenseAndSource,
+              icon: BusyMarkGlyphs.info,
+              onPressed: () async {
+                try {
+                  if (await launchUrl(source)) return;
+                } on Exception {
+                  // Report an unavailable desktop link opener.
+                }
+                if (context.mounted) showSpellingPersistenceFailure(context);
+              },
+            ),
+          if (update && active == null)
+            BusyMarkCompactIconButton(
+              tooltip: context.l10n.resourceUpdate,
+              icon: BusyMarkGlyphs.refresh,
+              onPressed: onInstall,
+            ),
+          BusyMarkCompactIconButton(
+            tooltip: tooltip,
+            icon: icon,
+            foregroundColor: installed && active == null
+                ? Theme.of(context).colorScheme.error
+                : null,
+            onPressed: action,
+          ),
+        ],
       ),
     );
   }

@@ -35,6 +35,8 @@ session_pids=()
 wayland_socket=""
 settings=""
 staged_voice=""
+managed_voice=""
+voice_marker=""
 auth=""
 pulse_module=""
 pulse_default=""
@@ -80,6 +82,10 @@ cleanup() {
   fi
   if [[ -n "$auth" ]]; then rm -f -- "$auth" || cleanup_failed=1; fi
   if [[ -n "$staged_voice" ]]; then rm -r -- "$staged_voice" || cleanup_failed=1; fi
+  if [[ -n "$managed_voice" && -d "$managed_voice" ]]; then
+    rm -r -- "$managed_voice" || cleanup_failed=1
+  fi
+  if [[ -n "$voice_marker" ]]; then rm -f -- "$voice_marker" || cleanup_failed=1; fi
   if [[ -n "$settings" ]]; then
     if [[ -f "$snapshot/settings.json" ]]; then
       cp -p -- "$snapshot/settings.json" "$settings" || cleanup_failed=1
@@ -122,6 +128,14 @@ if [[ -f "$settings" ]]; then cp -p -- "$settings" "$snapshot/settings.json"; fi
 
 voice_id=en_US-joe-medium
 voice="$profile/speech/piper-voices/$voice_id"
+common_helper="$(snap run --shell busymark -c 'printf "%s\n" "$SNAP_USER_COMMON"')"
+case "$common_helper" in "$HOME/snap/busymark/common") ;; *) exit 2 ;; esac
+expected_managed_voice="$common_helper/speech/piper-voices/$voice_id"
+expected_marker="$common_helper/speech/piper-voices/.$voice_id-migrated"
+test ! -e "$expected_managed_voice" && test ! -L "$expected_managed_voice"
+test ! -e "$expected_marker" && test ! -L "$expected_marker"
+managed_voice="$expected_managed_voice"
+voice_marker="$expected_marker"
 voice_url='https://huggingface.co/rhasspy/piper-voices/resolve/cf910fb59f1d79ab3b625a63993a108751c6c25d/en/en_US/joe/medium'
 if [[ -z "$voice_source" ]]; then
   voice_source="$snapshot/voice"
@@ -332,4 +346,9 @@ unset DISPLAY XAUTHORITY
 run_audio wayland editor
 run_audio wayland preview
 run_speech wayland
+(
+  test -f "$voice_marker"
+  cd -- "$managed_voice"
+  sha256sum --check "$output/piper-voice.sha256"
+) >"$output/piper-migrated-storage.txt" 2>&1 || failed=1
 exit "$failed"

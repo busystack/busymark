@@ -9231,6 +9231,23 @@ class AppLocalizationsJa extends AppLocalizations {
   String get speechSelectionUnmapped => '選択したテキストの一部をソースに正確に対応付けられませんでした。';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'インストール済み · $size';
+  }
+
+  @override
+  String get resourceUpdate => '更新';
+
+  @override
+  String get resourceRepair => '再インストール';
+
+  @override
+  String get resourceIncompatible => '無効または非互換のインストール';
+
+  @override
+  String get resourceLicenseAndSource => 'ライセンスと提供元';
+
+  @override
   String get speechPiperInstall => 'Piper の音声をインストール';
 
   @override

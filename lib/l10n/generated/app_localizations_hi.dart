@@ -9481,6 +9481,23 @@ class AppLocalizationsHi extends AppLocalizations {
       'चुने हुए पाठ के कुछ हिस्से को स्रोत से सुरक्षित ढंग से नहीं जोड़ा जा सका।';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'इंस्टॉल किया गया · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'अपडेट करें';
+
+  @override
+  String get resourceRepair => 'फिर से इंस्टॉल करें';
+
+  @override
+  String get resourceIncompatible => 'अमान्य या असंगत इंस्टॉलेशन';
+
+  @override
+  String get resourceLicenseAndSource => 'लाइसेंस और स्रोत';
+
+  @override
   String get speechPiperInstall => 'Piper की आवाज़ इंस्टॉल करें';
 
   @override

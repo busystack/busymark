@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import '../resources/resource_descriptor.dart';
+import '../resources/resource_storage.dart';
+import '../resources/resource_transfer.dart';
 import 'spelling_catalog.dart';
 import 'spelling_publication.dart';
 
@@ -85,37 +87,45 @@ final class SpellingDictionaryPairInstaller {
     validateNativePair,
     void Function()? cancellationGuard,
     bool replaceExisting = false,
+  }) => installStaged(
+    spec: spec,
+    destinationRoot: destinationRoot,
+    validateNativePair: validateNativePair,
+    cancellationGuard: cancellationGuard,
+    replaceExisting: replaceExisting,
+    populate: (stage) async {
+      await _verifyPair(affSource, dicSource, spec);
+      for (final (source, name) in [
+        (affSource, 'dictionary.aff'),
+        (dicSource, 'dictionary.dic'),
+      ]) {
+        await source.copy(p.join(stage.path, name));
+      }
+    },
+  );
+
+  static const _storage = ResourceStorage();
+
+  Future<SpellingDictionaryInstallation> installStaged({
+    required SpellingDictionaryInstallSpec spec,
+    required String destinationRoot,
+    required Future<String> Function(String, String, String?)
+    validateNativePair,
+    required Future<void> Function(Directory) populate,
+    void Function()? cancellationGuard,
+    bool replaceExisting = false,
+    Future<bool> Function(Directory)? mayReplace,
   }) async {
     cancellationGuard?.call();
-    await validateSpellingDictionaryPair(
-      affSource: affSource,
-      dicSource: dicSource,
-      expectedAffSize: spec.affSize,
-      expectedDicSize: spec.dicSize,
-      expectedAffSha256: spec.affSha256,
-      expectedDicSha256: spec.dicSha256,
+    final root = Directory(destinationRoot);
+    final destination = _storage.destination(
+      root,
+      safeSpellingResourceName(spec.resourceId),
     );
-    final root = Directory(p.normalize(p.absolute(destinationRoot)));
-    await root.create(recursive: true);
-    final destination = Directory(
-      p.join(root.path, safeSpellingResourceName(spec.resourceId)),
-    );
-    if (!p.isWithin(root.path, destination.path)) {
-      throw StateError('Dictionary installation escaped its storage root.');
-    }
-    if (await destination.exists() && !replaceExisting) {
-      throw FileSystemException(
-        'This dictionary resource is already installed',
-        destination.path,
-      );
-    }
-    final staging = await root.createTemp('.busymark-dictionary-');
-    final stagedAff = File(p.join(staging.path, 'dictionary.aff'));
-    final stagedDic = File(p.join(staging.path, 'dictionary.dic'));
-    var failed = false;
-    try {
-      await affSource.copy(stagedAff.path);
-      await dicSource.copy(stagedDic.path);
+    return _storage.stage(destination.parent, (staging) async {
+      final stagedAff = File(p.join(staging.path, 'dictionary.aff'));
+      final stagedDic = File(p.join(staging.path, 'dictionary.dic'));
+      await populate(staging);
       await validateSpellingDictionaryPair(
         affSource: stagedAff,
         dicSource: stagedDic,
@@ -152,64 +162,30 @@ final class SpellingDictionaryPairInstaller {
         flush: true,
       );
       cancellationGuard?.call();
-      return await withSpellingPublicationLock(destination.path, () async {
-        cancellationGuard?.call();
-        if (await destination.exists() && !replaceExisting) {
-          throw FileSystemException(
-            'This dictionary resource is already installed',
-            destination.path,
-          );
-        }
-        Directory? replaced;
-        try {
-          if (await destination.exists()) {
-            replaced = await root.createTemp(
-              '.busymark-replaced-${safeSpellingResourceName(spec.resourceId)}-',
-            );
-            await replaced.delete();
-            await destination.rename(replaced.path);
-            await onReplacementMoved?.call();
-          }
-          await staging.rename(destination.path);
-        } on Object {
-          if (replaced != null &&
-              await replaced.exists() &&
-              !await destination.exists()) {
-            await replaced.rename(destination.path);
-          }
-          rethrow;
-        }
-        final installation = SpellingDictionaryInstallation(
-          resourceId: spec.resourceId,
-          id: spec.id,
-          locales: List.unmodifiable(spec.locales),
-          label: spec.label,
-          affPath: p.join(destination.path, 'dictionary.aff'),
-          dicPath: p.join(destination.path, 'dictionary.dic'),
-          affSha256: spec.affSha256,
-          dicSha256: spec.dicSha256,
-          kind: spec.kind,
-          directoryPath: destination.path,
-          sourceRevision: spec.sourceRevision,
-        );
-        onCommitted?.call(installation);
-        if (replaced != null && await replaced.exists()) {
-          await replaced.delete(recursive: true);
-        }
-        return installation;
-      });
-    } on Object {
-      failed = true;
-      rethrow;
-    } finally {
-      try {
-        if (await staging.exists()) {
-          await staging.delete(recursive: true);
-        }
-      } on Object {
-        if (!failed) rethrow;
-      }
-    }
+      final committed = await _storage.publish(
+        staging,
+        destination,
+        mayReplace: replaceExisting ? mayReplace ?? (_) async => true : null,
+        guard: cancellationGuard,
+        requireExisting: replaceExisting && mayReplace != null,
+        onReplacementMoved: onReplacementMoved,
+      );
+      final installation = SpellingDictionaryInstallation(
+        resourceId: spec.resourceId,
+        id: spec.id,
+        locales: List.unmodifiable(spec.locales),
+        label: spec.label,
+        affPath: p.join(destination.path, 'dictionary.aff'),
+        dicPath: p.join(destination.path, 'dictionary.dic'),
+        affSha256: spec.affSha256,
+        dicSha256: spec.dicSha256,
+        kind: spec.kind,
+        directoryPath: destination.path,
+        sourceRevision: spec.sourceRevision,
+      );
+      if (committed) onCommitted?.call(installation);
+      return installation;
+    });
   }
 
   Future<void> remove({
@@ -222,31 +198,32 @@ final class SpellingDictionaryPairInstaller {
       throw StateError('Dictionary removal escaped its storage root.');
     }
     final directory = Directory(target);
-    await withSpellingPublicationLock(target, () async {
-      if (!await directory.exists()) return;
-      final manifest = File(p.join(target, 'manifest.json'));
-      if (!await manifest.exists()) {
-        throw StateError('Dictionary installation changed before removal.');
-      }
-      late final SpellingDictionaryInstallation current;
-      try {
-        current = SpellingDictionaryInstallation.fromJson(
-          (jsonDecode(await manifest.readAsString()) as Map)
-              .cast<String, Object?>(),
-          rootPath: target,
-        );
-      } on Object {
-        throw StateError('Dictionary installation changed before removal.');
-      }
-      if (current.resourceId != installation.resourceId ||
-          current.id != installation.id ||
-          current.kind != installation.kind ||
-          current.fingerprint != installation.fingerprint ||
-          current.sourceRevision != installation.sourceRevision) {
-        throw StateError('Dictionary installation changed before removal.');
-      }
-      await directory.delete(recursive: true);
-    });
+    await _storage.remove(
+      directory,
+      verifyIdentity: () async {
+        final manifest = File(p.join(target, 'manifest.json'));
+        if (!await manifest.exists()) {
+          throw StateError('Dictionary installation changed before removal.');
+        }
+        late final SpellingDictionaryInstallation current;
+        try {
+          current = SpellingDictionaryInstallation.fromJson(
+            (jsonDecode(await manifest.readAsString()) as Map)
+                .cast<String, Object?>(),
+            rootPath: target,
+          );
+        } on Object {
+          throw StateError('Dictionary installation changed before removal.');
+        }
+        if (current.resourceId != installation.resourceId ||
+            current.id != installation.id ||
+            current.kind != installation.kind ||
+            current.fingerprint != installation.fingerprint ||
+            current.sourceRevision != installation.sourceRevision) {
+          throw StateError('Dictionary installation changed before removal.');
+        }
+      },
+    );
   }
 
   Future<void> removeInvalid({
@@ -259,15 +236,16 @@ final class SpellingDictionaryPairInstaller {
       throw StateError('Dictionary removal escaped its storage root.');
     }
     final directory = Directory(target);
-    await withSpellingPublicationLock(target, () async {
-      if (!await directory.exists()) return;
-      if (installation.sourceIdentity == null ||
-          await spellingInstallationDirectoryIdentity(directory) !=
-              installation.sourceIdentity) {
-        throw StateError('Dictionary installation changed before removal.');
-      }
-      await directory.delete(recursive: true);
-    });
+    await _storage.remove(
+      directory,
+      verifyIdentity: () async {
+        if (installation.sourceIdentity == null ||
+            await spellingInstallationDirectoryIdentity(directory) !=
+                installation.sourceIdentity) {
+          throw StateError('Dictionary installation changed before removal.');
+        }
+      },
+    );
   }
 }
 
@@ -279,24 +257,20 @@ Future<void> validateSpellingDictionaryPair({
   required String expectedAffSha256,
   required String expectedDicSha256,
 }) async {
-  await _validateFile(
+  await _verifyFile(
     affSource,
     maximumSpellingAffixBytes,
     expectedAffSize,
+    expectedAffSha256,
     '.aff',
   );
-  await _validateFile(
+  await _verifyFile(
     dicSource,
     maximumSpellingDictionaryBytes,
     expectedDicSize,
+    expectedDicSha256,
     '.dic',
   );
-  final affChecksum = await sha256.bind(affSource.openRead()).first;
-  final dicChecksum = await sha256.bind(dicSource.openRead()).first;
-  if (affChecksum.toString() != expectedAffSha256 ||
-      dicChecksum.toString() != expectedDicSha256) {
-    throw const FormatException('Dictionary resource checksum mismatch.');
-  }
   _validateAffixMetadata(
     await affSource
         .openRead(0, 64 * 1024)
@@ -309,26 +283,42 @@ Future<void> validateSpellingDictionaryPair({
   await _validateDictionaryRecords(dicSource, declaredRecords);
 }
 
-Future<void> _validateFile(
+Future<void> _verifyPair(
+  File aff,
+  File dic,
+  SpellingDictionaryInstallSpec spec,
+) async {
+  await _verifyFile(
+    aff,
+    maximumSpellingAffixBytes,
+    spec.affSize,
+    spec.affSha256,
+    '.aff',
+  );
+  await _verifyFile(
+    dic,
+    maximumSpellingDictionaryBytes,
+    spec.dicSize,
+    spec.dicSha256,
+    '.dic',
+  );
+}
+
+Future<void> _verifyFile(
   File file,
-  int maximumBytes,
-  int expectedBytes,
+  int maximum,
+  int size,
+  String digest,
   String extension,
 ) async {
-  final stat = await file.stat();
-  if (stat.type != FileSystemEntityType.file ||
-      !file.path.toLowerCase().endsWith(extension)) {
+  if (!file.path.toLowerCase().endsWith(extension)) {
     throw FileSystemException('Expected a readable $extension file', file.path);
   }
-  if (stat.size <= 0 ||
-      stat.size > maximumBytes ||
-      stat.size != expectedBytes) {
-    throw FileSystemException(
-      'Dictionary resource has an invalid size',
-      file.path,
-    );
-  }
-  await file.openRead(0, 1).drain<void>();
+  await verifyResourceFile(
+    file,
+    ResourceFile(p.basename(file.path), size, digest),
+    maximumBytes: maximum,
+  );
 }
 
 void _validateAffixMetadata(List<int> bytes) {

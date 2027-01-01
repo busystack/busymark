@@ -183,3 +183,34 @@ snap run --shell busymark -c '
 See [Snap confinement](../user/getting-started/snap-confinement.md) for user-visible access
 limits and [application smoke tests](application-smoke-tests.md) for installed
 payload, backend, confinement and native shutdown gates.
+
+## Optional resource storage
+
+BusyMark bundles the Piper, Hunspell and eSpeak NG runtimes. Piper voice packs
+and Hunspell dictionary packs are acquired through explicit Settings actions.
+Catalog entries bind stable IDs to the source revision, file URLs, sizes,
+SHA-256 digests, license and engine. Dictionary locale aliases resolve to one
+pack. The adapters own engine validation and language selection. A future
+recognition engine can use the same pack storage and transfer code with its own
+catalog and validator.
+
+Standalone installations use the platform application-support directory.
+Strict Snap keeps voices in `$SNAP_USER_COMMON/speech/piper-voices` and
+spelling packs in `$SNAP_USER_COMMON/spelling/dictionaries`. The dictionary
+`downloaded` and `imported` subdirectories and schema-1 manifests remain
+compatible. Personal and project word lists and language preferences retain
+their existing storage. The first local lookup of a legacy Snap voice copies
+and verifies the pack before adopting it. The revision-specific source remains
+readable during rollback. A migration marker prevents a later revision from
+resurrecting a removed pack and a failed copy leaves the old path usable.
+
+Transfers have inactivity and file deadlines, enforce HTTPS source policy, and
+stream into a private staging directory on the destination filesystem. Each
+pack passes integrity and engine checks before publication. Per-pack locks
+serialize transfers and publication across running instances. Replacement keeps
+the prior directory under a hidden recovery name until the new directory has
+been published. A reader restores the backup after an interrupted publication.
+Removal first renames the complete pack out of the inventory. The next storage
+mutation reclaims abandoned staging areas after the owning process exits.
+Release packages contain catalog and license metadata. Installed byte counts
+include pack metadata and reflect local files.

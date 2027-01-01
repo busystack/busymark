@@ -9230,6 +9230,23 @@ class AppLocalizationsKo extends AppLocalizations {
   String get speechSelectionUnmapped => '선택한 텍스트의 일부를 원문에 안전하게 대응시킬 수 없습니다.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return '설치됨 · $size';
+  }
+
+  @override
+  String get resourceUpdate => '업데이트';
+
+  @override
+  String get resourceRepair => '다시 설치';
+
+  @override
+  String get resourceIncompatible => '잘못되었거나 호환되지 않는 설치';
+
+  @override
+  String get resourceLicenseAndSource => '라이선스 및 출처';
+
+  @override
   String get speechPiperInstall => 'Piper 음성 설치';
 
   @override

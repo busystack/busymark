@@ -9089,6 +9089,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speechSelectionUnmapped => '部分选中的文本无法安全地对应到源文档。';
 
   @override
+  String resourceInstalledSize(String size) {
+    return '已安装 · $size';
+  }
+
+  @override
+  String get resourceUpdate => '更新';
+
+  @override
+  String get resourceRepair => '重新安装';
+
+  @override
+  String get resourceIncompatible => '安装无效或不兼容';
+
+  @override
+  String get resourceLicenseAndSource => '许可证与来源';
+
+  @override
   String get speechPiperInstall => '安装 Piper 语音';
 
   @override
@@ -18335,6 +18352,23 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get speechSelectionUnmapped => '部分选中的文本无法安全地对应到源文档。';
+
+  @override
+  String resourceInstalledSize(String size) {
+    return '已安装 · $size';
+  }
+
+  @override
+  String get resourceUpdate => '更新';
+
+  @override
+  String get resourceRepair => '重新安装';
+
+  @override
+  String get resourceIncompatible => '安装无效或不兼容';
+
+  @override
+  String get resourceLicenseAndSource => '许可证与来源';
 
   @override
   String get speechPiperInstall => '安装 Piper 语音';

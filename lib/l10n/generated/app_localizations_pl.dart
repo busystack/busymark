@@ -9557,6 +9557,23 @@ class AppLocalizationsPl extends AppLocalizations {
       'Części zaznaczonego tekstu nie udało się bezpiecznie powiązać ze źródłem.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Zainstalowano · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Zaktualizuj';
+
+  @override
+  String get resourceRepair => 'Zainstaluj ponownie';
+
+  @override
+  String get resourceIncompatible => 'Nieprawidłowa lub niezgodna instalacja';
+
+  @override
+  String get resourceLicenseAndSource => 'Licencja i źródło';
+
+  @override
   String get speechPiperInstall => 'Zainstaluj głos Piper';
 
   @override

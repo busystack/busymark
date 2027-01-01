@@ -16182,6 +16182,36 @@ abstract class AppLocalizations {
   /// **'Some selected text could not be mapped safely.'**
   String get speechSelectionUnmapped;
 
+  /// No description provided for @resourceInstalledSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed · {size}'**
+  String resourceInstalledSize(String size);
+
+  /// No description provided for @resourceUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get resourceUpdate;
+
+  /// No description provided for @resourceRepair.
+  ///
+  /// In en, this message translates to:
+  /// **'Reinstall'**
+  String get resourceRepair;
+
+  /// No description provided for @resourceIncompatible.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid or incompatible installation'**
+  String get resourceIncompatible;
+
+  /// No description provided for @resourceLicenseAndSource.
+  ///
+  /// In en, this message translates to:
+  /// **'License and source'**
+  String get resourceLicenseAndSource;
+
   /// No description provided for @speechPiperInstall.
   ///
   /// In en, this message translates to:

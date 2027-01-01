@@ -9576,6 +9576,23 @@ class AppLocalizationsPt extends AppLocalizations {
       'Parte do texto selecionado não pôde ser associada à origem com segurança.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Instalado · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Atualizar';
+
+  @override
+  String get resourceRepair => 'Reinstalar';
+
+  @override
+  String get resourceIncompatible => 'Instalação inválida ou incompatível';
+
+  @override
+  String get resourceLicenseAndSource => 'Licença e origem';
+
+  @override
   String get speechPiperInstall => 'Instalar uma voz Piper';
 
   @override
@@ -19326,6 +19343,23 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get speechSelectionUnmapped =>
       'Parte do texto selecionado não pôde ser associada à origem com segurança.';
+
+  @override
+  String resourceInstalledSize(String size) {
+    return 'Instalado · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Atualizar';
+
+  @override
+  String get resourceRepair => 'Reinstalar';
+
+  @override
+  String get resourceIncompatible => 'Instalação inválida ou incompatível';
+
+  @override
+  String get resourceLicenseAndSource => 'Licença e origem';
 
   @override
   String get speechPiperInstall => 'Instalar uma voz Piper';

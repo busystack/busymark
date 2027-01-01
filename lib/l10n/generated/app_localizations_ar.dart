@@ -9479,6 +9479,23 @@ class AppLocalizationsAr extends AppLocalizations {
       'تعذّر تحديد موضع بعض النص المحدد في المصدر بأمان.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'مثبّت · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'تحديث';
+
+  @override
+  String get resourceRepair => 'إعادة التثبيت';
+
+  @override
+  String get resourceIncompatible => 'تثبيت غير صالح أو غير متوافق';
+
+  @override
+  String get resourceLicenseAndSource => 'الترخيص والمصدر';
+
+  @override
   String get speechPiperInstall => 'تثبيت صوت Piper';
 
   @override

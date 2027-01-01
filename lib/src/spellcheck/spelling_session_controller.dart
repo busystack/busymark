@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -12,6 +13,7 @@ import '../markup/busymark_document.dart';
 import '../markup/markdown_model.dart';
 import '../document/document_buffer.dart';
 import '../document/workspace_model.dart';
+import '../resources/resource_storage.dart';
 import 'spelling_catalog.dart';
 import 'spelling_coordinator.dart';
 import 'spelling_dictionary_downloader.dart';
@@ -466,12 +468,12 @@ final class SpellingSessionController extends ChangeNotifier {
       }
       final existing = catalog!.installationForResource(resource.resourceId);
       if (existing != null) {
-        if (existing.kind == SpellingDictionaryInstallationKind.downloaded) {
-          return;
+        if (existing.imported) {
+          throw StateError(
+            'Remove the local import before installing the catalog dictionary.',
+          );
         }
-        throw StateError(
-          'Remove the local import before installing the catalog dictionary.',
-        );
+        if (!resource.updateAvailableFor(existing)) return;
       }
       final invalidInstallation = catalog.invalidInstallations
           .where(
@@ -521,7 +523,41 @@ final class SpellingSessionController extends ChangeNotifier {
           );
           notifyListeners();
         },
-        replaceExisting: invalidInstallation != null,
+        replaceExisting: existing != null || invalidInstallation != null,
+        mayReplace: (current) async {
+          if (invalidInstallation != null &&
+              invalidInstallation.sourceIdentity != null &&
+              await spellingInstallationDirectoryIdentity(current) ==
+                  invalidInstallation.sourceIdentity) {
+            return true;
+          }
+          final installed = SpellingDictionaryInstallation.fromJson(
+            (jsonDecode(
+                      await File(
+                        p.join(current.path, 'manifest.json'),
+                      ).readAsString(),
+                    )
+                    as Map)
+                .cast<String, Object?>(),
+            rootPath: current.path,
+          );
+          if (installed.kind == SpellingDictionaryInstallationKind.downloaded &&
+              installed.resourceId == resource!.resourceId &&
+              installed.fingerprint == resource.fingerprint &&
+              installed.sourceRevision == resource.sourceRevision) {
+            return false;
+          }
+          if (existing != null &&
+              installed.kind == existing.kind &&
+              installed.resourceId == existing.resourceId &&
+              installed.fingerprint == existing.fingerprint &&
+              installed.sourceRevision == existing.sourceRevision) {
+            return true;
+          }
+          throw StateError(
+            'Dictionary installation changed before publication.',
+          );
+        },
       );
       if (identical(_dictionaryDownloadCancellation, cancellation)) {
         _dictionaryInstallStatus = null;
@@ -1415,16 +1451,17 @@ String resolveSpellingDictionaryStorageRoot({
   Map<String, String>? environment,
 }) {
   final processEnvironment = environment ?? Platform.environment;
-  final snapCommon = processEnvironment['SNAP_USER_COMMON']?.trim();
   final configuredRoot = processEnvironment['BUSYMARK_SPELLING_INSTALL_ROOT']
       ?.trim();
   final resolved =
       dictionaryStorageRoot ??
       (configuredRoot != null && configuredRoot.isNotEmpty
           ? configuredRoot
-          : snapCommon != null && snapCommon.isNotEmpty
-          ? p.join(snapCommon, 'spelling', 'dictionaries')
-          : p.join(applicationSupportRoot, 'spelling', 'dictionaries'));
+          : managedResourceRoot(
+              applicationSupportRoot: applicationSupportRoot,
+              path: ['spelling', 'dictionaries'],
+              environment: processEnvironment,
+            ).path);
   return p.normalize(p.absolute(resolved));
 }
 

@@ -9565,6 +9565,23 @@ class AppLocalizationsRu extends AppLocalizations {
       'Часть выделенного текста не удалось надёжно сопоставить с исходником.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Установлено · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Обновить';
+
+  @override
+  String get resourceRepair => 'Переустановить';
+
+  @override
+  String get resourceIncompatible => 'Повреждённая или несовместимая установка';
+
+  @override
+  String get resourceLicenseAndSource => 'Лицензия и источник';
+
+  @override
   String get speechPiperInstall => 'Установить голос Piper';
 
   @override

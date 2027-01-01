@@ -9480,6 +9480,23 @@ class AppLocalizationsTr extends AppLocalizations {
       'Seçili metnin bir bölümü kaynakla güvenli biçimde eşleştirilemedi.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Yüklü · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Güncelle';
+
+  @override
+  String get resourceRepair => 'Yeniden yükle';
+
+  @override
+  String get resourceIncompatible => 'Geçersiz veya uyumsuz yükleme';
+
+  @override
+  String get resourceLicenseAndSource => 'Lisans ve kaynak';
+
+  @override
   String get speechPiperInstall => 'Piper sesi kur';
 
   @override

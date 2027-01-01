@@ -9492,6 +9492,23 @@ class AppLocalizationsEt extends AppLocalizations {
       'Osa valitud tekstist ei saanud kindlalt lähtekohaga seostada.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Paigaldatud · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Uuenda';
+
+  @override
+  String get resourceRepair => 'Paigalda uuesti';
+
+  @override
+  String get resourceIncompatible => 'Vigane või ühildumatu paigaldus';
+
+  @override
+  String get resourceLicenseAndSource => 'Litsents ja allikas';
+
+  @override
   String get speechPiperInstall => 'Paigalda Piperi hääl';
 
   @override

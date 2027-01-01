@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
@@ -33,6 +34,7 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
   String? _operationLabel;
   ({String message, BusyMarkStatusKind kind})? _status;
   double? _progress;
+  Future<List<PiperVoiceInstallation>>? _piperInventory;
   bool _invalidSpeed = false;
 
   @override
@@ -79,6 +81,9 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
         setState(() {
           _operation = null;
           _operationLabel = null;
+          if (_configurationBackend == SpeechBackend.piper) {
+            _piperInventory = _readPiperInventory();
+          }
         });
       }
     }
@@ -165,14 +170,32 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
         : l10n.speechVoiceDiscoveryIssue(detail);
   }
 
+  Future<List<PiperVoiceInstallation>> _readPiperInventory() async {
+    try {
+      return await _service.piperVoices.inventory();
+    } on MissingPluginException {
+      return const [];
+    }
+  }
+
+  Future<void> _removePiper(
+    SpeechOptions options,
+    PiperVoiceInstallation voice,
+  ) => _run(context.l10n.removeAction, (token) async {
+    await _service.piperVoices.remove(voice);
+    await _refreshCatalog(options, token);
+  });
+
   Future<void> _installPiper(
     SpeechOptions options,
     PiperDownload voice,
-    ValueChanged<String> selectVoice,
-  ) => _run(context.l10n.speechPiperInstall, (token) async {
+    ValueChanged<String> selectVoice, {
+    PiperVoiceInstallation? replacing,
+  }) => _run(context.l10n.speechPiperInstall, (token) async {
     await _service.piperVoices.install(
       voice,
       cancellationToken: token,
+      replacing: replacing,
       onProgress: (received, total) {
         if (mounted && !token.isCancelled && total > 0) {
           setState(() => _progress = (received / total).clamp(0, 1));
@@ -181,7 +204,9 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
     );
     if (!mounted || token.isCancelled) return;
     await _refreshCatalog(options, token);
-    if (mounted && !token.isCancelled) selectVoice(voice.id);
+    if (mounted && !token.isCancelled && replacing == null) {
+      selectVoice(voice.id);
+    }
   });
 
   Future<void> _importPiper(SpeechOptions options) =>
@@ -250,6 +275,9 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
     final options = settings.optionsFor(engine);
     final rules = settings.narration;
     final busy = _operation != null;
+    if (engine == SpeechBackend.piper) {
+      _piperInventory ??= _readPiperInventory();
+    }
     final catalog = _catalogs[engine];
     final credential = ProviderApiKey.values
         .where((key) => key.speechBackend == engine)
@@ -371,7 +399,32 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
                 enabled: !busy,
                 onSelected: (value) => update(model: value),
               ),
-            if (voices.isNotEmpty)
+            if (engine == SpeechBackend.piper)
+              FutureBuilder<List<PiperVoiceInstallation>>(
+                future: _piperInventory,
+                builder: (context, snapshot) {
+                  final voices = [
+                    for (final voice
+                        in snapshot.data ?? const <PiperVoiceInstallation>[])
+                      if (voice.state != PiperVoiceState.incompatible)
+                        SpeechChoice(
+                          voice.id,
+                          voice.label,
+                          language: voice.download?.language,
+                          locality: SpeechLocality.offline,
+                        ),
+                  ];
+                  if (voices.isEmpty) return const SizedBox.shrink();
+                  return _SpeechChoiceRow(
+                    title: l10n.speechVoice,
+                    choices: voices,
+                    selected: options.voice,
+                    enabled: !busy,
+                    onSelected: (value) => update(voice: value),
+                  );
+                },
+              ),
+            if (engine != SpeechBackend.piper && voices.isNotEmpty)
               _SpeechChoiceRow(
                 title: l10n.speechVoice,
                 choices: voices,
@@ -440,32 +493,73 @@ class _SpeechSettingsState extends ConsumerState<SpeechSettings> {
             description: l10n.speechCloudConsent,
           ),
         if (engine == SpeechBackend.piper)
-          BusyMarkGroupedList(
-            title: l10n.speechPiperModel,
-            filled: true,
-            children: [
-              BusyMarkActionRow(
-                title: l10n.speechPiperImport,
-                leading: const Icon(BusyMarkGlyphs.folderOpen),
-                enabled: !busy,
-                onTap: () => unawaited(_importPiper(options)),
-              ),
-              for (final voice in PiperVoiceStore.downloads)
-                BusyMarkActionRow(
-                  title: '${l10n.speechPiperInstall} · ${voice.label}',
-                  titleWidget: Text(
-                    '${l10n.speechPiperInstall} · ${voice.label}',
+          FutureBuilder<List<PiperVoiceInstallation>>(
+            future: _piperInventory,
+            builder: (context, snapshot) {
+              final inventory = {
+                for (final entry
+                    in snapshot.data ?? const <PiperVoiceInstallation>[])
+                  entry.id: entry,
+              };
+              String size(int bytes) =>
+                  l10n.settingsMebibytesValue((bytes / 1048576).ceil());
+              Widget installedRow(PiperVoiceInstallation entry) =>
+                  BusyMarkActionRow(
+                    title: entry.label,
+                    subtitle: entry.state == PiperVoiceState.incompatible
+                        ? l10n.resourceIncompatible
+                        : l10n.resourceInstalledSize(size(entry.bytes)),
+                    leading: const Icon(BusyMarkGlyphs.speaker),
+                    trailing: BusyMarkCompactIconButton(
+                      tooltip: l10n.removeAction,
+                      icon: BusyMarkGlyphs.delete,
+                      onPressed: busy
+                          ? null
+                          : () => unawaited(_removePiper(options, entry)),
+                    ),
+                  );
+              return BusyMarkGroupedList(
+                title: l10n.speechPiperModel,
+                filled: true,
+                children: [
+                  if (snapshot.hasError)
+                    BusyMarkActionRow(
+                      title: l10n.speechUnavailable,
+                      leading: const Icon(BusyMarkGlyphs.warning),
+                    ),
+                  BusyMarkActionRow(
+                    title: l10n.speechPiperImport,
+                    leading: const Icon(BusyMarkGlyphs.folderOpen),
+                    enabled: !busy,
+                    onTap: () => unawaited(_importPiper(options)),
                   ),
-                  subtitleWidget: Text(
-                    '${l10n.settingsMebibytesValue((voice.size / 1048576).round())} · ${voice.license}',
-                  ),
-                  leading: const Icon(BusyMarkGlyphs.pull),
-                  enabled: !busy,
-                  onTap: () => unawaited(
-                    _installPiper(options, voice, (id) => update(voice: id)),
-                  ),
-                ),
-            ],
+                  for (final entry in inventory.values) installedRow(entry),
+                  for (final voice in PiperVoiceStore.downloads)
+                    if (inventory[voice.id]?.state != PiperVoiceState.installed)
+                      BusyMarkActionRow(
+                        title:
+                            '${switch (inventory[voice.id]?.state) {
+                              PiperVoiceState.updateAvailable => l10n.resourceUpdate,
+                              PiperVoiceState.incompatible => l10n.resourceRepair,
+                              _ => l10n.speechPiperInstall,
+                            }} · ${voice.label}',
+                        subtitleWidget: Text(
+                          '${size(voice.size)} · ${voice.license}',
+                        ),
+                        leading: const Icon(BusyMarkGlyphs.pull),
+                        enabled: !busy && !snapshot.hasError,
+                        onTap: () => unawaited(
+                          _installPiper(
+                            options,
+                            voice,
+                            (id) => update(voice: id),
+                            replacing: inventory[voice.id],
+                          ),
+                        ),
+                      ),
+                ],
+              );
+            },
           ),
         BusyMarkGroupedList(
           filled: true,

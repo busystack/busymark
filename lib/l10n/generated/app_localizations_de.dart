@@ -9588,6 +9588,23 @@ class AppLocalizationsDe extends AppLocalizations {
       'Teile des ausgewählten Texts konnten nicht eindeutig zugeordnet werden.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Installiert · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Aktualisieren';
+
+  @override
+  String get resourceRepair => 'Neu installieren';
+
+  @override
+  String get resourceIncompatible => 'Ungültige oder inkompatible Installation';
+
+  @override
+  String get resourceLicenseAndSource => 'Lizenz und Quelle';
+
+  @override
   String get speechPiperInstall => 'Piper-Stimme installieren';
 
   @override

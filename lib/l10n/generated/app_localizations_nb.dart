@@ -9498,6 +9498,23 @@ class AppLocalizationsNb extends AppLocalizations {
       'Noe av den valgte teksten kunne ikke knyttes sikkert til kilden.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Installert · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Oppdater';
+
+  @override
+  String get resourceRepair => 'Installer på nytt';
+
+  @override
+  String get resourceIncompatible => 'Ugyldig eller inkompatibel installasjon';
+
+  @override
+  String get resourceLicenseAndSource => 'Lisens og kilde';
+
+  @override
   String get speechPiperInstall => 'Installer en Piper-stemme';
 
   @override

@@ -9588,6 +9588,23 @@ class AppLocalizationsFr extends AppLocalizations {
       'Une partie de la sélection n’a pas pu être associée au texte source.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'Installé · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'Mettre à jour';
+
+  @override
+  String get resourceRepair => 'Réinstaller';
+
+  @override
+  String get resourceIncompatible => 'Installation non valide ou incompatible';
+
+  @override
+  String get resourceLicenseAndSource => 'Licence et source';
+
+  @override
   String get speechPiperInstall => 'Installer une voix Piper';
 
   @override

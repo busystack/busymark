@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import '../resources/resource_descriptor.dart';
+import '../resources/resource_storage.dart';
+import '../resources/resource_transfer.dart';
 import 'spelling_publication.dart';
 
 enum SpellingDictionaryInstallationKind { downloaded, imported }
@@ -113,7 +115,49 @@ final class SpellingDictionaryResource {
   final String knownValidProbe;
   final String? licenseDirectory;
 
-  int get downloadSize => affSize + dicSize;
+  ResourceDescriptor get descriptor => ResourceDescriptor(
+    id: id,
+    packId: resourceId,
+    name: label,
+    locales: locales,
+    sourceRevision: sourceRevision,
+    version: sourceRevision,
+    files: [
+      ResourceFile(
+        'dictionary.aff',
+        affSize,
+        affSha256,
+        source: affDownloadUrl,
+      ),
+      ResourceFile(
+        'dictionary.dic',
+        dicSize,
+        dicSha256,
+        source: dicDownloadUrl,
+      ),
+    ],
+    provenance: affDownloadUrl,
+    license: licenseDirectory,
+    engine: 'Hunspell',
+  );
+
+  Uri? get licenseSource {
+    final segments = affDownloadUrl.pathSegments;
+    if (licenseDirectory == null ||
+        affDownloadUrl.host != 'raw.githubusercontent.com' ||
+        segments.length < 5) {
+      return null;
+    }
+    return Uri.https(
+      'github.com',
+      '/${segments[0]}/${segments[1]}/tree/${segments[2]}/${segments[3]}',
+    );
+  }
+
+  int get downloadSize => descriptor.downloadSize;
+  bool updateAvailableFor(SpellingDictionaryInstallation installed) =>
+      installed.sourceRevision != sourceRevision &&
+      installed.fingerprint != fingerprint;
   String get fingerprint => '$affSha256:$dicSha256';
   bool supports(String languageId) =>
       id == languageId || locales.contains(languageId);
@@ -133,11 +177,13 @@ final class SpellingDictionaryInstallation {
     required this.kind,
     required this.directoryPath,
     required this.sourceRevision,
+    this.installedBytes = 0,
   });
 
   factory SpellingDictionaryInstallation.fromJson(
     Map<String, Object?> json, {
     required String rootPath,
+    int installedBytes = 0,
   }) {
     String requiredString(String key) {
       final value = json[key]?.toString().trim();
@@ -147,8 +193,16 @@ final class SpellingDictionaryInstallation {
       return value;
     }
 
-    String installedPath(String key) =>
-        p.normalize(p.join(rootPath, _safeRelative(requiredString(key))));
+    String installedPath(String key) {
+      final name = _safeRelative(requiredString(key));
+      if (p.basename(name) != name) {
+        throw const FormatException(
+          'Dictionary files must be in the pack directory.',
+        );
+      }
+      return p.join(rootPath, name);
+    }
+
     return SpellingDictionaryInstallation(
       resourceId: requiredString('resourceId'),
       id: requiredString('id'),
@@ -163,6 +217,7 @@ final class SpellingDictionaryInstallation {
       ),
       directoryPath: p.normalize(p.absolute(rootPath)),
       sourceRevision: requiredString('sourceRevision'),
+      installedBytes: installedBytes,
     );
   }
 
@@ -177,6 +232,7 @@ final class SpellingDictionaryInstallation {
   final SpellingDictionaryInstallationKind kind;
   final String directoryPath;
   final String sourceRevision;
+  final int installedBytes;
 
   String get fingerprint => '$affSha256:$dicSha256';
   bool get imported => kind == SpellingDictionaryInstallationKind.imported;
@@ -352,7 +408,8 @@ final class SpellingDictionaryCatalog {
     required List<SpellingDictionaryResource> entries,
     required Map<String, String> unavailable,
   }) async {
-    if (!await manifest.exists()) {
+    if (await FileSystemEntity.type(manifest.path, followLinks: false) !=
+        FileSystemEntityType.file) {
       unavailable[manifest.path] = 'Dictionary catalog is unavailable.';
       return;
     }
@@ -403,42 +460,21 @@ final class SpellingDictionaryCatalog {
     if (rootPath == null) return;
     final root = Directory(rootPath);
     if (!await root.exists()) return;
-    var visible = await root.list(followLinks: false).toList();
-    onInstallationListed?.call(root.path, [
-      for (final entity in visible) p.basename(entity.path),
-    ]);
-    // A replacement briefly moves its previous directory to a hidden backup.
-    // A listing taken in that interval must wait for the same destination
-    // lock and then list again, rather than publish a missing installation.
-    for (var attempt = 0; attempt < 3; attempt++) {
-      final backups = visible.where(
-        (entity) =>
-            entity is Directory &&
-            p.basename(entity.path).startsWith('.busymark-replaced-'),
-      );
-      if (backups.isEmpty) break;
-      for (final backup in backups) {
-        final name = p.basename(backup.path);
-        final match = RegExp(
-          r'^\.busymark-replaced-(.+)-[^-]+$',
-        ).firstMatch(name);
-        if (match == null) continue;
-        final destination = p.join(root.path, match.group(1)!);
-        await withSpellingPublicationLock(destination, () async {});
-      }
-      visible = await root.list(followLinks: false).toList();
-    }
-    for (final entity in visible) {
-      if (entity is! Directory || p.basename(entity.path).startsWith('.')) {
-        continue;
-      }
-      await withSpellingPublicationLock(entity.path, () async {
+    const storage = ResourceStorage();
+    final paths = await storage.installedPaths(
+      root,
+      onListed: (names) => onInstallationListed?.call(root.path, names),
+    );
+    for (final path in paths) {
+      final entity = Directory(path);
+      await storage.inspect(entity, () async {
         if (!await entity.exists()) return;
         final manifest = File(p.join(entity.path, 'manifest.json'));
         String? resourceId;
         String? id;
         try {
-          if (!await manifest.exists()) {
+          if (await FileSystemEntity.type(manifest.path, followLinks: false) !=
+              FileSystemEntityType.file) {
             throw const FormatException('Installation manifest is missing.');
           }
           final decoded = jsonDecode(await manifest.readAsString());
@@ -450,6 +486,7 @@ final class SpellingDictionaryCatalog {
           final installation = SpellingDictionaryInstallation.fromJson(
             decoded.cast<String, Object?>(),
             rootPath: entity.path,
+            installedBytes: await storage.installedBytes(entity),
           );
           resourceId = installation.resourceId;
           id = installation.id;
@@ -466,9 +503,9 @@ final class SpellingDictionaryCatalog {
                 )
                 .firstOrNull;
             if (resource == null ||
-                resource.affSha256 != installation.affSha256 ||
-                resource.dicSha256 != installation.dicSha256 ||
-                resource.sourceRevision != installation.sourceRevision) {
+                installation.id != resource.id ||
+                (resource.sourceRevision == installation.sourceRevision &&
+                    resource.fingerprint != installation.fingerprint)) {
               throw const FormatException(
                 'Downloaded dictionary does not match the shipped catalog.',
               );
@@ -483,7 +520,9 @@ final class SpellingDictionaryCatalog {
           }
           await _validateInstallationFiles(
             installation,
-            verifyChecksums: verifyChecksums,
+            verifyChecksums:
+                verifyChecksums ||
+                expectedKind == SpellingDictionaryInstallationKind.downloaded,
           );
           entries.add(installation);
         } on Object catch (error) {
@@ -508,22 +547,8 @@ final class SpellingDictionaryCatalog {
 
 /// A directory signature for rejecting a stale invalid-installation record.
 /// It is observed again while holding that destination's publication lock.
-Future<String> spellingInstallationDirectoryIdentity(
-  Directory directory,
-) async {
-  final entries = <String>[];
-  final directoryStat = await directory.stat();
-  entries.add('${directoryStat.changed.microsecondsSinceEpoch}');
-  await for (final entity in directory.list(followLinks: false)) {
-    final stat = await entity.stat();
-    entries.add(
-      '${p.basename(entity.path)}:${stat.type}:${stat.size}:'
-      '${stat.changed.microsecondsSinceEpoch}',
-    );
-  }
-  entries.sort();
-  return sha256.convert(utf8.encode(entries.join('\n'))).toString();
-}
+Future<String> spellingInstallationDirectoryIdentity(Directory directory) =>
+    const ResourceStorage().identity(directory);
 
 final class SpellingResourceLocator {
   const SpellingResourceLocator({this.environment, this.resolvedExecutable});
@@ -586,16 +611,15 @@ Future<void> _validateInstallationFiles(
   required bool verifyChecksums,
 }) async {
   for (final path in [installation.affPath, installation.dicPath]) {
-    final stat = await File(path).stat();
-    if (stat.type != FileSystemEntityType.file) {
+    if (await FileSystemEntity.type(path, followLinks: false) !=
+        FileSystemEntityType.file) {
       throw FileSystemException('Dictionary resource is missing', path);
     }
   }
   if (!verifyChecksums) return;
-  final aff = await sha256.bind(File(installation.affPath).openRead()).first;
-  final dic = await sha256.bind(File(installation.dicPath).openRead()).first;
-  if (aff.toString() != installation.affSha256 ||
-      dic.toString() != installation.dicSha256) {
+  final aff = await resourceFileDigest(File(installation.affPath));
+  final dic = await resourceFileDigest(File(installation.dicPath));
+  if (aff != installation.affSha256 || dic != installation.dicSha256) {
     throw const FormatException('Dictionary resource checksum mismatch.');
   }
 }

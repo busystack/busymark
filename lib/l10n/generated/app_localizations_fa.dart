@@ -9496,6 +9496,23 @@ class AppLocalizationsFa extends AppLocalizations {
       'بخشی از متن انتخاب‌شده را نمی‌توان با اطمینان به متن منبع نسبت داد.';
 
   @override
+  String resourceInstalledSize(String size) {
+    return 'نصب‌شده · $size';
+  }
+
+  @override
+  String get resourceUpdate => 'به‌روزرسانی';
+
+  @override
+  String get resourceRepair => 'نصب دوباره';
+
+  @override
+  String get resourceIncompatible => 'نصب نامعتبر یا ناسازگار';
+
+  @override
+  String get resourceLicenseAndSource => 'مجوز و منبع';
+
+  @override
   String get speechPiperInstall => 'نصب یک صدای Piper';
 
   @override
