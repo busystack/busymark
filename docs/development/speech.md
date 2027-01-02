@@ -34,6 +34,17 @@ the actual retrained base. Preserve cards and attribution and review licensing
 when adding a voice. [Piper licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md),
 [Piper training chains](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md).
 
+An imported voice's JSON selects the phonemizer as well as the sample rate,
+speaker mapping and inference defaults for its ONNX graph. BusyMark uses the
+Python runtime for this contract. The locked wheel includes Tashkeel for
+Arabic eSpeak input and Nakdimon with Hebrew-to-IPA conversion for
+`phoneme_type: hebrew`. Both use the same CPU ONNX Runtime as the voice. The
+released C++ runtime uses different preprocessing. Its eSpeak path lacks
+Tashkeel, and its JSON parser can interpret an unknown `phoneme_type` as
+literal text phonemes. A successful load or nonempty WAV therefore cannot
+establish that an imported voice works. [Python phonemization](https://github.com/OHF-Voice/piper1-gpl/blob/v1.8.0/src/piper/voice.py),
+[C++ phoneme types](https://github.com/OHF-Voice/piper1-gpl/blob/v1.9.3/libpiper/include/piper_impl.hpp).
+
 ## Configuration and discovery
 
 The saved speech backend is the default for new Read Aloud operations. Speech
@@ -102,6 +113,13 @@ official installed engines. Supply `SPEECH_LOCAL_ENGINE` and a private
 French Unicode sample and the pinned Siwis voice.
 Use `SPEECH_TEST_PIPER_FAILURES=true` with the Piper probe to exercise missing
 and corrupt models, cancellation, and owned worker cleanup on Linux.
+
+For a Piper runtime substitution, exercise both catalog voices and existing
+imports with their original model and JSON. Include undiacritized Arabic and
+Hebrew, multi-speaker defaults, different sample rates, and invalid configs.
+Compare pronunciations or phoneme sequences as well as WAV output. Exercise
+preview, Read Aloud, export, and cancellation with installed voices offline.
+Keep experimental models and recordings outside the repository.
 
 For Speech Dispatcher playback, run an owned daemon in the foreground with
 its own PID file, private runtime directory, config directory and Unix socket

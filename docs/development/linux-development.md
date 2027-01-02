@@ -121,7 +121,18 @@ plugins, and the plugin scanner. The app stages libav, bad and ugly for
 decoders and parsers such as AAC, H.264 and MPEG-2. Keep Flite and Codec2 for
 the linked FFmpeg libraries. The same audio host plays narration WAVs.
 Piper synthesizes through the separately pinned ONNX Runtime 1.32.0 wheel
-and eSpeak NG uses its executable and voice data.
+and the standalone archive uses the host's Python 3.14. The strict Snap
+stages Python 3.14 and its standard library. Both packages ship Piper's
+private wheel set, including its phonemizer, eSpeak NG data and Arabic and
+Hebrew preprocessing models. The separate eSpeak NG provider uses its own
+executable and voice data. Downloadable Piper voice packs are acquired through
+the [resource store](#optional-resource-storage).
+
+Measure speech runtime changes against the complete package payload. Include
+the interpreter where shipped, all transitive wheels or shared libraries,
+phonemizer data, preprocessing models and notices. Record externally supplied
+libraries and runtime requirements separately. Compare whole archives using
+the same compression settings as well as unpacked file totals.
 
 [The Snap media payload policy](../../tools/snap_media_payload.py) excludes the
 ONNX, TFLite, tensor decoder and analytics overlay plugins and their exclusive
