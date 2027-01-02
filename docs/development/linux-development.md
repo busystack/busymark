@@ -78,8 +78,10 @@ The navigation fill follows the compact rounded geometry and neutral state
 layers of GTK's navigation sidebar. BusyMark uses a fill for keyboard focus
 on those rows, including in Home Recent by design. Ubuntu's Yaru GTK
 stylesheet can also draw a focus outline on a navigation row. BusyMark
-uses Yaru's paired inverse-surface and on-inverse-surface colors for the
-rounded navigation fill and its content. The pair meets the 3:1
+blends the rounded keyboard-focus fill toward Yaru's inverse surface
+only as far as needed to distinguish it from a selected row and keep
+the on-inverse-surface labels legible. This keeps the highlight closer
+to the surrounding sidebar tone. The fill meets the 3:1
 [non-text contrast benchmark](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
 against sidebar and dialog backgrounds in light, dark and high contrast,
 with at least 4.5:1 for row labels. Pointer selection

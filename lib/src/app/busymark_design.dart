@@ -5491,10 +5491,18 @@ class BusyMarkSidebarRowSurfaceState extends State<BusyMarkSidebarRowSurface> {
     );
     Widget paintRow(BuildContext context, bool keyboardFocus, Widget child) {
       final scheme = theme.colorScheme;
+      var background = _background(context);
       if (navigation) {
         final colors = BusyMarkSurfaceColors.of(context);
         final foreground = scheme.onInverseSurface;
         final tiles = theme.listTileTheme;
+        if (keyboardFocus) {
+          background = BusyMarkFocusStyle.navigationFill(
+            scheme,
+            sidebar: colors.sidebar,
+            selected: Color.alphaBlend(colors.control, colors.sidebar),
+          );
+        }
         child = Theme(
           data: keyboardFocus
               ? theme.copyWith(
@@ -5523,10 +5531,7 @@ class BusyMarkSidebarRowSurfaceState extends State<BusyMarkSidebarRowSurface> {
         );
       }
       return DecoratedBox(
-        decoration: BoxDecoration(
-          color: keyboardFocus ? scheme.inverseSurface : _background(context),
-          borderRadius: radius,
-        ),
+        decoration: BoxDecoration(color: background, borderRadius: radius),
         child: child,
       );
     }
@@ -6042,8 +6047,7 @@ class BusyMarkMasterTile extends StatelessWidget {
     final isSelected = selected ?? scope?.selected ?? false;
     final action = onTap ?? scope?.onTap;
     final child = Theme.of(context).platform == TargetPlatform.linux
-        ? Semantics(
-            selected: isSelected,
+        ? MergeSemantics(
             child: BusyMarkSidebarRowSurface(
               role: BusyMarkListRole.navigation,
               enabled: true,
@@ -6054,7 +6058,13 @@ class BusyMarkMasterTile extends StatelessWidget {
                 type: MaterialType.transparency,
                 child: ListTile(
                   leading: leading,
-                  title: title,
+                  // The passive tile supplies the label and the row supplies
+                  // the activation. Expose them as one labeled button.
+                  title: Semantics(
+                    button: action != null,
+                    selected: isSelected,
+                    child: title,
+                  ),
                   subtitle: subtitle,
                   trailing: trailing,
                 ),

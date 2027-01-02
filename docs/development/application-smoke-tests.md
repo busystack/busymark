@@ -159,8 +159,10 @@ switching windows. On both backends, `full` requires Flutter to report
 an unmapped window or the window manager's iconic state. If the compositor
 leaves the restored window inactive, `actions.json` records reactivation
 through the desktop switcher. The separate `minimize` scenario requires
-a hidden lifecycle frame. If Wayland reports only `inactive`, record
-minimization as unverified. Run `alt-tab` separately for focus coverage.
+a hidden lifecycle frame. A Wayland minimize request on Mutter can produce
+only Flutter's `inactive` state. Record minimization as unverified when
+`hidden` is absent. Run `alt-tab` separately to verify window switching and
+restoration of the editor focus and selection.
 
 ## Installed payload and confinement
 

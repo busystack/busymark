@@ -1,6 +1,8 @@
 // BusyMark-owned focus presentation. Git retains its own feature primitives.
 // Flutter's traditional highlight mode includes mouse input. Track modality
 // separately without changing focus ownership, traversal, or global strategy.
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,35 @@ import 'package:window_manager/window_manager.dart';
 import 'package:yaru/yaru.dart';
 
 abstract final class BusyMarkFocusStyle {
+  /// Blend toward Yaru's inverse surface only until focus and text are legible.
+  static Color navigationFill(
+    ColorScheme scheme, {
+    required Color sidebar,
+    required Color selected,
+  }) {
+    final inverse = scheme.inverseSurface;
+    final selectedLuminance = selected.computeLuminance() + .05;
+    final labelLuminance = scheme.onInverseSurface.computeLuminance() + .05;
+    final darkening = inverse.computeLuminance() < sidebar.computeLuminance();
+    // Leave room for rounding when the colors are painted into 8-bit pixels.
+    final target = darkening
+        ? math.min(selectedLuminance / 3.1, labelLuminance / 4.6)
+        : math.max(selectedLuminance * 3.1, labelLuminance * 4.6);
+    var low = 0.0;
+    var high = 1.0;
+    for (var step = 0; step < 8; step++) {
+      final mix = (low + high) / 2;
+      final luminance =
+          Color.lerp(sidebar, inverse, mix)!.computeLuminance() + .05;
+      if (darkening ? luminance <= target : luminance >= target) {
+        high = mix;
+      } else {
+        low = mix;
+      }
+    }
+    return Color.lerp(sidebar, inverse, high)!;
+  }
+
   // Keep the keyboard outline neutral across desktop accents. For example,
   // Yaru's default orange primary border falls below 3:1 on a selected light
   // sidebar row. High contrast uses the same foreground at full opacity.

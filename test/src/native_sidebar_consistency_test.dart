@@ -4,6 +4,7 @@ import 'package:busymark/src/app/busymark_glyphs.dart';
 import 'package:busymark/src/app/path_label.dart';
 import 'package:busymark/src/app/busymark_design.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,6 +55,42 @@ double contrastRatio(Color first, Color second) {
 }
 
 void main() {
+  testWidgets(
+    'Linux settings destinations expose an activatable button to assistive technology',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        var activations = 0;
+        await tester.pumpWidget(
+          app(
+            BusyMarkSidebarNavigation(
+              children: [
+                BusyMarkSidebarNavigationTile(
+                  title: const Text('Speech'),
+                  selected: false,
+                  leading: const Icon(BusyMarkGlyphs.speaker),
+                  onTap: () => activations++,
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final speech = tester.getSemantics(find.text('Speech'));
+        final data = speech.getSemanticsData();
+        expect(data.label, 'Speech');
+        expect(data.flagsCollection.isButton, isTrue);
+        expect(data.hasAction(SemanticsAction.tap), isTrue);
+        speech.owner!.performAction(speech.id, SemanticsAction.tap);
+        expect(activations, 1);
+      } finally {
+        semantics.dispose();
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+
   testWidgets(
     'Windows navigation retains the outlined keyboard focus treatment',
     (tester) async {
@@ -463,13 +500,16 @@ void main() {
             'Recent destination',
             'Recent location',
           ]);
+          final contrastWithSelection = contrastRatio(
+            Color.alphaBlend(keyboardFill, colors.sidebar),
+            Color.alphaBlend(selection, colors.sidebar),
+          );
+          expect(contrastWithSelection, greaterThanOrEqualTo(3));
           expect(
-            contrastRatio(
-              Color.alphaBlend(keyboardFill, colors.sidebar),
-              Color.alphaBlend(selection, colors.sidebar),
-            ),
-            greaterThanOrEqualTo(3),
-            reason: 'Keyboard focus must be clear beside another selected row',
+            contrastWithSelection,
+            lessThan(3.5),
+            reason:
+                'The navigation cue only needs enough contrast to stand out',
           );
           final icon = tester.widget<Icon>(find.byIcon(BusyMarkGlyphs.folder));
           expect(
