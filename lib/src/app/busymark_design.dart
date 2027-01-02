@@ -3380,6 +3380,20 @@ typedef BusyMarkSidebarRecordMenuBuilder<T> =
 
 enum BusyMarkListRole { navigation, resource }
 
+class _NavigationFocusForeground extends InheritedWidget {
+  const _NavigationFocusForeground({required this.color, required super.child});
+
+  final Color? color;
+
+  static Color? of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_NavigationFocusForeground>()
+      ?.color;
+
+  @override
+  bool updateShouldNotify(_NavigationFocusForeground oldWidget) =>
+      color != oldWidget.color;
+}
+
 /// The interactive record surface used by persistent sidebar lists.
 ///
 /// This is the shared form of the Recent-workspace row: a transparent rounded
@@ -3704,7 +3718,13 @@ class _BusyMarkSidebarRecordRowState<T>
     final colors = BusyMarkSurfaceColors.of(context);
     final subtitle = widget.subtitle?.trim();
     final customContent = widget.content;
-    final foreground = enabled ? colors.foreground : colors.disabledForeground;
+    final focusForeground = _NavigationFocusForeground.of(context);
+    final foreground = enabled
+        ? focusForeground ?? colors.foreground
+        : colors.disabledForeground;
+    final secondaryForeground = enabled
+        ? focusForeground ?? colors.mutedForeground
+        : colors.disabledForeground;
     final textTheme = Theme.of(context).textTheme;
     StrutStyle? strutFor(TextStyle? style) =>
         widget.uniformLineHeight && style != null
@@ -3726,9 +3746,7 @@ class _BusyMarkSidebarRecordRowState<T>
               const SizedBox(height: BusyMarkSpacing.xxs),
               DefaultTextStyle.merge(
                 style: textTheme.bodySmall?.copyWith(
-                  color: enabled
-                      ? colors.mutedForeground
-                      : colors.disabledForeground,
+                  color: secondaryForeground,
                 ),
                 child: widget.pathSubtitle
                     ? BusyMarkPathLabel(path: subtitle)
@@ -3765,7 +3783,7 @@ class _BusyMarkSidebarRecordRowState<T>
               _TreePrefix(
                 depth: depth,
                 expanded: widget.expanded,
-                foreground: colors.mutedForeground,
+                foreground: focusForeground ?? colors.mutedForeground,
                 onToggle: widget.onTap,
               ),
             SizedBox.square(
@@ -3773,9 +3791,7 @@ class _BusyMarkSidebarRecordRowState<T>
               child: Icon(
                 widget.icon,
                 size: BusyMarkSizes.iconSm,
-                color: enabled
-                    ? colors.mutedForeground
-                    : colors.disabledForeground,
+                color: secondaryForeground,
               ),
             ),
             SizedBox(
@@ -5494,8 +5510,7 @@ class BusyMarkSidebarRowSurfaceState extends State<BusyMarkSidebarRowSurface> {
       var background = _background(context);
       if (navigation) {
         final colors = BusyMarkSurfaceColors.of(context);
-        final foreground = scheme.onInverseSurface;
-        final tiles = theme.listTileTheme;
+        final foreground = keyboardFocus ? scheme.onInverseSurface : null;
         if (keyboardFocus) {
           background = BusyMarkFocusStyle.navigationFill(
             scheme,
@@ -5503,28 +5518,12 @@ class BusyMarkSidebarRowSurfaceState extends State<BusyMarkSidebarRowSurface> {
             selected: Color.alphaBlend(colors.control, colors.sidebar),
           );
         }
-        child = Theme(
-          data: keyboardFocus
-              ? theme.copyWith(
-                  extensions: [
-                    ...theme.extensions.values.where(
-                      (extension) => extension is! BusyMarkSurfaceColors,
-                    ),
-                    colors.copyWith(
-                      foreground: foreground,
-                      mutedForeground: foreground,
-                    ),
-                  ],
-                  listTileTheme: tiles.copyWith(
-                    textColor: foreground,
-                    iconColor: foreground,
-                  ),
-                )
-              : theme,
+        child = _NavigationFocusForeground(
+          color: foreground,
           child: DefaultTextStyle.merge(
-            style: TextStyle(color: keyboardFocus ? foreground : null),
+            style: TextStyle(color: foreground),
             child: IconTheme.merge(
-              data: IconThemeData(color: keyboardFocus ? foreground : null),
+              data: IconThemeData(color: foreground),
               child: child,
             ),
           ),
@@ -5779,6 +5778,7 @@ class BusyMarkSidebarTreeRowState extends State<BusyMarkSidebarTreeRow> {
 
   Widget _buildContent(BuildContext context) {
     final colors = BusyMarkSurfaceColors.of(context);
+    final focusForeground = _NavigationFocusForeground.of(context);
     final gitStyle = widget.gitDecoration == null
         ? null
         : shared.gitTreeDecorationStyle(
@@ -5789,11 +5789,12 @@ class BusyMarkSidebarTreeRowState extends State<BusyMarkSidebarTreeRow> {
     final vcsForeground = gitStyle?.color;
     final foreground = !widget.enabled || widget.muted
         ? colors.disabledForeground
-        : vcsForeground ??
+        : focusForeground ??
+              vcsForeground ??
               (widget.selected ? colors.foreground : colors.mutedForeground);
     final titleColor = !widget.enabled || widget.muted
         ? colors.disabledForeground
-        : vcsForeground ?? colors.foreground;
+        : focusForeground ?? vcsForeground ?? colors.foreground;
     final titleStyle = Theme.of(
       context,
     ).textTheme.bodyMedium?.merge(gitStyle).copyWith(color: titleColor);
@@ -5825,7 +5826,9 @@ class BusyMarkSidebarTreeRowState extends State<BusyMarkSidebarTreeRow> {
             widget.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: widget.titleStyle ?? titleStyle,
+            style:
+                widget.titleStyle?.copyWith(color: focusForeground) ??
+                titleStyle,
           ),
         ),
         if (widget.trailing != null && !widget.separateTrailingAction)
@@ -6056,17 +6059,24 @@ class BusyMarkMasterTile extends StatelessWidget {
               onTap: action,
               child: Material(
                 type: MaterialType.transparency,
-                child: ListTile(
-                  leading: leading,
-                  // The passive tile supplies the label and the row supplies
-                  // the activation. Expose them as one labeled button.
-                  title: Semantics(
-                    button: action != null,
-                    selected: isSelected,
-                    child: title,
-                  ),
-                  subtitle: subtitle,
-                  trailing: trailing,
+                child: Builder(
+                  builder: (context) {
+                    final foreground = _NavigationFocusForeground.of(context);
+                    return ListTile(
+                      textColor: foreground,
+                      iconColor: foreground,
+                      leading: leading,
+                      // Expose the tile label and the row's activation as
+                      // one button.
+                      title: Semantics(
+                        button: action != null,
+                        selected: isSelected,
+                        child: title,
+                      ),
+                      subtitle: subtitle,
+                      trailing: trailing,
+                    );
+                  },
                 ),
               ),
             ),
