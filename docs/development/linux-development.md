@@ -78,12 +78,23 @@ The navigation fill follows the compact rounded geometry and neutral state
 layers of GTK's navigation sidebar. BusyMark uses a fill for keyboard focus
 on those rows, including in Home Recent by design. Ubuntu's Yaru GTK
 stylesheet can also draw a focus outline on a navigation row. BusyMark
-uses Yaru's focus border for resource rows and grouped actions, and a
-stronger neutral focus fill in high-contrast navigation. Pointer selection
+uses Yaru's paired inverse-surface and on-inverse-surface colors for the
+rounded navigation fill and its content. The pair meets the 3:1
+[non-text contrast benchmark](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
+against sidebar and dialog backgrounds in light, dark and high contrast,
+with at least 4.5:1 for row labels. Pointer selection
 can retain input focus. Keyboard input reveals the focus indicator.
 On window deactivation the keyboard cue is hidden while the current
 selection remains visible. A record's open context menu has transient
 feedback independent of selection.
+
+Resource rows, grouped actions, and form controls use Yaru's outline
+geometry. BusyMark supplies its neutral theme foreground at 65% opacity
+for a visible keyboard outline and at full opacity in high contrast.
+The default Yaru primary-colored border follows the desktop accent, and
+Ubuntu orange falls below 3:1 against a selected light sidebar row.
+The neutral outline meets that benchmark on BusyMark's selected
+resource rows and keeps focus legible across desktop accent choices.
 
 See [GTK list styles](https://docs.gtk.org/gtk4/section-list-widget.html),
 [Libadwaita sidebar styles](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/style-classes.html#sidebars),

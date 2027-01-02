@@ -3621,48 +3621,7 @@ class _BusyMarkSidebarRecordRowState<T>
         : density == BusyMarkRecordDensity.compact
         ? BusyMarkSpacing.xxs
         : BusyMarkSpacing.xs;
-    final colors = BusyMarkSurfaceColors.of(context);
-    final subtitle = widget.subtitle?.trim();
-    final customContent = widget.content;
     final enabled = widget.onTap != null || _hasMenu;
-    final foreground = enabled ? colors.foreground : colors.disabledForeground;
-    final textTheme = Theme.of(context).textTheme;
-    StrutStyle? strutFor(TextStyle? style) =>
-        widget.uniformLineHeight && style != null
-        ? StrutStyle.fromTextStyle(style, forceStrutHeight: true)
-        : null;
-    final content =
-        customContent ??
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.title!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              strutStyle: strutFor(textTheme.bodyMedium),
-            ),
-            if (subtitle != null && subtitle.isNotEmpty) ...[
-              const SizedBox(height: BusyMarkSpacing.xxs),
-              DefaultTextStyle.merge(
-                style: textTheme.bodySmall?.copyWith(
-                  color: enabled
-                      ? colors.mutedForeground
-                      : colors.disabledForeground,
-                ),
-                child: widget.pathSubtitle
-                    ? BusyMarkPathLabel(path: subtitle)
-                    : Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        strutStyle: strutFor(textTheme.bodySmall),
-                      ),
-              ),
-            ],
-          ],
-        );
     final row = KeyedSubtree(
       key: _rowKey,
       child: BusyMarkSidebarRowSurface(
@@ -3680,54 +3639,12 @@ class _BusyMarkSidebarRecordRowState<T>
         onSecondaryTapUp: !_hasMenu
             ? null
             : (details) => unawaited(_showContextMenu(details.globalPosition)),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: comfortable
-                ? BusyMarkSizes.sidebarComfortableRecordHeight
-                : 0,
-          ),
-          child: Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              widget.treeDepth != null
-                  ? 0
-                  : comfortable
-                  ? BusyMarkSpacing.md
-                  : BusyMarkSizes.sidebarTreeDepthBase,
-              vertical,
-              comfortable ? BusyMarkSpacing.md : BusyMarkSpacing.xs,
-              vertical,
-            ),
-            child: Row(
-              children: [
-                if (widget.treeDepth case final depth?)
-                  _TreePrefix(
-                    depth: depth,
-                    expanded: widget.expanded,
-                    foreground: colors.mutedForeground,
-                    onToggle: widget.onTap,
-                  ),
-                SizedBox.square(
-                  dimension: BusyMarkSizes.sidebarTreeControl,
-                  child: Icon(
-                    widget.icon,
-                    size: BusyMarkSizes.iconSm,
-                    color: enabled
-                        ? colors.mutedForeground
-                        : colors.disabledForeground,
-                  ),
-                ),
-                SizedBox(
-                  width: comfortable ? BusyMarkSpacing.md : BusyMarkSpacing.sm,
-                ),
-                Expanded(
-                  child: DefaultTextStyle.merge(
-                    style: textTheme.bodyMedium?.copyWith(color: foreground),
-                    child: content,
-                  ),
-                ),
-                if (widget.trailing != null) widget.trailing!,
-              ],
-            ),
+        child: Builder(
+          builder: (context) => _buildContent(
+            context,
+            comfortable: comfortable,
+            enabled: enabled,
+            vertical: vertical,
           ),
         ),
       ),
@@ -3775,6 +3692,105 @@ class _BusyMarkSidebarRecordRowState<T>
               ),
       },
       child: anchored,
+    );
+  }
+
+  Widget _buildContent(
+    BuildContext context, {
+    required bool comfortable,
+    required bool enabled,
+    required double vertical,
+  }) {
+    final colors = BusyMarkSurfaceColors.of(context);
+    final subtitle = widget.subtitle?.trim();
+    final customContent = widget.content;
+    final foreground = enabled ? colors.foreground : colors.disabledForeground;
+    final textTheme = Theme.of(context).textTheme;
+    StrutStyle? strutFor(TextStyle? style) =>
+        widget.uniformLineHeight && style != null
+        ? StrutStyle.fromTextStyle(style, forceStrutHeight: true)
+        : null;
+    final content =
+        customContent ??
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.title!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              strutStyle: strutFor(textTheme.bodyMedium),
+            ),
+            if (subtitle != null && subtitle.isNotEmpty) ...[
+              const SizedBox(height: BusyMarkSpacing.xxs),
+              DefaultTextStyle.merge(
+                style: textTheme.bodySmall?.copyWith(
+                  color: enabled
+                      ? colors.mutedForeground
+                      : colors.disabledForeground,
+                ),
+                child: widget.pathSubtitle
+                    ? BusyMarkPathLabel(path: subtitle)
+                    : Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        strutStyle: strutFor(textTheme.bodySmall),
+                      ),
+              ),
+            ],
+          ],
+        );
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: comfortable
+            ? BusyMarkSizes.sidebarComfortableRecordHeight
+            : 0,
+      ),
+      child: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          widget.treeDepth != null
+              ? 0
+              : comfortable
+              ? BusyMarkSpacing.md
+              : BusyMarkSizes.sidebarTreeDepthBase,
+          vertical,
+          comfortable ? BusyMarkSpacing.md : BusyMarkSpacing.xs,
+          vertical,
+        ),
+        child: Row(
+          children: [
+            if (widget.treeDepth case final depth?)
+              _TreePrefix(
+                depth: depth,
+                expanded: widget.expanded,
+                foreground: colors.mutedForeground,
+                onToggle: widget.onTap,
+              ),
+            SizedBox.square(
+              dimension: BusyMarkSizes.sidebarTreeControl,
+              child: Icon(
+                widget.icon,
+                size: BusyMarkSizes.iconSm,
+                color: enabled
+                    ? colors.mutedForeground
+                    : colors.disabledForeground,
+              ),
+            ),
+            SizedBox(
+              width: comfortable ? BusyMarkSpacing.md : BusyMarkSpacing.sm,
+            ),
+            Expanded(
+              child: DefaultTextStyle.merge(
+                style: textTheme.bodyMedium?.copyWith(color: foreground),
+                child: content,
+              ),
+            ),
+            if (widget.trailing != null) widget.trailing!,
+          ],
+        ),
+      ),
     );
   }
 }
@@ -5428,7 +5444,7 @@ class BusyMarkSidebarRowSurfaceState extends State<BusyMarkSidebarRowSurface> {
     widget.onFocusChange?.call(focused);
   }
 
-  Color _background(BuildContext context, bool keyboardFocus) {
+  Color _background(BuildContext context) {
     final colors = BusyMarkSurfaceColors.of(context);
     final interactive = widget.enabled && widget.clickable;
     if (Theme.of(context).platform != TargetPlatform.linux) {
@@ -5440,13 +5456,6 @@ class BusyMarkSidebarRowSurfaceState extends State<BusyMarkSidebarRowSurface> {
         return busyMarkRowHoverColor(context);
       }
       return Colors.transparent;
-    }
-    if (keyboardFocus) {
-      final base = Color.alphaBlend(colors.controlActive, colors.control);
-      final focus = MediaQuery.highContrastOf(context)
-          ? Color.alphaBlend(colors.controlActive, base)
-          : base;
-      return _pressed ? Color.alphaBlend(colors.control, focus) : focus;
     }
     final selection = widget.selected ? colors.control : Colors.transparent;
     final hover = widget.role == BusyMarkListRole.navigation
@@ -5480,14 +5489,48 @@ class BusyMarkSidebarRowSurfaceState extends State<BusyMarkSidebarRowSurface> {
         child: widget.child,
       ),
     );
-    Widget paintRow(BuildContext context, bool keyboardFocus, Widget child) =>
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: _background(context, keyboardFocus),
-            borderRadius: radius,
+    Widget paintRow(BuildContext context, bool keyboardFocus, Widget child) {
+      final scheme = theme.colorScheme;
+      if (navigation) {
+        final colors = BusyMarkSurfaceColors.of(context);
+        final foreground = scheme.onInverseSurface;
+        final tiles = theme.listTileTheme;
+        child = Theme(
+          data: keyboardFocus
+              ? theme.copyWith(
+                  extensions: [
+                    ...theme.extensions.values.where(
+                      (extension) => extension is! BusyMarkSurfaceColors,
+                    ),
+                    colors.copyWith(
+                      foreground: foreground,
+                      mutedForeground: foreground,
+                    ),
+                  ],
+                  listTileTheme: tiles.copyWith(
+                    textColor: foreground,
+                    iconColor: foreground,
+                  ),
+                )
+              : theme,
+          child: DefaultTextStyle.merge(
+            style: TextStyle(color: keyboardFocus ? foreground : null),
+            child: IconTheme.merge(
+              data: IconThemeData(color: keyboardFocus ? foreground : null),
+              child: child,
+            ),
           ),
-          child: child,
         );
+      }
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: keyboardFocus ? scheme.inverseSurface : _background(context),
+          borderRadius: radius,
+        ),
+        child: child,
+      );
+    }
+
     final row = navigation
         ? BusyMarkFocusIndicator.fill(
             focusNode: _focusNode,
@@ -5677,28 +5720,9 @@ class BusyMarkSidebarTreeRowState extends State<BusyMarkSidebarTreeRow> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = BusyMarkSurfaceColors.of(context);
     final clickable =
         widget.enabled &&
         (widget.onTap != null || widget.onMenuRequested != null);
-    final gitStyle = widget.gitDecoration == null
-        ? null
-        : shared.gitTreeDecorationStyle(
-            context,
-            widget.gitDecoration!,
-            selected: widget.selected,
-          );
-    final vcsForeground = gitStyle?.color;
-    final foreground = !widget.enabled || widget.muted
-        ? colors.disabledForeground
-        : vcsForeground ??
-              (widget.selected ? colors.foreground : colors.mutedForeground);
-    final titleColor = !widget.enabled || widget.muted
-        ? colors.disabledForeground
-        : vcsForeground ?? colors.foreground;
-    final titleStyle = Theme.of(
-      context,
-    ).textTheme.bodyMedium?.merge(gitStyle).copyWith(color: titleColor);
     final surface = BusyMarkSidebarRowSurface(
       role: widget.role,
       focusNode: widget.focusNode,
@@ -5716,42 +5740,7 @@ class BusyMarkSidebarTreeRowState extends State<BusyMarkSidebarTreeRow> {
               : (details) =>
                     widget.onMenuRequested!(context, details.globalPosition)),
       onFocusChange: widget.onFocusChange,
-      child: Row(
-        children: [
-          _TreePrefix(
-            depth: widget.depth,
-            expanded: widget.hasChildren ? widget.expanded : null,
-            foreground: foreground,
-            onToggle: widget.enabled ? widget.onToggle ?? widget.onTap : null,
-          ),
-          if (widget.leading != null || widget.icon != null) ...[
-            SizedBox.square(
-              dimension: widget.leadingExtent,
-              child: Center(
-                child:
-                    widget.leading ??
-                    Icon(
-                      widget.icon,
-                      size: BusyMarkSizes.iconSm,
-                      color: foreground,
-                    ),
-              ),
-            ),
-            const SizedBox(width: BusyMarkSpacing.sm),
-          ],
-          Expanded(
-            child: Text(
-              widget.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: widget.titleStyle ?? titleStyle,
-            ),
-          ),
-          if (widget.trailing != null && !widget.separateTrailingAction)
-            widget.trailing!,
-          const SizedBox(width: BusyMarkSpacing.xs),
-        ],
-      ),
+      child: Builder(builder: _buildContent),
     );
     final row = widget.separateTrailingAction && widget.trailing != null
         ? Row(
@@ -5780,6 +5769,64 @@ class BusyMarkSidebarTreeRowState extends State<BusyMarkSidebarTreeRow> {
               message: widget.tooltip!,
               child: row,
             ),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
+    final colors = BusyMarkSurfaceColors.of(context);
+    final gitStyle = widget.gitDecoration == null
+        ? null
+        : shared.gitTreeDecorationStyle(
+            context,
+            widget.gitDecoration!,
+            selected: widget.selected,
+          );
+    final vcsForeground = gitStyle?.color;
+    final foreground = !widget.enabled || widget.muted
+        ? colors.disabledForeground
+        : vcsForeground ??
+              (widget.selected ? colors.foreground : colors.mutedForeground);
+    final titleColor = !widget.enabled || widget.muted
+        ? colors.disabledForeground
+        : vcsForeground ?? colors.foreground;
+    final titleStyle = Theme.of(
+      context,
+    ).textTheme.bodyMedium?.merge(gitStyle).copyWith(color: titleColor);
+    return Row(
+      children: [
+        _TreePrefix(
+          depth: widget.depth,
+          expanded: widget.hasChildren ? widget.expanded : null,
+          foreground: foreground,
+          onToggle: widget.enabled ? widget.onToggle ?? widget.onTap : null,
+        ),
+        if (widget.leading != null || widget.icon != null) ...[
+          SizedBox.square(
+            dimension: widget.leadingExtent,
+            child: Center(
+              child:
+                  widget.leading ??
+                  Icon(
+                    widget.icon,
+                    size: BusyMarkSizes.iconSm,
+                    color: foreground,
+                  ),
+            ),
+          ),
+          const SizedBox(width: BusyMarkSpacing.sm),
+        ],
+        Expanded(
+          child: Text(
+            widget.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: widget.titleStyle ?? titleStyle,
+          ),
+        ),
+        if (widget.trailing != null && !widget.separateTrailingAction)
+          widget.trailing!,
+        const SizedBox(width: BusyMarkSpacing.xs),
+      ],
     );
   }
 }

@@ -16,13 +16,15 @@ Widget app(
   String locale = 'en',
   double scale = 1,
   bool contrast = false,
+  Color accentColor = const Color(0xffb34cb4),
 }) => MaterialApp(
   locale: Locale(locale),
   localizationsDelegates: busyMarkLocalizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   theme: buildBusyMarkTheme(
     brightness: brightness,
-    accentColor: const Color(0xffb34cb4),
+    accentColor: accentColor,
+    highContrast: contrast,
   ),
   home: Scaffold(
     body: MediaQuery(
@@ -45,7 +47,42 @@ Border paintedBorder(WidgetTester tester, Finder row) => tester
     .whereType<Border>()
     .single;
 
+double contrastRatio(Color first, Color second) {
+  final a = first.computeLuminance() + .05;
+  final b = second.computeLuminance() + .05;
+  return a > b ? a / b : b / a;
+}
+
 void main() {
+  testWidgets(
+    'Windows navigation retains the outlined keyboard focus treatment',
+    (tester) async {
+      const row = ValueKey('windows-navigation');
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      await tester.pumpWidget(
+        app(
+          BusyMarkSidebarRecordRow<void>(
+            key: row,
+            title: 'Recent destination',
+            icon: BusyMarkGlyphs.folder,
+            role: BusyMarkListRole.navigation,
+            focusNode: node,
+            onTap: () {},
+          ),
+        ),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(node.hasPrimaryFocus, isTrue);
+      expect(
+        paintedBorder(tester, find.byKey(row)).top.color.a,
+        greaterThan(0),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
   testWidgets('informational header stays separate from neighboring actions', (
     tester,
   ) async {
@@ -318,9 +355,12 @@ void main() {
         (tester) async {
           final node = FocusNode();
           addTearDown(node.dispose);
+          final treeNode = FocusNode();
+          addTearDown(treeNode.dispose);
           var activations = 0;
           const current = ValueKey('current-destination');
           const recent = ValueKey('recent-destination');
+          const category = ValueKey('notes-category');
           await tester.pumpWidget(
             app(
               Column(
@@ -334,10 +374,20 @@ void main() {
                   BusyMarkSidebarRecordRow<void>(
                     key: recent,
                     title: 'Recent destination',
+                    subtitle: 'Recent location',
                     icon: BusyMarkGlyphs.folder,
                     role: BusyMarkListRole.navigation,
                     focusNode: node,
                     onTap: () => activations++,
+                  ),
+                  BusyMarkSidebarTreeRow(
+                    key: category,
+                    role: BusyMarkListRole.navigation,
+                    depth: 0,
+                    title: 'Notes category',
+                    trailing: const Text('12 notes'),
+                    focusNode: treeNode,
+                    onTap: () {},
                   ),
                 ],
               ),
@@ -378,7 +428,54 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await tester.pumpAndSettle();
           final keyboardFill = fill(recent);
-          expect(keyboardFill.a, greaterThan(selection.a));
+          final context = tester.element(find.byKey(recent));
+          final colors = BusyMarkSurfaceColors.of(context);
+          void expectFocusContrast(Color fill, List<String> labels) {
+            for (final surface in [
+              colors.sidebar,
+              colors.secondarySidebar,
+              colors.dialog,
+            ]) {
+              final paintedFill = Color.alphaBlend(fill, surface);
+              expect(
+                contrastRatio(paintedFill, surface),
+                greaterThanOrEqualTo(3),
+                reason: 'Keyboard focus must contrast with its surroundings',
+              );
+              for (final label in labels) {
+                final text = find.text(label);
+                final foreground = DefaultTextStyle.of(
+                  tester.element(text),
+                ).style.merge(tester.widget<Text>(text).style).color!;
+                expect(
+                  contrastRatio(
+                    Color.alphaBlend(foreground, paintedFill),
+                    paintedFill,
+                  ),
+                  greaterThanOrEqualTo(4.5),
+                  reason: 'The focused row label must remain readable: $label',
+                );
+              }
+            }
+          }
+
+          expectFocusContrast(keyboardFill, [
+            'Recent destination',
+            'Recent location',
+          ]);
+          expect(
+            contrastRatio(
+              Color.alphaBlend(keyboardFill, colors.sidebar),
+              Color.alphaBlend(selection, colors.sidebar),
+            ),
+            greaterThanOrEqualTo(3),
+            reason: 'Keyboard focus must be clear beside another selected row',
+          );
+          final icon = tester.widget<Icon>(find.byIcon(BusyMarkGlyphs.folder));
+          expect(
+            contrastRatio(icon.color!, keyboardFill),
+            greaterThanOrEqualTo(3),
+          );
           expect(activations, 2);
           expect(fill(current), selection);
           expect(find.byType(YaruFocusBorder), findsNothing);
@@ -410,6 +507,18 @@ void main() {
           await tester.pumpAndSettle();
           expect(fill(recent), keyboardFill);
           expect(node.hasPrimaryFocus, isTrue);
+
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          await tester.pumpAndSettle();
+          expect(fill(recent).a, 0);
+          expectFocusContrast(fill(current), ['Current destination']);
+
+          treeNode.requestFocus();
+          await tester.pumpAndSettle();
+          expect(fill(current), selection);
+          expectFocusContrast(fill(category), ['Notes category', '12 notes']);
         },
         variant: TargetPlatformVariant.only(TargetPlatform.linux),
       );
@@ -451,6 +560,7 @@ void main() {
               ),
               brightness: brightness,
               contrast: contrast,
+              accentColor: BusyMarkLinuxPalette.ubuntuOrangeAccent,
             ),
           );
           await tester.pumpAndSettle();
@@ -486,22 +596,24 @@ void main() {
             paintedBorder(tester, first).top.color,
             BusyMarkFocusStyle.color(scheme, highContrast: contrast),
           );
-          final theme = Theme.of(tester.element(first));
-          final surface = Color.alphaBlend(
-            BusyMarkSurfaceColors.of(tester.element(first)).control,
-            theme.scaffoldBackgroundColor,
-          );
+          final colors = BusyMarkSurfaceColors.of(tester.element(first));
+          final surface = Color.alphaBlend(colors.control, colors.sidebar);
           final outline = Color.alphaBlend(
             paintedBorder(tester, first).top.color,
             surface,
           );
-          final a = outline.computeLuminance(), b = surface.computeLuminance();
-          final ratio = a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
           expect(
-            ratio,
+            contrastRatio(outline, surface),
             greaterThanOrEqualTo(3),
             reason: 'Keyboard outline contrasts against selected rows',
           );
+          if (brightness == Brightness.light) {
+            expect(
+              contrastRatio(scheme.primary, surface),
+              lessThan(3),
+              reason: 'Yaru\'s primary-color default follows Ubuntu orange',
+            );
+          }
           await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
           await tester.pumpAndSettle();
           expect(nodes[1].hasFocus, isTrue);

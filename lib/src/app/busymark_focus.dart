@@ -8,6 +8,9 @@ import 'package:window_manager/window_manager.dart';
 import 'package:yaru/yaru.dart';
 
 abstract final class BusyMarkFocusStyle {
+  // Keep the keyboard outline neutral across desktop accents. For example,
+  // Yaru's default orange primary border falls below 3:1 on a selected light
+  // sidebar row. High contrast uses the same foreground at full opacity.
   static Color color(ColorScheme scheme, {bool highContrast = false}) =>
       scheme.onSurface.withValues(alpha: highContrast ? 1 : .65);
 
