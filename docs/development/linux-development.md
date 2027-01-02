@@ -57,6 +57,40 @@ using `--display` or `DISPLAY`, it defaults `GDK_RENDERING` to `image`.
 Explicit caller overrides are respected by the runner. Test Wayland directly
 with `GDK_BACKEND=wayland` on a Wayland compositor.
 
+### List and focus design
+
+Choose the list style by what a row does. The shared first-party definitions are
+in [BusyMark's design system](../../lib/src/app/busymark_design.dart).
+
+| List or control | Use in BusyMark | Interaction on Linux |
+| --- | --- | --- |
+| Navigation | Home Recent, Settings destinations, Nextcloud Notes scopes and folders, and master/detail dialog navigation | Rounded padded rows use neutral fills. A destination can show the current selection while a different row shows stronger keyboard focus. Home Recent opens a resource and has no persistent selected row. |
+| Resource and content lists or trees | Files, Bookmarks, note records, Outline, Writerside Table of Contents, Clipboard History, Local History, Search and References | Selection stays visible as focus moves. A keyboard outline identifies the row that owns focus or the cursor row when the collection owns focus. Existing range and multiple selection belong to the collection. Expandable group headings are actions within the collection. |
+| Grouped actions | Home Create and Open, Settings actions, and dialog groups | Boxed rows use Yaru hover and press feedback. Activation leaves no selection. Keyboard focus outlines the action row or the embedded control receiving input. |
+| Data tables | Document tables and editor grids | Keep column alignment and use the editor's cell, range and text focus behavior. |
+| Form controls | Text fields, buttons, selectors, switches and checkboxes | Each control owns its editing or keyboard focus treatment. A layout-only row avoids adding a second outline. A row operating a single switch or checkbox can provide the focus target for that control. |
+
+Commit changes, Git Log and the Git inspectors follow the resource and
+column-view patterns implemented by the locked Git UI package. The package
+also owns the focus styling for its controls.
+
+The navigation fill follows the compact rounded geometry and neutral state
+layers of GTK's navigation sidebar. BusyMark uses a fill for keyboard focus
+on those rows, including in Home Recent by design. Ubuntu's Yaru GTK
+stylesheet can also draw a focus outline on a navigation row. BusyMark
+uses Yaru's focus border for resource rows and grouped actions, and a
+stronger neutral focus fill in high-contrast navigation. Pointer selection
+can retain input focus. Keyboard input reveals the focus indicator.
+On window deactivation the keyboard cue is hidden while the current
+selection remains visible. A record's open context menu has transient
+feedback independent of selection.
+
+See [GTK list styles](https://docs.gtk.org/gtk4/section-list-widget.html),
+[Libadwaita sidebar styles](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/style-classes.html#sidebars),
+[GNOME boxed lists](https://developer.gnome.org/hig/patterns/containers/boxed-lists.html),
+[GNOME keyboard navigation](https://developer.gnome.org/hig/guidelines/keyboard.html),
+and [Yaru list tiles](https://pub.dev/documentation/yaru/latest/yaru/YaruListTile-class.html).
+
 Standalone Linux bundles use system GTK 3, libhandy, WebKitGTK 4.1, libsecret,
 GStreamer, and the system desktop and keyring services. Install GStreamer
 base, good, bad, ugly and libav plugins for codec coverage. The eSpeak NG

@@ -274,6 +274,7 @@ class RecentSidebarPanel extends ConsumerWidget {
         Expanded(
           child: SearchResultList(
             recordDensity: BusyMarkRecordDensity.comfortable,
+            recordRole: BusyMarkListRole.navigation,
             results: [
               for (final resource in recent) RecentSearchResult(resource),
             ],

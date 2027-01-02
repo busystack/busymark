@@ -35,6 +35,14 @@ temporarily show their panel. Closing Search restores the underlying sidebar.
 F9 dismisses a temporary reveal. Choosing a view explicitly keeps the sidebar
 shown.
 
+On Linux, Home Recent highlights the row reached with the keyboard. Opening
+an item leaves Recent without a selected row. In resource views such as
+Files, Bookmarks and Clipboard History, selected items keep their background
+when focus moves. A keyboard outline shows which item receives keyboard
+input, even when several items are selected. Settings destinations can
+show the current page and the keyboard-focused destination at the same
+time. Boxed actions such as Home Create and Open show a keyboard outline.
+
 ## Content view
 
 | Active document | Editor (E) | Source (S) | Reading (R) | Dual (D) |

@@ -1022,7 +1022,8 @@ Color busyMarkSelectedBackground(BuildContext context) {
 Color busyMarkRowHoverColor(BuildContext context) {
   final theme = Theme.of(context);
   final hover = theme.hoverColor;
-  if (theme.colorScheme.isHighContrast ||
+  if (theme.platform == TargetPlatform.linux ||
+      theme.colorScheme.isHighContrast ||
       theme.colorScheme.brightness == Brightness.dark) {
     return hover;
   }
@@ -3044,7 +3045,15 @@ class _BusyMarkGroupedTextEntryState extends State<BusyMarkGroupedTextEntry> {
       return BusyMarkGroupedSurface(
         child: Padding(
           padding: const EdgeInsets.all(BusyMarkSpacing.sm),
-          child: field,
+          child: Theme.of(context).platform == TargetPlatform.linux
+              ? BusyMarkFocusIndicator(
+                  enabled:
+                      widget.enabled &&
+                      YaruTheme.maybeOf(context)?.focusBorders != false,
+                  editing: true,
+                  child: field,
+                )
+              : field,
         ),
       );
     }
@@ -3369,6 +3378,8 @@ class BusyMarkSidebarNavigationTile extends StatelessWidget {
 typedef BusyMarkSidebarRecordMenuBuilder<T> =
     List<PopupMenuEntry<T>> Function(BuildContext context);
 
+enum BusyMarkListRole { navigation, resource }
+
 /// The interactive record surface used by persistent sidebar lists.
 ///
 /// This is the shared form of the Recent-workspace row: a transparent rounded
@@ -3446,6 +3457,7 @@ class BusyMarkSidebarRecordRow<T> extends StatefulWidget {
     this.subtitle,
     this.pathSubtitle = false,
     this.content,
+    this.role = BusyMarkListRole.resource,
     this.selected = false,
     this.compact = false,
     this.treeDepth,
@@ -3453,6 +3465,7 @@ class BusyMarkSidebarRecordRow<T> extends StatefulWidget {
     this.density,
     this.uniformLineHeight = false,
     this.focusNode,
+    this.collectionFocusNode,
     this.autofocus = false,
     this.geometryKey,
     this.onFocusChange,
@@ -3486,12 +3499,14 @@ class BusyMarkSidebarRecordRow<T> extends StatefulWidget {
   final String? subtitle;
   final bool pathSubtitle;
   final Widget? content;
+  final BusyMarkListRole role;
   final bool selected, compact;
   final BusyMarkRecordDensity? density;
 
   /// Keeps the standard text lines the same height across fallback fonts.
   final bool uniformLineHeight;
   final FocusNode? focusNode;
+  final FocusNode? collectionFocusNode;
   final bool autofocus;
 
   /// Optional measured anchor; the public row key remains its resource identity.
@@ -3651,11 +3666,14 @@ class _BusyMarkSidebarRecordRowState<T>
     final row = KeyedSubtree(
       key: _rowKey,
       child: BusyMarkSidebarRowSurface(
+        role: widget.role,
         focusNode: widget.focusNode ?? _rowFocusNode,
+        collectionFocusNode: widget.collectionFocusNode,
         autofocus: widget.autofocus,
         enabled: enabled,
         clickable: enabled,
-        selected: widget.selected || _contextMenuOpen,
+        selected: widget.selected,
+        menuOpen: _contextMenuOpen,
         onKeyEvent: _handleKeyEvent,
         onFocusChange: widget.onFocusChange,
         onTap: widget.onTap == null ? null : _handleTap,
@@ -3716,7 +3734,9 @@ class _BusyMarkSidebarRecordRowState<T>
     );
     final semanticRow = Semantics(
       container: true,
-      selected: widget.selected,
+      selected: widget.role == BusyMarkListRole.navigation && !widget.selected
+          ? null
+          : widget.selected,
       expanded: widget.expanded,
       button: true,
       label: widget.semanticsLabel,
@@ -5322,8 +5342,11 @@ class BusyMarkSidebarRowSurface extends StatefulWidget {
     required this.child,
     required this.enabled,
     required this.clickable,
+    this.role = BusyMarkListRole.resource,
     this.selected = false,
+    this.menuOpen = false,
     this.focusNode,
+    this.collectionFocusNode,
     this.autofocus = false,
     this.onKeyEvent,
     this.onTap,
@@ -5336,8 +5359,13 @@ class BusyMarkSidebarRowSurface extends StatefulWidget {
   final Widget child;
   final bool enabled;
   final bool clickable;
+  final BusyMarkListRole role;
   final bool selected;
+  final bool menuOpen;
   final FocusNode? focusNode;
+
+  /// The collection's focus node, supplied only by the current cursor row.
+  final FocusNode? collectionFocusNode;
   final bool autofocus;
   final FocusOnKeyEventCallback? onKeyEvent;
   final VoidCallback? onTap;
@@ -5368,6 +5396,10 @@ class BusyMarkSidebarRowSurfaceState extends State<BusyMarkSidebarRowSurface> {
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (Theme.of(context).platform == TargetPlatform.linux &&
+        !node.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
     final result = widget.onKeyEvent?.call(node, event);
     if (result != null && result != KeyEventResult.ignored) return result;
     if (widget.enabled &&
@@ -5396,29 +5428,74 @@ class BusyMarkSidebarRowSurfaceState extends State<BusyMarkSidebarRowSurface> {
     widget.onFocusChange?.call(focused);
   }
 
+  Color _background(BuildContext context, bool keyboardFocus) {
+    final colors = BusyMarkSurfaceColors.of(context);
+    final interactive = widget.enabled && widget.clickable;
+    if (Theme.of(context).platform != TargetPlatform.linux) {
+      if (widget.selected || widget.menuOpen) {
+        return busyMarkSelectedBackground(context);
+      }
+      if (interactive && _pressed) return colors.controlActive;
+      if (interactive && (_hovered || _focused)) {
+        return busyMarkRowHoverColor(context);
+      }
+      return Colors.transparent;
+    }
+    if (keyboardFocus) {
+      final base = Color.alphaBlend(colors.controlActive, colors.control);
+      final focus = MediaQuery.highContrastOf(context)
+          ? Color.alphaBlend(colors.controlActive, base)
+          : base;
+      return _pressed ? Color.alphaBlend(colors.control, focus) : focus;
+    }
+    final selection = widget.selected ? colors.control : Colors.transparent;
+    final hover = widget.role == BusyMarkListRole.navigation
+        ? colors.controlHover
+        : Theme.of(context).hoverColor;
+    final overlay = !interactive
+        ? Colors.transparent
+        : _pressed
+        ? colors.controlActive
+        : _hovered || widget.menuOpen
+        ? hover
+        : Colors.transparent;
+    return Color.alphaBlend(overlay, selection);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colors = BusyMarkSurfaceColors.of(context);
-    final background = widget.selected
-        ? busyMarkSelectedBackground(context)
-        : widget.enabled && widget.clickable && _pressed
-        ? colors.controlActive
-        : widget.enabled && widget.clickable && (_hovered || _focused)
-        ? busyMarkRowHoverColor(context)
-        : BusyMarkLinuxPalette.transparent;
-    final radius = BorderRadius.circular(BusyMarkRadius.md);
-    final row = DecoratedBox(
-      decoration: BoxDecoration(color: background, borderRadius: radius),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: BusyMarkSizes.sidebarTreeRowHeight,
-          ),
-          child: widget.child,
+    final theme = Theme.of(context);
+    final linux = theme.platform == TargetPlatform.linux;
+    final navigation = linux && widget.role == BusyMarkListRole.navigation;
+    final focusVisible = YaruTheme.maybeOf(context)?.focusBorders != false;
+    final radius = BorderRadius.circular(
+      linux ? kYaruButtonRadius : BusyMarkRadius.md,
+    );
+    final child = ClipRRect(
+      borderRadius: radius,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: BusyMarkSizes.sidebarTreeRowHeight,
         ),
+        child: widget.child,
       ),
     );
+    Widget paintRow(BuildContext context, bool keyboardFocus, Widget child) =>
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: _background(context, keyboardFocus),
+            borderRadius: radius,
+          ),
+          child: child,
+        );
+    final row = navigation
+        ? BusyMarkFocusIndicator.fill(
+            focusNode: _focusNode,
+            enabled: focusVisible && widget.enabled && widget.clickable,
+            builder: paintRow,
+            child: child,
+          )
+        : paintRow(context, false, child);
     final surface = MouseRegion(
       cursor: widget.enabled && widget.clickable
           ? SystemMouseCursors.click
@@ -5468,10 +5545,13 @@ class BusyMarkSidebarRowSurfaceState extends State<BusyMarkSidebarRowSurface> {
         ),
       ),
     );
-    return YaruTheme.maybeOf(context)?.focusBorders != false && widget.clickable
+    return !navigation && focusVisible && widget.clickable
         ? BusyMarkFocusIndicator(
             borderRadius: radius,
             borderStrokeAlign: BorderSide.strokeAlignInside,
+            enabled: widget.enabled,
+            focusNode: linux ? _focusNode : null,
+            collectionFocusNode: linux ? widget.collectionFocusNode : null,
             child: surface,
           )
         : surface;
@@ -5488,6 +5568,8 @@ class BusyMarkSidebarTreeRow extends StatefulWidget {
     this.trailing,
     this.tooltip,
     this.focusNode,
+    this.collectionFocusNode,
+    this.role = BusyMarkListRole.resource,
     this.traverseWithArrows = false,
     this.onFocusChange,
     this.hasChildren = false,
@@ -5514,6 +5596,8 @@ class BusyMarkSidebarTreeRow extends StatefulWidget {
   final Widget? trailing;
   final String? tooltip;
   final FocusNode? focusNode;
+  final FocusNode? collectionFocusNode;
+  final BusyMarkListRole role;
   final bool traverseWithArrows;
   final ValueChanged<bool>? onFocusChange;
 
@@ -5616,7 +5700,9 @@ class BusyMarkSidebarTreeRowState extends State<BusyMarkSidebarTreeRow> {
       context,
     ).textTheme.bodyMedium?.merge(gitStyle).copyWith(color: titleColor);
     final surface = BusyMarkSidebarRowSurface(
+      role: widget.role,
       focusNode: widget.focusNode,
+      collectionFocusNode: widget.collectionFocusNode,
       enabled: widget.enabled,
       clickable: clickable,
       selected: widget.selected,
@@ -5789,7 +5875,7 @@ class BusyMarkSidebarHeader extends StatelessWidget {
 
 /// Existing Yaru grouped-row geometry with the common first-party focus policy.
 /// This is for form/action rows; sidebar records retain their native surface.
-class BusyMarkListTile extends StatelessWidget {
+class BusyMarkListTile extends StatefulWidget {
   const BusyMarkListTile.square({
     super.key,
     required this.title,
@@ -5821,40 +5907,70 @@ class BusyMarkListTile extends StatelessWidget {
   final double verticalGap, horizontalGap;
   final MouseCursor? mouseCursor;
   final ShapeBorder? customBorder;
+
+  @override
+  State<BusyMarkListTile> createState() => _BusyMarkListTileState();
+}
+
+class _BusyMarkListTileState extends State<BusyMarkListTile> {
+  FocusNode? _ownedFocusNode;
+
+  @override
+  void dispose() {
+    _ownedFocusNode?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final control = YaruListTile.square(
-      title: title,
-      subtitle: subtitle,
-      leading: leading,
-      trailing: trailing,
-      onTap: onTap,
-      focusNode: focusNode,
-      onFocusChange: onFocusChange,
-      enabled: enabled,
-      autofocus: autofocus,
-      hoverColor: hoverColor,
-      contentPadding: contentPadding,
-      verticalGap: verticalGap,
-      horizontalGap: horizontalGap,
-      centerTitle: centerTitle,
-      mouseCursor: mouseCursor,
-      enableFeedback: enableFeedback,
-      customBorder: customBorder,
-      hasFocusBorder: false,
-    );
-    final field = title;
+    final linux = Theme.of(context).platform == TargetPlatform.linux;
+    final borders = YaruTheme.maybeOf(context)?.focusBorders != false;
+    final field = widget.title;
+    final editing = field is TextField || field is TextFormField;
     final fieldOwnsBorder =
         field is TextField &&
-        field.decoration != null &&
-        field.decoration!.focusedBorder != InputBorder.none;
-    return fieldOwnsBorder && onTap == null ||
-            YaruTheme.maybeOf(context)?.focusBorders == false
+        field.decoration?.focusedBorder != InputBorder.none;
+    final focusNode =
+        widget.focusNode ??
+        (linux && widget.onTap != null
+            ? _ownedFocusNode ??= FocusNode(debugLabel: 'BusyMark action row')
+            : null);
+    final control = YaruListTile.square(
+      title:
+          linux &&
+              borders &&
+              editing &&
+              !fieldOwnsBorder &&
+              widget.onTap == null
+          ? BusyMarkFocusIndicator(editing: true, child: field)
+          : field,
+      subtitle: widget.subtitle,
+      leading: widget.leading,
+      trailing: widget.trailing,
+      onTap: widget.onTap,
+      focusNode: focusNode,
+      onFocusChange: widget.onFocusChange,
+      enabled: widget.enabled,
+      autofocus: widget.autofocus,
+      hoverColor: widget.hoverColor,
+      contentPadding: widget.contentPadding,
+      verticalGap: widget.verticalGap,
+      horizontalGap: widget.horizontalGap,
+      centerTitle: widget.centerTitle,
+      mouseCursor: widget.mouseCursor,
+      enableFeedback: widget.enableFeedback,
+      customBorder: widget.customBorder,
+      hasFocusBorder: false,
+    );
+    return !borders || widget.onTap == null && (linux || fieldOwnsBorder)
         ? control
         : BusyMarkFocusIndicator(
-            borderRadius: BorderRadius.circular(BusyMarkRadius.md),
-            enabled: enabled,
-            editing: title is TextField || title is TextFormField,
+            borderRadius: BorderRadius.circular(
+              linux ? kYaruButtonRadius : BusyMarkRadius.md,
+            ),
+            enabled: widget.enabled,
+            editing: !linux && editing,
+            focusNode: linux ? focusNode : null,
             child: control,
           );
   }
@@ -5874,23 +5990,49 @@ class BusyMarkMasterTile extends StatelessWidget {
   final bool? selected;
   final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: BusyMarkSpacing.sm),
-    child: BusyMarkFocusIndicator(
-      borderRadius: BorderRadius.circular(BusyMarkRadius.headerButton),
-      enabled: YaruTheme.maybeOf(context)?.focusBorders != false,
-      child: YaruMasterTile(
-        title: title,
-        subtitle: subtitle,
-        leading: leading,
-        trailing: trailing,
-        selected: selected,
-        onTap: onTap,
-        padding: EdgeInsets.zero,
-        hasFocusBorder: false,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final scope = YaruMasterTileScope.maybeOf(context);
+    final isSelected = selected ?? scope?.selected ?? false;
+    final action = onTap ?? scope?.onTap;
+    final child = Theme.of(context).platform == TargetPlatform.linux
+        ? Semantics(
+            selected: isSelected,
+            child: BusyMarkSidebarRowSurface(
+              role: BusyMarkListRole.navigation,
+              enabled: true,
+              clickable: action != null,
+              selected: isSelected,
+              onTap: action,
+              child: Material(
+                type: MaterialType.transparency,
+                child: ListTile(
+                  leading: leading,
+                  title: title,
+                  subtitle: subtitle,
+                  trailing: trailing,
+                ),
+              ),
+            ),
+          )
+        : BusyMarkFocusIndicator(
+            borderRadius: BorderRadius.circular(BusyMarkRadius.headerButton),
+            enabled: YaruTheme.maybeOf(context)?.focusBorders != false,
+            child: YaruMasterTile(
+              title: title,
+              subtitle: subtitle,
+              leading: leading,
+              trailing: trailing,
+              selected: selected,
+              onTap: onTap,
+              padding: EdgeInsets.zero,
+              hasFocusBorder: false,
+            ),
+          );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: BusyMarkSpacing.sm),
+      child: child,
+    );
+  }
 }
 
 class BusyMarkCheckboxListTile extends StatelessWidget {

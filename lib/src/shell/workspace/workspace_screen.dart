@@ -2544,6 +2544,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                 hasChildren: node.isFolder && node.children.isNotEmpty,
                 expanded: expanded,
                 selected: selected,
+                collectionFocusNode: selected ? _treeFocusNode : null,
                 enabled: node.isFolder || openable,
                 onTap: node.isFolder
                     ? () {
@@ -3500,6 +3501,9 @@ class _TocTabState extends ConsumerState<_TocTab> {
                     title: label,
                     enabled: true,
                     selected: selected,
+                    collectionFocusNode: entry.pathKey == _toc.activeKey
+                        ? _treeFocusNode
+                        : null,
                     depth: entry.depth,
                     tooltip: presentation.tooltip,
                     trailing: Row(
@@ -6198,6 +6202,7 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
             headingId: target.headingId,
           );
     final markers = outlineBookmarkMarkers(ref);
+    final linux = Theme.of(context).platform == TargetPlatform.linux;
     _scheduleActiveNodeReveal(activeRow);
     return Focus(
       focusNode: _navigationFocus,
@@ -6214,7 +6219,7 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
           final headingIndex = entry.index;
           final expanded = _outline.isExpanded(headingIndex);
           final hasChildren = _outline.hasChildren(headingIndex);
-          final selected = _keyboardIndex >= 0
+          final selected = !linux && _keyboardIndex >= 0
               ? index == _keyboardIndex
               : _outline.hasSelection
               ? _outline.isSelected(headingIndex)
@@ -6230,6 +6235,10 @@ class _OutlineTabState extends ConsumerState<_OutlineTab> {
             key: ValueKey('workspace-sidebar-outline-row-$headingIndex'),
             child: BusyMarkSidebarTreeRow(
               title: heading.text,
+              collectionFocusNode:
+                  index == (_keyboardIndex < 0 ? activeRow : _keyboardIndex)
+                  ? _navigationFocus
+                  : null,
               trailing: markers(heading),
               onNavigationKeyEvent: (node, event) {
                 if (event is KeyDownEvent &&

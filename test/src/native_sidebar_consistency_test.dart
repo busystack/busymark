@@ -7,6 +7,8 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:window_manager/window_manager.dart';
+import 'package:yaru/yaru.dart';
 
 Widget app(
   Widget child, {
@@ -312,7 +314,108 @@ void main() {
     }
     for (final contrast in [false, true]) {
       testWidgets(
-        'row focus modality, traversal and return $brightness contrast=$contrast',
+        'navigation fills track focus separately from selection $brightness contrast=$contrast',
+        (tester) async {
+          final node = FocusNode();
+          addTearDown(node.dispose);
+          var activations = 0;
+          const current = ValueKey('current-destination');
+          const recent = ValueKey('recent-destination');
+          await tester.pumpWidget(
+            app(
+              Column(
+                children: [
+                  BusyMarkMasterTile(
+                    key: current,
+                    title: const Text('Current destination'),
+                    selected: true,
+                    onTap: () {},
+                  ),
+                  BusyMarkSidebarRecordRow<void>(
+                    key: recent,
+                    title: 'Recent destination',
+                    icon: BusyMarkGlyphs.folder,
+                    role: BusyMarkListRole.navigation,
+                    focusNode: node,
+                    onTap: () => activations++,
+                  ),
+                ],
+              ),
+              brightness: brightness,
+              contrast: contrast,
+            ),
+          );
+          Color fill(Key key) => tester
+              .widgetList<DecoratedBox>(
+                find.descendant(
+                  of: find.byKey(key),
+                  matching: find.byType(DecoratedBox),
+                ),
+              )
+              .map((box) => box.decoration)
+              .whereType<BoxDecoration>()
+              .firstWhere((box) => box.borderRadius != null)
+              .color!;
+          final selection = fill(current);
+          expect(selection.a, greaterThan(0));
+          expect(fill(recent).a, 0);
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          final target = tester.getCenter(find.byKey(recent));
+          await mouse.addPointer(location: target);
+          await tester.pumpAndSettle();
+          final hover = fill(recent);
+          expect(hover.a, greaterThan(0));
+          await mouse.down(target);
+          await tester.pump(const Duration(milliseconds: 150));
+          expect(fill(recent).a, greaterThan(hover.a));
+          await mouse.up();
+          await mouse.removePointer();
+          await tester.pumpAndSettle();
+          expect(node.hasPrimaryFocus, isTrue);
+          expect(fill(recent).a, 0);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          final keyboardFill = fill(recent);
+          expect(keyboardFill.a, greaterThan(selection.a));
+          expect(activations, 2);
+          expect(fill(current), selection);
+          expect(find.byType(YaruFocusBorder), findsNothing);
+
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          await tester.pumpAndSettle();
+          expect(fill(recent).a, 0);
+          expect(fill(current), selection);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pumpAndSettle();
+          expect(fill(recent), keyboardFill);
+          expect(node.hasPrimaryFocus, isTrue);
+
+          // Some X11 window managers deliver GTK activation changes without
+          // changing Flutter's reported lifecycle state.
+          for (final listener in windowManager.listeners) {
+            listener.onWindowBlur();
+          }
+          await tester.pumpAndSettle();
+          expect(fill(recent).a, 0);
+          expect(fill(current), selection);
+          for (final listener in windowManager.listeners) {
+            listener.onWindowFocus();
+          }
+          await tester.pumpAndSettle();
+          expect(fill(recent), keyboardFill);
+          expect(node.hasPrimaryFocus, isTrue);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.linux),
+      );
+
+      testWidgets(
+        'resource focus modality, traversal and return $brightness contrast=$contrast',
         (tester) async {
           final nodes = [FocusNode(), FocusNode()];
           addTearDown(() {
@@ -385,7 +488,7 @@ void main() {
           );
           final theme = Theme.of(tester.element(first));
           final surface = Color.alphaBlend(
-            BusyMarkSurfaceColors.of(tester.element(first)).controlActive,
+            BusyMarkSurfaceColors.of(tester.element(first)).control,
             theme.scaffoldBackgroundColor,
           );
           final outline = Color.alphaBlend(

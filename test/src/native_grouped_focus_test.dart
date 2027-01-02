@@ -65,7 +65,6 @@ void main() {
   for (final brightness in Brightness.values) {
     for (final kind in [
       'action',
-      'master',
       'switch',
       'checkbox',
       'git icon',
@@ -80,10 +79,6 @@ void main() {
         final Widget control = switch (kind) {
           'action' => BusyMarkActionRow(
             title: 'Action',
-            onTap: () => activated++,
-          ),
-          'master' => BusyMarkMasterTile(
-            title: const Text('Navigation'),
             onTap: () => activated++,
           ),
           'switch' => BusyMarkSwitchRow(
@@ -179,4 +174,54 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.linux),
     );
   }
+
+  testWidgets('a trailing action owns focus within an activatable boxed row', (
+    tester,
+  ) async {
+    var rowActivations = 0;
+    var buttonActivations = 0;
+    final button = FocusNode();
+    addTearDown(button.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BusyMarkActionRow(
+            title: 'Open document',
+            onTap: () => rowActivations++,
+            trailing: BusyMarkCompactIconButton(
+              tooltip: 'Properties',
+              icon: YaruIcons.settings,
+              flat: true,
+              focusNode: button,
+              onPressed: () => buttonActivations++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    final row = find.byType(YaruListTile);
+    expect(
+      tester
+          .widget<BusyMarkFocusIndicator>(
+            find.ancestor(
+              of: row,
+              matching: find.byType(BusyMarkFocusIndicator),
+            ),
+          )
+          .focusNode!
+          .hasPrimaryFocus,
+      isTrue,
+    );
+    expect(borders(tester).where((c) => c.a > 0), hasLength(1));
+    button.requestFocus();
+    await tester.pumpAndSettle();
+    expect(button.hasPrimaryFocus, isTrue);
+    expect(borders(tester).where((c) => c.a > 0), hasLength(1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(buttonActivations, 1);
+    expect(rowActivations, 0);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

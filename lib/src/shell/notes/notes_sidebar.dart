@@ -797,6 +797,7 @@ class NextcloudNotesSidebarState extends ConsumerState<NextcloudNotesSidebar> {
                     NotesDestination.recovery,
                   ][index];
                   return BusyMarkSidebarTreeRow(
+                    role: BusyMarkListRole.navigation,
                     traverseWithArrows: true,
                     key: ValueKey(destination),
                     focusNode: _focusForDestination(destination),
@@ -813,6 +814,7 @@ class NextcloudNotesSidebarState extends ConsumerState<NextcloudNotesSidebar> {
                 }
                 final category = categoryRows[index - 4];
                 return BusyMarkSidebarTreeRow(
+                  role: BusyMarkListRole.navigation,
                   traverseWithArrows: true,
                   key: ValueKey('notes-category-$category'),
                   focusNode: _focusForDestination(category),

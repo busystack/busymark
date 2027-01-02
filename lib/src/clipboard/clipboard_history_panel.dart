@@ -235,6 +235,10 @@ class _ClipboardHistoryPanelState extends ConsumerState<ClipboardHistoryPanel> {
                             payload: payload,
                             current: identical(payload, current),
                             selected: _selection.contains(payload.id),
+                            collectionFocusNode:
+                                payload.id == (_selectedId ?? visible.first.id)
+                                ? _listFocusNode
+                                : null,
                             homeMenu: !_home
                                 ? null
                                 : (context) => _menu(
@@ -609,6 +613,7 @@ class _ClipboardEntryTile extends StatelessWidget {
     required this.payload,
     required this.current,
     required this.selected,
+    required this.collectionFocusNode,
     required this.canPaste,
     required this.onSelect,
     required this.onMenuOpening,
@@ -623,6 +628,7 @@ class _ClipboardEntryTile extends StatelessWidget {
   final GlobalKey geometryKey;
   final bool current;
   final bool selected;
+  final FocusNode? collectionFocusNode;
   final bool canPaste;
   final VoidCallback onSelect, onMenuOpening;
   final BusyMarkSidebarRecordMenuBuilder<_ClipboardEntryAction>? homeMenu;
@@ -665,6 +671,7 @@ class _ClipboardEntryTile extends StatelessWidget {
       title: preview,
       subtitle: metadata,
       selected: selected,
+      collectionFocusNode: collectionFocusNode,
       tooltip: tooltipDetails.isEmpty ? null : tooltipDetails.join('\n'),
       semanticsLabel: [
         kindLabel,

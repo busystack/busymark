@@ -421,9 +421,11 @@ class SearchResultList extends ConsumerStatefulWidget {
     required this.onActivate,
     this.groupActions = false,
     this.recordDensity = BusyMarkRecordDensity.compact,
+    this.recordRole = BusyMarkListRole.resource,
   });
   final bool groupActions;
   final BusyMarkRecordDensity recordDensity;
+  final BusyMarkListRole recordRole;
   final List<SidebarSearchResult> results;
   final int selected;
   final Future<void> Function(SidebarSearchResult) onActivate;
@@ -590,6 +592,7 @@ class _SearchResultListState extends ConsumerState<SearchResultList> {
               : ValueKey(result.identity);
           final row = BusyMarkSidebarRecordRow<RecentNavigationAction>(
             key: key,
+            role: widget.recordRole,
             geometryKey: _keys.putIfAbsent(index, GlobalKey.new),
             icon: result is BookmarkSearchResult
                 ? bookmarkIcon(result.item.target)

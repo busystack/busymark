@@ -127,6 +127,18 @@ bundle=build/linux/x64/release/bundle
   "$bundle/busymark" "$evidence/view-selectors"
 ```
 
+When changing list styling, compare Home Recent and Settings destinations
+with Nautilus places, resource trees with the Nautilus file list, and Home
+Create/Open with boxed controls in GNOME Settings. In light, dark and high
+contrast, use pointer hover and press, Tab, arrows, and Enter. Leave a
+resource selection in place while moving focus into content. Check Ctrl and
+Shift selections where supported. Open a context menu with both pointer and
+keyboard, dismiss it, and check focus after switching windows. Record native
+captures of navigation fill, resource outlines, action outlines, and a row
+whose embedded control has focus. See the
+[list and focus design](linux-development.md#list-and-focus-design) for the
+expected state of each category.
+
 Check menu letters and disabled views, configured shortcuts,
 focus restoration on dismissal, and document typing, Save and Undo. The
 [widget diagnostic](../../tools/diagnostics/view_selector_dispatch_probe.dart)
